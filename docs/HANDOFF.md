@@ -1607,3 +1607,40 @@ if they disagree, the judge becomes the label source V is missing.
    worse than the cap 16 (35.30% vs 40.51%), BCE loses to margin (R2 -0.26 vs +0.49).
 3. The next value corpus worth building is games AGAINST NETWORK (`-Dares.compare.record=DIR` records them during any
    benchmark, `CompareRecordingTest` pins the sealing) - the owner authorised the value to learn from NETWORK's outcomes.
+
+## 2026-11-22, evening - the state after the SMART circles and the BCE correction
+
+**Corrections to the morning section above.** (a) "BCE loses to margin (R2 -0.26)" came from a critic whose validation loss was
+ABOVE the constant (0.835 vs 0.679, R2 -0.23): a broken calibration, not an objective. The healthy BCE (the champion's nine
+packs, cap 16, batch 4096) predicts as well as margin (val 0.333-0.344 against 0.674, AUC 0.9255 vs 0.9241) but scores 35.80%
+[32.9, 38.8] against NETWORK as a drop-in versus the margin champion's 40.51% [38.4, 42.7]: OnePlySearch compares
+`round(V*1000)` with `(points)/20*1000` and its thresholds are margin/20 units, so a win-logit is not that quantity (row 88).
+There is no gain to recover - the objective is not the lever. (b) Games AGAINST NETWORK are poison for the value (row 86:
+14.6% after 5k of them, 30.6% after 5k self-play, 12.5-16.8% on the mix), so the "next corpus" in the morning section is wrong
+until the player wins a real share of those games. (c) The merge id collision is fixed (row 87).
+
+**Best NETWORK_V2 model: `D:/ares/runs/network3/tour_i2s/s3_e1.zip`** - the recovered `iter2_epoch_1_200.zip` (200k games,
+27.15% against NETWORK) fine-tuned on 10 000 games of itself vs SMART: **32.85% [30.0, 35.8] against NETWORK, 99% RANDOM**,
+29 rounds, phase mix 27/34/17/6/16. A second circle (10k games of s3 vs SMART, 3 seeds) reached **72.25% [69.4, 74.9] against
+SMART** (parent 61%) but only **30.5% [27.7, 33.4] against NETWORK** (row 89): it overfits the SMART distribution, and the best
+validation loss belonged to the worst seed at the screen. **The >70% vs SMART gate is now closed: no more SMART circles.**
+
+**The agent champion is unchanged: 40.51% [38.4, 42.7] against NETWORK (1 997 games), 75.16% against SMART.** The heuristics
+(`noEmptyPhase3` 41.0%, phase5 38.85%) do not transfer from self-play and stay off; the terminal-value fix is neutral (39.93%).
+
+**Running / ready.** Iteration 5 of the self-play ladder is generating: 20 000 games of `s3_e1` against itself (started 21:00,
+~2.3 h at 2.4 games/s), then one warm-start pass (lr 5e-5, batch 64, dropout 0.1, val-steps 500, patience 8) and measurements
+(1 000 NETWORK, 300 RANDOM, 300 phase mix). Script: `chain_sp5.ps1` (temp), corpus `D:/ares/data/netd_sp_it5`, model
+`D:/ares/runs/network3/it5/trained.zip`.
+
+**The night branch.** `night-sim` @ `b1ddea7` (local, not pushed): `models/net_s3_e1.zip` + `ml/night_run.sh`, one command,
+50 000 self-play games on the owner's bigger machine, resumable. The commit `b1ddea7` FIXES a real bug: the script trained the
+merged corpus FROM SCRATCH instead of warm-starting the generating model (the ladder is fine-tuning, not from-scratch training).
+If a run was started before that commit, its generated games are still valid - update, re-run, and it skips generation/merge and
+only retrains from the base.
+
+**Next, in order.** 1) Measure it5; it is the same lever that took 7.65 -> 11.90 -> 13.05, now on a 20k corpus and a much
+stronger base (the scaling question: does 20k beat 10k per iteration?). 2) If it5 improves, continue the ladder with 20k+
+corpora; keep the phase mix in every report. 3) Do not spend more on the critic objective or on SMART circles; a calibrated BCE
+can at most recover the 4.7 points it loses to the units, not exceed margin. 4) The owner's laptop run (50k from the same s3) is
+the independent scaling point once it uses the fixed script.
