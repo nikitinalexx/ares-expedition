@@ -124,7 +124,7 @@ def auc(scores, labels):
 class ValueNet(nn.Module):
     """obs -> logit of P(win). Same shape as the Java MlpValueModel reads."""
 
-    def __init__(self, obs_size, hidden, mean, std, clip=40.0):
+    def __init__(self, obs_size, hidden, mean, std, clip=40.0, dropout_first=0.0, dropout_second=0.0):
         super().__init__()
         self.clip = float(clip)
         self.register_buffer("mean", torch.as_tensor(mean))
@@ -132,13 +132,17 @@ class ValueNet(nn.Module):
         self.w1 = nn.Linear(obs_size, hidden[0])
         self.w2 = nn.Linear(hidden[0], hidden[1])
         self.w3 = nn.Linear(hidden[1], 1)
+        # The owner's NETWORK schedule (23/11): a strong 0.5 on the first layer, 0.2 on the second, nothing deeper.
+        # Dropout has no parameters, so the exported weights and the Java MlpValueModel are unchanged.
+        self.drop1 = nn.Dropout(dropout_first) if dropout_first > 0 else nn.Identity()
+        self.drop2 = nn.Dropout(dropout_second) if dropout_second > 0 else nn.Identity()
 
     def forward(self, x):
         z = (x - self.mean) / self.std
         if self.clip > 0:
             z = torch.clamp(z, -self.clip, self.clip)
-        h1 = torch.relu(self.w1(z))
-        h2 = torch.relu(self.w2(h1))
+        h1 = self.drop1(torch.relu(self.w1(z)))
+        h2 = self.drop2(torch.relu(self.w2(h1)))
         return self.w3(h2).squeeze(-1)
 
 
@@ -181,7 +185,8 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
               seed=1, device="cpu", val_fraction=0.1, steps=0, label_mean=None, verbose=True,
               train_idx=None, val_idx=None, target=None, target_kind="outcome", stats_idx=None,
               clip=40.0, scale="mean", optimizer="adam", momentum=0.9, game=None, batch_probe=0,
-              shuffle=True, train_eval_rows=0, train_eval_games=200):
+              shuffle=True, train_eval_rows=0, train_eval_games=200,
+              dropout_first=0.0, dropout_second=0.0):
     """Trains V on (obs f16/f32 [n, obsSize], outcome f32 [n]). Returns the best epoch as numpy parameters.
 
     The split is by game (`train_idx` / `val_idx` from the caller, or a hash of the row's game id), so the same game
@@ -222,7 +227,8 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
         seen_idx = train_idx[np.isin(game[train_idx], pick)]
     elif train_eval_rows > 0:
         seen_idx = train_idx[-train_eval_rows:]
-    model = ValueNet(obs.shape[1], list(hidden), mean, std, clip=clip).to(device)
+    model = ValueNet(obs.shape[1], list(hidden), mean, std, clip=clip,
+                     dropout_first=dropout_first, dropout_second=dropout_second).to(device)
     optimizer = (torch.optim.SGD(model.parameters(), lr=lr, momentum=momentum, weight_decay=weight_decay)
                  if optimizer == "sgd"
                  else torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay))
@@ -320,7 +326,8 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
 
 def fit_stream(data_dirs, rows_per_game, hidden, epochs, lr, weight_decay, batch, seed, device,
                target_kind="outcome", margin_scale=20.0, val_every=10, stats_per_type=2, verbose=True,
-               optimizer="adam", momentum=0.9, train_eval_chunks=1):
+               optimizer="adam", momentum=0.9, train_eval_chunks=1,
+               dropout_first=0.0, dropout_second=0.0):
     """Trains V by streaming the chunk files: read one file, take its rows, update, throw it away.
 
     The dataset of a serious night does not fit in RAM (30 000 games with every decision is ~58 GB). Nothing about the
@@ -370,7 +377,8 @@ def fit_stream(data_dirs, rows_per_game, hidden, epochs, lr, weight_decay, batch
     std = np.sqrt(np.maximum(squares / total - (mean.astype(np.float64) ** 2), 0)).astype(np.float32)
     std[std < 1e-6] = 1.0
 
-    model = ValueNet(sums.shape[0], list(hidden), mean, std).to(device)
+    model = ValueNet(sums.shape[0], list(hidden), mean, std,
+                     dropout_first=dropout_first, dropout_second=dropout_second).to(device)
     opt = (torch.optim.SGD(model.parameters(), lr=lr, momentum=momentum) if optimizer == "sgd"
            else torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay))
     regression = target_kind == "margin"
@@ -782,6 +790,10 @@ def main():
                              "challenge 23/11: the corpus tail is ~11 games, not a sample); 0 = off")
     parser.add_argument("--train-eval-rows", type=int, default=0,
                         help="also evaluate the last N TRAIN rows (the corpus end) for comparison with the random sample")
+    parser.add_argument("--dropout-first", type=float, default=0.0,
+                        help="dropout after the first hidden layer (the owner's NETWORK used 0.5 on a same-width input)")
+    parser.add_argument("--dropout-second", type=float, default=0.0,
+                        help="dropout after the second hidden layer (the owner's NETWORK used 0.2)")
     parser.add_argument("--no-shuffle", action="store_true",
                         help="iterate the rows in order instead of permuting them (a diagnostic: rows of one game then sit "
                              "together in every batch, which is what the probe is meant to catch)")
@@ -862,7 +874,8 @@ def main():
         fitted = fit_stream(args.data, args.rows_per_game, hidden, epochs=args.epochs, lr=args.lr,
                             weight_decay=args.weight_decay, batch=args.batch, seed=args.seed, device=device,
                             target_kind=args.target, margin_scale=args.margin_scale, val_every=args.val_every,
-                            optimizer=args.optimizer, momentum=args.momentum)
+                            optimizer=args.optimizer, momentum=args.momentum,
+                            dropout_first=args.dropout_first, dropout_second=args.dropout_second)
         # one validation file supplies the export reference (the Java loader replays it against the exported weights)
         reference_rows, reference_scores = None, None
         for decision in discover_decisions(args.data):
@@ -1012,7 +1025,8 @@ def main():
                        target=target, target_kind=args.target, stats_idx=stats_idx, clip=args.clip,
                        train_eval_rows=args.train_eval_rows, train_eval_games=args.train_eval_games,
                        scale=args.scale, optimizer=args.optimizer, momentum=args.momentum,
-                       game=pool["game"], batch_probe=args.batch_probe, shuffle=not args.no_shuffle)
+                       game=pool["game"], batch_probe=args.batch_probe, shuffle=not args.no_shuffle,
+                       dropout_first=args.dropout_first, dropout_second=args.dropout_second)
     params, history = fitted["params"], fitted["history"]
     if drop:
         # The A/B may drop a block; then the DEPLOYED model must ignore it, not just the training rows.
