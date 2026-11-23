@@ -111,8 +111,8 @@ def main():
         "rows": int(len(obs)),
         "games": int(len(unique_games)),
         "train_rows_auc": auc(scores[train_idx], outcome[train_idx]),
-        "val_auc": auc(scores[~split], outcome[~split]),
-        "val_rows": int((~split).sum()),
+        "val_auc": auc(scores[split], outcome[split]),
+        "val_rows": int(split.sum()),
         "val_games": int(len(val_games)),
     }
     print(f"train AUC {report['train_rows_auc']:.4f}  val AUC {report['val_auc']:.4f}", flush=True)
