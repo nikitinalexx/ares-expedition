@@ -8,6 +8,11 @@ import com.terraforming.ares.model.turn.*;
 import com.terraforming.ares.processors.turn.TurnProcessor;
 import com.terraforming.ares.services.*;
 import com.terraforming.ares.services.ai.AiCardValidationService;
+import com.terraforming.ares.services.agent.BuildCardDecisions;
+import com.terraforming.ares.services.agent.Decision;
+import com.terraforming.ares.services.agent.DecisionLogs;
+import com.terraforming.ares.services.agent.OnePlySearch;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -29,6 +34,9 @@ public class AiTurnService {
     private final StandardProjectService standardProjectService;
     private final CardService cardService;
     private final AiCardValidationService aiCardValidationService;
+    /** Lazy because BuildCardDecisions depends on AiBuildProjectService, which depends on this bean (cycle). */
+    private final ObjectProvider<BuildCardDecisions> buildCardDecisions;
+    private final DecisionLogs opponentDecisionLogs;
 
     public AiTurnService(List<TurnProcessor<?>> turnProcessor,
                          CardValidationService cardValidationService,
@@ -37,7 +45,9 @@ public class AiTurnService {
                          TurnTypeService turnTypeService,
                          StandardProjectService standardProjectService,
                          CardService cardService,
-                         AiCardValidationService aiCardValidationService) {
+                         AiCardValidationService aiCardValidationService,
+                         ObjectProvider<BuildCardDecisions> buildCardDecisions,
+                         DecisionLogs opponentDecisionLogs) {
         this.cardValidationService = cardValidationService;
         this.paymentValidationService = paymentValidationService;
 
@@ -49,6 +59,8 @@ public class AiTurnService {
         this.standardProjectService = standardProjectService;
         this.cardService = cardService;
         this.aiCardValidationService = aiCardValidationService;
+        this.buildCardDecisions = buildCardDecisions;
+        this.opponentDecisionLogs = opponentDecisionLogs;
     }
 
     public void chooseCorporationTurn(MarsGame game, ChooseCorporationRequest chooseCorporationRequest) {
@@ -127,7 +139,39 @@ public class AiTurnService {
         );
     }
 
+    /**
+     * The owner's full style mix (23/11): records the OPPONENT's card choice as a BUILD_CARD decision with the same
+     * pre-decision menu the agent uses, marked seat=2, so the policy can learn its card style together with its plan.
+     * Only BUILDS are captured - a decline is not a buildProject call, so the stop rows still come from the agent corpus.
+     */
+    private void recordOpponentBuild(MarsGame game, Player player, int projectId) {
+        if (player.getDifficulty().isAgent() || OnePlySearch.anySearch()
+                || !Boolean.parseBoolean(System.getProperty("ares.agent.logs.opponent", "false"))) {
+            return;
+        }
+        try {
+            BuildCardDecisions builder = buildCardDecisions.getIfAvailable();
+            if (builder == null) {
+                return;
+            }
+            Decision decision = builder.build(game, player);
+            int index = -1;
+            for (int i = 0; i < decision.candidates().size(); i++) {
+                if (decision.candidates().get(i).id() == projectId) {
+                    index = i;
+                    break;
+                }
+            }
+            if (index >= 0) {
+                opponentDecisionLogs.record(game, player, decision, index, true);
+            }
+        } catch (RuntimeException ignored) {
+            // a diagnostic must never stop a game
+        }
+    }
+
     private void buildProject(MarsGame game, Player player, int projectId, List<Payment> payments, Map<Integer, List<Integer>> inputParams, Turn turn, boolean syncTurn) {
+        recordOpponentBuild(game, player, projectId);
         String errorMessage = cardValidationService.validateCard(player, game, projectId, payments, inputParams);
         if (errorMessage != null) {
             throw new IllegalStateException(errorMessage);

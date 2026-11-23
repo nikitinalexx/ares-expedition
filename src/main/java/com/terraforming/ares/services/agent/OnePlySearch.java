@@ -787,6 +787,13 @@ public class OnePlySearch {
         return busy.get();
     }
 
+    /** Static mirror of {@link #isBusy()} for beans that cannot inject this one (the opponent recorder in AiTurnService). */
+    private static final java.util.concurrent.atomic.AtomicBoolean ANY_BUSY = new java.util.concurrent.atomic.AtomicBoolean();
+
+    public static boolean anySearch() {
+        return ANY_BUSY.get();
+    }
+
     /**
      * Marks a hypothetical computation (a rollout, a simulated candidate) for callers outside this class: decision recording
      * must be suspended between these two calls. Used by the regression test for exactly the bug that polluted a day of
@@ -794,10 +801,12 @@ public class OnePlySearch {
      */
     public void beginHypothetical() {
         busy.set(Boolean.TRUE);
+        ANY_BUSY.set(true);
     }
 
     public void endHypothetical() {
         busy.set(Boolean.FALSE);
+        ANY_BUSY.set(false);
     }
 
     /** Tells the search which cards the mulligan loop has already queued (see {@link #mulliganQueued}). */
@@ -810,6 +819,7 @@ public class OnePlySearch {
             return -1;
         }
         busy.set(Boolean.TRUE);
+        ANY_BUSY.set(true);
         strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
         List<MlpValueModel> netsForThis = models;
         if (decision.type() == DecisionType.PICK_PHASE && !phaseModels.isEmpty()) {
@@ -824,6 +834,7 @@ public class OnePlySearch {
         } finally {
             strongAnswer.set(Boolean.FALSE);
             busy.set(Boolean.FALSE);
+            ANY_BUSY.set(false);
             mulliganQueued.set(List.of());
             mulliganDraws.set(List.of());
             currentNets.remove();
