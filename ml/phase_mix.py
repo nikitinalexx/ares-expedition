@@ -47,6 +47,30 @@ def mix(rows, mine_columns, theirs_columns, min_round=2):
     return ours / used, theirs / used, used
 
 
+def mix_from_pack(directory, names_path="D:/ares/tmp/names_now.json"):
+    """The chosen phase of the PREVIOUS round for every usable PICK_PHASE row of a pack, as phase ids 1..5.
+
+    `night_loop.phase_shares` and `specialist_report` call this; without it their phase diagnostic silently returned None
+    (the call was wrapped in try/except), so a collapsed plan was invisible to the very gate built to catch it. The pack
+    stores the same `extra:my_previous_phase_*` one-hot columns as the raw chunks, so the reading is identical.
+    """
+    import ares_data
+    names = json.load(open(names_path, encoding="utf-8"))
+    mine, _ = columns(names)
+    manifest = ares_data.open_pack(directory)
+    data = ares_data.open_packed_type(directory, "PICK_PHASE", manifest)
+    obs, rounds = data["obs"], np.asarray(data["round"])
+    keep = np.asarray(data["keep"], dtype=bool)
+    out, block = [], 50_000
+    for start in range(0, len(rounds), block):
+        stop = min(start + block, len(rounds))
+        values = np.asarray(obs[start:stop], dtype=np.float32)[:, mine]
+        ok = keep[start:stop] & (rounds[start:stop] >= 2) & (values.sum(axis=1) > 0)
+        if ok.any():
+            out.append(values[ok].argmax(axis=1) + 1)
+    return np.concatenate(out).astype(np.int64) if out else np.zeros(0, dtype=np.int64)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", required=True)

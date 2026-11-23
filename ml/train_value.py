@@ -785,6 +785,9 @@ def main():
     parser.add_argument("--batch-probe", type=int, default=0,
                         help="record the loss, label mean, distinct games and AUC of the first K batches of epoch 1: the "
                              "batch-to-batch swing is how a broken shuffle shows itself")
+    parser.add_argument("--balance-outcome", action="store_true",
+                        help="keep the same number of GAMES where our seat won and lost (the owner's mix, 23/11; the "
+                             "unbalanced vs-NETWORK corpus was 70% losses and taught 'my positions lose')")
     parser.add_argument("--train-eval-games", type=int, default=200,
                         help="a RANDOM sample of this many TRAIN games evaluated as 'seen' at every epoch (the owner's "
                              "challenge 23/11: the corpus tail is ~11 games, not a sample); 0 = off")
@@ -956,7 +959,27 @@ def main():
         pool = load_pool(args.data, args.rows_per_game, rng, args.val_fraction, keep_round=True, drop_columns=drop,
                          include_afterstates=args.include_afterstates, score_columns=score_columns)
     split = pool["validation"]
-    train_count, val_count = int((~split).sum()), int(split.sum())
+    row_keep = None
+    if getattr(args, "balance_outcome", False):
+        # The owner's mix (23/11): the same number of games where OUR seat won and where it lost. The earlier
+        # vs-NETWORK corpus was 70% losses and the value learned "my positions lose" (12.5-16.8% in play); equalising the
+        # two classes at GAME level is the direct control for that bias.
+        games = pool["game"]
+        unique, first = np.unique(games, return_index=True)
+        game_outcome = pool["outcome"][first]
+        winners, losers = unique[game_outcome > 0.5], unique[game_outcome < 0.5]
+        n = min(len(winners), len(losers))
+        if n == 0:
+            raise SystemExit("--balance-outcome: one outcome class is empty")
+        pick = np.random.default_rng(args.seed + 31)
+        keep_games = np.concatenate([pick.choice(winners, n, replace=False),
+                                     pick.choice(losers, n, replace=False)])
+        row_keep = np.isin(games, keep_games)
+        split = split & row_keep
+        print(f"  balance-outcome: {n} winning + {n} losing games, {int(row_keep.sum())} rows of {len(games)} kept",
+              flush=True)
+    train_mask = ~pool["validation"] if row_keep is None else (~pool["validation"] & row_keep)
+    train_count, val_count = int(train_mask.sum()), int(split.sum())
     val = pool["obs"][split]
     y_val = pool["outcome"][split]
     if train_count < 1000 or val_count < 100:
@@ -970,8 +993,8 @@ def main():
         # this answers "what did this position turn into". Ranking candidates compares two afterstates of one position, so
         # the shift by the current score cancels and only the remaining points matter.
         target = np.clip(pool["self_score"] / args.score_scale, 0.0, 6.0).astype(np.float32)
-        print(f"  target: own final score, mean {pool['self_score'][~split].mean():.2f}, "
-              f"sd {pool['self_score'][~split].std():.2f}", flush=True)
+        print(f"  target: own final score, mean {pool['self_score'][train_mask].mean():.2f}, "
+              f"sd {pool['self_score'][train_mask].std():.2f}", flush=True)
     if args.td_bootstrap:
         # TD on the game's own score: the target of a row is the score it actually gained until the next decision plus
         # the value of that next state; the last row of a game keeps the final margin. The bootstrap values come from an
@@ -1010,7 +1033,7 @@ def main():
         has_next = nxt >= 0
         print(f"  TD targets from {args.td_bootstrap}: {int(has_next.sum())} rows with a next state, "
               f"{int((~has_next).sum())} terminal; mean {target.mean():.3f}, sd {target.std():.3f}", flush=True)
-    train_idx = np.flatnonzero(~split)
+    train_idx = np.flatnonzero(train_mask)
     stats_idx = None
     if args.stats == "random":
         # Uniform over the training rows, not over the first 200k rows of the pool: the pool is ordered by
@@ -1021,7 +1044,7 @@ def main():
     fitted = fit_value(pool["obs"], pool["outcome"], hidden=hidden, epochs=args.epochs, lr=args.lr,
                        weight_decay=args.weight_decay, batch=args.batch, seed=args.seed, device=device,
                        train_idx=train_idx, val_idx=np.flatnonzero(split),
-                       label_mean=None if args.target != "outcome" else float(pool["outcome"][~split].mean()),
+                       label_mean=None if args.target != "outcome" else float(pool["outcome"][train_mask].mean()),
                        target=target, target_kind=args.target, stats_idx=stats_idx, clip=args.clip,
                        train_eval_rows=args.train_eval_rows, train_eval_games=args.train_eval_games,
                        scale=args.scale, optimizer=args.optimizer, momentum=args.momentum,
