@@ -221,6 +221,7 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
         // never teach our policy. This is the single funnel of every non-human phase pick (old NETWORK and NETWORK_V2
         // included), and it runs BEFORE the choice is applied, so the observation is the real pre-decision state.
         if (!player.getDifficulty().isAgent()
+                && !agentDecisionService.inSearch()
                 && Boolean.parseBoolean(System.getProperty("ares.agent.logs.opponent", "false"))) {
             try {
                 com.terraforming.ares.services.agent.Decision decision =

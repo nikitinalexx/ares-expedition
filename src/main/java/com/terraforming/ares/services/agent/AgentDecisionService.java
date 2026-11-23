@@ -193,6 +193,15 @@ public class AgentDecisionService {
     }
 
     /**
+     * True while a search/rollout is running. A rollout plays HYPOTHETICAL decisions on a copy, so any recorder (the agent's
+     * and the opponent's alike) must stay silent then - otherwise the corpus fills with phantom rows of continuations the
+     * game never took (measured 19/11: 921k pending rows and 8 GB of pointless vectors).
+     */
+    public boolean inSearch() {
+        return onePlySearch.isBusy();
+    }
+
+    /**
      * Targeted heuristics of the owner's A/B (22/11), applied only to {@link com.terraforming.ares.model.PlayerDifficulty#AGENT_V2}
      * so one seat of a self-play match can have them and the other cannot (models2 is pointed at the same bundle, so the only
      * difference is the rule):
