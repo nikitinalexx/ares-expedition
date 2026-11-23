@@ -48,6 +48,9 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
     private final AiCardValidationService aiCardValidationService;
     private final Network2PickPhaseService network2PickPhaseService;
     private final com.terraforming.ares.services.agent.AgentDecisionService agentDecisionService;
+    /** Records the phase decision of a NON-agent seat (NETWORK / NETWORK_V2) into the same corpus (owner, 23/11). */
+    private final com.terraforming.ares.services.agent.PickPhaseDecisions opponentPickPhaseDecisions;
+    private final com.terraforming.ares.services.agent.DecisionLogs opponentDecisionLogs;
 
     @Override
     public TurnType getType() {
@@ -57,7 +60,7 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
     @Override
     public boolean processTurn(MarsGame game, Player player) {
         if (player.getDifficulty().isAgent()) {
-            submit(player, agentDecisionService.pickPhase(game, player));
+            submit(game, player, agentDecisionService.pickPhase(game, player));
             return true;
         }
         if (player.getDifficulty().EXPERIMENTAL_TURN == AiExperimentalTurn.EXPERIMENT) {
@@ -78,7 +81,7 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
                     return value + 1;
                 });
             }
-            submit(player, phaseId);
+            submit(game, player, phaseId);
             return true;
         }
 
@@ -202,7 +205,7 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
             });
         }
 
-        submit(player, chosenPhase);
+        submit(game, player, chosenPhase);
 
         return true;
     }
@@ -212,8 +215,30 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
      * so it is the wrong funnel for counting). {@link com.terraforming.ares.services.PhaseCensus} is off unless
      * {@code --mode phasedist} turns it on.
      */
-    private void submit(Player player, int phaseId) {
+    private void submit(MarsGame game, Player player, int phaseId) {
         com.terraforming.ares.services.PhaseCensus.record(player, player.getPreviousChosenPhase(), phaseId);
+        // The owner's mix (23/11): the agent corpus only contained the AGENT seat, so a phase plan of the OPPONENT could
+        // never teach our policy. This is the single funnel of every non-human phase pick (old NETWORK and NETWORK_V2
+        // included), and it runs BEFORE the choice is applied, so the observation is the real pre-decision state.
+        if (!player.getDifficulty().isAgent()
+                && Boolean.parseBoolean(System.getProperty("ares.agent.logs.opponent", "false"))) {
+            try {
+                com.terraforming.ares.services.agent.Decision decision =
+                        opponentPickPhaseDecisions.build(game, player);
+                int index = -1;
+                for (int i = 0; i < decision.candidates().size(); i++) {
+                    if (decision.candidates().get(i).id() == phaseId) {
+                        index = i;
+                        break;
+                    }
+                }
+                if (index >= 0) {
+                    opponentDecisionLogs.record(game, player, decision, index);
+                }
+            } catch (RuntimeException ignored) {
+                // a diagnostic must never stop a game
+            }
+        }
         aiTurnService.choosePhaseTurn(player, phaseId);
     }
 
