@@ -123,3 +123,15 @@ critics retrained on the champion's own balanced corpus fixed half of that (+9.7
 Rule: the search compares candidates inside ONE state, where a state-wide bias cancels; what drives play is the ranking, not the level. Fix calibration where the
 level is used - a displayed probability, a gate, a cross-state plan decision - and never trade ranking quality for it. The 26% the owner saw is a sigmoid of a
 margin, not a probability: a display issue at least, and never evidence that the moves were wrong.
+
+## 11. A first failure is a diagnosis, not a verdict (owner, 24/11)
+
+The owner's instruction, and it is a rule: when something does not work on the first try, do not throw it away as "does not work".
+Ask what exactly failed - the setup, the scale, the labels, the code path, a wrong unit - and what change would make it work. A
+theoretical argument that it should work is a reason to look for the mistake, not to abandon the line.
+
+Measured examples on both sides. The first policy-only throughput was 2.0 games/s, which looked like a closed door; the diagnosis
+found the row log (a 4x term) and the encoder (0.6 s of CPU per game), and the same path gives 10 games/s = ~864k games/day
+(rows 135/136). In contrast, "train against NETWORK" failed for a real reason - the label skew when we win ~7% of those games
+(rows 86/132) - which a different row selection or a curriculum can address; the idea is not wrong in principle, the data slice
+was. The difference matters: a real mechanism points at the fix, a first bad number usually does not.
