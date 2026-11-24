@@ -38,8 +38,21 @@ public class Network2PickPhaseService {
     private final SpecialEffectsService specialEffectsService;
 
     public int pickPhase(MarsGame game, Player player) {
+        if (FORCE_PHASE > 0
+                && (player.getPreviousChosenPhase() == null || player.getPreviousChosenPhase() != FORCE_PHASE)) {
+            return FORCE_PHASE;
+        }
         return pickPhaseNoExploration(game, player);
     }
+
+    /**
+     * The phase specialist switch (owner's dynamic player, 24/11): {@code -Dares.nn.forcePhase=N} takes phase N
+     * whenever the rules allow it (never the same phase twice in a row) and falls back to the value elsewhere. It is a
+     * data-generation switch, not a playing style: it lets a specialist corpus hold a real share of the plan it must
+     * learn, so the value sees what that plan's games look like. A phase-3 corpus at the ordinary 10-12% has too few
+     * blue decisions to learn from.
+     */
+    private static final int FORCE_PHASE = Integer.getInteger("ares.nn.forcePhase", 0);
 
     public int pickPhaseNoExploration(MarsGame game, Player player) {
         Map<Integer, Double> allPhases = new HashMap<>(ALL_PHASES);

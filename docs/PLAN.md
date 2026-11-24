@@ -211,3 +211,28 @@ decisions of the champion.
 * What each outcome means: high agreement and a small advantage -> the champion is already one-step-optimal at the phase pick, and the search has no
   headroom there (the review's C1 holds, and the plan must look elsewhere); low agreement and a positive advantage -> there are decisions where the value
   is wrong in a way the game's own outcome sees, and that is the first measured target for a better value or a better label.
+
+## The dynamic player (24/11): two specialists and an opening gate
+
+The owner's goal is not "a better NETWORK" but one player that can play **both** plans and chooses by the opening: several good blue cards -> phase 3,
+otherwise phases 1/2. The traps we already measured (ledger 108-115) say the choice cannot be a per-round phase head: it learns the opponent's plan from
+the opponent's state, and transplanting a plan onto a value trained for another plan keeps the costume but loses the competence (3.15%).
+
+What works, as measured: the **seed + practice loop** (rows 126-128). A random-cohort value (batch 64, lr 1e-3, early validation) beats RANDOM 86-91% and
+SMART 24-31%; five thousand self-play games of its own value plus a warm-start fine-tune lift it by +2.8 to +10.6 against SMART, and in a head-to-head
+round robin the practiced values dominate their raw seeds (mean score 0.59 against 0.42-0.52). The seeds differ in the card/scorecard channels, not the
+phase share, and the practice amplifies those differences.
+
+The dynamic player therefore needs three pieces, in this order:
+
+1. **A phase-3 specialist** — the missing competence. The value must be trained on games where phase 3 is actually played (`-Dares.nn.forcePhase=3`,
+   which takes phase 3 whenever the rules allow it and falls back to the value otherwise), because at the ordinary 10-12% share the corpus holds too few
+   blue decisions. Health panel: phasedist (phase-3 share must rise), cardaudit (win% on the blue carriers must rise towards SMART's), and only then the
+   win rates.
+2. **A phase-1/2 specialist** — already the practiced seed line (it plays phases 1/2 in ~70% of the picks); the practice loop keeps improving it.
+3. **A gate on the opening hand**, not on the round. The gate's own data is the two specialists' games: for each opening hand and the plan that was
+   played, the outcome. A small model (hand features -> which plan's expected score is higher) picks the plan for the whole game; the specialist's value
+   then plays it. The gate must be trained and measured after the specialists exist, because the population corpus (rows 108/112) had a plan code only
+   nudged onto one policy, and its opening x plan interaction was a couple of points, i.e. no usable signal.
+
+The order matters: competence first, gate second. A gate over two incompetent plans measures only which costume is cheaper.
