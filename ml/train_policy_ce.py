@@ -212,6 +212,10 @@ def main():
     parser.add_argument("--rows-per-game", type=int, default=8)
     parser.add_argument("--max-chunks-per-type", type=int, default=10,
                         help="a subset of the chunks keeps the candidate tensors (N x K x features) in RAM")
+    parser.add_argument("--lr-per-type", default="",
+                        help="TYPE:lr,... overrides --lr for those decision types. The phase head moves far more per step "
+                             "than BUILD_CARD at the same lr (measured 25/11: KL 0.375 vs 0.006 at 1e-5), so the step "
+                             "must be per type")
     parser.add_argument("--anchor", default="",
                         help="bundle to hold the model close to (the parent). With --anchor-weight > 0 the loss adds a "
                              "distillation term to the anchor's distribution, so a latent-plan run cannot drift the base "
@@ -409,6 +413,15 @@ def main():
         return schema["observationLayout"].split("; candidate=")[0]
 
     optimizers = {d: torch.optim.Adam(models[d].parameters(), lr=args.lr) for d in models}
+    per_type_lr = {}
+    for item in (args.lr_per_type or "").split(","):
+        if ":" in item:
+            t, v = item.split(":", 1)
+            per_type_lr[t.strip().upper()] = float(v)
+    for d in list(optimizers):
+        if d in per_type_lr:
+            optimizers[d] = torch.optim.Adam(models[d].parameters(), lr=per_type_lr[d])
+            print(f"{d}: lr {per_type_lr[d]} (per type)")
     rng = np.random.default_rng(args.seed)
 
     advantage = None
@@ -502,6 +515,8 @@ def main():
                 pulse_ent = -(p_new * torch.log(p_new + 1e-9)).sum(dim=1).mean()
                 pulse_adv_std = raw_weight.std()
                 pulse_adv_mean = raw_weight.mean()
+                top2 = torch.topk(p_new, k=2, dim=1).values
+                pulse_margin = (top2[:, 0] - top2[:, 1]).mean()
                 # Drift is measured on pi_new/pi_old, NOT on pi/b: the behaviour ratio carries the 35% uniform
                 # exploration offset (a greedy action has b = 0.65 + 0.35/K), so a symmetric +-eps clip on it would flag
                 # most rows even when the policy barely moved (measured 25/11: clip_frac 0.66 at KL 0.002).
@@ -513,7 +528,7 @@ def main():
                     "kl": float(pulse_kl), "drift_frac": float(pulse_clip_frac),
                     "adv_mean": float(pulse_adv_mean), "adv_std": float(pulse_adv_std),
                     "adv_snr": float(pulse_adv_mean.abs() / (pulse_adv_std + 1e-6)),
-                    "entropy": float(pulse_ent),
+                    "entropy": float(pulse_ent), "margin": float(pulse_margin),
                 }
             # The policy-gradient step stays the behaviour-corrected REINFORCE (pi/b), with the KL and the drift fraction
             # printed as the batch-size pulse. A PPO clip is not applied to pi/b - the exploration mixture makes that ratio
