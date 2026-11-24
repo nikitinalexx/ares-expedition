@@ -4,6 +4,39 @@
 > `docs/METHOD.md`; the outside review and its verification are in `docs/reviews/`.** This file is the long history (sessions, repairs, file map,
 > commands). Where this file and the ledger disagree, the ledger wins, because every row there carries its measurement.
 
+## 24/11 night: what moved and what closed (ledger rows 99-120)
+
+The night attacked the owner's question — "can a 50/50 agent/NETWORK mix make a player that plays half of each, and can it beat
+NETWORK" — with five separate measurements and the instrumentation they needed.
+
+* **The `seen` diagnostic was wrong and is fixed.** `tr[-4096:]` was the corpus tail (the last ~11 games), not a sample; its AUC
+  0.99 has an effective sample of 11 outcomes (sd 0.047 against 0.011 for 200 games, row 99). The trainers now default to
+  `--train-eval-games 200`; `--train-eval-rows` is the explicit `seen_tail`. `phase_mix.mix_from_pack` — called by
+  `night_loop`/`specialist_report` — did not exist, so the phase-collapse gate was silently blind (row 108); implemented.
+* **Regularisation is model-specific.** The owner's 0.5/0.2 schedule halves the agent critic's late-epoch collapse (row 101) and
+  the wide input does nothing (row 103), but on the NETWORK_V2 value the same schedule is **5.5 points WORSE in play** than no
+  dropout (row 120: 30.75 against 36.3, and its best val is worse too). Do not carry it to NETWORK_V2 without a play measurement.
+* **The agent line is ~38, not 42.** The 41.95% "ensemble" was a 3-sigma outlier: six 1 000-game runs of the same configuration
+  give **38.07 sd 1.53** (row 107). Robust: policy alone 28.2, a critic in the search +10 (row 100); margin ≈ outcome inside the
+  run-to-run spread.
+* **The phase is the policy's, not the critic's.** The critic picking the phase collapses to 9.4% (row 102); the phase playout is
+  neutral on NETWORK (row 106); the owner's phase rules do not transfer (+0.8/+1.7, row 105).
+* **The 50/50 style mix, in every partial form, is a negative.** Balanced AGENT-vs-NETWORK value 26.55 against 33.9 natural, both
+  below 38.07 (row 110); a phase head trained on both seats 36.9 with the same 2-3 plan (row 115); a NETWORK phase-head transplant
+  behaviourally exact (33/45/0/21) and **3.15%** (row 113); phase+cards 4.05, +payment 4.25, +corporation/mulligan/blue **4.95**
+  (rows 116-118). The style is the WHOLE decision set and, at play, NETWORK's value/projections — not a few heads on an agent frame.
+* **The instrument that now exists** (row 119): `-Dares.agent.logs.opponent=true` records the non-agent seat's PICK_PHASE,
+  BUILD_CARD, BUILD_PAYMENT, BUILD_INPUT, PICK_CORPORATION, MULLIGAN and PERFORM_BLUE_ACTION into the same corpus with `seat=2`,
+  rollouts excluded (`OnePlySearch.anySearch()`). Not yet: DRAFT_CARDS, BLUE_INPUT, STANDARD_ACTION, DISCARD/SELL,
+  COLLECT_INCOME, UNMI.
+* **Plan codes diversify the corpus and do not transfer.** The planRandom policy plays different plans per game and scores the
+  same as code 0 (35.1 against 34.4, row 112); the plan-code corpus's phase 1 is 13.4% against 0.5% (row 108), but the code-0
+  player keeps 2-3.
+
+Open, in order: the owner's 50k run (dropout 0.3/WD 0.002 — the local 20k A/B warns that dropout hurts NETWORK_V2; a clean play
+measurement decides); a FULL opponent clone (the remaining heads) if the imitation line is to be finished, with an expected
+ceiling near NETWORK itself; the agent's 38 and the NETWORK_V2 champion 43.78 remain the two players to beat.
+
 ## 20/11 evening: the lever is practice, not plans (read this before anything else)
 
 The day ended with a measured, reproducible improvement and a corrected diagnosis:
