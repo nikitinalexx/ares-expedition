@@ -42,7 +42,8 @@ public class NNService {
      * `advanced_ai` branch share one architecture, so they are interchangeable - verified against every zip's configuration.json).
      */
     private static final String FIRST_MODEL = modelName();
-    private static final String SECOND_MODEL = FIRST_MODEL;
+    // The head-to-head A/B: NETWORK_V2_B plays this one, NETWORK_V2 plays FIRST_MODEL.
+    private static final String SECOND_MODEL = System.getProperty("ares.nn.model2", FIRST_MODEL);
 
     static final String DEFAULT_MODEL = "iter4_epoch_2_93.zip";
 
@@ -138,7 +139,11 @@ public class NNService {
     }
 
     public List<Prediction> predictBatch(List<float[]> featuresBatch, Player player) {
-        return predictBatch(featuresBatch, player.isFirstBot() ? ModelType.FIRST : ModelType.SECOND);
+        // The A/B is per DIFFICULTY, not per seat: NETWORK_V2 vs NETWORK_V2_B stay the same players when the seats swap,
+        // and only the value-file differs (see PlayerDifficulty.NETWORK_V2_B).
+        ModelType type = player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.NETWORK_V2_B
+                ? ModelType.SECOND : ModelType.FIRST;
+        return predictBatch(featuresBatch, type);
     }
 
     /**

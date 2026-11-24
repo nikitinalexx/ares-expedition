@@ -83,6 +83,18 @@ public enum PlayerDifficulty {
             AiTurnChoice.RANDOM,
             AiTurnChoice.RANDOM,
             AiExperimentalTurn.EXPERIMENT
+            ),
+    /**
+     * The same player as {@link #NETWORK_V2}, but the value comes from {@code -Dares.nn.model2}: the head-to-head A/B
+     * between two trained values on identical behaviour (the owner's seed comparison, 24/11).
+     */
+    NETWORK_V2_B(
+            AiCardsChoice.RANDOM,
+            AiTurnChoice.RANDOM,
+            AiTurnChoice.RANDOM,
+            AiTurnChoice.RANDOM,
+            AiTurnChoice.RANDOM,
+            AiExperimentalTurn.EXPERIMENT
             )
     ;
 
