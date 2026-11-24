@@ -42,8 +42,15 @@ public class Network2PickPhaseService {
                 && (player.getPreviousChosenPhase() == null || player.getPreviousChosenPhase() != FORCE_PHASE)) {
             return FORCE_PHASE;
         }
+        // Corpus exploration (AGENTS.md: a self-play corpus must visit states the greedy policy does not). Generation
+        // only; play stays greedy unless the property is set.
+        if (PHASE_EXPLORATION) {
+            return choosePhaseWithExploration(game, player);
+        }
         return pickPhaseNoExploration(game, player);
     }
+
+    private static final boolean PHASE_EXPLORATION = Boolean.getBoolean("ares.nn.phaseExploration");
 
     /**
      * The phase specialist switch (owner's dynamic player, 24/11): {@code -Dares.nn.forcePhase=N} takes phase N
