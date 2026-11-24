@@ -160,6 +160,10 @@ def main():
                         help="validate every N optimizer steps inside an epoch (0 = only at the epoch end). A dense corpus "
                              "has ~415 rows per game with one label, so it memorises games long before an epoch of 65 000 "
                              "steps ends; without this the best checkpoint is never seen")
+    parser.add_argument("--target", choices=("outcome", "margin"), default="outcome",
+                        help="outcome: BCE on the 0/1/0.5 labels; margin: MSE on the margin/20 labels written by "
+                             "-Dares.netdata.label=margin (the agent critic with margin beats outcome by +3.1 at 10k, "
+                             "ledger 123)")
     parser.add_argument("--dropout", type=float, default=0.0,
                         help="dropout on the hidden activations, train-time only (no parameters, the export is unchanged)")
     parser.add_argument("--dropout-first", type=float, default=-1.0,
@@ -279,7 +283,8 @@ def main():
         opt = torch.optim.SGD(model.parameters(), lr=args.lr, momentum=args.momentum, weight_decay=args.weight_decay)
     else:
         opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
-    loss_fn = nn.BCEWithLogitsLoss()
+    regression = args.target == "margin"
+    loss_fn = nn.MSELoss() if regression else nn.BCEWithLogitsLoss()
     best_val = float("inf")
     best_state = None
 
@@ -298,7 +303,7 @@ def main():
             order_ = torch.argsort(logit)
             ranks = torch.empty_like(order_)
             ranks[order_] = torch.arange(len(order_), device=device)
-            pos = vy > 0.5
+            pos = vy > 0 if regression else vy > 0.5
             area = float((ranks[pos].float().mean() - (pos.sum() - 1) / 2) / max(int((~pos).sum()), 1))
         return value, area
 

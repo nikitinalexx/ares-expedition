@@ -133,6 +133,10 @@ public class NetDataWriter {
         int first = winPointsService.countWinPoints(players.get(0), game);
         int second = winPointsService.countWinPoints(players.get(1), game);
         float outcome = first == second ? 0.5f : (first > second ? 1f : 0f);
+        // The owner's margin target (24/11): the agent critic with margin/20 beats outcome by +3.1 points at 10 000 games
+        // (ledger 123). The NETWORK_V2 corpus still carried 0/1 labels; -Dares.netdata.label=margin writes the same
+        // margin/20 into the same float16 label slot, so one format serves both targets.
+        boolean marginLabels = "margin".equalsIgnoreCase(System.getProperty("ares.netdata.label", "outcome"));
         try {
             synchronized (fileLock) {
                 if (binary()) {
@@ -153,7 +157,9 @@ public class NetDataWriter {
                         }
                     }
                     for (int i = 0; i < 2; i++) {
-                        float label = outcome == 0.5f ? 0.5f : (i == 0 ? outcome : 1f - outcome);
+                        float label = marginLabels
+                                ? Math.max(-3f, Math.min(3f, (i == 0 ? first - second : second - first) / 20f))
+                                : (outcome == 0.5f ? 0.5f : (i == 0 ? outcome : 1f - outcome));
                         for (FloatArrayWrapper state : slots.get(i)) {
                             float[] data = state.data();
                             if (binaryRow == null) {
@@ -175,7 +181,9 @@ public class NetDataWriter {
                             StandardOpenOption.CREATE, StandardOpenOption.APPEND);
                 }
                 for (int i = 0; i < 2; i++) {
-                    float label = outcome == 0.5f ? 0.5f : (i == 0 ? outcome : 1f - outcome);
+                    float label = marginLabels
+                            ? Math.max(-3f, Math.min(3f, (i == 0 ? first - second : second - first) / 20f))
+                            : (outcome == 0.5f ? 0.5f : (i == 0 ? outcome : 1f - outcome));
                     for (FloatArrayWrapper state : slots.get(i)) {
                         StringBuilder line = new StringBuilder();
                         line.append(gameId == null ? 0L : gameId).append(',');
