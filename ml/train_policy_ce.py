@@ -28,6 +28,8 @@ import ares_data  # noqa: E402
 from phase_model import export_from_arrays, load_exported, model_hash  # noqa: E402
 
 CLIP = 5.0
+# Per-type metrics of the last PG update (KL, clip fraction, advantage SNR, entropy), see the --ppo-clip argument.
+PG_PULSE = {}
 CATEGORICAL = ["BLUE_INPUT", "BUILD_CARD", "BUILD_INPUT", "BUILD_PAYMENT", "DISCARD_CARDS", "DRAFT_CARDS",
                "MULLIGAN", "PERFORM_BLUE_ACTION", "PICK_CORPORATION", "PICK_PHASE", "SELL_CARDS",
                "SELL_CARDS_LAST_ROUND", "STANDARD_ACTION", "UNMI_RT"]
@@ -262,6 +264,10 @@ def main():
                              "cross-entropy. `0,0` restores the old unbounded behaviour (not recommended)")
     parser.add_argument("--max-ratio", type=float, default=20.0,
                         help="cap of the importance ratio, so one confident wrong row cannot dominate a batch")
+    parser.add_argument("--ppo-clip", type=float, default=0.2,
+                        help="drift threshold for the pulse: the fraction of rows where pi_new/pi_old is outside "
+                             "[1-e, 1+e]. It does NOT change the loss (the step stays the behaviour-corrected REINFORCE); "
+                             "it measures how far this batch pushed the policy")
     parser.add_argument("--min-outcome", type=float, default=0.0,
                         help="train only on rows of games with at least this outcome (0.5 = wins only): behaviour cloning "
                              "from successes instead of from the average of all games")
@@ -482,11 +488,40 @@ def main():
                 k = count.float()
                 behaviour = torch.where(chosen == greedy, (1.0 - q) + q / k, torch.full_like(k, q) / k)
                 weight = advantage_of(obs, outcome, margin)
+                raw_weight = weight.detach()
                 if args.adv_normalize:
                     weight = (weight - weight.mean()) / (weight.std() + 1e-6)
                 weight = weight.clamp(low_weight, high_weight)
             ratio = (torch.exp(taken) / behaviour).clamp(max=args.max_ratio)
-            return -(weight * ratio * taken).mean()
+            # The pulse of the update (owner, 25/11): is the batch sized right? KL(old||new), how many ratios the PPO
+            # clip would touch, the advantage signal-to-noise, and the policy's entropy on the legal menu.
+            with torch.no_grad():
+                p_new = torch.softmax(logits.masked_fill(~mask, -1e9), dim=1)
+                p_old = torch.softmax(old_logits, dim=1)
+                pulse_kl = (p_new * (torch.log(p_new + 1e-9) - torch.log(p_old + 1e-9))).sum(dim=1).mean()
+                pulse_ent = -(p_new * torch.log(p_new + 1e-9)).sum(dim=1).mean()
+                pulse_adv_std = raw_weight.std()
+                pulse_adv_mean = raw_weight.mean()
+                # Drift is measured on pi_new/pi_old, NOT on pi/b: the behaviour ratio carries the 35% uniform
+                # exploration offset (a greedy action has b = 0.65 + 0.35/K), so a symmetric +-eps clip on it would flag
+                # most rows even when the policy barely moved (measured 25/11: clip_frac 0.66 at KL 0.002).
+                old_log_pi = torch.log_softmax(old_logits, dim=1)
+                old_taken = old_log_pi.gather(1, chosen.unsqueeze(1)).squeeze(1)
+                drift = torch.exp(taken - old_taken)
+                pulse_clip_frac = ((drift < 1 - args.ppo_clip) | (drift > 1 + args.ppo_clip)).float().mean()
+                PG_PULSE[decision] = {
+                    "kl": float(pulse_kl), "drift_frac": float(pulse_clip_frac),
+                    "adv_mean": float(pulse_adv_mean), "adv_std": float(pulse_adv_std),
+                    "adv_snr": float(pulse_adv_mean.abs() / (pulse_adv_std + 1e-6)),
+                    "entropy": float(pulse_ent),
+                }
+            # The policy-gradient step stays the behaviour-corrected REINFORCE (pi/b), with the KL and the drift fraction
+            # printed as the batch-size pulse. A PPO clip is not applied to pi/b - the exploration mixture makes that ratio
+            # asymmetric around 1 - it belongs on pi_new/pi_old, which is what the drift column reports.
+            loss = -(weight * ratio * taken).mean()
+            if args.entropy > 0:
+                loss = loss - args.entropy * pulse_ent
+            return loss
         ce = nn.functional.cross_entropy(logits, chosen.clamp(max=cands.shape[1] - 1), reduction="none")
         if args.entropy > 0:
             # Entropy of the policy over the legal candidates only (padding is -1e9, so its probability is ~0 and it does not
@@ -556,7 +591,7 @@ def main():
                     total += len(obs)
             history.append({"epoch": epoch, "type": decision, "train_loss": running / max(seen, 1),
                             "val_loss": val_loss / max(total, 1), "top1": correct / max(total, 1),
-                            "top3": top3 / max(total, 1)})
+                            "top3": top3 / max(total, 1), "pulse": PG_PULSE.get(decision)})
             print(json.dumps({k: (round(v, 4) if isinstance(v, float) else v) for k, v in history[-1].items()}),
                   flush=True)
 

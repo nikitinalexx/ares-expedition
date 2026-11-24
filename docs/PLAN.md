@@ -302,3 +302,16 @@ why the per-20k number is a guard, not a conclusion.
 If the curve stays flat: diagnose in this order - (a) advantage signal (correlation of A = outcome - V with the chosen action's
 later value), (b) baseline calibration on the current policy's states, (c) exploration share q and entropy, (d) lr/KL. Each is a
 one-variable run on the same corpus, not a new campaign.
+
+### Strength and breadth are two axes, not one (owner, 25/11)
+
+The health panel catches **degeneracy** (never building, one phase, standard projects instead of cards); it must not become a
+"balance" quota. A single plan may genuinely be the strongest, and if the measured curve says so, that is a finding: keep that
+model as a checkpoint and as a benchmark, do not delete it for the sake of variety.
+
+The owner's goal is the other axis: a player that can execute phases 1/2 **and** 3 and picks by the opening. So every strong
+model is reported on two numbers - strength (head-to-head, SMART, NETWORK at milestones) and breadth (phase mix, cards built, how
+it does when the plan is forced on/off) - and the flexible player is compared against **the best specialist**, not against an
+average. A flexible player that is 5 points weaker than the best specialist may still be the right product; a "balanced" player
+that is 20 points weaker is not. Keep the specialist checkpoints (history) either way, and do not force diversity into the policy
+gradient: breadth comes from the plan portfolio and the gate, not from a penalty on the strongest line.
