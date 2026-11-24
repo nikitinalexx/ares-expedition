@@ -246,7 +246,7 @@ public class BuildInputDecisions {
         return marsUniversitySlot(player, card, input);
     }
 
-    void apply(Map<Integer, List<Integer>> input, BuildInputChoice choice, Card card) {
+    public void apply(Map<Integer, List<Integer>> input, BuildInputChoice choice, Card card) {
         switch (choice.kind()) {
             case KIND_PHASE -> {
                 List<Integer> upgrades = new ArrayList<>(input.getOrDefault(InputFlag.PHASE_UPGRADE_CARD.getId(), List.of()));

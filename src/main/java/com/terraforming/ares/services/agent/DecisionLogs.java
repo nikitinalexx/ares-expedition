@@ -41,7 +41,8 @@ public class DecisionLogs {
     private static final int WRITE_QUEUE_CAPACITY = 256;
     private static final Object STOP = new Object();
 
-    private record Pending(String playerUuid, Decision decision, int chosen, int round, int step, float[] scores) {
+    private record Pending(String playerUuid, Decision decision, int chosen, int round, int step, float[] scores,
+                           boolean opponent) {
     }
 
     private static final class Buffer {
@@ -316,6 +317,15 @@ public class DecisionLogs {
     }
 
     public void record(MarsGame game, Player player, Decision decision, int chosen) {
+        record(game, player, decision, chosen, false);
+    }
+
+    /**
+     * @param opponent true for a decision of a NON-agent seat (the corpus's `seat` becomes 2): the owner's style mix
+     *                 needs to isolate the opponent's plan rows from the agent's (23/11). The outcome label stays the
+     *                 opponent's own, so the rows are honest value rows too.
+     */
+    public void record(MarsGame game, Player player, Decision decision, int chosen, boolean opponent) {
         if (directory == null) {
             return;
         }
@@ -325,7 +335,7 @@ public class DecisionLogs {
         float[] scores = SearchScores.take(decision);
         synchronized (buffer) {
             int step = buffer.steps.merge(player.getUuid(), 1, Integer::sum) - 1;
-            buffer.list.add(new Pending(player.getUuid(), decision, chosen, game.getTurns(), step, scores));
+            buffer.list.add(new Pending(player.getUuid(), decision, chosen, game.getTurns(), step, scores, opponent));
         }
     }
 
@@ -392,7 +402,8 @@ public class DecisionLogs {
             DecisionFile.Schema schema = new DecisionFile.Schema(d.type(), d.observation().length,
                     d.type().maxCandidates(), d.candidates().getFirst().features().length, d.type().observationLayout());
             DecisionFile.Row row = new DecisionFile.Row(d.observation(), ids.length, ids, features, p.chosen(),
-                    players.indexOf(me), me.getDifficulty().agentContext(), p.round(), outcome, myPoints - otherPoints, gameId, p.step());
+                    p.opponent() ? 2 : players.indexOf(me), me.getDifficulty().agentContext(), p.round(), outcome,
+                    myPoints - otherPoints, gameId, p.step());
             encoded.add(new EncodedRow(d.type(), schema.obsSize(), schema.maxCandidates(), schema.candidateFeatures(),
                     schema.observationLayout(), DecisionFile.encodeRow(schema, row)));
             if (p.scores() != null && p.scores().length == ids.length) {

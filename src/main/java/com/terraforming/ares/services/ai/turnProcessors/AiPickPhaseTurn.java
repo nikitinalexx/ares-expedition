@@ -234,7 +234,7 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
                     }
                 }
                 if (index >= 0) {
-                    opponentDecisionLogs.record(game, player, decision, index);
+                    opponentDecisionLogs.record(game, player, decision, index, true);
                 }
             } catch (RuntimeException ignored) {
                 // a diagnostic must never stop a game
