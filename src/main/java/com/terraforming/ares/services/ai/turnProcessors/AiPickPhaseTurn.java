@@ -48,6 +48,8 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
     private final AiCardValidationService aiCardValidationService;
     private final Network2PickPhaseService network2PickPhaseService;
     private final com.terraforming.ares.services.agent.AgentDecisionService agentDecisionService;
+    /** The activatable-card count of the owner's phase-3 gate (24/11), the same test the agent heuristics use. */
+    private final com.terraforming.ares.services.agent.BlueInputDecisions blueInputDecisions;
     /** Records the phase decision of a NON-agent seat (NETWORK / NETWORK_V2) into the same corpus (owner, 23/11). */
     private final com.terraforming.ares.services.agent.PickPhaseDecisions opponentPickPhaseDecisions;
     private final com.terraforming.ares.services.agent.DecisionLogs opponentDecisionLogs;
@@ -138,6 +140,13 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
             }
 
             boolean phaseThreeGate = mayPlayPhaseThree(game, player).isPickPhase();
+            if (com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.applies(player)
+                    && com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.PHASE3_MIN_ACTIVE > 0
+                    && activatableCount(game, player)
+                    < com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.PHASE3_MIN_ACTIVE) {
+                // The owner's constraint (24/11): a random seat does not play phase 3 without enough activatable cards.
+                phaseThreeGate = false;
+            }
             // The game forbids the SAME phase two rounds in a row ("This phase already picked in previous round"), and
             // mayPlayPhaseThree enforces that; the exploration must respect it too or it produces failed games (measured:
             // 69 of 100 with the guard missing).
@@ -149,6 +158,12 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
             boolean phaseThreeExplore = phaseThreeNoHeuristics()
                     ? notPrevious
                     : (notPrevious && ThreadLocalRandom.current().nextDouble() < phaseThreeExploration());
+            if (com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.applies(player)
+                    && com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.PHASE3_MIN_ACTIVE > 0
+                    && activatableCount(game, player)
+                    < com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.PHASE3_MIN_ACTIVE) {
+                phaseThreeExplore = false;
+            }
             if (phaseThreeGate || phaseThreeExplore) {
                 possiblePhases.add(3);
             }
@@ -241,6 +256,17 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
             }
         }
         aiTurnService.choosePhaseTurn(player, phaseId);
+    }
+
+    private int activatableCount(MarsGame game, Player player) {
+        int count = 0;
+        for (Integer id : player.getPlayed().getCards()) {
+            Card card = cardService.getCard(id);
+            if (card != null && card.isActiveCard() && blueInputDecisions.canActivate(game, player, card)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private PhaseChoiceProjection chooseBetweenFirstAndSecondPhaseAi(MarsGame game, Player player) {

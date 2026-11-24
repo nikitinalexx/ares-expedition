@@ -153,7 +153,18 @@ public class AiRandomThirdPhaseActionProcessor {
             return Map.of();
         };
 
-        AvailableTurn availableTurn = availableTurns.get(random.nextInt(availableTurns.size()));
+        List<AvailableTurn> selectable = availableTurns;
+        if (RandomConstraints.applies(player) && RandomConstraints.SP_MIN_MC > 0
+                && player.getMc() < RandomConstraints.SP_MIN_MC) {
+            selectable = availableTurns.stream()
+                    .filter(turn -> turn.getType() != AvailableTurnType.STANDARD_PROJECT)
+                    .collect(java.util.stream.Collectors.toList());
+            if (selectable.isEmpty()) {
+                aiTurnService.skipTurn(player);
+                return true;
+            }
+        }
+        AvailableTurn availableTurn = selectable.get(random.nextInt(selectable.size()));
         switch (availableTurn.getType()) {
             case UNMI_RT -> {
                 aiTurnService.unmiRtCorporationTurn(game, player);

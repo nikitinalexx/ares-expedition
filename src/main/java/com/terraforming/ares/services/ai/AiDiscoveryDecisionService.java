@@ -176,9 +176,22 @@ public class AiDiscoveryDecisionService {
     }
 
     public int choosePhaseUpgrade(MarsGame game, Player player) {
+        // The specialist seed (owner, 24/11): this bot always upgrades ITS phase first when it is not upgraded yet.
+        int forced = com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.UPGRADE_PHASE;
+        if (forced >= 1 && forced <= 5
+                && com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.isRandom(player)
+                && player.getPhaseCards().get(forced - 1) == 0) {
+            return choosePhaseUpgrade(game, player, forced);
+        }
         switch (player.getDifficulty().PHASE_TAG_UPGRADE) {
             case RANDOM:
             case SMART:
+                if (com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.applies(player)
+                        && com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.BAN_FIRST_34
+                        && com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.isFirstUpgrade(player)) {
+                    // indices 2 and 3 are phases 3 and 4: never the FIRST upgrade of the constrained random player.
+                    return pickRandomSingleUpgrade(player, Set.of(2, 3));
+                }
                 return pickRandomSingleUpgrade(player, Set.of());
             case NETWORK:
                 List<PhaseUpgradeWithChance> bestUpgrades = findBestUpgrades(chooseBestUpdateForEachPhase(game, player, player.isFirstBot() ? 1 : 2), 1);
