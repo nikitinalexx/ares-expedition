@@ -236,3 +236,46 @@ The dynamic player therefore needs three pieces, in this order:
    nudged onto one policy, and its opening x plan interaction was a couple of points, i.e. no usable signal.
 
 The order matters: competence first, gate second. A gate over two incompetent plans measures only which costume is cheaper.
+
+## The unified plan (24/11): fast policy, advantage loop, search only as a teacher
+
+This replaces the scattered "next steps" with one dependency order. The measured facts it rests on: the seed value line saturates at
+59% vs SMART (rows 133); search allocation over a fixed value does not help and a line tree costs 0.03 games/s (rows 8/9); strong
+opponents are poison while we win ~7% of their games (rows 86/132); forcing phase 3 costs 7.2 points (row 134); NETWORK's style
+cannot be copied head by head (rows 116-118).
+
+**The target is one architecture, not three experiments.** A policy network plays every decision fast (no projections, no search);
+a value is its critic; the improvement signal is the advantage computed from game outcomes with the value as baseline; search runs
+only on a few critical decisions and only to produce better policy targets ("search as a teacher, not at inference"). Opponents
+come from a league of our own checkpoints. This is OpenAI Five's shape (policy + value, no search at play, league self-play), with
+the AZ piece added where it is affordable: distillation from a shallow search at PICK_PHASE and large builds.
+
+**Phase 0 - baseline and instrument (hours).** Measure the real policy-only throughput on the AGENT line (200-500 games, 4-12
+threads): games/s, rows per game, GB/day at a row-sampling rate. Gate: a number, not an estimate. Existing runs disagree (0.85
+games/s for the 1 000-game AGENT vs SMART compare with projections, 15-24 games/s for policy self-play), so the fast path must be
+measured with projections off and search off.
+
+**Phase 1 - the fast path (1-2 days).** Policy plays all decisions without search/projections; batched inference; target >= 50
+games/s (>= 4M games/day). Log per-type action coverage and top1 margins from the first run.
+
+**Phase 2 - the advantage loop (the core, ~1 week).** On-policy games from the current policy against a league sampler (past
+checkpoints + the seed line); GAE/advantage with the value baseline; PPO-clipped updates of policy and value from a rolling buffer
+(stream, not dumped files: 1M games is ~0.5-1.2 TB of rows); entropy/epsilon exploration; the AGENTS.md coverage gates as
+acceptance criteria. Gate: beat the 59% seed line vs SMART by a margin outside the 500-game CI, with a healthy card/phase profile.
+
+**Phase 3 - search as a teacher (1 week, after Phase 2 works).** One-ply first, then two-ply with the opponent's best reply, only
+at PICK_PHASE and large builds; the policy target is the visit distribution (or the margin softmax) of that search. This is the
+part of AlphaZero that pays here: the search improves the policy target, while inference stays fast.
+
+**Phase 4 - privileged critic / opponent predictor (parallel, optional).** The critic may see both hands during training
+(centralized training, decentralized execution); the actor stays legal, so `ObservationCompletenessTest` holds. A separate
+opponent-hand predictor head, trained with full information, feeds its prediction to the actor at play - this is how the "average
+opponent" knowledge survives when the cards are hidden. A/B: same loop with and without the privileged critic.
+
+**Phase 5 - the dynamic player (the owner's goal).** Two plan specialists (phases 1/2 and phase 3 **gated by activatable cards**,
+not forced - row 134 closes forcing), then an opening-hand gate that picks the plan for the whole game. The gate is trained on the
+specialists' games and measured head-to-head; a gate over incompetent plans measures nothing (row 108/112).
+
+**Closed lines, do not reopen without a new measurement.** Full playouts per decision; more search allocation over a fixed value;
+partial or full NETWORK clones (4-5%); NETWORK-only corpora while we lose ~93% of those games; forcing phase 3; SMART circles as a
+strength lever (row 89: 72% SMART, 30.5% NETWORK).
