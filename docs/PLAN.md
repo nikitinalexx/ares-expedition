@@ -315,3 +315,23 @@ it does when the plan is forced on/off) - and the flexible player is compared ag
 average. A flexible player that is 5 points weaker than the best specialist may still be the right product; a "balanced" player
 that is 20 points weaker is not. Keep the specialist checkpoints (history) either way, and do not force diversity into the policy
 gradient: breadth comes from the plan portfolio and the gate, not from a penalty on the strongest line.
+
+### Every decision is a target (owner, 25/11)
+
+The owner's point: a player that picks the right option in a phase-3 chain, or the right payment/input parameters, can take
+**about one extra point per phase** - roughly +7 points a game across the seven phases. So the loop must eventually cover **all
+decision types**, not just the two bootstrap heads, and the search/distillation must eventually reach every decision, not only the
+strategic ones.
+
+The scaling order is set by the per-type pulse, not by taste:
+1. **frequency x leverage**: how often the type appears, and how much its top1-vs-top2 value margin (or advantage SNR) says the
+   choice is close. A type where the value's top two candidates are always far apart needs no search; a type where they are
+   within noise is where a point per decision hides.
+2. **stability**: extend a type only when its KL at the per-type lr is in the healthy band (the phase head needed 1e-6 where
+   BUILD_CARD needed 1e-5), otherwise the step destroys the head before it can learn.
+3. **search as a teacher**: one-ply first, then two-ply, on the types whose margins are thin; the improved choice is distilled into
+   the policy so inference stays fast. The bootstrap covers PICK_PHASE and BUILD_CARD; the next candidates by leverage are
+   BUILD_PAYMENT, BUILD_INPUT, DRAFT_CARDS, BLUE_INPUT and STANDARD_ACTION.
+
+The loop's acceptance stays the same at every width: a positive slope against the frozen parent, a healthy profile (cards, phases,
+coverage), and the per-type pulse reported for every update.
