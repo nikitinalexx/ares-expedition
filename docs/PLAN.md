@@ -279,3 +279,26 @@ specialists' games and measured head-to-head; a gate over incompetent plans meas
 **Closed lines, do not reopen without a new measurement.** Full playouts per decision; more search allocation over a fixed value;
 partial or full NETWORK clones (4-5%); NETWORK-only corpora while we lose ~93% of those games; forcing phase 3; SMART circles as a
 strength lever (row 89: 72% SMART, 30.5% NETWORK).
+
+### The learning-curve protocol (owner's correction, 24/11)
+
+A 20 000-game corpus is **one gradient step of policy iteration**, not a verdict on the method. Dota-class systems ran millions of
+games per day as tens of updates per day; the strength is the **slope of the curve over many updates**, not the delta of one
+batch. (The value line improved on 5-10k corpora because it is offline supervised learning on a new distribution - a different
+animal from a policy-gradient step.)
+
+What each stage asks, and when:
+
+| stage | games | question | instrument |
+|---|---|---|---|
+| 1. correctness | 1 update (20k) | did the step do what the math says, or did it break the player? | KL(new vs old) small, entropy not collapsing, top1 stable, win rate vs the frozen parent not below ~47% (breakage guard), value AUC stable |
+| 2. signal | 5 updates (100k) | is the curve rising? | 2 000-game evaluation every 5 updates against the frozen parent and SMART (+-2.2); plot the trend, not the points |
+| 3. scaling | 20-50 updates (0.4-1M) | does the slope persist or plateau? | same schedule; hyperparameters are changed only on the curve, never to rescue one batch |
+
+So update #1 is judged only on "does it break?", update #5 on "is the slope positive?", and a plateau after ~1M games is a real
+finding about the method, not a failed batch. With 1 000-game evaluations (+-3.1) a single-update verdict is mostly noise; that is
+why the per-20k number is a guard, not a conclusion.
+
+If the curve stays flat: diagnose in this order - (a) advantage signal (correlation of A = outcome - V with the chosen action's
+later value), (b) baseline calibration on the current policy's states, (c) exploration share q and entropy, (d) lr/KL. Each is a
+one-variable run on the same corpus, not a new campaign.
