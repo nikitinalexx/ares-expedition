@@ -1677,3 +1677,15 @@ stronger base (the scaling question: does 20k beat 10k per iteration?). 2) If it
 corpora; keep the phase mix in every report. 3) Do not spend more on the critic objective or on SMART circles; a calibrated BCE
 can at most recover the 4.7 points it loses to the units, not exceed margin. 4) The owner's laptop run (50k from the same s3) is
 the independent scaling point once it uses the fixed script.
+
+## 2026-11-24, evening - the owner's benchmark rule for the seed line
+
+The owner's clarification: **SMART is the fast proxy** (NETWORK is a much-improved SMART), so a SMART scorecard is the working
+metric and NETWORK / agent games are not worth the time while the player is obviously weaker than NETWORK. The "70% vs SMART"
+figure is a guideline, not a hard gate. The earlier measured caveat stands (rows 86/89): a value can rise against SMART and fall
+against NETWORK, so the SMART number alone does not certify NETWORK strength - it is a cheap direction signal, and the NETWORK
+check happens when the SMART level approaches the champion's (75%), not every round.
+
+Training opponents: the owner allows games against the agent / NETWORK / NETWORK_V2 as DATA (row 86's poison warning is about
+the label skew when we win ~7% of them - the arm against the NETWORK_V2 champion is the safer strong opponent, the NETWORK arm is
+the direct test of that effect). Generation stays the bottleneck; each iteration is one 10-20k corpus and one warm-start pass.
