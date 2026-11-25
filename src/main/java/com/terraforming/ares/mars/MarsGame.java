@@ -216,7 +216,24 @@ public class MarsGame {
         this.id = id;
     }
 
+    /**
+     * Draw detector for the search's fairness (owner, 25/11): every draw from the unknown projects deck goes through
+     * {@link #dealCards(int)}. The search probes a candidate on the real deck, reads this mark, and only when a draw
+     * happened re-evaluates the candidate under determinized decks (the real order must not enter the score). Draw-free
+     * actions pay nothing.
+     */
+    private static final ThreadLocal<Integer> DEAL_MARK = ThreadLocal.withInitial(() -> 0);
+
+    public static int dealMark() {
+        return DEAL_MARK.get();
+    }
+
+    public static void resetDealMark() {
+        DEAL_MARK.set(0);
+    }
+
     public List<Integer> dealCards(int count) {
+        DEAL_MARK.set(DEAL_MARK.get() + 1);
         return projectsDeck.dealCards(count);
     }
 

@@ -283,6 +283,24 @@ public class OnePlySearch {
     private static final boolean BATCH =
             Boolean.parseBoolean(System.getProperty("ares.agent.search.batch", "false"));
     /**
+     * Fairness (owner, 25/11): the plain afterstate used the REAL deck order - a build that draws cards was scored with the
+     * cards the player would really get, so the search could prefer a build because it drew well ("I built and got a good
+     * card -> build"). The Determinizer exists for the horizon/playout paths; this flag applies it to the plain afterstate
+     * too (the unknown cards are shuffled among their own slots, keeping only the multiset), which is the honest evaluation
+     * of a draw taken AFTER the decision. The card critics are masked on hand identities, but the hand SUMMARY leaks the
+     * drawn card's points/income, and the hand-aware mulligan critic sees the replacements outright.
+     */
+    private static final boolean DETERMINIZE_AFTERSTATE =
+            Boolean.parseBoolean(System.getProperty("ares.agent.search.determinize", "false"));
+    /**
+     * Averaged determinizations for the plain afterstate ({@code -Dares.agent.search.determinizeSamples=N}, default 1).
+     * The owner's point (25/11): one determinized draw is not the expectation - an unlucky sample makes the search reject
+     * an action whose expected draw is positive (and a lucky one makes it accept). Every candidate is scored under the SAME
+     * N determinizations (paired), and the scores are averaged, so a build/mulligan/sell is judged by the expected value of
+     * the unknown cards instead of one realization. Cost: N times the V calls of the plain search.
+     */
+    private static final int DETERMINIZE_SAMPLES = Integer.getInteger("ares.agent.search.determinizeSamples", 1);
+    /**
      * {@code -Dares.agent.search.horizonStop=true}: score the "stop" candidate over the same horizon as the candidates
      * that act. A one-step comparison is structurally biased - an expensive action lowers V immediately (money out,
      * nothing in yet) and pays ten rounds later. Measured: 0.45 cards per game and a 1.2% build acceptance. With both
@@ -681,7 +699,7 @@ public class OnePlySearch {
             if (id == stopId) {
                 value = stopValue;
             } else {
-                Integer milli = score(game, player, id, decision.type(), baseSeed + step);
+                Integer milli = score(game, player, id, decision.type(), baseSeed + step, DETERMINIZE_AFTERSTATE);
                 if (milli == null) {
                     sum[pick] = Float.NaN;   // a candidate the engine rejects on a copy is out of the menu for good
                     continue;
@@ -1147,8 +1165,9 @@ public class OnePlySearch {
         // The stop candidate changes nothing: its afterstate is the current state, whose observation the decision
         // already carries. Everything else is built on a copy and scored by V(afterstate).
         float[] stopObs = decision.observation();
+        long seed = ThreadLocalRandom.current().nextLong();
         if (decision.type() == DecisionType.MULLIGAN) {
-            mulliganDraws.set(drawMulliganCards(game, mulliganQueued.get().size() + 1));
+            mulliganDraws.set(drawMulliganCards(game, player.getUuid(), mulliganQueued.get().size() + 1, seed));
         }
         if (junkGateTypes.contains(decision.type()) && !mulliganQueued.get().isEmpty()) {
             // "Stop" is not the current hand: when the player stops, the engine still discards the queued cards and deals
@@ -1160,7 +1179,6 @@ public class OnePlySearch {
             }
         }
         float[] scores = new float[options.size()];
-        long seed = ThreadLocalRandom.current().nextLong();
         if (judgeAudit && judgeTypes.contains(decision.type())) {
             auditEndJudge(game, player, decision, options, seed);
         }
@@ -1199,7 +1217,7 @@ public class OnePlySearch {
                 continue;
             }
             if (batch) {
-                float[][] prepared = prepare(game, player, id, decision.type(), seed);
+                float[][] prepared = prepare(game, player, id, decision.type(), seed, DETERMINIZE_AFTERSTATE);
                 if (prepared == null) {
                     scores[i] = Float.NEGATIVE_INFINITY;
                     failed++;
@@ -1210,7 +1228,50 @@ public class OnePlySearch {
                 scored++;
                 continue;
             }
-            Integer afterstate = score(game, player, id, decision.type(), seed);
+            boolean drawSensitive = DETERMINIZE_AFTERSTATE && !shuffle
+                    && !playoutTypes.contains(decision.type())
+                    && !(horizonTurns > 0 && (horizonTypes.isEmpty() || horizonTypes.contains(decision.type())))
+                    && !(phasePlayout && decision.type() == DecisionType.PICK_PHASE)
+                    && !(projectBuilds && (decision.type() == DecisionType.BUILD_CARD
+                                           || decision.type() == DecisionType.STANDARD_ACTION));
+            if (drawSensitive) {
+                MarsGame.resetDealMark();
+                Integer probe = score(game, player, id, decision.type(), seed, false);
+                boolean drew = MarsGame.dealMark() > 0;
+                if (drew) {
+                    // The action draws from the unknown deck: the probe (real order) is discarded and the candidate is
+                    // judged by the average of N determinizations, so neither the real next cards nor one lucky/unlucky
+                    // sample decide.
+                    long sum = 0;
+                    int ok = 0;
+                    int n = Math.max(1, DETERMINIZE_SAMPLES);
+                    for (int s = 0; s < n; s++) {
+                        Integer v = score(game, player, id, decision.type(),
+                                seed + (s + 1) * 0x9E3779B97F4A7C15L, true);
+                        if (v != null) {
+                            sum += v;
+                            ok++;
+                        }
+                    }
+                    if (ok == 0) {
+                        scores[i] = Float.NEGATIVE_INFINITY;
+                        failed++;
+                        continue;
+                    }
+                    scores[i] = Math.round((double) sum / ok);
+                    scored++;
+                    continue;
+                }
+                if (probe == null) {
+                    scores[i] = Float.NEGATIVE_INFINITY;
+                    failed++;
+                    continue;
+                }
+                scores[i] = probe;
+                scored++;
+                continue;
+            }
+            Integer afterstate = score(game, player, id, decision.type(), seed, DETERMINIZE_AFTERSTATE);
             if (afterstate == null) {
                 scores[i] = Float.NEGATIVE_INFINITY;
                 failed++;
@@ -1368,10 +1429,13 @@ public class OnePlySearch {
     }
 
     /** The afterstate observations of one candidate: {mine, opponent's public view or null}. */
-    private float[][] prepare(MarsGame game, Player player, int cardId, DecisionType type, long seed) {
+    private float[][] prepare(MarsGame game, Player player, int cardId, DecisionType type, long seed, boolean determinize) {
         try {
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(player.getUuid());
+            if (determinize) {
+                Determinizer.shuffle(copy, me.getUuid(), seed);
+            }
             if (!applyOn(copy, me, cardId, type, seed)) {
                 return null;
             }
@@ -1488,10 +1552,13 @@ public class OnePlySearch {
     }
 
     /** Applies one candidate to a copy and returns V(afterstate) as a logit, or null when the move is not applicable. */
-    private Integer score(MarsGame game, Player player, int cardId, DecisionType type, long seed) {
+    private Integer score(MarsGame game, Player player, int cardId, DecisionType type, long seed, boolean determinize) {
         try {
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(player.getUuid());
+            if (determinize) {
+                Determinizer.shuffle(copy, me.getUuid(), seed);
+            }
             // ONE dispatcher for both paths. The second copy of this switch was the bug found on 18/11: a type added to
             // applyOn alone (MULLIGAN) scored as "no opinion" here, so the mulligan menu answered stop in 100% of rows, and
             // UNMI_RT / COLLECT_INCOME were missing here for the same reason. The batch path was slower and is off by
@@ -1593,12 +1660,15 @@ public class OnePlySearch {
     }
 
     /** The replacement cards of this decision, drawn from a copy so the real deck is untouched. */
-    private List<Integer> drawMulliganCards(MarsGame game, int count) {
+    private List<Integer> drawMulliganCards(MarsGame game, String uuid, int count, long seed) {
         if (count <= 0) {
             return List.of();
         }
         try {
             MarsGame copy = new MarsGame(game);
+            if (DETERMINIZE_AFTERSTATE) {
+                Determinizer.shuffle(copy, uuid, seed);
+            }
             return List.copyOf(cardService.dealCards(copy, count));
         } catch (RuntimeException e) {
             return List.of();
@@ -2224,4 +2294,5 @@ public class OnePlySearch {
         }
     }
 }
+
 
