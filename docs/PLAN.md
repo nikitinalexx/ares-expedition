@@ -397,3 +397,45 @@ The order of work:
 3. **Every later loop** reports the per-type matrix and covers all types that measured positive, not a hand-picked four.
 Cost note: coverage is 4x slower per game (2.4 vs 9.4 games/s), so the corpus size for the all-type arm is 10k first; a 20k scale-up
 follows only if the direction is positive.
+
+## The release gate: a bundle is not a product until it passes compatibility (owner, 25/11)
+
+The flow failure of 25/11: a bundle trained under the **generation** configuration (search on BUILD_CARD/DRAFT, value v_pop4k, no
+pairs/playout) was measured under the same narrow configuration, called "43.18% vs NETWORK", offered to the owner as playable, and
+labelled a success - while the champion is deployed under a different triple (13 search types, the v_1118 margin ensemble, pairs,
+phasePlayout, playout). The two numbers were not comparable, and the narrow config left the phase to the policy argmax, which is
+why the player picked an empty phase 3.
+
+**The compatibility matrix.** The deployed behaviour is a function of three things: the **policy** bundle, the **value** bundle(s),
+and the **search config** (types, pairs, playout, junkGate, phasePlayout). A bundle is validated for one triple only. Changing any
+component invalidates the validation; a policy trained as the teacher's student under triple A is a *prior* under triple B, and
+nothing guarantees it covers the states/candidates B's search visits.
+
+**Pre-flight checklist (before any bundle is offered as playable).**
+1. Paths exist and load: policy heads, value model(s), phase/mulligan models; the observation hash matches the encoder.
+2. **Training triple == deployment triple** (policy was distilled/PPO-trained under the same search types and values), or a
+   compatibility test exists under the deployment triple (below).
+3. Behavioral sanity: 200 games vs RANDOM, within 5 points of the reference bundle's sanity.
+4. Deployment-config benchmark: 2 000 games vs the reference player (head-to-head) and vs NETWORK, with the CI; the number is
+   labelled with the triple.
+5. Profile: phase mix and cards per game; no empty phase 3, no one-phase collapse; the mix is reported, not ignored.
+6. Only then the bundle is called playable; the owner gets the path, the exact properties, and the numbers with CIs.
+
+**A-to-Z for a candidate:** (a) define the deployment triple from the reference player; (b) train the policy under that triple
+(or prove compatibility); (c) sanity vs RANDOM; (d) head-to-head vs the reference under the triple; (e) NETWORK benchmark under the
+triple; (f) profile; (g) only then ship. Any failure returns to (b) with a diagnosis, not to the owner.
+
+## The repeat-error register (permanent checks)
+
+| error we kept repeating | symptom | permanent check |
+|---|---|---|
+| wrong reference | "success" vs the agent baseline while the champion is stronger | every comparison names the reference and its own CI; the champion is the bar |
+| config mismatch | policy-only number vs search-everywhere champion; empty phase 3 | release gate steps 2 and 4: the training triple must equal the deployment triple |
+| closing a mechanism by my implementation | "PG neutral", "phase search useless", "coverage does not pay" | METHOD-14 triage before any negative row |
+| no bundle sanity | 68% vs RANDOM bundle ran for three cycles | 200-game sanity before the head-to-head (METHOD 15) |
+| success on a small sample | 52.5% on 20 games quoted as a result | no number without its CI and sample size; 2 000 games minimum for a product claim |
+| deleting evidence | 20k corpora deleted, lr sweep forced a regeneration | corpora stay until the step is validated (PLAN, disk hygiene) |
+| hand rules replacing learning | the phase-3 K-card gate | the owner's rule: no patch for a learnable decision; fix the mechanism (value projection) |
+
+The register is the point: each row is a mistake that already cost days; the check is what makes the next occurrence visible before
+the owner has to see it.
