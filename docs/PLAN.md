@@ -377,6 +377,11 @@ mechanism that prevents the repeat is `tools/disk_audit.ps1`:
 Cadence: run the audit at **every timer wake** and before every long run; delete the loop's corpora right after training (they live
 on C: for speed, ~30-40 GB peak). This is now part of the standing plan, not a reaction to a full disk.
 
+**Corpora are evidence (owner, 25/11).** The loop used to delete each corpus right after training, which destroyed the full 20k
+corpora of cycles 1-3 and forced a regeneration when the lr sweep needed the SAME corpus - the one-variable rule broke and the
+partial leftover confounded the attribution. Rule: the corpus of the current step stays until that step is validated (or packed
+with `ml/pack_dataset.py` and the raw chunks dropped); only superseded corpora are deleted, two steps behind.
+
 ### Full decision coverage (owner, 25/11)
 
 The teacher matrix (row 145) over 13 types: the search changes **90% of discards, 70% of last-round sells, 61% of mulligans, 52%
