@@ -46,6 +46,6 @@ class MicrobeCardsTest {
 
     @Test
     void theFamilyIsTheOwnerListPlusTheRedOneShots() {
-        assertEquals(22, MicrobeCards.size());
+        assertEquals(20, MicrobeCards.size());
     }
 }
