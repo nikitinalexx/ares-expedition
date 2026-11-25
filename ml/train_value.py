@@ -39,6 +39,18 @@ KIND = "value_mlp"
 FORMAT_VERSION = 1
 BLOCK_ROWS = 200_000
 
+# `--types` narrows the corpus to the decision types named on the command line. A phase critic (PICK_PHASE) and a
+# mulligan critic (MULLIGAN) must not be trained on the other types' rows: their targets live on a different scale
+# (label mean 0.40 for the phase corpus against 0.19 for the whole game), and mixing them only adds labels the critic
+# will never be asked about.
+TYPES_FILTER = set()
+
+
+def decisions_of(data_dirs):
+    """discover_decisions, narrowed by --types (empty = every type in the corpus)."""
+    found = discover_decisions(data_dirs)
+    return [d for d in found if not TYPES_FILTER or d in TYPES_FILTER]
+
 # The owner's recipe (21/11): batch at most 64, best at 1; 5 M+ states, ONE pass. It was never applied to the critics -
 # they ran at 4096, i.e. 140 optimiser updates for the whole champion (14 s), which caps the model regardless of the data.
 DEFAULT_BATCH = 64
@@ -338,7 +350,7 @@ def fit_stream(data_dirs, rows_per_game, hidden, epochs, lr, weight_decay, batch
     rng = np.random.default_rng(seed)
     device = torch.device(device)
     by_type = {}
-    for decision in discover_decisions(data_dirs):
+    for decision in decisions_of(data_dirs):
         by_type[decision] = list_chunks(data_dirs, decision)
     train_files, val_files = [], []
     for decision, files in by_type.items():
@@ -533,7 +545,7 @@ def load_pool(data_dirs, rows_per_game, rng, val_fraction, keep_round=False, dro
     obs, outcome, game, round_no, context, margin, step, seat = [], [], [], [], [], [], [], []
     obs_size, observation_layout = None, None
     seen_states = set()
-    for decision in discover_decisions(data_dirs):
+    for decision in decisions_of(data_dirs):
         files = list_chunks(data_dirs, decision)
         for path in files:
             schema, rows = read_decisions(path)
@@ -658,7 +670,8 @@ def load_packed(directory, rows_per_game, rng, val_fraction, drop_columns=None, 
             # a pack of another encoder cannot be concatenated with this one; say so instead of training on garbage
             raise SystemExit(f"{one}: observation size {manifest['obsSize']} against {obs_size} - repack it")
         types = [name for name in manifest["types"] if manifest["types"][name]["rows"] > 0
-                 and (include_afterstates or name != "AFTERSTATE")]
+                 and (include_afterstates or name != "AFTERSTATE")
+                 and (not TYPES_FILTER or name in TYPES_FILTER)]
         if not types:
             print(f"  {one}: empty, skipped", flush=True)
             continue
@@ -832,6 +845,8 @@ def main():
                              "layout string (they are the states the one-ply search actually reads, so they are what the "
                              "critic is deployed on)")
     parser.add_argument("--names", default="", help="feature names of the current encoder (--mode names)")
+    parser.add_argument("--types", default="",
+                        help="comma-separated decision types to train on (default: every type in the corpus)")
     parser.add_argument("--drop-prefix", default="",
                         help="zero every observation column whose name starts with this prefix (comma-separated for "
                              "several blocks): an A/B of a block of the representation without regenerating the data. "
@@ -862,6 +877,20 @@ def main():
                         help="margin target is margin/scale; only used with --target margin")
     args = parser.parse_args()
 
+    global TYPES_FILTER
+    TYPES_FILTER = {t.strip() for t in args.types.split(",") if t.strip()}
+    if TYPES_FILTER:
+        if args.packed:
+            known = set()
+            for one in args.packed.split(","):
+                with open(os.path.join(one, "manifest.json"), encoding="utf-8") as handle:
+                    known |= set(json.load(handle)["types"])
+        else:
+            known = set(discover_decisions(args.data.split(",")))
+        unknown = TYPES_FILTER - known
+        if unknown:
+            raise SystemExit(f"--types names decisions the corpus does not carry: {sorted(unknown)} (has {sorted(known)})")
+
     if not args.data and not args.packed:
         raise SystemExit("--data or --packed is required")
     if args.packed and args.stream:
@@ -881,7 +910,7 @@ def main():
                             dropout_first=args.dropout_first, dropout_second=args.dropout_second)
         # one validation file supplies the export reference (the Java loader replays it against the exported weights)
         reference_rows, reference_scores = None, None
-        for decision in discover_decisions(args.data):
+        for decision in decisions_of(args.data):
             for index, path in enumerate(list_chunks(args.data, decision)):
                 if index % args.val_every != args.val_every - 1:
                     continue
