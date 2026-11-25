@@ -135,3 +135,14 @@ found the row log (a 4x term) and the encoder (0.6 s of CPU per game), and the s
 (rows 135/136). In contrast, "train against NETWORK" failed for a real reason - the label skew when we win ~7% of those games
 (rows 86/132) - which a different row selection or a curriculum can address; the idea is not wrong in principle, the data slice
 was. The difference matters: a real mechanism points at the fix, a first bad number usually does not.
+
+## 12. Close the estimator, not the family (owner's correction, 25/11)
+
+The mistake: the policy-gradient arm was REINFORCE with a value baseline (one epoch, no GAE, no ratio clipping) and it was
+recorded as "policy gradients are neutral". The owner caught it: PPO+GAE was never built, so the family was closed by an
+experiment that did not implement it. The rule that prevents the repeat: a negative result closes **exactly the algorithm that
+ran**, with its objective, estimator, epochs and clipping named in the row; any untested variant of the family stays explicitly
+open in the plan with its own experiment. "Policy gradient" is a family, not a measurement.
+
+Corollary: name the variant in the same sentence as the result - "REINFORCE with a baseline, one epoch, no clip: neutral" is a
+fact; "PG does not work" is a claim that silently deletes the rest of the family.
