@@ -376,3 +376,19 @@ mechanism that prevents the repeat is `tools/disk_audit.ps1`:
 
 Cadence: run the audit at **every timer wake** and before every long run; delete the loop's corpora right after training (they live
 on C: for speed, ~30-40 GB peak). This is now part of the standing plan, not a reaction to a full disk.
+
+### Full decision coverage (owner, 25/11)
+
+The teacher matrix (row 145) over 13 types: the search changes **90% of discards, 70% of last-round sells, 61% of mulligans, 52%
+of build inputs, 56% of blue inputs, 53% of drafts, 38% of card builds, 35% of corporations, 25% of payments, 21% of standard
+actions**. No type is "small" until its own A/B says so; the phase is the only exclusion with a measured reason (-8 and -22).
+
+The order of work:
+1. **All-type corpus** (10 000 games, search on the 13 types; ~2.4 games/s, the price of coverage), distill every head, and compare
+   with the four-type policy at 2 000 games. This tests whether the extra types add on top of cards/drafts/blue/standard.
+2. **Attribution**: if the all-type policy wins, ablate groups (rare types together, payments/inputs together) to find where the
+   gain came from; if it loses, find which head carried the loss by distilling subsets on the same corpus (the method that diagnosed
+   the phase failure).
+3. **Every later loop** reports the per-type matrix and covers all types that measured positive, not a hand-picked four.
+Cost note: coverage is 4x slower per game (2.4 vs 9.4 games/s), so the corpus size for the all-type arm is 10k first; a 20k scale-up
+follows only if the direction is positive.

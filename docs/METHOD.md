@@ -146,3 +146,15 @@ open in the plan with its own experiment. "Policy gradient" is a family, not a m
 
 Corollary: name the variant in the same sentence as the result - "REINFORCE with a baseline, one epoch, no clip: neutral" is a
 fact; "PG does not work" is a claim that silently deletes the rest of the family.
+
+## 13. No decision is too small to measure (owner, 25/11)
+
+The owner's correction, and it is the most expensive mistake of the project so far: I deprioritised decision types by intuition -
+BUILD_PAYMENT as "no choice" (top1 0.9985), BUILD_INPUT as "unstable", discards/sells/mulligans as "small". The coverage matrix
+(row 145) measured the opposite: the search changes **90% of discards, 70% of last-round sells, 61% of mulligans, 52% of build
+inputs and 25% of payments**. Each ignored type is a loss on every decision of every cycle, and those losses compound into the gap
+between a mediocre player and a first-class one.
+
+The rule: a decision type may be excluded only by a **measured** result on that type (like PICK_PHASE at -8 and -22), never by a
+judgement of importance. The scheduler for coverage is the matrix: frequency x teacher disagreement x measured delta. "This action
+does not matter" is a hypothesis, and the ledger must show the experiment that tested it.
