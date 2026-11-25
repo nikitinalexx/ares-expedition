@@ -335,3 +335,30 @@ The scaling order is set by the per-type pulse, not by taste:
 
 The loop's acceptance stays the same at every width: a positive slope against the frozen parent, a healthy profile (cards, phases,
 coverage), and the per-type pulse reported for every update.
+
+### PPO + GAE is untested and must be built (owner's correction, 25/11)
+
+**What was actually measured, precisely.** The policy-gradient arm was **REINFORCE with a value baseline**: A = outcome - V(s),
+behaviour-corrected by the exploration mixture, one epoch, no GAE, no ratio clipping. That arm was neutral at q=0.1 and cost ~4
+points at q=0.35 (rows 137-139). It is **not** PPO and **not** GAE, and it must not be quoted as "policy gradients do not work".
+This distinction matters because GAE changes the effective sample from games to decisions (x1 850), which is exactly the
+variance problem the REINFORCE arm suffered from.
+
+**The build, in order.**
+1. **Trajectories from the corpus.** The records carry `game`, `seat`, `step`; group rows by (game, seat) and order by step. The
+   decisions of different types interleave, so merge the types before the GAE pass.
+2. **Value at every step.** Score V(s_t) for every row with the critic. The critic must be trained on the CURRENT policy's
+   trajectories (on-policy), not a foreign corpus; otherwise the bootstrap is biased (the constant-baseline arm reproduced the
+   foreign-critic scores exactly, so the critic is the next thing to fix, not the reward).
+3. **GAE.** δ_t = r_t + γ V(s_{t+1}) - V(s_t) with r = 0 everywhere except the terminal step (outcome, or margin/20 as the shaped
+   variant); A_t = Σ (γλ)^k δ_{t+k}. Normalise A per batch; report its SNR.
+4. **PPO.** ratio = π_new(a|s) / π_old(a|s); loss = -E[min(ratio·A, clip(ratio, 1-ε, 1+ε)·A)] + entropy; 2-4 epochs over the
+   same batch, clip 0.2, KL early stop. The first step without clipping measured KL 0.757 and -5 points (row 137) - that is the
+   failure PPO exists to prevent.
+5. **Exploration for the loop.** Sample from the policy with a temperature or top-k, not uniform over the whole menu (uniform
+   q=0.35 cost 4 points, row 138; q=0.1 was neutral). Never explore a decision whose top1-top2 margin is large.
+6. **A/B.** Same 20 000-game budget as the REINFORCE arm, same evaluation (2 000 games against the frozen base), pulse per type.
+   Success = a positive step with KL in [0.01, 0.05] and entropy not collapsing; failure = another neutral step, which then
+   makes the game-count question real.
+
+Until the A/B runs, the search-distillation loop is the working lever and stays the default.
