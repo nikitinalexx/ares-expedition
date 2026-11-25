@@ -1688,4 +1688,13 @@ check happens when the SMART level approaches the champion's (75%), not every ro
 
 Training opponents: the owner allows games against the agent / NETWORK / NETWORK_V2 as DATA (row 86's poison warning is about
 the label skew when we win ~7% of them - the arm against the NETWORK_V2 champion is the safer strong opponent, the NETWORK arm is
-the direct test of that effect). Generation stays the bottleneck; each iteration is one 10-20k corpus and one warm-start pass.
+the direct test of that effect). Generation stays the bottleneck; each iteration is one 10-20k corpus and one warm-start
+
+## 2026-11-25 - the loop's corpora move to the SSD (owner's decision)
+
+The owner saw the bottleneck: the self-play corpora were written to D: (HDD) while C: had 212 GB free and the CPU/GPU sat
+mostly idle. Decision: **the policy loop may keep its corpora on C:** for these runs (the old "nothing heavy on C:" rule is
+overridden for this purpose), and each corpus is deleted right after training so the peak stays ~30-40 GB. The comparison is
+measurable: on the HDD a 20 000-game four-type corpus took 2 255 s (8.9 games/s); the same run on C: is in flight, and the
+logged `seconds` is the number. If the SSD does not move it, the bottleneck is the observation encoder / lock contention, not
+the disk, and the next step is the encoder profile (row 135). pass.
