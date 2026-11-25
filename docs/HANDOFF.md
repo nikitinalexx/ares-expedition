@@ -696,6 +696,14 @@ Everything is in `docs/RESULTS.md` ("The night of 16/17 November"), `ml/night_lo
 
 ### Bootstrap recipe (candidate widths changed, no policy can be loaded)
 
+**`target/cp.txt` does not survive `mvn clean`** — every `java -cp "target/classes;<cp.txt>"` launch dies instantly with a
+missing-file error (the harness captures it as an empty result, so it looks like the run produced nothing). Regenerate it
+after any clean build:
+
+```powershell
+mvn -q -s .mvn/settings.xml dependency:build-classpath "-Dmdep.outputFile=target/cp.txt"
+```
+
 ```powershell
 # 1. a small corpus with NO --models: the agent falls back to uniform random, and the rows carry the new vectors
 $cp = (Get-Content target\cp.txt -Raw).Trim()
