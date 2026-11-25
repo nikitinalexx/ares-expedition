@@ -4,6 +4,8 @@ import com.terraforming.ares.cards.CardMetadata;
 import com.terraforming.ares.model.*;
 import com.terraforming.ares.model.action.ActionInputData;
 import com.terraforming.ares.model.action.ActionInputDataType;
+import com.terraforming.ares.model.income.Gain;
+import com.terraforming.ares.model.income.GainType;
 import com.terraforming.ares.model.parameters.ParameterColor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +26,9 @@ public class GhgProductionBacteria implements BlueCard {
         this.id = id;
         this.cardMetadata = CardMetadata.builder()
                 .name("GHG Production Bacteria")
-                .description("Requires red oxygen or higher. Action: Add 1 microbe to this card, or remove 2 microbes to raise the temperature 1 step.")
+                .actionDescription("Action: Add 1 microbe to this card, or remove 2 microbes to raise the temperature 1 step.")
+                .description("Add 2 microbes to this card.")
+                .bonuses(List.of(Gain.of(GainType.MICROBE, 2)))
                 .cardAction(CardAction.GHG_PRODUCTION)
                 .actionInputData(
                         ActionInputData.builder()
@@ -49,6 +53,11 @@ public class GhgProductionBacteria implements BlueCard {
     @Override
     public TurnResponse buildProject(MarsContext marsContext) {
         marsContext.getPlayer().initResources(this);
+
+        marsContext.getCardResourceService().addResources(
+                marsContext.getPlayer(), this, 2
+        );
+
         return null;
     }
 
