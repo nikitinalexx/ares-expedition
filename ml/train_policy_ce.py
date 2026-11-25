@@ -273,6 +273,11 @@ def main():
     parser.add_argument("--ppo-clip", type=float, default=0.2,
                         help="drift threshold for the pulse, and the PPO clip epsilon for --objective ppo: the fraction of "
                              "rows where pi_new/pi_old is outside [1-e, 1+e]")
+    parser.add_argument("--gae-weight", type=float, default=0.0,
+                        help="CE weighting by the per-decision GAE advantage (with --gae): weight = clip(1 + a*A, 0.2, 3.0). "
+                             "Unlike PPO on self-generated decisions, this keeps the SEARCH as the teacher and uses the "
+                             "advantage only to up-weight the decisions that beat the critic, so it trains on the "
+                             "deployment distribution")
     parser.add_argument("--gae", default="",
                         help="advantage sidecar from ml/gae.py (npz with game/seat/step/advantage): the per-DECISION "
                              "advantage for --objective ppo; when set, the training pools are joined to it by (game,seat,step)")
@@ -615,6 +620,11 @@ def main():
                 loss = loss - args.entropy * pulse_ent
             return loss
         ce = nn.functional.cross_entropy(logits, chosen.clamp(max=cands.shape[1] - 1), reduction="none")
+        if adv is not None and args.gae_weight > 0:
+            # Advantage-weighted distillation: the label stays the SEARCH's choice (competent teacher), the weight says
+            # which decisions beat the critic. Positive and clipped, so the loss stays a bounded cross-entropy (the same
+            # reason the pg weight is clipped, measured 2026-11-16).
+            ce = ce * (1.0 + args.gae_weight * adv).clamp(0.2, 3.0)
         if args.entropy > 0:
             # Entropy of the policy over the legal candidates only (padding is -1e9, so its probability is ~0 and it does not
             # contribute). Maximising it keeps the alternatives alive; the cross-entropy still decides which one is best.
