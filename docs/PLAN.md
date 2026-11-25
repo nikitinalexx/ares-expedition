@@ -439,3 +439,44 @@ triple; (f) profile; (g) only then ship. Any failure returns to (b) with a diagn
 
 The register is the point: each row is a mistake that already cost days; the check is what makes the next occurrence visible before
 the owner has to see it.
+
+## Backlog: squeezing the current structure if the Five-like loop stalls (owner, 25/11)
+
+Prioritised by measured leverage, not by taste. Each item is a one-variable experiment under the PRODUCT triple, evaluated at
+2 000 games vs NETWORK (and head-to-head vs the current candidate), with the release gate.
+
+1. **A better critic (highest measured leverage).** The same policy scores 27.65% with v_pop4k and 38.58% with the margin
+   ensemble; the margin ensemble then lifted the champion from 43.0 to 47.9 and the junk1 policy to 50.9. Train a critic on the
+   CHAMPION's states (not the population corpus), margin target, several seeds; compare the ensemble's ranking on 2 000 games.
+   Cost: ~2 h per critic plus one benchmark. This is the cheapest path to more points and the one the Five-like loop needs anyway.
+2. **Search-dial sweep (cheap, one dial at a time).** `stopMargin`, `junkMargin` (50 vs 0/100), `junkGate` types (add DISCARD or
+   SELL), `pairs` on/off, `phasePlayout` on/off, `horizonTypes` for PICK_PHASE, `mustBuild`. Each is a config flag already in the
+   engine; 2 000 games each. The champion's values were tuned by hand, not swept.
+3. **Finish the teacher coverage.** The matrix shows the untrained-in-the-teacher heads disagree with the search a lot:
+   BUILD_INPUT 52%, PERFORM_BLUE_ACTION 41%, PICK_CORPORATION 35%, BUILD_PAYMENT 25%. They are in the deployment search but their
+   policy heads were never distilled under the product triple; a corpus with the stability-calibrated lr (1e-5 at 20k) and the
+   per-head sanity is the next coverage step.
+4. **Soft targets instead of argmax.** The distillation copies the search's chosen index. `SearchScores` already hands the
+   per-candidate scores to the logger; teaching the policy the search's DISTRIBUTION (or the margin-weighted top-k) instead of one
+   hard label should reduce the cementing of noisy teacher choices, especially in the hand-dependent menus.
+5. **Phase projection, measured.** The product profile is 8.6/31.2/40.2/5.9/14.2; phase 3 is 40% against the champion's 16%. Count
+   the activatable cards at each phase-3 pick (the blue-action menu is available at build time), and test `horizonTypes=PICK_PHASE`
+   / `phasePlayout` variants. The empty phase 3 was a config artefact; whether 40% is too much is a measurement, not a rule.
+6. **Hand-dependent decisions, with the right target.** junkGate works for discard/sell (55.4% vs core); the mulligan is a redraw
+   (owner), and the one-step critic has AUC 0.51 there. Try a hand-aware critic (the `.mulligan` property exists) trained with a
+   playout target, and the junkGate/junkMargin dial on the mulligan count.
+7. **Two-ply / opponent reply (higher ceiling, higher cost).** The search scores our afterstate; a bounded two-ply (our top-k x the
+   opponent's best reply by their value) is the part of AlphaZero the current one-ply lacks. Implement it behind a flag, measure the
+   cost per game, then 2 000 games. Only worth it if the critic is already good (item 1).
+8. **A league for the teacher corpus (medium).** Generate against the champion and our own checkpoints (the owner allows strong
+   opponents as data); the label-skew warning applies when we win ~7%, so mix with peers rather than replacing them.
+9. **Ensemble and calibration (cheap).** More margin seeds, and the search's units (logit x 1000 vs margin/20) checked against the
+   calibration; a mis-scaled critic biases every comparison even when its ranking is right.
+10. **Encoder speed (infrastructure).** 0.6 s of CPU per game caps the iteration rate; a 2-3x encoder improvement buys more
+    experiments per day, which compounds more than any single dial.
+11. **The plan gate (the owner's dynamic-player goal, separate axis).** A portfolio of a phase-1/2 specialist and a phase-3
+    specialist with an opening-hand gate. This is not a strength squeeze; it is the breadth goal, and it needs both specialists
+    competent first.
+
+The order is the default: 1 and 2 first (cheap, measured), then 3-6, then 7-9, with 10 as the infrastructure side quest and 11 as
+the separate product axis.
