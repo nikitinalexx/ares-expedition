@@ -46,9 +46,7 @@ public final class MicrobeCards {
             "ImportedNitrogen",
             "ImportedNutrients",
             // buffed variants used when the buffed expansion is on
-            "BuffedExtremeColdFungus",
-            "BuffedGhgProductionBacteria",
-            "BuffedRegolithEaters"
+            "BuffedExtremeColdFungus"
     );
 
     private MicrobeCards() {

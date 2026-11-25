@@ -32,8 +32,6 @@ class MicrobeCardsTest {
 
     @Test
     void buffedVariantsAreIn() {
-        assertTrue(MicrobeCards.isMicrobeName("BuffedRegolithEaters"));
-        assertTrue(MicrobeCards.isMicrobeName("BuffedGhgProductionBacteria"));
         assertTrue(MicrobeCards.isMicrobeName("BuffedExtremeColdFungus"));
     }
 

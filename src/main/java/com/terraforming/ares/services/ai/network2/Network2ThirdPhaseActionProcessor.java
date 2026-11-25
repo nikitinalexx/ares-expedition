@@ -186,8 +186,8 @@ public class Network2ThirdPhaseActionProcessor extends AbstractPhaseProcessor {
 
         for (Card card : blueCards.values()) {
             if (card.getClass() == NitriteReductingBacteria.class || card.getClass() == SelfReplicatingBacteria.class
-                    || card.getClass() == RegolithEaters.class || card.getClass() == BuffedRegolithEaters.class
-                    || card.getClass() == GhgProductionBacteria.class || card.getClass() == BuffedGhgProductionBacteria.class) {
+                    || card.getClass() == RegolithEaters.class
+                    || card.getClass() == GhgProductionBacteria.class) {
                 perform(card, InputFlag.ADD_DISCARD_MICROBE, 1, game, player);
                 return true;
             }
@@ -929,11 +929,7 @@ public class Network2ThirdPhaseActionProcessor extends AbstractPhaseProcessor {
             return true;
         if (performMicrobeAction(game, player, availableCards, GhgProductionBacteria.class, game.getPlanetAtTheStartOfThePhase().isTemperatureMax()))
             return true;
-        if (performMicrobeAction(game, player, availableCards, BuffedGhgProductionBacteria.class, game.getPlanetAtTheStartOfThePhase().isTemperatureMax()))
-            return true;
         if (performMicrobeAction(game, player, availableCards, RegolithEaters.class, game.getPlanetAtTheStartOfThePhase().isOxygenMax()))
-            return true;
-        if (performMicrobeAction(game, player, availableCards, BuffedRegolithEaters.class, game.getPlanetAtTheStartOfThePhase().isOxygenMax()))
             return true;
 
         // 5. Fibrous Composite Material

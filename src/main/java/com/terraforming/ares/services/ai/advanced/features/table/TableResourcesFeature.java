@@ -86,9 +86,9 @@ public class TableResourcesFeature implements FeatureBlock {
             out.write(player.getCardResourcesCount().getOrDefault(AnaerobicMicroorganisms.class, 0));
             out.write(player.getCardResourcesCount().getOrDefault(Decomposers.class, 0));
             out.write(player.getCardResourcesCount().getOrDefault(DecomposingFungus.class, 0));
-            out.write(player.getCardResourcesCount().getOrDefault(GhgProductionBacteria.class, 0) + player.getCardResourcesCount().getOrDefault(BuffedGhgProductionBacteria.class, 0));
+            out.write(player.getCardResourcesCount().getOrDefault(GhgProductionBacteria.class, 0));
             out.write(player.getCardResourcesCount().getOrDefault(NitriteReductingBacteria.class, 0));
-            out.write(player.getCardResourcesCount().getOrDefault(RegolithEaters.class, 0) + player.getCardResourcesCount().getOrDefault(BuffedRegolithEaters.class, 0));
+            out.write(player.getCardResourcesCount().getOrDefault(RegolithEaters.class, 0));
             out.write(player.getCardResourcesCount().getOrDefault(SelfReplicatingBacteria.class, 0));
             out.write(player.getCardResourcesCount().getOrDefault(Tardigrades.class, 0));
             out.write(player.getCardResourcesCount().getOrDefault(BacterialAggregates.class, 0));
