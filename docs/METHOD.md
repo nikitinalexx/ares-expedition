@@ -178,3 +178,20 @@ Before a row may say "negative", it must list these checks and their results:
 
 A row that fails any check is `OPEN (implementation)`, not `CLOSED`. The card teacher is the model of a result that passed all six:
 in-distribution states, a signal above noise, a same-budget control, and a replicated head-to-head gain.
+
+## 15. Every bundle passes a behavioral sanity before it is judged (owner, 25/11)
+
+What happened: the junkGate loop produced three bundles that played **68% vs RANDOM** while the base played 95.5%, and it kept
+running because the only gate was the relative `kept=False` on the head-to-head. The owner saw the abnormal win rate before I did.
+A weight diff would not have caught it (relL2 0.02-0.09, untrained heads byte-identical): the breakage is **behavioral**, and small
+weight moves flip many decisions.
+
+The rule, implemented in the loop and in `ml/bundle_diff.py`:
+1. after every training, play **200 games vs RANDOM** (10 s). The candidate must be within 5 points of the base's own sanity;
+   otherwise `ALERT` and **stop the loop** - a broken step is not a "rollback", it is a bug to inspect;
+2. print the per-head `relL2` against the parent and require **untrained heads to be byte-identical**; a large move in a
+   noisy-label head is the usual suspect;
+3. never let a loop run unattended past an abnormal step: an alert stops it and the next wake reads the log.
+
+This is the cheap complement to the METHOD-14 triage: the triage decides whether a *mechanism* is closed; the sanity gate decides
+whether a *bundle* may be evaluated at all.
