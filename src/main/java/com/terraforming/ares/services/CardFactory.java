@@ -539,10 +539,8 @@ public class CardFactory {
         buffedProjectsMapping = new HashMap<>(Map.of(
                 27, new BuffedExtremeColdFungus(5027),
                 29, new BuffedFarmingCoops(5029),
-                31, new BuffedGhgProductionBacteria(5031),
                 32, new BuffedGreenHouses(5032),
                 34, new BuffedHydroElectricEnergy(5034),
-                50, new BuffedRegolithEaters(5050),
                 64, new BuffedWoodBurningStoves(5064),
                 306, new BuffedDroneAssistedConstruction(5306),
                 12, new BuffedBirds(5012)
