@@ -362,3 +362,17 @@ variance problem the REINFORCE arm suffered from.
    makes the game-count question real.
 
 Until the A/B runs, the search-distillation loop is the working lever and stays the default.
+
+### Disk hygiene is a scheduled check, not a memory test (owner, 25/11)
+
+The owner's correction: the last cleanup freed 60 GB on C: but missed `C:\ares` (another ~120 GB) until he pointed at it. The
+mechanism that prevents the repeat is `tools/disk_audit.ps1`:
+1. it scans the **top level of C: and D:** (so a forgotten root like `C:\ares` appears without anyone remembering it), then drills
+   into every directory above 2 GB and lists its children, the top files above 1 GB, the free space, and the new/grown entries
+   against the previous snapshot (`D:/ares/tmp/disk_audit.json`);
+2. it prints delete candidates: only disposable data (`data`, `stage`, `tmp/bench_*`, `tmp/sl_*`, `tmp/profile_*`, `tmp/plan_*`,
+   `logs`) older than `MaxAgeDays` (3), and **never** `models`/`runs`/`pack` or anything modified in the last 6 hours;
+3. `-Clean` deletes those candidates, skipping any directory with a file written in the last 6 hours (the running loop is safe).
+
+Cadence: run the audit at **every timer wake** and before every long run; delete the loop's corpora right after training (they live
+on C: for speed, ~30-40 GB peak). This is now part of the standing plan, not a reaction to a full disk.
