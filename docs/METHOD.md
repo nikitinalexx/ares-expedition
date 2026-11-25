@@ -158,3 +158,23 @@ between a mediocre player and a first-class one.
 The rule: a decision type may be excluded only by a **measured** result on that type (like PICK_PHASE at -8 and -22), never by a
 judgement of importance. The scheduler for coverage is the matrix: frequency x teacher disagreement x measured delta. "This action
 does not matter" is a hypothesis, and the ledger must show the experiment that tested it.
+
+## 14. The default hypothesis for a negative result is my pipeline (owner, 25/11)
+
+The repeated failure: a mechanism produces a bad number and the row closes the **mechanism** ("the phase search does not work",
+"PG is neutral", "coverage does not pay"), when the implementation was the thing that was wrong. The owner's correction: reach
+for the pipeline first, not for the verdict.
+
+Before a row may say "negative", it must list these checks and their results:
+1. **Teacher signal**: is the label better than noise on this type? Held-out AUC with the split by game (the 0.975 mulligan AUC was
+   train-row leakage; the honest number was 0.51).
+2. **Evaluation state**: is V read on the distribution it was trained on? A mid-turn afterstate is not a decision state - use
+   `playout`/`horizon`/`projectBuilds` before judging the search.
+3. **Inputs**: does the observation carry the information the decision needs? The card critics are trained with the hand-identity
+   block masked, so hand-dependent menus are undecidable for them by construction.
+4. **Objective**: is the estimator the one that was intended (REINFORCE vs PPO+GAE; behaviour ratio vs exploration share)?
+5. **Control**: is there a same-corpus control separating data volume from the change (the ablation's core arm ruled volume out)?
+6. **Code path**: does the flag actually cover the type (search support, per-type critic, phase playout)?
+
+A row that fails any check is `OPEN (implementation)`, not `CLOSED`. The card teacher is the model of a result that passed all six:
+in-distribution states, a signal above noise, a same-budget control, and a replicated head-to-head gain.
