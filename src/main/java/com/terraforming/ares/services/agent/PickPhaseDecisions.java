@@ -42,18 +42,38 @@ public class PickPhaseDecisions {
     }
 
     private final ObservationBuilder observationBuilder;
+    private final BlueActionDecisions blueActionDecisions;
+
+    /**
+     * The owner's phase-3 gate (25/11): phase 3 is offered only with enough activatable cards
+     * ({@code -Dares.agent.phase3MinActive=K}, 0 = off). A phase 3 with nothing to activate is a wasted round, and the
+     * one-ply critic does not price that waste - the policy learned to pick it "out of habit" (0% phase 1, 49% empty phase
+     * 3 measured in play). Removing it from the MENU fixes the action space rather than cementing the mistake in the policy.
+     */
+    private static final int PHASE3_MIN_ACTIVE = Integer.getInteger("ares.agent.phase3MinActive", 0);
 
     public Decision build(MarsGame game, Player player) {
         float[] observation = observationBuilder.build(game, player);
 
+        List<Integer> phases = legalPhases(player);
+        if (PHASE3_MIN_ACTIVE > 0 && phases.contains(3) && activatableCount(game, player) < PHASE3_MIN_ACTIVE) {
+            phases.remove(Integer.valueOf(3));
+        }
         List<Candidate> candidates = new ArrayList<>();
-        for (int phase : legalPhases(player)) {
+        for (int phase : phases) {
             float[] features = new float[CANDIDATE_FEATURES];
             features[phase - 1] = 1f;
             features[PHASES] = player.isPhaseUpgraded(phase) ? 1f : 0f;
             candidates.add(new Candidate(phase, features));
         }
         return new Decision(DecisionType.PICK_PHASE, player.getUuid(), observation, candidates);
+    }
+
+    /** Blue action cards that can be activated right now (the blue-action menu without the stop). */
+    private int activatableCount(MarsGame game, Player player) {
+        return (int) blueActionDecisions.build(game, player).candidates().stream()
+                .filter(c -> c.id() != BlueActionDecisions.STOP)
+                .count();
     }
 
     /**
