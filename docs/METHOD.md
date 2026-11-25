@@ -195,3 +195,19 @@ The rule, implemented in the loop and in `ml/bundle_diff.py`:
 
 This is the cheap complement to the METHOD-14 triage: the triage decides whether a *mechanism* is closed; the sanity gate decides
 whether a *bundle* may be evaluated at all.
+
+## 16. The evaluation config is the deployment config (owner, 25/11)
+
+The failure of the day: the whole junk1 line was evaluated with `search.types=BUILD_CARD,DRAFT_CARDS`, while the champion is
+deployed with **13 types** (`PICK_PHASE`, pairs, phasePlayout, playout, junkGate). The 43.18% was therefore a policy-only number
+compared against a search-everywhere champion, and the empty phase 3 came from that: with no PICK_PHASE in the search, the phase
+was the policy's argmax - a habit cemented by the distillation corpus - instead of the value projection the champion uses (the
+owner's test: phase 3 leaves V unchanged, phase 5 with two cards raises it, so V picks 5).
+
+Three configurations exist and every number must carry its label:
+1. **generation** - the narrow search used to produce a teacher corpus (cost-saving, never a product number);
+2. **deployment** - the full search of the champion, the ONLY source of product numbers and head-to-head claims;
+3. **ablation** - search off on the measured types, used ONLY to attribute the policy's contribution.
+
+The rule: never compare a number from one configuration with a number from another, and state the configuration in the same
+sentence as the result. A policy that looks good under (1) or (3) is not a player until it is measured under (2).
