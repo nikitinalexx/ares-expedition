@@ -1142,7 +1142,14 @@ public class GameController {
             // only the fallback when no value model is configured (owner's request, 19/11: see the agent's own self-assessment
             // while playing against it).
             float agentProbability = onePlySearch.winProbability(game, aiComputer);
-            winProbability = Float.isNaN(agentProbability)
+            // Before the corporation is chosen the state is not a game state the critic was trained on (no corporation, no
+            // hand), and its reading there is meaningless - on 26/11 it showed 10% at the very start of two games, which
+            // reads as "the player has buried itself" while the search never uses that number. Until the first real
+            // decision, report a neutral 50 instead of an out-of-distribution guess.
+            boolean started = aiComputer.getSelectedCorporationCard() != null;
+            winProbability = !started
+                    ? 0.5f
+                    : Float.isNaN(agentProbability)
                     ? (float) nnService.predictBatch(List.of(dataCollect.collectData(game, aiComputer.getUuid())), NNService.ModelType.SECOND).getFirst().baseProb
                     : agentProbability;
         }
