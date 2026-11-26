@@ -21,6 +21,10 @@ param(
     [double]$Explore = 0.25,
     [double]$GuidedTemperature = 1.0,
     [string]$Tag = "five",
+    # the deployed level of the starting bundle (masked honest trio, 2000 games). A step is kept only if it does not drop
+    # more than Tolerance below the CURRENT base, so a bad update cannot be "kept" just because it still beats RANDOM.
+    [double]$BaseScore = 0.489,
+    [double]$Tolerance = 0.015,
     [double]$MinScoreVsNetwork = 0.0
 )
 
@@ -108,8 +112,8 @@ for ($i = 1; $i -le $Iterations; $i++) {
     if ($sanLine -and $sanLine -match 'aScore=([0-9.]+)') { $sanity = [double]$Matches[1] }
     "[$id] sanity vs RANDOM: $sanity"
 
-    $kept = ($sanity -ge 0.85) -and ($score -ge $MinScoreVsNetwork)
-    if ($kept) { $current = $new }
+    $kept = ($sanity -ge 0.85) -and ($score -ge ($BaseScore - $Tolerance))
+    if ($kept) { $current = $new; $BaseScore = $score }
     "$(Get-Date -Format 'yyyy-MM-dd HH:mm'),$i,$current,$new,$Games,,$ga,$score,$sanity,$kept" | Add-Content $log
     "[$id] kept=$kept (base now $current)"
 }
