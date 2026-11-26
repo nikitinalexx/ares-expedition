@@ -23,7 +23,7 @@ player is **code + models + exact flags + opponent**, and three of those four we
 
 | bundle | commit | policy | critic ensemble | measured (date, games) |
 |---|---|---|---|---|
-| `2026-11-25_junk1_margin13` (tag `prod-2026-11-25-junk1`, `7fad786`) | the 25/11 build | `agent_junk1` | `v20k_margin_s1..s3` + phase `v_1118-0058_13_s1` + mulligan `v_1119_hand` | rug: measurement running at 2000 games |
+| `2026-11-25_junk1_margin13` (tag `prod-2026-11-25-junk1`, `7fad786`) | the 25/11 build | `agent_junk1` | `v20k_margin_s1..s3` + phase `v_1118-0058_13_s1` + mulligan `v_1119_hand` | **47.05% [44.9, 49.2]** at 2000 (26/11) — the 25/11 number was 50.9% |
 | `2026-11-26_champion_trio` | `82f0e6f` | `1120_clean5000` | `v20k_margin_s1..s3` + the same phase/mulligan | **45.8% [43.6, 48.0]** at 2000 (26/11) |
 | `2026-11-26_ens5_champion` (tag `prod-2026-11-26-ens5`) | `82f0e6f` | `1120_clean5000` | `s1, s2, vsnet1, vsnet2, vsnet3` + the same phase/mulligan | **50.275% [48.1, 52.5]** at 2000 (26/11) |
 
