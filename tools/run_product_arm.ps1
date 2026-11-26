@@ -17,7 +17,11 @@ param(
     [string]$MulliganValue = "D:/ares/runs/value/v_1119_hand",
     [string]$Opponent = "NETWORK",
     [string]$Extra = "",
-    [string]$Out = ""
+    [string]$Out = "",
+    # "compare" (default) measures a win rate; "play" records a corpus with the same flags, which is what the
+    # acceptance gate (ml/balance_metrics.py) reads.
+    [ValidateSet("compare", "play")][string]$Mode = "compare",
+    [string]$Corpus = ""
 )
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -48,15 +52,28 @@ try {
     )
     if ($Extra) { $args += $Extra.Split(" ") }
 
-    $args += @("-cp", $cp, "com.terraforming.ares.selfplay.SelfPlayMain",
-        "--mode", "compare", "--a", "AGENT", "--b", $Opponent,
-        "--games", "$Games", "--concurrency", "$Concurrency", "--out", $Out)
+    if ($Mode -eq "play") {
+        if (-not $Corpus) { $Corpus = "D:/ares/data/$Name" }
+        Remove-Item -Recurse -Force $Corpus -ErrorAction SilentlyContinue
+        $args += @("-cp", $cp, "com.terraforming.ares.selfplay.SelfPlayMain",
+            "--mode", "play", "--matchups", "AGENT:${Opponent}:1",
+            "--games", "$Games", "--threads", "$Concurrency", "--games-per-chunk", "$Games",
+            "--max-rows-per-game-type", "0", "--out", $Corpus)
+    }
+    else {
+        $args += @("-cp", $cp, "com.terraforming.ares.selfplay.SelfPlayMain",
+            "--mode", "compare", "--a", "AGENT", "--b", $Opponent,
+            "--games", "$Games", "--concurrency", "$Concurrency", "--out", $Out)
+    }
 
     $started = Get-Date
-    java @args 2>&1 | Select-String "RESULT|CONFIG" | ForEach-Object { $_.Line } | Tee-Object -FilePath "D:/ares/tmp/$Name.log"
+    java @args 2>&1 | Select-String "RESULT|CONFIG|SELFPLAY" | ForEach-Object { $_.Line } | Tee-Object -FilePath "D:/ares/tmp/$Name.log"
     $seconds = ((Get-Date) - $started).TotalSeconds
     if ($seconds -gt 0) {
         "ARM {0}: {1} games in {2:N0} s = {3:N2} games/s" -f $Name, $Games, $seconds, ($Games / $seconds)
+    }
+    if ($Mode -eq "play") {
+        "CORPUS {0} written; run: py -3 -c `"import sys,json; sys.path.insert(0,'ml'); import balance_metrics; print(json.dumps(balance_metrics.metrics('{0}'), indent=1))`"" -f $Corpus
     }
 }
 finally {
