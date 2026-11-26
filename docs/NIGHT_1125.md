@@ -10,6 +10,12 @@ models/corpora, disk, log tails). Armed at 23:03: **T+2h 01:03, T+4h 03:03, T+6h
 Work does not stop between marks — the marks exist so that a stuck run is caught, and so that no arm is started that
 cannot be measured before morning.
 
+**Fixed at 01:05:** the first arming called `pwsh`, which this machine does not have, so T+2h fired on time and died
+with `CommandNotFoundException` instead of printing the snapshot. The remaining marks are re-armed against absolute
+times with `powershell -NoProfile -ExecutionPolicy Bypass -File tools\checkpoint.ps1`. (The failed shells for 4/6/8/10 h
+are still sleeping and will also error out; ignore their notifications, the corrected ones carry the snapshot.)
+
+
 
 ## What is measured and what it is not
 
@@ -56,6 +62,76 @@ If the peek column for the dep20k critic comes back near 50%, the cause is the t
 (a critic that learned values of a peeking player is misaligned with an honest search) and the fix is an honest corpus.
 If it stays near 20%, the critic is simply worse and the search is razor-sensitive to critic quality — which is itself a
 result worth a ledger row, because it explains the old 27.65% vs 38.58% critic swaps.
+
+**Measured at 00:05:** depos20k critic in peek mode = **19.5% [16.5, 22.9]** (600 games), i.e. identical to its honest
+19.45%. **The peek mismatch is not the cause.** The corpus peeks, the deployment does not, but the player is just as bad
+either way; determinization is a fairness fix, not the explanation.
+
+## The cause, as measured one variable at a time
+
+| arm (honest deployment triple) | vs NETWORK |
+|---|---|
+| 3-seed champion ensemble on search-free policy play (champ20k) — the shipped bundle | **51.6% [48.5, 54.7]** (1000) |
+| **one** seed of that same ensemble (`v20k_margin_s1` alone) | **40.6% [36.4, 45.0]** (500) |
+| 3-seed ensemble on the **search-generated** corpus (dep20k, peeking search) | **29.65% [26.9, 32.6]** (1000) |
+| one seed on the search-generated corpus (best recipe) | 29.65% |
+| one seed, my broken recipe (batch 64, wd 1e-5, hand columns dropped) | 19.45% [17.1, 22.0] (1000) |
+
+Three conclusions, in order of size:
+
+1. **Averaging the critic is worth more than any AUC difference measured so far: one seed 40.6% → three seeds 51.6%
+   (+11.0 points).** The level of the shipped product does not come from one good critic; it comes from the average of
+   three. This is the first measured lever of the night.
+2. Corpus type still matters, but single-vs-single: 29.65% (search corpus) vs 40.6% (policy corpus) = **−11 points**.
+   The earlier "−22" compared a single critic with an ensemble, which was an unfair arm.
+3. My training-recipe deviation cost ~10 points on the same corpus (19.45 → 29.65).
+
+### The two levers that then died, measured (00:40)
+
+| arm | vs NETWORK | verdict |
+|---|---|---|
+| 7 seeds of the champion recipe (R² 0.646-0.656 each) | **50.45% [47.4, 53.5]** (1000) | the gain saturates at 3 — a bigger ensemble is not a lever |
+| 3 seeds on 40 000 games of policy play with 25% uniform exploration (BUILD/DRAFT), 20% PICK_PHASE, 30% MULLIGAN; R² 0.618 | **43.7% [40.7, 46.8]** (1000) | exploration is an online-policy tool, not a value-corpus tool: −8 points even at twice the games |
+
+Coverage of the exploration corpus is why it was tried: the mulligan is declined in 100% of the shipped corpus, a
+recorded gap. The gap is real, but paying for it with uniform noise in every menu costs more than the gap is worth.
+
+So the night's picture: the corpus must be the **strongest, unperturbed policy play** (search corpus and exploration both
+hurt), and the critic must be the **average of 3** (more seeds do not help). The remaining untested axis of data quality
+is volume on that same distribution: 80 000 games of the same policy play are being generated (the old critic was said
+to want ~150 000, the shipped one has 20 000).
+
+### Two arms queued off the "3 seeds are the lever" result (01:00)
+
+1. **Volume at the same distribution**: 80 000 policy games (no search, no exploration) → pack → 3 seeds → 1000 games.
+   The shipped critic sees 20 000 games and its val loss rises after epoch 1, i.e. it overfits; 5x the games is the
+   cheapest untested lever on the *right* distribution.
+2. **Ensemble the phase critic.** `PICK_PHASE` is 40% of decisions and its critic (`v_1118-0058_13_s1`) is a single net
+   with a corpus that no longer exists on disk (`C:/ares/pack/1118-0058_13` is gone). Three phase critics are trained on
+   the `PICK_PHASE` rows of the champion corpus (new `train_value.py --types PICK_PHASE`, validated: 150 179 of the
+   160 000 packed rows selected). Controls: shipped single critic (51.6%), one new seed alone, the three-seed average.
+   Without the single-seed arm, a difference would confound corpus and seed count — the same error corrected above.
+
+
+
+## Disk event (00:50)
+
+The 40 000-game raw corpus took 72.6 GB and left `C:` at 29.9 GB — a violation of the "nothing heavy on `C:`" rule and
+enough to fail the next pack. `C:/ares/data/dep20k` (35.8 GB) was **moved to `D:/ares/data/dep20k`** (kept: it is the
+record of the failed arm, and `ml/value_auc.py` needs raw chunks), `C:/ares/data/expl_pol40k` (72.6 GB) was deleted after
+its pack was verified (`C:/ares/pack/expl_pol40k`, 8.9 GB). `C:` is back to **138 GB**, `D:` **270 GB**.
+
+
+## Stage B (revised at 00:10): give the corpus real counterfactuals
+
+The generator already supports exploration (`ares.agent.explore`, `ares.agent.explore.guided`) — AlphaZero-style root
+noise over the search's own scores. Two arms, both with the champion recipe:
+
+1. `expl_pol40k`: 40 000 policy-play games with 25% uniform exploration on BUILD_CARD/DRAFT_CARDS, 20% on PICK_PHASE,
+   30% on MULLIGAN (the mulligan is declined in 100% of the old corpus - a recorded coverage gap). Cheap (~30 min).
+2. If arm 1 holds the level: the same recipe on a search corpus with **guided** exploration (competent but varied),
+   which is the deployment-strength analogue. Costs ~3 h at honest determinization.
+
 
 ## Stage A (0–2 h): the recipe, one variable at a time
 
