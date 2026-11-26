@@ -2,6 +2,7 @@ package com.terraforming.ares.services.agent;
 
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Player;
+import com.terraforming.ares.model.parameters.Ocean;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -53,6 +54,43 @@ public final class Determinizer {
         }
         shuffleWithinKind(projects, seed);
         shuffleWithinKind(corporations, seed + 1);
+        shuffleOceans(game, seed + 2);
+    }
+
+    /**
+     * The third kind of hidden information: an unrevealed ocean spot's reward (cards / MC / plants) is face down. The
+     * search applies a placement to a copy, so without this it reads the reward of every candidate spot and picks the
+     * best one - exactly the peek that {@code -Dares.agent.search.determinize} removed for the card deck (owner,
+     * 26/11). Revealed spots keep their reward: that part the player has already seen.
+     */
+    private static void shuffleOceans(MarsGame game, long seed) {
+        if (game.getPlanet() == null || game.getPlanet().getOceans() == null) {
+            return;
+        }
+        List<Ocean> hidden = new ArrayList<>();
+        for (Ocean ocean : game.getPlanet().getOceans()) {
+            if (!ocean.isRevealed()) {
+                hidden.add(ocean);
+            }
+        }
+        if (hidden.size() < 2) {
+            return;
+        }
+        List<int[]> rewards = new ArrayList<>(hidden.size());
+        for (Ocean ocean : hidden) {
+            rewards.add(new int[]{ocean.getCards(), ocean.getMc(), ocean.getPlants()});
+        }
+        Random random = new Random(seed);
+        for (int i = rewards.size() - 1; i > 0; i--) {
+            int j = random.nextInt(i + 1);
+            int[] tmp = rewards.get(i);
+            rewards.set(i, rewards.get(j));
+            rewards.set(j, tmp);
+        }
+        for (int i = 0; i < hidden.size(); i++) {
+            int[] reward = rewards.get(i);
+            hidden.get(i).setReward(reward[0], reward[1], reward[2]);
+        }
     }
 
     /** Shuffles the cards of one kind across the slots of that kind, keeping every slot's size. */

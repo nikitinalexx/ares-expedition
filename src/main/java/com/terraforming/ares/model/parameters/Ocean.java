@@ -38,4 +38,15 @@ public class Ocean {
     public void hide() {
         revealed = false;
     }
+
+    /**
+     * Used by the determinizer (26/11): the reward of an UNREVEALED spot is a face-down tile, so any of the remaining
+     * rewards could be under it. Without this the search reads the reward before choosing where to place - the same
+     * peek as the card deck, which the owner caught by asking "does it also see what the ocean will give?".
+     */
+    public void setReward(int cards, int mc, int plants) {
+        this.cards = cards;
+        this.mc = mc;
+        this.plants = plants;
+    }
 }
