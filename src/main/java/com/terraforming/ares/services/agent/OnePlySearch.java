@@ -411,6 +411,7 @@ public class OnePlySearch {
             this.models = List.of();
             this.phaseModels = List.of();
             this.mulliganModels = List.of();
+            this.typeModels = java.util.Map.of();
             this.debug = 0;
             this.rankOnly = true;
             this.shuffle = false;
@@ -482,6 +483,16 @@ public class OnePlySearch {
         this.phaseModels = phaseSpec.isEmpty() ? List.of() : loadNets(phaseSpec);
         String mulliganSpec = System.getProperty("ares.agent.valueModel.mulligan", "").trim();
         this.mulliganModels = mulliganSpec.isEmpty() ? List.of() : loadNets(mulliganSpec);
+        /**
+         * {@code -Dares.agent.valueModel.types=STANDARD_ACTION:DIR|DIR,BLUE_INPUT:DIR}: a critic per decision type, the
+         * generalisation of the phase and mulligan properties.
+         * <p>
+         * Why (measured 26/11): the search restricted to the card menus (BUILD_CARD, DRAFT_CARDS, PICK_PHASE) scored 33.3%
+         * against NETWORK where the full thirteen-type triple scored 45.8 - the ten money/input menus carry +12.5 of the
+         * search's +14.9. Those menus are exactly where a critic trained on the whole game may be least calibrated, and
+         * the phase critic already showed that a dedicated net can take a menu over.
+         */
+        this.typeModels = parseTypeNets(System.getProperty("ares.agent.valueModel.types", "").trim());
         if (models.isEmpty()) {
             throw new IllegalStateException("ares.agent.valueModel has no directory: " + spec);
         }
@@ -495,6 +506,7 @@ public class OnePlySearch {
         System.out.println("[SEARCH] one-ply on " + types + ", value model " + spec
                 + (phaseModels.isEmpty() ? "" : " (phase pick: "
                    + System.getProperty("ares.agent.valueModel.phase", "").trim() + ")")
+                + (typeModels.isEmpty() ? "" : " (dedicated: " + typeModels.keySet() + ")")
                 + " (" + models.size() + " net(s), obs " + models.get(0).obsSize()
                 + ", hash " + models.get(0).observationHash()
                 + ", rank=" + rankOnly + ", symmetric=" + symmetric + ", mustBuild=" + mustBuild + ", pairs=" + pairs
@@ -537,6 +549,8 @@ public class OnePlySearch {
         return sorted.length % 2 == 1 ? sorted[middle] : 0.5f * (sorted[middle - 1] + sorted[middle]);
     }
 
+    private final java.util.Map<DecisionType, List<MlpValueModel>> typeModels;
+
     private float logit(float[] observation) {
         List<MlpValueModel> nets = nets();
         if (nets.size() == 1) {
@@ -563,6 +577,40 @@ public class OnePlySearch {
             readings[i] = (nets.get(i).logit(mine) - opponentWeight * nets.get(i).logit(opponent)) * 0.5f;
         }
         return aggregate(readings);
+    }
+
+    /**
+     * {@code TYPE:DIR1|DIR2,TYPE:DIR} - a critic per decision type, the generalisation of the phase/mulligan properties.
+     * Unknown types and empty entries are a hard error: a silently ignored dedicated critic would look like a measured
+     * null result.
+     */
+    private static java.util.Map<DecisionType, List<MlpValueModel>> parseTypeNets(String spec) {
+        if (spec.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<DecisionType, List<MlpValueModel>> parsed = new java.util.EnumMap<>(DecisionType.class);
+        for (String entry : spec.split(",")) {
+            String trimmed = entry.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            int colon = trimmed.indexOf(':');
+            if (colon <= 0 || colon == trimmed.length() - 1) {
+                throw new IllegalArgumentException("valueModel.types entry must look like TYPE:DIR|DIR, got '" + trimmed + "'");
+            }
+            DecisionType type;
+            try {
+                type = DecisionType.valueOf(trimmed.substring(0, colon).trim());
+            } catch (IllegalArgumentException unknown) {
+                throw new IllegalArgumentException("valueModel.types names an unknown decision type: " + trimmed);
+            }
+            List<MlpValueModel> nets = loadNets(trimmed.substring(colon + 1).replace('|', ','));
+            if (nets.isEmpty()) {
+                throw new IllegalArgumentException("valueModel.types entry has no model: " + trimmed);
+            }
+            parsed.put(type, nets);
+        }
+        return parsed;
     }
 
     /** One directory, or several separated by a comma (an ensemble): every net must belong to the same encoder. */
@@ -878,6 +926,11 @@ public class OnePlySearch {
             netsForThis = phaseModels;
         } else if (decision.type() == DecisionType.MULLIGAN && !mulliganModels.isEmpty()) {
             netsForThis = mulliganModels;
+        } else {
+            List<MlpValueModel> dedicated = typeModels.get(decision.type());
+            if (dedicated != null && !dedicated.isEmpty()) {
+                netsForThis = dedicated;
+            }
         }
         currentNets.set(netsForThis);
         long started = System.nanoTime();
