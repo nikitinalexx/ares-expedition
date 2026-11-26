@@ -62,10 +62,15 @@ for ($i = 1; $i -le $Iterations; $i++) {
         "-Dares.agent.explore.guided=BUILD_CARD:$GuidedTemperature,DRAFT_CARDS:$GuidedTemperature",
         "-cp", $cp, "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "play", "--matchups", "AGENT:AGENT:1", "--games", "$Games", "--threads", "8",
-        "--games-per-chunk", "5000", "--max-rows-per-game-type", "0", "--out", $data)
+        "--games-per-chunk", "5000", "--max-rows-per-game-type", "32", "--out", $data)
     $gen = java @genArgs 2>&1 | Select-String '"stoppedReason"|Exception' | Select-Object -Last 1
     "[$id] gen: $($gen.Line)"
     if (-not (Test-Path $data)) { "[$id] generation produced nothing - stopping"; break }
+
+    # Disk reserves (AGENTS.md): a full-row corpus is ~24 MB per game, so check before paying for it. The corpus is
+    # deleted after training - it is reproducible from the policy + flags, and four of them do not fit on any disk here.
+    $freeGb = (Get-PSDrive C).Free / 1GB
+    if ($freeGb -lt 40) { "[$id] only $([Math]::Round($freeGb,1)) GB free on C: - stopping before generation"; break }
 
     # 2) per-decision GAE from the deployment critic
     $gae = "D:/ares/tmp/${id}_gae.npz"
@@ -81,6 +86,7 @@ for ($i = 1; $i -le $Iterations; $i++) {
         Select-String 'epoch|KL|entropy|saved' | Select-Object -Last 4 | ForEach-Object { $_.Line }
     "[$id] ppo: $($ppo -join ' | ')"
     if (-not (Test-Path $new)) { "[$id] PPO produced no bundle - stopping"; break }
+    Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue   # 24 MB/game; keep the bundle, not the rows
 
     # 4) the deployed player, measured the only way that counts
     $evalLog = "D:/ares/tmp/${id}_eval.log"
