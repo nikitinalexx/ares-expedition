@@ -784,9 +784,7 @@ public class Network2ThirdPhaseActionProjector extends AbstractPhaseProcessor {
         // 4. Bacteria & Microbe management
         performMicrobeAction(game, player, availableCards, NitriteReductingBacteria.class, game.getPlanetAtTheStartOfThePhase().isOceansMax());
         performMicrobeAction(game, player, availableCards, GhgProductionBacteria.class, game.getPlanetAtTheStartOfThePhase().isTemperatureMax());
-        performMicrobeAction(game, player, availableCards, BuffedGhgProductionBacteria.class, game.getPlanetAtTheStartOfThePhase().isTemperatureMax());
         performMicrobeAction(game, player, availableCards, RegolithEaters.class, game.getPlanetAtTheStartOfThePhase().isOxygenMax());
-        performMicrobeAction(game, player, availableCards, BuffedRegolithEaters.class, game.getPlanetAtTheStartOfThePhase().isOxygenMax());
 
         // 5. Fibrous Composite Material
         Card fibrous = availableCards.get(FibrousCompositeMaterial.class);
