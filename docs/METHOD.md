@@ -216,8 +216,9 @@ sentence as the result. A policy that looks good under (1) or (3) is not a playe
 
 The whole point of §16 is to generate *policies* on the deployment distribution. Applying the same rule to the *critic*
 broke it: a 20 000-game corpus recorded with the full 13-type search, fed to the champion's own training recipe, gave a
-critic that played **29.65% [26.9, 32.6]** against NETWORK, while the same recipe on search-free policy play gives
-**51.6% [48.5, 54.7]**. Two critics, nearly the same held-out AUC (0.909 vs 0.923) and a normal phase profile.
+critic that played **29.65% [26.9, 32.6]** against NETWORK, while a three-seed critic trained the same way on search-free
+policy play played **45.8% [43.6, 48.0]** on the current build (the "51.6" originally quoted for that arm did not
+reproduce — §20). Two critics, nearly the same held-out AUC (0.909 vs 0.923) and a normal phase profile.
 
 The reason is structural: in a search corpus every recorded action is the argmax of the very critic that generated it, so
 the rows encode *that critic's ranking*, not what wins. A policy corpus contains the player's own heterogeneous choices
