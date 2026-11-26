@@ -52,7 +52,7 @@ $deploy = @(
 $current = $Base
 for ($i = 1; $i -le $Iterations; $i++) {
     $id = "$Tag$(Get-Date -Format 'MMdd_HHmm')_$i"
-    $data = "D:/ares/data/$id"
+    $data = "C:/ares/data/$id"
     Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue
 
     # 1) deployment corpus with exploration. guided = softmax over the SEARCH's scores (root noise), uniform elsewhere.
