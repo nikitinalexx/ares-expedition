@@ -104,9 +104,14 @@ def summarise(rows):
     for row in rows:
         if not row:
             continue
-        v_best = argmax(row["v"])
-        o_best = argmax(row["mean"])
-        if v_best < 0 or o_best < 0:
+        mean = row["mean"]
+        # A candidate the engine rejected has `na` as its judge margin, so the value's pick must be compared only on
+        # candidates the judge could actually play out - otherwise the subtraction hits None (this aborted the report
+        # on DRAFT_CARDS).
+        v_best = argmax([value if index < len(mean) and mean[index] is not None else None
+                         for index, value in enumerate(row["v"])])
+        o_best = argmax(mean)
+        if v_best < 0 or o_best < 0 or mean[v_best] is None:
             continue
         n += 1
         if v_best == o_best:
