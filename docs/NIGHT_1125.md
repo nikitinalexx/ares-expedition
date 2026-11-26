@@ -186,6 +186,26 @@ The shipped bundle (champion policy + `v20k_margin_s1..s3` + the full honest tri
 Until that is resolved, **51.1% must not be quoted as the level of the current build**, and every number in this file is
 labelled with the build it came from (night of 26/11, post-card-change).
 
+**Measured at 08:30 — it is not the bundle.** Three independent policy bundles on this build, same triple and ensemble:
+
+| bundle | vs NETWORK |
+|---|---|
+| `1120_clean5000` (the champion) | 45.8% [43.6, 48.0] (2000) |
+| `agent_junk1` | 46.6% [42.3, 51.0] (500) |
+| `search4_bundle` (the previous session's playable bundle) | 46.9% [42.6, 51.3] (500) |
+
+The three agree at 46-47 against recorded levels of 50.9-51.1 for the same policies. So the drop is **global to the
+engine**, not to a policy file. The Java changes between the 25/11 measurements and now are: the two-microbe card change
+(`1845905`, excluded by the owner), the buffed cards leaving the buffed deck (`ece434e`), the full removal of those classes
+and enum values plus their entries in the agent's microbe set and the frontier/Network2 helpers (`2429101`), and tonight's
+inert median flag (`0840323`). The agent path was checked for the removal — `MicrobeCards` is read only by the
+`preferSet=microbe` handicap (off by default) and `TableResourcesFeature`/frontier/Network2 feed other difficulties, not
+`AGENT` — so the removal *should* be inert too, yet the level moved.
+
+**Next step is a bisect, not a guess:** build `1845905^` (the commit before the card change), measure 500 games with
+`1120_clean5000` + the ensemble, and compare with 46%. That splits "rules" from "the removal commits" in one run.
+
+
 ## Closing the "it is the aggregate" hypothesis (06:15)
 
 A median over the ensemble instead of the mean (`-Dares.agent.search.aggregate=median`, seven nets) gives
@@ -285,7 +305,15 @@ comparable with the champion's 51.1% [48.9, 53.3] (2000).
 - `docs/LEDGER.md`: one row per closed question, with config label, games, CI.
 - Short morning report: what the collapse was, what fixed it (or what proved it unfixable), the numbers, next lever.
 
-## Morning report (draft, 07:20)
+## Morning report (final, 09:00)
+
+**First, the correction that matters more than anything below: the 51% baseline does not reproduce.** The commit whose
+own message recorded "51.6% at 1000" (`7fad786`) was rebuilt in a separate worktree and re-measured today: **42.9%
+[38.6, 47.3] at 500**. The current build gives **45.8% [43.6, 48.0] at 2000** with the champion, 46.6% with junk1 and
+46.9% with `search4_bundle`. So the card change is not the cause (the pre-change build is the lowest of the four), and the
+product's recorded level of ~51% is not the level of any build I can rebuild. Since the 25/11 commands were never stored,
+what differed cannot be recovered. `SelfPlayMain` now prints every `-Dares.*` property and the argument list as
+`[CONFIG]` lines, so this cannot happen again; METHOD §20 and LEDGER 178 record it.
 
 **The question you left me: why did the dep20k critic collapse the player to 19.45%?** It was three of my own faults,
 and each one is now measured:
@@ -323,10 +351,10 @@ trio on the same build and 44.25% for `{s1,s2,s4}`. A whole trio from that corpu
 usable *source* of nets, not a better recipe.
 
 
-**What I would do next** (in order): (0) resolve the level gap — the same bundle measured 51.1% (previous build) and
-45.8% (this build); the card change is excluded, my code is inert by default, and the remaining candidate is which bundle
-the old numbers used (a 500-game re-run of `search4_bundle` on this build is the check); (1) confirm `{s1,s2,vsnet1}` at
-2000 games and, if it holds, make the benchmark corpus the second source of critic nets; (2) treat critic selection as an
-explicit search — train 10-15 seeds and pick the trio by measured strength, with a 2000-game confirmation on fresh games so
-the selection is not noise; (3) only then return to the search's depth (two-ply over consistent worlds).
+**What I would do next** (in order): (0) re-establish the baseline properly — with `[CONFIG]` in every log, measure the
+current build at 2000 games on a quiet machine and make that the reference, replacing every 51.x number; then (1) confirm
+`{s1,s2,vsnet1}` against that reference at 2000 games and, if it holds, make the benchmark corpus the second source of
+critic nets; (2) treat critic selection as an explicit search — train 10-15 seeds and pick the trio by measured strength,
+with a 2000-game confirmation on fresh games so the selection is not noise; (3) only then return to the search's depth
+(two-ply over consistent worlds).
 
