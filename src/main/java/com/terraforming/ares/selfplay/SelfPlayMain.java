@@ -44,6 +44,20 @@ public final class SelfPlayMain {
 
     public static void main(String[] args) {
         System.setProperty(FatalErrors.PROPERTY, "true");
+        /**
+         * Every {@code -Dares.*} property, one line each, before anything runs.
+         * <p>
+         * Why (owner's rule, 26/11): a number without its configuration is not a measurement. The 25/11 rows recorded
+         * "51.1% and 51.6% vs NETWORK" and neither reproduces on the very commit that wrote them (re-measured 26/11:
+         * 42.9% on 7fad786, 45.8% on the current build, three bundles within 46-47), and the commands were never stored,
+         * so the difference could not be attributed. With this line in the log, every result carries the exact flags that
+         * produced it.
+         */
+        System.getProperties().stringPropertyNames().stream()
+                .filter(name -> name.startsWith("ares."))
+                .sorted()
+                .forEach(name -> System.out.println("[CONFIG] " + name + "=" + System.getProperty(name)));
+        System.out.println("[CONFIG] args=" + String.join(" ", args));
         Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
             FatalErrors.haltIfOutOfMemory(throwable);
             System.err.println("UNCAUGHT in thread " + thread.getName());

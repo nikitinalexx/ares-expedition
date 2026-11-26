@@ -249,4 +249,18 @@ the same error as quoting a training AUC as a test AUC. And **compare critics by
 (paired design), because a whole-trio swap carries ±6-8 points of composition noise and will "discover" mechanisms that
 are only the draw.
 
+## 20. A number without its command is not a measurement (26/11, measured)
+
+The 25/11 rows recorded "51.1% and 51.6% against NETWORK" for the product bundle. On 26/11 the very commit whose message
+contains "51.6% at 1000" (`7fad786`) was rebuilt in a separate worktree and re-measured: **42.9% [38.6, 47.3] at 500**,
+with the same policy, the same ensemble and the same triple; the current build gives **45.8% [43.6, 48.0] at 2000**, and
+two other bundles give 46.6 and 46.9. Nothing in the engine moved the level down — the earlier number simply cannot be
+reproduced, and because the commands were never stored, nobody can say what differed.
+
+So every recorded result must carry the exact configuration that produced it. `SelfPlayMain` now prints all `-Dares.*`
+properties and the arguments as `[CONFIG]` lines before any work starts, and a ledger row must copy that block (or a hash
+of it) next to the number. A result whose configuration is unknown is a memory, not a measurement, and it will sooner or
+later be quoted against a build it never ran on — which is exactly what happened to the product's 51%.
+
+
 
