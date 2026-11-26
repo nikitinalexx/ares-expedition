@@ -509,13 +509,44 @@ public class OnePlySearch {
         return nets == null ? models : nets;
     }
 
+    /**
+     * {@code -Dares.agent.search.aggregate=median}: combine the ensemble with a median instead of a mean.
+     * <p>
+     * Why (measured 26/11): four trios of nets trained by the same command on the same corpus scored 51.6, 46.75, 43.3
+     * and 43.3 against NETWORK, and swapping ONE member of a fixed pair moved the player by 7.4 points - with identical
+     * held-out metrics. A few nets are actively harmful inside the search while looking healthy at training time, and a
+     * mean lets them pull every comparison. A median over the same nets cannot be moved by a minority of them, so it is
+     * the cheap test of whether the spread is a few bad nets (median recovers the level) or the whole ensemble being
+     * noisy (median changes nothing).
+     */
+    private static final boolean AGGREGATE_MEDIAN =
+            "median".equalsIgnoreCase(System.getProperty("ares.agent.search.aggregate", "mean"));
+
+    /** Mean (default) or median of the per-net readings; the median averages the two middle values for an even count. */
+    private static float aggregate(float[] values) {
+        if (!AGGREGATE_MEDIAN || values.length == 1) {
+            float sum = 0f;
+            for (float value : values) {
+                sum += value;
+            }
+            return sum / values.length;
+        }
+        float[] sorted = values.clone();
+        java.util.Arrays.sort(sorted);
+        int middle = sorted.length / 2;
+        return sorted.length % 2 == 1 ? sorted[middle] : 0.5f * (sorted[middle - 1] + sorted[middle]);
+    }
+
     private float logit(float[] observation) {
         List<MlpValueModel> nets = nets();
-        float sum = 0f;
-        for (MlpValueModel model : nets) {
-            sum += model.logit(observation);
+        if (nets.size() == 1) {
+            return nets.get(0).logit(observation);
         }
-        return sum / nets.size();
+        float[] readings = new float[nets.size()];
+        for (int i = 0; i < nets.size(); i++) {
+            readings[i] = nets.get(i).logit(observation);
+        }
+        return aggregate(readings);
     }
 
     /**
@@ -524,11 +555,14 @@ public class OnePlySearch {
      */
     private float symmetricScore(float[] mine, float[] opponent) {
         List<MlpValueModel> nets = nets();
-        float sum = 0f;
-        for (MlpValueModel model : nets) {
-            sum += (model.logit(mine) - opponentWeight * model.logit(opponent)) * 0.5f;
+        if (nets.size() == 1) {
+            return (nets.get(0).logit(mine) - opponentWeight * nets.get(0).logit(opponent)) * 0.5f;
         }
-        return sum / nets.size();
+        float[] readings = new float[nets.size()];
+        for (int i = 0; i < nets.size(); i++) {
+            readings[i] = (nets.get(i).logit(mine) - opponentWeight * nets.get(i).logit(opponent)) * 0.5f;
+        }
+        return aggregate(readings);
     }
 
     /** One directory, or several separated by a comma (an ensemble): every net must belong to the same encoder. */
