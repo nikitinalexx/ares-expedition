@@ -244,10 +244,10 @@ metrics (R² 0.643-0.652, AUC 0.928-0.930). One net alone is worse again (40.6).
 as the mechanisms we spend nights on, and nothing we print at training time predicts it.
 
 Two rules follow. **Report a critic's number as a distribution over at least two or three trios**, never as one trio's
-measurement: the shipped ensemble's 51.6% is the best draw of a ~47% recipe, and quoting it as the level of the recipe is
-the same error as quoting a training AUC as a test AUC. And **compare critics by changing one member of a fixed pair**
-(paired design), because a whole-trio swap carries ±6-8 points of composition noise and will "discover" mechanisms that
-are only the draw.
+measurement: on the current build the trios span 42.2-50.9 with the shipped trio at 45.8 (§20 explains why the older
+"51.6" cannot be used as the level), and quoting one trio is the same error as quoting a training AUC as a test AUC. And
+**compare critics by changing one member of a fixed pair** (paired design), because a whole-trio swap carries ±6-8 points
+of composition noise and will "discover" mechanisms that are only the draw.
 
 ## 20. A number without its command is not a measurement (26/11, measured)
 
