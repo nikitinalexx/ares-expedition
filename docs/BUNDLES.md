@@ -30,6 +30,11 @@ player is **code + models + exact flags + opponent**, and three of those four we
 `vsnet*` are margin critics trained on 20 000 **policy games against NETWORK** (`D:/ares/pack/vsnet20k`), not on
 self-play: the corpus is the reason they help (LEDGER 183-185).
 
+**Caveat on every bundle frozen before 26/11 14:40:** their compiled classes predate the ocean fix (`1dd52ea`), so their
+search read the face-down reward of each unrevealed ocean spot before choosing where to place. The card deck was already
+determinized; the oceans were not. Those bundles are historical records of what was measured, not the product to ship.
+
+
 ## How to use
 
 ```powershell
