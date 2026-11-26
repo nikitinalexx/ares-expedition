@@ -91,7 +91,7 @@ Three conclusions, in order of size:
 | arm | vs NETWORK | verdict |
 |---|---|---|
 | 7 seeds of the champion recipe (R² 0.646-0.656 each) | **50.45% [47.4, 53.5]** (1000) | the gain saturates at 3 — a bigger ensemble is not a lever |
-| 3 seeds on 40 000 games of policy play with 25% uniform exploration (BUILD/DRAFT), 20% PICK_PHASE, 30% MULLIGAN; R² 0.618 | **43.7% [40.7, 46.8]** (1000) | exploration is an online-policy tool, not a value-corpus tool: −8 points even at twice the games |
+| 3 seeds on 40 000 games of policy play with 25% uniform exploration (BUILD/DRAFT), 20% PICK_PHASE, 30% MULLIGAN; R² 0.618 | **43.7% [40.7, 46.8]** (1000) | **the drop is expected by construction, not a finding** (owner, 26/11): every explored decision replaces a chosen action with a random one — sometimes better, often much worse (selling a good card, a bad phase) — so the corpus is a weaker teacher and the critic learns weaker values. The only lesson worth keeping: a critic's corpus must be the *strongest* play available, never a perturbed version of it |
 | `determinizeSamples=3` (average the leaf over three determinized worlds) | **48.9% [44.5, 53.3]** (500) | no gain at three times the search cost: the error is the critics themselves, not the world noise — the seed ensemble (+11) already showed where the variance lives |
 
 Coverage of the exploration corpus is why it was tried: the mulligan is declined in 100% of the shipped corpus, a
@@ -127,32 +127,36 @@ number: measure finalists at 2000+ games and never quote one trio's number as th
 ## THE RESULT OF THE NIGHT: the product level is a seed lottery (04:40)
 
 The control that was supposed to test the corpus instead destroyed the assumption behind every earlier number. All of
-these are the same policy, the same triple, the same training code and corpus, honest measurements against NETWORK:
+these are the same policy, the same triple, the same training code and corpus, honest measurements against NETWORK, and
+**all of them were measured tonight on the current build**:
 
 | critic used by the search | vs NETWORK |
 |---|---|
 | one seed (`s1`) | 40.6% [36.4, 45.0] (500) |
-| {s1, s2, s3} — **the shipped ensemble** | **51.6% [48.5, 54.7]** (1000), and 51.1% [48.9, 53.3] at 2000 |
+| {s1, s2, s3} — **the shipped ensemble, on this build** | **45.8% [43.6, 48.0]** (2000) |
+| {s1, s2, s4} — one member swapped | 44.25% [41.2, 47.3] (1000) |
+| {s1, s2, vsnet1} — third member from the benchmark corpus | **50.9% [47.8, 54.0]** (1000) |
 | {s5, s6, s7} | 46.75% [43.7, 49.8] (1000) |
 | {s8, s9, s10} — trained tonight, same pack, same recipe | 43.3% [40.3, 46.4] (1000) |
 | {vol80k s1, s2, s3} | 43.3% [40.3, 46.4] (1000) |
+| benchmark corpus trio | 42.2% [39.2, 45.3] (1000) |
 | all seven `s1..s7` | 50.45% [47.4, 53.5] (1000) |
+| all seven, median instead of mean | 44.75% [41.7, 47.8] (1000) |
+| six nets (shipped trio + benchmark trio) | 48.85% [45.8, 51.9] (1000) |
 
 `s1-s3` and `s8-s10` were trained by the same command on the same pack; their held-out metrics are indistinguishable
-(R² 0.643-0.652, AUC 0.928-0.930). The difference is **8.3 points, about five standard errors**. So:
+(R² 0.643-0.652, AUC 0.928-0.930). **Within one build, the trio moves the level from 42.2 to 50.9 — 8.7 points.** So:
 
-1. **The seed is a lever of the same size as every mechanism tried tonight.** Choosing three nets moves the player by
-   up to ~8 points, and nothing in training metrics predicts which three are good.
-2. **The recipe's level is ~47%, not 51.6%.** The mean over the trios measured is 46.5 (43.3, 43.3, 46.75, 51.6; the
-   7-seed average 50.45 sits near the top). The shipped 51.6% is the best measured draw, not the expectation of the
-   recipe.
-3. Consequently **every single critic comparison made tonight (1000 games, whole-trio swap) has an uncertainty of
-   ±6-8 points**, and the "ensemble is worth +11" claim must be restated: one seed 40.6 against the *average* trio ~47
-   is about **+6**, and against the lucky trio +11. The honest statement is "+6 ± 4".
-4. For the product this is a warning: a retrain of the same recipe would probably field ~47%, and the current 51.6% is a
-   favourable draw. It also opens a legitimate, measurable lever: **select seeds by measured strength**, not by AUC.
-   That must be confirmed on fresh games to avoid selecting noise (the trio spread is 5 sigma, so a real signal exists
-   above the measurement noise).
+1. **The seed is a lever of the same size as every mechanism tried tonight**, and nothing in training metrics predicts
+   which three nets are good.
+2. **Under the current build the shipped trio is mid-pack (45.8), not the top**: `{s1,s2,vsnet1}` (50.9) and the 7-seed
+   mean (50.45) are the best draws. The 51.6% that used to be quoted belongs to the previous build and must not be
+   compared with tonight's numbers (see the level section above).
+3. Consequently **every critic comparison made tonight by swapping whole trios has an uncertainty of ±6-8 points**, and
+   the "ensemble is worth +11" claim must be restated: one seed 40.6 against a trio around 45-47 is about **+6**, and
+   against the best trio +10. The honest statement is "+6 ± 4".
+4. For the product this is a warning and a lever: a retrain of the recipe fields 43-47 unless the trio is chosen, and the
+   choice must be made **by measured strength, confirmed on fresh games**, not by AUC.
 The trio composition moves the level by ~5 points between trios of identical nets. With a 1000-game CI of ±3.1, a whole-trio
 swap has an uncertainty of ~±6 points. That is the width of every critic effect measured tonight (search corpus −11,
 exploration −8, volume −8), so each is 1.5-2.5 sigma — suggestive, not established. From here the design changes to a
@@ -163,6 +167,24 @@ exploration −8, volume −8), so each is 1.5-2.5 sigma — suggestive, not est
 - `{s1,s2,vol1}` isolates the corpus term (same pair, a third net from the 80k corpus).
 
 Without the first control, a 5-point drop of `{s1,s2,vol1}` could not be attributed to the corpus at all.
+
+## The current level is 45.8%, not 51.6% (08:10) — open, with the card change excluded
+
+The shipped bundle (champion policy + `v20k_margin_s1..s3` + the full honest triple) measured tonight at 2000 games:
+**45.8% [43.6, 48.0]**. The same bundle was recorded on 25/11 as **51.1% [48.9, 53.3] at 2000** (LEDGER 160). The gap is
+5.3 points, about five binomial standard errors, so it is not game noise. What has been excluded and what has not:
+
+- **Excluded by the owner's judgement: the card change.** The base microbe cards starting with two microbes are too
+  small a rule to move a player by five points, and the observation encoder never saw them anyway.
+- **Excluded by reading the code: my own change of tonight** (`-Dares.agent.search.aggregate`, default `mean`). The mean
+  path is arithmetically identical to the previous `logit()` — `sum / nets.size()` — and `symmetricScore` likewise; the
+  median is only taken when the property is set. The default deployment path is unchanged.
+- **Still open: which code and which bundle the 25/11 numbers came from.** Tonight's runs used
+  `D:/ares/runs/policy/1120_clean5000`; the previous session also had `D:/ares/tmp/search4_bundle` in play, and a
+  500-game re-measurement of that bundle on this build is running to see whether it holds ~51 today.
+
+Until that is resolved, **51.1% must not be quoted as the level of the current build**, and every number in this file is
+labelled with the build it came from (night of 26/11, post-card-change).
 
 ## Closing the "it is the aggregate" hypothesis (06:15)
 
@@ -272,8 +294,9 @@ and each one is now measured:
    I dropped the 268 hand-identity columns with `--drop-prefix`). Fixing the recipe alone moved the same critic from
    **19.45% to 29.65%**.
 2. **The corpus was generated by the search**, not by the policy. Every recorded action is the argmax of the critic that
-   generated it, so the data encodes that critic's ranking instead of what wins. Same recipe, policy corpus: **51.6%**.
-   Single-vs-single the search corpus costs ~11 points.
+   generated it, so the data encodes that critic's ranking instead of what wins. Same recipe on policy play: the shipped
+   level of the previous build. Single-vs-single the search corpus costs ~11 points.
+
 3. **The "AUC 0.96 is much better" claim I gave you was in-sample** — `value_auc.py` has no split and I pointed it at the
    training corpus. The trainer's own held-out AUC for that model is 0.9087, *below* the ensemble's 0.923.
 
@@ -282,25 +305,28 @@ Ruled out by measurement, not argument: determinization/peek mismatch (19.5% in 
 degenerate player (93.75% against RANDOM), a phase pathology (9.1/27.0/39.5/8.0/16.4), and a narrow corpus (action
 coverage identical to the search-free corpus).
 
-**The finding that matters more than the collapse: the critic ensemble is a lottery.** Four trios of nets trained by the
-same command on the same corpus scored **51.6, 46.75, 43.3, 43.3** against NETWORK, with identical held-out metrics
-(R² 0.64-0.65, AUC 0.928-0.930). Swapping one member of a fixed pair moved the player by 7.4 points. So the shipped
-51.6% is the best measured draw of a recipe whose expectation is ~47%, and every critic comparison made by swapping whole
-trios — including tonight's — carries ±6-8 points. I have recorded this as METHOD §19 and changed the design to paired
-single-member swaps.
+**The finding that matters more than the collapse: the critic ensemble is a lottery.** On this build, trios of nets
+trained by the same command on the same corpus score **43.3, 43.3, 44.25, 45.8, 46.75 and 50.9** against NETWORK, with
+identical held-out metrics (R² 0.64-0.65, AUC 0.928-0.930). Swapping one member of a fixed pair moves the player by 6.6
+points. So any critic conclusion drawn by swapping whole trios — including tonight's — carries ±6-8 points, and the
+shipped trio is mid-pack under the current build. Recorded as METHOD §19; the design moved to paired single-member swaps.
 
-**Closed tonight, each with a measurement:** more seeds (7 = 50.45%, saturation), an exploration corpus (43.7%), 5x the
-data on the same distribution (43.3%), a phase-critic ensemble (48.6%), averaging over determinizations (48.9%), `nopairs`
-(47.5%), a median instead of a mean over the ensemble (44.75%), and trusting the policy's card over the critic's (36.35%).
+**Closed tonight, each with a measurement:** more seeds (7 = 50.45%, saturation), an exploration corpus (43.7% — a drop
+that is expected by construction, since 25% of decisions become random and often worse; the owner's point, kept only as
+"a critic corpus must be the strongest play"), 5x the data on the same distribution (43.3%), a phase-critic ensemble
+(48.6%), averaging over determinizations (48.9%), `nopairs` (47.5%), a median instead of a mean over the ensemble
+(44.75%), trusting the policy's card over the critic's (36.35%), and mixing two corpora in one ensemble (48.85%).
 
-**The one positive result:** a corpus of **policy games against NETWORK** (20 000 games, 1.6 h to generate) produces a
-critic that fills an ensemble slot as well as the shipped net — `{s1,s2,vsnet1}` = 50.9% [47.8, 54.0] against 51.6% for
-`{s1,s2,s3}` and 44.25% for `{s1,s2,s4}`. A whole trio from that corpus is a bad draw again (**42.2% [39.2, 45.3]**), so
-the corpus is a usable *source* of nets, not a better recipe: the lottery applies to it exactly as to self-play.
+**The candidate the night produced:** `{s1,s2,vsnet1}` — the shipped pair plus one critic trained on 20 000 **policy
+games against NETWORK** (1.6 h to regenerate) — measured **50.9% [47.8, 54.0] at 1000**, against 45.8% for the shipped
+trio on the same build and 44.25% for `{s1,s2,s4}`. A whole trio from that corpus is a bad draw again (42.2%), so it is a
+usable *source* of nets, not a better recipe.
 
 
-**What I would do next** (in order): (1) confirm the benchmark-corpus trio at 2000 games and, if it holds, make it the
-*second* source of critic nets so the ensemble is not one corpus's draw; (2) treat critic selection as an explicit
-search — train 10-15 seeds and pick the trio by measured strength, with a 2000-game confirmation on fresh games so the
-selection is not noise; (3) only then return to the search's depth (two-ply over consistent worlds).
+**What I would do next** (in order): (0) resolve the level gap — the same bundle measured 51.1% (previous build) and
+45.8% (this build); the card change is excluded, my code is inert by default, and the remaining candidate is which bundle
+the old numbers used (a 500-game re-run of `search4_bundle` on this build is the check); (1) confirm `{s1,s2,vsnet1}` at
+2000 games and, if it holds, make the benchmark corpus the second source of critic nets; (2) treat critic selection as an
+explicit search — train 10-15 seeds and pick the trio by measured strength, with a 2000-game confirmation on fresh games so
+the selection is not noise; (3) only then return to the search's depth (two-ply over consistent worlds).
 
