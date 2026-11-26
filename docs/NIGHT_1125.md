@@ -1,5 +1,9 @@
 # Night 25/11 → 26/11 — why did the dep20k critic collapse the player to 19.45%?
 
+> **Read "Morning report (final)" at the end first.** It matters that every `51.x` figure below the "level" section is the
+> 25/11 baseline that **did not reproduce** on 26/11 (LEDGER 178, METHOD §20). The night's relative comparisons were made
+> back to back on one build and stand; the absolute level of the shipped player is **45.8% [43.6, 48.0] at 2000 games**.
+
 Owner is asleep. Checkpoints at **2 / 4 / 6 / 8 / 10 hours** after start (start 23:03, 25/11).
 
 ## Timers (real ones, not labels)
