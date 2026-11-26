@@ -92,6 +92,7 @@ Three conclusions, in order of size:
 |---|---|---|
 | 7 seeds of the champion recipe (R² 0.646-0.656 each) | **50.45% [47.4, 53.5]** (1000) | the gain saturates at 3 — a bigger ensemble is not a lever |
 | 3 seeds on 40 000 games of policy play with 25% uniform exploration (BUILD/DRAFT), 20% PICK_PHASE, 30% MULLIGAN; R² 0.618 | **43.7% [40.7, 46.8]** (1000) | exploration is an online-policy tool, not a value-corpus tool: −8 points even at twice the games |
+| `determinizeSamples=3` (average the leaf over three determinized worlds) | **48.9% [44.5, 53.3]** (500) | no gain at three times the search cost: the error is the critics themselves, not the world noise — the seed ensemble (+11) already showed where the variance lives |
 
 Coverage of the exploration corpus is why it was tried: the mulligan is declined in 100% of the shipped corpus, a
 recorded gap. The gap is real, but paying for it with uniform noise in every menu costs more than the gap is worth.
@@ -111,6 +112,76 @@ to want ~150 000, the shipped one has 20 000).
    the `PICK_PHASE` rows of the champion corpus (new `train_value.py --types PICK_PHASE`, validated: 150 179 of the
    160 000 packed rows selected). Controls: shipped single critic (51.6%), one new seed alone, the three-seed average.
    Without the single-seed arm, a difference would confound corpus and seed count — the same error corrected above.
+3. **Is the 3-seed level a property of averaging, or of THESE three seeds?** The 7-seed ensemble (which contains s1-s3)
+   came out at 50.45%, so the extra seeds did not add. The sharper question: does a *disjoint* trio reach the same level?
+   `{s5,s6,s7}` at 1000 games answers it. If it lands near 51%, averaging is the mechanism; if it lands near the
+   single-seed 40.6%, the shipped 51.6% is a selected subset and the product is a lottery ticket — which would change the
+   whole strategy (seed selection by held-out strength rather than by AUC).
+
+**Answer at 02:00:** `{s5,s6,s7}` = **46.75% [43.7, 49.8]** (1000) against 51.6% for `{s1,s2,s3}`. The two trios are made
+of nets with identical training metrics (R² 0.646-0.656 against 0.652, AUC 0.928-0.930 against 0.929), so the ~5-point
+gap is **composition, not quality**. The ensembles are not exchangeable, and the shipped 51.6% carries an extra
+uncertainty of roughly ±5 points from which three nets happened to be averaged. Consequence for every future product
+number: measure finalists at 2000+ games and never quote one trio's number as the level of the recipe.
+
+## THE RESULT OF THE NIGHT: the product level is a seed lottery (04:40)
+
+The control that was supposed to test the corpus instead destroyed the assumption behind every earlier number. All of
+these are the same policy, the same triple, the same training code and corpus, honest measurements against NETWORK:
+
+| critic used by the search | vs NETWORK |
+|---|---|
+| one seed (`s1`) | 40.6% [36.4, 45.0] (500) |
+| {s1, s2, s3} — **the shipped ensemble** | **51.6% [48.5, 54.7]** (1000), and 51.1% [48.9, 53.3] at 2000 |
+| {s5, s6, s7} | 46.75% [43.7, 49.8] (1000) |
+| {s8, s9, s10} — trained tonight, same pack, same recipe | 43.3% [40.3, 46.4] (1000) |
+| {vol80k s1, s2, s3} | 43.3% [40.3, 46.4] (1000) |
+| all seven `s1..s7` | 50.45% [47.4, 53.5] (1000) |
+
+`s1-s3` and `s8-s10` were trained by the same command on the same pack; their held-out metrics are indistinguishable
+(R² 0.643-0.652, AUC 0.928-0.930). The difference is **8.3 points, about five standard errors**. So:
+
+1. **The seed is a lever of the same size as every mechanism tried tonight.** Choosing three nets moves the player by
+   up to ~8 points, and nothing in training metrics predicts which three are good.
+2. **The recipe's level is ~47%, not 51.6%.** The mean over the trios measured is 46.5 (43.3, 43.3, 46.75, 51.6; the
+   7-seed average 50.45 sits near the top). The shipped 51.6% is the best measured draw, not the expectation of the
+   recipe.
+3. Consequently **every single critic comparison made tonight (1000 games, whole-trio swap) has an uncertainty of
+   ±6-8 points**, and the "ensemble is worth +11" claim must be restated: one seed 40.6 against the *average* trio ~47
+   is about **+6**, and against the lucky trio +11. The honest statement is "+6 ± 4".
+4. For the product this is a warning: a retrain of the same recipe would probably field ~47%, and the current 51.6% is a
+   favourable draw. It also opens a legitimate, measurable lever: **select seeds by measured strength**, not by AUC.
+   That must be confirmed on fresh games to avoid selecting noise (the trio spread is 5 sigma, so a real signal exists
+   above the measurement noise).
+The trio composition moves the level by ~5 points between trios of identical nets. With a 1000-game CI of ±3.1, a whole-trio
+swap has an uncertainty of ~±6 points. That is the width of every critic effect measured tonight (search corpus −11,
+exploration −8, volume −8), so each is 1.5-2.5 sigma — suggestive, not established. From here the design changes to a
+**paired one**: keep two seeds fixed and change ONE member, so the trio-composition noise cancels:
+
+- `{s1,s2,s3}` = 51.6% (known) is the anchor;
+- `{s1,s2,s4}` isolates the composition term (same corpus, a different third net);
+- `{s1,s2,vol1}` isolates the corpus term (same pair, a third net from the 80k corpus).
+
+Without the first control, a 5-point drop of `{s1,s2,vol1}` could not be attributed to the corpus at all.
+
+## The decision audit is not a cheap screen yet (03:40)`judgeAudit` (paired worlds, every candidate played out to the end, opponent NETWORK, two worlds, 150 decisions) was run
+for the shipped ensemble and for one seed — a pair whose strength is 51.6% against 40.6%. It does **not** order them:
+
+| audit statistic | ensemble (51.6%) | one seed (40.6%) |
+|---|---|---|
+| BUILD_CARD, agreement with the played-out best | 41.9% | 41.2% |
+| BUILD_CARD, judge's pick gains over the value's | +12.28 pts | +9.09 pts |
+| DRAFT_CARDS, agreement | 75.0% | 43.8% |
+| DRAFT_CARDS, judge's pick gains | +2.18 pts | +5.50 pts |
+
+The two statistics disagree on which critic is better, and the "best of two noisy worlds" estimate is biased upward (the
+world moves one decision by sd ~24 points, the report's own decomposition). At this budget the audit measures the noise,
+not the critic. To use it as a screen it needs **at least six worlds plus the out-of-sample split** (`--split 4`), which
+is a 3x budget and a separate piece of work. Until then, critic quality is judged by win rate at 1000+ games, and the
+audit only tells the truth about *individual* decisions.
+
+
+
 
 
 
