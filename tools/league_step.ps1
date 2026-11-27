@@ -32,7 +32,7 @@ try {
     $bundle = "D:/ares/tmp/${Tag}_bundle"
     $csv = "D:/ares/tmp/league.csv"
     if (-not (Test-Path $csv)) {
-        "time,step,base,new,agree_before,agree_after,agree_delta,deployed_vs_network,sanity_vs_random,kept" | Set-Content $csv -Encoding ASCII
+        "time,step,base,new,agree_before,agree_after,agree_delta,policy_h2h_base,deployed_vs_network,sanity_vs_random,kept" | Set-Content $csv -Encoding ASCII
     }
 
     # 1) evidence
@@ -63,8 +63,7 @@ try {
     $after = "D:/ares/tmp/${Tag}_agree_after.json"
     py -3 ml/agree.py --pack $battery --models $bundle --types $Types --out $after 2>&1 | Select-Object -Last 14 | ForEach-Object { "[$Tag] after: " + $_ }
 
-    # 7) the delta per type - the step's verdict lives here, not in the win rate
-    $delta = py -3 -c @"
+    # 7) the delta per type - the step's verdict lives here, not in the win rate    $delta = py -3 -c @"
 import json,sys
 b=json.load(open(r'$before')); a=json.load(open(r'$after'))
 names=list(a.keys())
@@ -81,6 +80,19 @@ if n: print('WEIGHTED %.4f -> %.4f (%+.4f)' % (tot_b/n, tot_a/n, (tot_a-tot_b)/n
 "@
     $delta | ForEach-Object { "[$Tag] delta: $_" }
     $weighted = ($delta | Select-String 'WEIGHTED' | Select-Object -Last 1).Line
+
+    # 7b) CRITIC-FREE head-to-head: the two policies play each other with the search OFF. No critic, no ruler bias - the
+    #     only instrument that answers "did the policy itself get stronger" (LEAGUE.md instrument C). aScore is the BASE's
+    #     score, so below 0.5 means the new policy is stronger.
+    $h2hLog = "D:/ares/tmp/${Tag}_h2h.log"
+    java @("-Xmx12g", "-Dares.agent.models=$Base", "-Dares.agent.models2=$bundle", "-cp", $cp,
+        "com.terraforming.ares.selfplay.SelfPlayMain", "--mode", "compare", "--a", "AGENT", "--b", "AGENT_V2",
+        "--games", "2000", "--concurrency", "8", "--out", "D:/ares/tmp/${Tag}_h2h.json") 2>&1 |
+        Select-String 'RESULT' | ForEach-Object { $_.Line } | Set-Content $h2hLog
+    $h2h = 0.5
+    $h2hLine = (Select-String -Path $h2hLog -Pattern 'aScore=' | Select-Object -Last 1).Line
+    if ($h2hLine -and $h2hLine -match 'aScore=([0-9.]+)') { $h2h = [double]$Matches[1] }
+    "[$Tag] policy-only head-to-head: base $h2h vs new $([Math]::Round(1-$h2h,4)) (below 0.5 means the new policy is stronger)"
 
     # 8) the guard
     $evalLog = "D:/ares/tmp/${Tag}_eval.log"
@@ -110,7 +122,7 @@ if n: print('WEIGHTED %.4f -> %.4f (%+.4f)' % (tot_b/n, tot_a/n, (tot_a-tot_b)/n
     if ($sanLine -and $sanLine -match 'aScore=([0-9.]+)') { $sanity = [double]$Matches[1] }
 
     "[$Tag] deployed vs NETWORK: $score (guard only); sanity vs RANDOM: $sanity"
-    "$(Get-Date -Format 'yyyy-MM-dd HH:mm'),$Tag,$Base,$bundle,$weighted,,$score,$sanity,$($sanity -ge 0.85)" | Add-Content $csv
+    "$(Get-Date -Format 'yyyy-MM-dd HH:mm'),$Tag,$Base,$bundle,$weighted,,$h2h,$score,$sanity,$($sanity -ge 0.85)" | Add-Content $csv
 }
 finally {
     Pop-Location
