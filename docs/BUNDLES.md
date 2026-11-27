@@ -4,7 +4,29 @@ The night of 25/11 left a number ("51% against NETWORK") and no way to bring the
 player is **code + models + exact flags + opponent**, and three of those four were outside git. This file and the
 `tools/bundle_snapshot.ps1` tool exist so that never happens again.
 
-## The rule
+## The player card — every bundle must answer these eight questions
+
+`docs/KNOWLEDGE.md` 0.1 defines the eight bricks of a player. A bundle's `RUN.json` (flags + commit + hashes) plus its
+`docs/bundles/<name>.provenance.json` (where each critic came from) must answer all of them, or the bundle is not
+comparable with anything:
+
+| # | brick | answered by |
+|---|---|---|
+| 1 | engine / rules | `RUN.json.commit` |
+| 2 | policy | `RUN.json.models.policy` + the policy's own `ce_metrics.json` |
+| 3 | search | `RUN.json.flags` (every `-Dares.*`) |
+| 4 | main critic ensemble | `RUN.json.models.value[]` + provenance (`corpus`, `target`, `dropped`, `auc`, `val_r2`) |
+| 5 | phase critic | `RUN.json.models.phase` + provenance |
+| 6 | mulligan critic | `RUN.json.models.mulligan` + provenance |
+| 7 | opponent used for the number | `RUN.json.measurement` |
+| 8 | measurement | the number in `RUN.json.measurement`: games, date, CI |
+
+**The comparison contract** (from `KNOWLEDGE.md`): bricks 1, 3-8 identical, exactly one brick varied and named in the same
+sentence as the result. Two corollaries that were paid for: never compare a single critic with an ensemble, and never
+compare two policies under different critics — a critic is both a brick of a player and the ruler that compares players,
+and the two roles are never mixed.
+
+
 
 1. **A product claim is a bundle plus a measured number.** No number is quoted without the bundle it came from.
 2. **A bundle is immutable.** `D:/ares/bundles/<name>/` contains

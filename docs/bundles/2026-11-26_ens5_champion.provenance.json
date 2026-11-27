@@ -1,0 +1,85 @@
+﻿{
+    "bundle":  "2026-11-26_ens5_champion",
+    "models":  {
+                   "mulligan":  {
+                                    "corpus":  "C:/ares/pack/1118-2332_17,C:/ares/pack/1118-2332_18",
+                                    "target":  "margin",
+                                    "games":  10000,
+                                    "rows_train":  143968,
+                                    "dropped":  0,
+                                    "best_epoch":  4,
+                                    "val_r2":  null,
+                                    "auc":  0.9132,
+                                    "observation":  "bc449b7086b0736d"
+                                },
+                   "phase":  {
+                                 "corpus":  "C:/ares/pack/1118-0058_13",
+                                 "target":  "margin",
+                                 "games":  18000,
+                                 "rows_train":  259184,
+                                 "dropped":  268,
+                                 "best_epoch":  3,
+                                 "val_r2":  null,
+                                 "auc":  0.913,
+                                 "observation":  "99e231bd30b9cf8e"
+                             },
+                   "policy":  {
+                                  "note":  "no train_metrics.json (a policy head, or an older export)"
+                              },
+                   "value_1":  {
+                                   "corpus":  "D:/ares/pack/1123_champ20k",
+                                   "target":  "margin",
+                                   "games":  20000,
+                                   "rows_train":  1451416,
+                                   "dropped":  0,
+                                   "best_epoch":  1,
+                                   "val_r2":  0.6519,
+                                   "auc":  0.9287,
+                                   "observation":  "99e231bd30b9cf8e"
+                               },
+                   "value_2":  {
+                                   "corpus":  "D:/ares/pack/1123_champ20k",
+                                   "target":  "margin",
+                                   "games":  20000,
+                                   "rows_train":  1451416,
+                                   "dropped":  0,
+                                   "best_epoch":  1,
+                                   "val_r2":  0.6511,
+                                   "auc":  0.9281,
+                                   "observation":  "99e231bd30b9cf8e"
+                               },
+                   "value_3":  {
+                                   "corpus":  "D:/ares/pack/vsnet20k",
+                                   "target":  "margin",
+                                   "games":  20000,
+                                   "rows_train":  1512799,
+                                   "dropped":  0,
+                                   "best_epoch":  1,
+                                   "val_r2":  0.55,
+                                   "auc":  0.9154,
+                                   "observation":  "99e231bd30b9cf8e"
+                               },
+                   "value_4":  {
+                                   "corpus":  "D:/ares/pack/vsnet20k",
+                                   "target":  "margin",
+                                   "games":  20000,
+                                   "rows_train":  1512799,
+                                   "dropped":  0,
+                                   "best_epoch":  1,
+                                   "val_r2":  0.5643,
+                                   "auc":  0.9134,
+                                   "observation":  "99e231bd30b9cf8e"
+                               },
+                   "value_5":  {
+                                   "corpus":  "D:/ares/pack/vsnet20k",
+                                   "target":  "margin",
+                                   "games":  20000,
+                                   "rows_train":  1512799,
+                                   "dropped":  0,
+                                   "best_epoch":  1,
+                                   "val_r2":  0.5658,
+                                   "auc":  0.9173,
+                                   "observation":  "99e231bd30b9cf8e"
+                               }
+               }
+}

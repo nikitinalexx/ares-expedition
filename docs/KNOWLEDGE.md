@@ -3,8 +3,57 @@
 > **Read this first; before starting any line, search this file.** Every claim cites a ledger row (`L###`) or a document.
 > The ledger is the evidence; this file is the index. If the two disagree, the ledger wins and this file is wrong.
 
-Last consolidated: **27/11/2026, 08:00**. Owner's benchmark is **always `NETWORK`** (the old feed-forward net) — never
+Last consolidated: **27/11/2026, 10:45**. Owner's benchmark is **always `NETWORK`** (the old feed-forward net) — never
 `NETWORK_V2` (86.4% for us, L188), never `SMART` (a proxy only).
+
+---
+
+## 0. Bootstrap — if the context was just summarised, these are the facts that must not be lost
+
+1. **Best honest player: 48.8% [47.3, 50.4] at 4000 games** (`2026-11-27_five_it1`). The honest player does **not** beat NETWORK.
+2. **The peek is worth +5.4** (51.25 peek vs 45.8 honest at 2000, L190). Every "51%" was a peeking configuration (L178).
+3. **The search is +14.9 over the policy** (30.9 alone → 45.8, L179); its value sits in the ten non-core menus (L182).
+4. **Honesty is complete**: deck, opponent hand, corporations, oceans (`1dd52ea`).
+5. **The critic's data axis is closed**: policy corpora best at 20k (48.9), deployment corpora 39.2 (L203), volume worse twice (L172, L202).
+6. **PPO at 4 000-game steps is noise** (+1.0/0.0/−3.3, L197-199); **imitation of the search does not transfer** (47.0, L200).
+7. **The active line is the Five-like league**, with the plan pre-registered in `docs/LEAGUE.md` (no per-step win-rate gate;
+   teacher agreement `ml/agree.py` as the signal; judge the slope, not a point).
+8. **Versions are bundles** (`docs/BUNDLES.md`): models+sha256+classes+RUN.json+launcher; `[CONFIG]` in every log.
+
+---
+
+## 0.1 The anatomy of a player — every strength claim decomposes into these bricks
+
+A player is not "a policy". It is eight bricks, and **two players are comparable only if every brick but one is identical
+in version and strength**. Any comparison that changes two bricks measures nothing (this is how the 25/11 "51%" and the
+25-26/11 "seed lottery" confusion happened).
+
+| # | brick | what it is | where it lives |
+|---|---|---|---|
+| 1 | **engine** | the code and the rules it plays: commit, card set, deck composition | git commit (bundle's `RUN.json`) |
+| 2 | **policy** | one model per decision type, its architecture, the corpus it was trained on, the objective and the number of iterations | `D:/ares/runs/policy/<name>` in the bundle |
+| 3 | **search** | `oneply` + every flag: `types`, `pairs`, `phasePlayout`, `playout`, `junkGate/junkMargin`, `determinize(+Samples)`, `aggregate`, `symmetric`, `rank`, `mustBuild`, `projectBuilds`, `horizon`, `tree` | the bundle's `RUN.json` flags |
+| 4 | **main critic** | the ensemble the search ranks with: which dirs, how many nets, masked hand or not, the corpus and recipe of each net | bundle `models/value_*` |
+| 5 | **phase critic** | the critic that decides `PICK_PHASE` (a separate brick, not a detail of #4) | bundle `models/phase` |
+| 6 | **mulligan critic** | the critic of the mulligan loop | bundle `models/mulligan` |
+| 7 | **opponent** | whoever sits across the table **during the measurement** (NETWORK, its exact weights) | `-Dares.nn.model`, `--b` |
+| 8 | **measurement** | games, concurrency, date, CI, and the `[CONFIG]` block | the result row + log |
+
+**The contract for a valid comparison (fill it for BOTH sides before the run):**
+
+- bricks 1, 3, 4, 5, 6, 7, 8 are **byte-identical** (same bundle versions, same flags, same opponent weights);
+- exactly one brick differs, and it is named in the sentence with the result;
+- when the varied brick is the **policy**, both sides must carry the **same critic ensemble, same number of nets**
+  (a single critic was 40.6 against a trio's 45-50: L166 — that is a critic-count comparison, not a policy one);
+- when the varied brick is the **critic**, both sides must carry the **same policy bundle** (and the same number of nets,
+  or the row says "single vs ensemble");
+- when the varied brick is a **flag of the search**, both sides carry the same policy and the same critics.
+
+**Two roles of a critic, never mixed:**
+1. as a **brick of the player** it is part of that player's strength (the champion's trio is part of the champion);
+2. as a **ruler** for comparing two policies it must be **frozen for the whole line**, otherwise the derivative mixes two
+   variables. A policy comparison uses the same ruler on both sides; the ruler's own improvement is its **own** line and
+   its own step (and only then a new bundle is frozen).
 
 ---
 

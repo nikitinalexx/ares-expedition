@@ -1,0 +1,63 @@
+﻿{
+    "bundle":  "2026-11-26_masked_honest",
+    "models":  {
+                   "mulligan":  {
+                                    "corpus":  "C:/ares/pack/1118-2332_17,C:/ares/pack/1118-2332_18",
+                                    "target":  "margin",
+                                    "games":  10000,
+                                    "rows_train":  143968,
+                                    "dropped":  0,
+                                    "best_epoch":  4,
+                                    "val_r2":  null,
+                                    "auc":  0.9132,
+                                    "observation":  "bc449b7086b0736d"
+                                },
+                   "phase":  {
+                                 "corpus":  "C:/ares/pack/1118-0058_13",
+                                 "target":  "margin",
+                                 "games":  18000,
+                                 "rows_train":  259184,
+                                 "dropped":  268,
+                                 "best_epoch":  3,
+                                 "val_r2":  null,
+                                 "auc":  0.913,
+                                 "observation":  "99e231bd30b9cf8e"
+                             },
+                   "policy":  {
+                                  "note":  "no train_metrics.json (a policy head, or an older export)"
+                              },
+                   "value_1":  {
+                                   "corpus":  "D:/ares/pack/1123_champ20k",
+                                   "target":  "margin",
+                                   "games":  20000,
+                                   "rows_train":  1451416,
+                                   "dropped":  268,
+                                   "best_epoch":  1,
+                                   "val_r2":  0.6557,
+                                   "auc":  0.9297,
+                                   "observation":  "99e231bd30b9cf8e"
+                               },
+                   "value_2":  {
+                                   "corpus":  "D:/ares/pack/1123_champ20k",
+                                   "target":  "margin",
+                                   "games":  20000,
+                                   "rows_train":  1451416,
+                                   "dropped":  268,
+                                   "best_epoch":  1,
+                                   "val_r2":  0.6496,
+                                   "auc":  0.9292,
+                                   "observation":  "99e231bd30b9cf8e"
+                               },
+                   "value_3":  {
+                                   "corpus":  "D:/ares/pack/1123_champ20k",
+                                   "target":  "margin",
+                                   "games":  20000,
+                                   "rows_train":  1451416,
+                                   "dropped":  268,
+                                   "best_epoch":  1,
+                                   "val_r2":  0.6518,
+                                   "auc":  0.9292,
+                                   "observation":  "99e231bd30b9cf8e"
+                               }
+               }
+}
