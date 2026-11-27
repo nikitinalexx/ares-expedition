@@ -111,10 +111,10 @@ This is the mechanism that "phases out" both RANDOM and NETWORK automatically: a
 our players beat it).
 
 
-Version 2 (needs the attribution fix): add one **frozen past checkpoint** at 15-20% through `-Dares.agent.models2` +
-`AGENT_V2`. Blocker, stated plainly: `AGENT_V2` is an agent, so its decisions are recorded as our rows too; seats swap
-randomly, so `--seat` cannot separate them. The fix is one flag in the recorder ("this row belongs to the seat we are
-training"), not a workaround.
+Version 2 (attribution done 27/11, commit `638ef90`): add one frozen **past checkpoint** at 15-20% through
+`-Dares.agent.models2` + `AGENT_V2`. Rows of a league member are written with **`seat = 3`** and the trainer drops them with
+`train_policy_ce.py --drop-seat 3`, so the new policy is never taught to copy the old one. Verified live: a 20-game
+`AGENT` vs `AGENT_V2` corpus gave seat counts 3:48, ours 0/1:32, opponent 2:0.
 
 Exploration (both versions): **25% on `PICK_PHASE`, `BUILD_CARD`, `DRAFT_CARDS`** (the menus that decide the plan — this
 is the only way the corpus contains alternatives to the champion's habit), **5% elsewhere**. Guided (softmax over the

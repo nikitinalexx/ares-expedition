@@ -61,7 +61,7 @@ puts **other styles** into the corpus. It is a **schedule with triggers**, not a
 | current policy | 45% | never | keeps the play coherent; both seats are the same policy, so every row is trainable |
 | **NETWORK** | 40% | its weight halves at a 52% win rate for us and reaches 0 at 55% | the benchmark's style **is** the target distribution; after that it stays the *measurement* anchor, not a teacher |
 | RANDOM | 15% | after step 2 | it is a **smoke test**, not a teacher: its job is the per-step sanity gate (≥0.85), not the corpus |
-| our own past checkpoints | 10% at step 2, rising to 70% | never (weighted) | the only opponents that carry the frontier forward — needs the per-row "ours" flag first |
+| our own past checkpoints | 10% at step 2, rising to 70% | never (weighted) | the only opponents that carry the frontier forward — available since 27/11: their rows carry `seat = 3` and are dropped by `--drop-seat 3` |
 
 Opponent weights after our own players exist are set by the **frontier rule**: weight `1 - |2p - 1|` where `p` is the
 current win rate against that member, and **zero outside [0.10, 0.90]** (hopeless or trivial opponents teach nothing).
