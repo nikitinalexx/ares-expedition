@@ -20,6 +20,11 @@ as a heuristic to hand-code.
 4. **Act only above a margin.** The value has error; an action whose gain is inside that error is a coin flip. Compare
    `V(after) - V(stop)` with a per-type margin and act only above it. This is the legacy "better than chance" gate
    (`doStandardTurnIfBetterThanChance`), and it is the difference between using the value and obeying its noise.
+   **Measured exception (27/11): the build gate.** A one-step comparison of `V(after build)` against `V(stop)` says
+   stop, because the payment is immediate and the card's return arrives later; forcing the build raised the same player
+   from **18.8 % to 57.5 %** against RANDOM, while a projection (`projectBuilds`) did not fix it (14.5 %). For a
+   delayed-return action the margin must be strongly negative — in practice, build whenever a legal card exists and let
+   the value choose *which* card (that choice is worth +33.6 points over a random one).
 5. **Honesty: every projection runs in a sampled world, never on the real one** (owner, 27/11). The deck order, the
    opponent's hand and corporations, and the reward of an *unrevealed ocean* are hidden. A playout that reads them is a
    peek, and its gain is the price of the answer, not of the play. The engine's `Determinizer` shuffles exactly those
@@ -155,6 +160,10 @@ production, tags, resources on cards.
 **Trap (measured, twice):** (a) the simulated build resolved placement with the first menu entry, so every card with
 inputs looked worthless; (b) a critic that prices money above cards refuses every build that costs more than it returns
 immediately. The afterstate must be real, and the margin must be below the card's real gain.
+**The gate itself is the third trap (measured):** with money priced at ~0.3 points and a card at ~0.4, the one-step
+comparison says stop for almost every build — yet forcing the build is worth **+38.7 points** of win rate on the same
+player. The payment is immediate and the return is delayed, so this gate must be open by default; the value's job here
+is *which* card (worth +33.6 points over a random choice), not *whether*.
 **Test:** cards built per game, printed points built, win rate; the value's card ranking must correlate with what the
 card scores.
 
