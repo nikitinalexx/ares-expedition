@@ -285,5 +285,32 @@ Rules to run before any corpus bigger than ~2 000 games:
    measurement SD is 1.28, so a 2 000-game difference is ±3.5).
 4. Only then scale.
 
+## 22. The lever is behavioural variation, not volume (owner, 27/11)
+
+The loop `V -> play -> V` has a fixed point that has nothing to do with how much data it sees. Once every player in the
+corpus is the same V-greedy player, the corpus stops containing the counterfactual "what if we had played differently
+here", and no number of extra games adds it: more games only add more points on the same manifold. That is what the
+20k/80k comparison (48.9 vs 43.3) and the flat league/PPO steps measured, and it is the owner's point in his own words:
+*"all players use the same price of a resource, the same knowledge of a card, so they play the same way and V cannot grow."*
+
+So the lever is **variation of our own behaviour**, injected on purpose. Two rules follow from the measurements:
+
+1. **The unit of exploration must be a style, not a decision.** A per-decision exploration changes a 1-2 point difference
+   that sits inside a 24-point outcome noise, so it is invisible (and 25% uniform exploration measured *worse*, 43.7).
+   A style is a systematic bias over a whole game, so its effect aggregates over ~25 decisions and is measurable at game
+   level: 4 000 games give ±1.6, enough for a 3-5 point style effect. The owner's "make it behave in a new way in
+   different places" is exactly this, and it must be at the level of a player, not a move.
+2. **A style is a probe, not a rule.** Its gain counts only if it *survives with the style removed*: retrain V on the
+   style's corpus, then play the unbiased player again. If the gain survives, V learned a price; if it does not, we
+   learned a rule about how to play, which is not allowed into the product. This is the honesty gate that lets us use
+   biased probes without smuggling hand rules in.
+
+This also retires the "find a stronger teacher" idea for good (owner, 27/11): a human's games are just another sample of
+one behaviour, and imitation of them has the same weakness as imitation of NETWORK. A behaviour is useful only when it is
+*different from the current player and measurably better*, and that is a property to be measured, not a person to be found.
+The first probes should be aimed at a measured bias, not at intuition: the shipped critic prices cards at +0.093 against
+their printed points (L208), so "points over income" is the first style to run against the champion.
+
+
 
 
