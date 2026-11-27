@@ -54,6 +54,12 @@ V_k -> player (search over V_k) with quiet exploration
     -> measure: V_{k+1}-player vs V_k-player at 4 000 games (noise ±1.6)
 ```
 
+**No policy model in this line (owner, 27/11).** The player is `argmax` over V on the menu the engine builds, so a
+trained policy has no role: the only live head in the old system was the build/stop gate, which is itself an `argmax`
+over V, and the prior role exists only for the tree search that is not the default. Exploration does not need a network
+either — `softmax` over the search scores *is* the exploration policy, and it is derived from V. So the cycle trains V
+and nothing else.
+
 Rules carried from the rest of the project:
 
 - **Quiet exploration**: sample from `softmax(search score / T)`, T calibrated so the expected loss per decision is

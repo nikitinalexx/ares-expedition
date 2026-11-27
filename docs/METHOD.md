@@ -285,6 +285,18 @@ Rules to run before any corpus bigger than ~2 000 games:
    measurement SD is 1.28, so a 2 000-game difference is ±3.5).
 4. Only then scale.
 
+## 21a. Corpus parameters come from a one-minute probe, not from habit (27/11)
+
+The 100k random run was launched with `--max-rows-per-game-type 8` because "a game is ~1.8 MB", without decomposing
+that number. The decomposition, measured afterwards: **the state is 2.5 KB of a row and the candidate block is 14-34 KB**
+(65 candidates x 270 features for `SELL_CARDS`), so the cap was a consequence of the format, not a statistical choice —
+and a value-only record would have carried **8x more states for the same disk**.
+
+The rule is METHOD 21 applied to the corpus itself: before any run longer than a few minutes, run ~40 games with
+`--max-rows-per-game-type 0`, read the per-type record sizes and counts, and derive the cap from that. Thirty-five
+seconds would have answered it. A parameter that determines what the corpus contains is an experiment of its own.
+
+
 ## 22. The lever is behavioural variation, not volume (owner, 27/11)
 
 The loop `V -> play -> V` has a fixed point that has nothing to do with how much data it sees. Once every player in the
