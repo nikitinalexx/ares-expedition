@@ -359,6 +359,23 @@ Rule: **before an experiment is designed on a component, run it with its learned
 behaviour to the reference.** If the null is not comparable (a factor, not a few points), the component is not a
 foundation; fix and re-measure the null first. This is METHOD 21 applied to the player rather than to the corpus.
 
+## 25. Never infer "this action does not pay" from the critic's prices — force it and measure (27/11)
+
+Half a session went into the conclusion "cards do not pay", inferred from the critic's own price list (money +0.30
+points per MC, a card on the table +0.38 — so a 10 MC card is a loss). The owner's test was one flag and five minutes:
+forcing the build raised the same player from **18.8 % to 57.5 %** against RANDOM, and with the gate open the critic's
+card choice was worth **+33.6 points** over a random one. The prices were the thing under test, not the evidence.
+
+1. **If a decision can be forced, force it and measure the outcome.** A behavioural A/B is the only evidence about
+   whether an action pays; a critic's derivative is a hypothesis about it.
+2. **An inconsistency in the price list is a defect of the estimator, not a fact about the action.** "Money is worth
+   0.30 and the card it buys 0.38" said the critic was mis-calibrated at that boundary. The owner said so first, and
+   the measurement agreed with him.
+3. **Use the flags that already exist as arms before building a corpus.** `mustBuild`, `buildChoice`, `inputs`,
+   `noStandard` were all written and none of them was run as a causal arm until the very end.
+4. **A delayed-return action needs its gate open by default.** The payment is immediate and the return arrives later,
+   so any one-step comparison systematically says stop. The value's job there is *which* action, not *whether*.
+
 
 
 
