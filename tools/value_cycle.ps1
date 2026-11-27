@@ -18,6 +18,16 @@ Write-Host "[cycle] packing $Data -> $pack"
 Remove-Item -Recurse -Force $pack -ErrorAction SilentlyContinue
 py -3 ml/pack_dataset.py --data $Data --out $pack 2>&1 | Select-Object -Last 3 | ForEach-Object { "[cycle] $_" }
 
+# Coverage first: the next corpus must explore the types this player ignores, not the types that are convenient.
+$coverageOut = "D:/ares/tmp/coverage_$Tag.json"
+$previous = Get-ChildItem "D:/ares/tmp/coverage_*.json" -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -ne (Resolve-Path $coverageOut -ErrorAction SilentlyContinue) } |
+    Sort-Object LastWriteTime | Select-Object -Last 1
+$coverageArgs = @("ml/action_coverage.py", "--pack", $pack, "--out", $coverageOut)
+if ($previous) { $coverageArgs += @("--previous", $previous.FullName) }
+Write-Host "[cycle] coverage -> $coverageOut"
+py -3 @coverageArgs 2>&1 | Select-Object -Last 14 | ForEach-Object { "[cycle] $_" }
+
 Write-Host "[cycle] merging $Replay + $pack -> $merged"
 Remove-Item -Recurse -Force $merged -ErrorAction SilentlyContinue
 py -3 ml/pack_merge.py --packs "$Replay,$pack" --out $merged 2>&1 | Select-Object -Last 2 | ForEach-Object { "[cycle] $_" }
