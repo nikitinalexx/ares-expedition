@@ -1,6 +1,7 @@
 # AGENTS.md — ares-expedition
 
-> Continuing the new AI? Read in this order: `docs/PLAN.md` (the current plan), `docs/LEDGER.md` (every experiment we ran, what it showed, and
+> Continuing the new AI? Read in this order: `docs/KNOWLEDGE.md` (the map: what is closed, what is open, which ledger row
+> proves it), `docs/PLAN.md` (the current plan), `docs/LEDGER.md` (every experiment we ran, what it showed, and
 > whether the conclusion still stands), `docs/METHOD.md` (the rules we paid for), then `docs/HANDOFF.md` (state, owner rules, file map, commands).
 > The ledger exists so that no one repeats a closed line and every conclusion can be overturned only with a measurement.
 
