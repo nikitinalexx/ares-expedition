@@ -39,7 +39,7 @@ try {
     }
 
     # 1) evidence
-    py -3 ml/pack_dataset.py --data $Data --out $pack 2>&1 | Select-String 'obsGiB|seconds' | ForEach-Object { "[$Tag] pack: " + $_.Line.Trim() }
+    py -3 ml/pack_dataset.py --data $Data --out $pack --candidates 2>&1 | Select-String 'obsGiB|seconds' | ForEach-Object { "[$Tag] pack: " + $_.Line.Trim() }
 
     # 2) battery with candidates, from the same corpus (small: a couple of chunks per type)
     py -3 ml/pack_dataset.py --data $Data --out $battery --candidates --limit-chunks $BatteryChunks 2>&1 |
@@ -49,14 +49,18 @@ try {
     $before = "D:/ares/tmp/${Tag}_agree_before.json"
     py -3 ml/agree.py --pack $battery --models $Base --types $Types --out $before 2>&1 | Select-Object -Last 14 | ForEach-Object { "[$Tag] before: " + $_ }
 
-    # 4) GAE
+    # 4) GAE  (reads the RAW corpus - it has no packed path)
     $gae = "D:/ares/tmp/${Tag}_gae.npz"
     py -3 ml/gae.py --data $Data --value $Value --out $gae --target margin 2>&1 |
         Select-String 'advantage mean' | ForEach-Object { "[$Tag] gae: " + $_.Line.Trim() }
 
-    # 5) PPO
+    # 4b) drop the raw corpus: the pack above is the evidence and the training source. A 20k raw corpus is ~36 GB and the
+    #     trainer would load it into RAM; the packed path is lazy (real candidate bytes per batch).
+    Remove-Item -Recurse -Force $Data -ErrorAction SilentlyContinue
+
+    # 5) PPO, from the pack, dropping the league member's rows (seat 3) so the new policy does not copy the old checkpoint
     Remove-Item -Recurse -Force $bundle -ErrorAction SilentlyContinue
-    py -3 ml/train_policy_ce.py --data $Data --out $bundle --prev $Base --objective ppo --gae $gae `
+    py -3 ml/train_policy_ce.py --packed $pack --out $bundle --prev $Base --objective ppo --gae $gae --drop-seat 3 `
         --behaviour-temperature $BehaviourTemperature --ppo-clip 0.2 --adv-normalize --adv-target margin `
         --epochs 2 --lr-per-type "BUILD_CARD:1e-5,DRAFT_CARDS:1e-5,PICK_PHASE:1e-6,MULLIGAN:1e-5" 2>&1 |
         Tee-Object -FilePath "D:/ares/tmp/${Tag}_train.log" | Select-String 'epoch|KL|entropy' | Select-Object -Last 6 | ForEach-Object { "[$Tag] train: " + $_.Line }
