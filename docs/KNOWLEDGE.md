@@ -83,6 +83,7 @@ L178), 73.17% (vs SMART, old), 49.9% (2000 games only; 4000 gives 48.8: L201). I
 | `docs/LEDGER.md` | the evidence, 1 row per question with config, games, CI, verdict |
 | `docs/METHOD.md` | the rules that a new experiment must obey (19 rules, several paid for with a night) |
 | `docs/PLAN.md` | the programme: the learning-curve protocol, the league, full decision coverage |
+| `docs/FIVELIKE.md` | **the flow itself**: what it is, one step end to end, the league, the four instruments, what 200k games/day buys, and what it is not |
 | `docs/BUNDLES.md` | how a player version is frozen and reproduced (code+models+flags+number) |
 | `docs/DAY_1126.md` | the 26-27/11 log: the baseline correction, the honesty cost, the Five-like night |
 | `docs/NIGHT_1125.md` | the 25-26/11 log: the dep20k collapse, the seed lottery, the corpus laws |
