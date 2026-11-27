@@ -485,6 +485,34 @@ public class AgentDecisionService {
     }
 
     /**
+     * Corporation practice of the data generator (off unless {@code -Dares.agent.preferSet=unmi}): take UNMI when it is
+     * offered, at {@code ares.agent.tagNudgeRate}.
+     * <p>
+     * Why it exists (owner, 27/11): the agent takes UNMI's action 100% of the time when it HAS the corporation (3 505 of
+     * 3 505 rows in dep20k are ACT), but it almost never picks the corporation — the critic ranks corporations at AUC 0.63,
+     * a coin flip — so the action appears in ~0.18 decisions per game and can never be learned. Like every nudge in this
+     * class it is a generative instrument, not a rule of the player: it changes which games are produced, nothing else, and
+     * it is off by default.
+     */
+    private int corporationNudge(Decision decision) {
+        if (!"unmi".equalsIgnoreCase(PREFER_SET) || decision.type() != DecisionType.PICK_CORPORATION) {
+            return -1;
+        }
+        if (TAG_NUDGE_RATE < 1
+                && java.util.concurrent.ThreadLocalRandom.current().nextDouble() >= TAG_NUDGE_RATE) {
+            return -1;
+        }
+        for (int i = 0; i < decision.candidates().size(); i++) {
+            int id = decision.candidates().get(i).id();
+            Card card = cardService.getCard(id);
+            if (card instanceof com.terraforming.ares.cards.corporations.UnmiCorporation) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
      * The same instrument for the draft-bonus card family ({@code -Dares.agent.preferSet=draft}): build ExtendedResources, Interns,
      * UnitedPlanetaryAlliance and BacterialAggregates, keep them where a card must leave. See {@link DraftBonusCards}.
      */
@@ -960,6 +988,12 @@ public class AgentDecisionService {
         if (index < 0) {
             // Draft-bonus practice (off unless -Dares.agent.preferSet=draft): see DraftBonusCards.
             index = draftNudge(decision);
+        }
+        if (index < 0) {
+            // Corporation practice of the data generator (off unless -Dares.agent.preferSet=unmi): pick UNMI when offered,
+            // so a corpus exists in which its action is actually played (owner, 27/11: the agent almost never picks it, and
+            // a decision type that never occurs can never be learned).
+            index = corporationNudge(decision);
         }
         if (index < 0) {
             // One-ply search on the state value net (off unless -Dares.agent.search=oneply): the candidate is applied to a
