@@ -123,7 +123,9 @@ search's own scores) where the search exposes them.
 ## 4. What counts as "the line works" (pre-registered)
 
 All three must hold:
-1. **the teacher-agreement slope over ≥5 updates is positive** (regression slope > 0, one-sided p < 0.05 on 10 points);
+1. **the teacher-agreement slope over ≥5 updates is positive** (regression slope > 0, one-sided p < 0.05 on 10 points)
+   **for a CE (distillation) line only** — a PPO step optimises the outcome and may move against the teacher, so for PPO
+   the primary criterion is instrument C (27/11, L207);
 2. **at least one checkpoint reaches base + 1.0 point at 2 000 games**, and the best reaches at least the base at 4 000
    games (the 4 000-game confirmation is the shipping criterion — 26/11 taught that 2 000-game winners evaporate);
 3. **no step broke** (KL/entropy/top1 in band, sanity vs RANDOM ≥ 0.85).
