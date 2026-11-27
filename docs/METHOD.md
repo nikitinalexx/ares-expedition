@@ -263,5 +263,27 @@ properties and the arguments as `[CONFIG]` lines before any work starts, and a l
 of it) next to the number. A result whose configuration is unknown is a memory, not a measurement, and it will sooner or
 later be quoted against a build it never ran on — which is exactly what happened to the product's 51%.
 
+## 21. Before a long corpus, run the smallest corpus that exercises the new thing (27/11)
+
+A 20 000-game league corpus (4.9 h) was spent to discover two facts that were available in forty minutes:
+
+- **(a) Dead heads.** `PICK_PHASE` and `MULLIGAN` are decided at deployment by dedicated critics, so the policy's heads for
+  them never steer the player — yet they dominated the weighted metric (`MULLIGAN` alone moved −0.146; the "all heads"
+  delta was −0.0168 against −0.0062 on the live heads).
+- **(b) The instrument and the objective must match.** Agreement with the teacher is a *distillation* metric (CE). A PPO
+  step optimises the outcome and may legitimately move *against* the teacher where the teacher lost, so a falling agreement
+  is not a failed PPO step; the critic-free head-to-head (`ml/agree.py` is a diagnostic there, not a verdict) is.
+
+Rules to run before any corpus bigger than ~2 000 games:
+
+1. **List the live heads from the code**, not from intuition: which decision types does the *deployed* player actually ask
+   the policy about? Anything overridden by a dedicated critic (`valueModel.phase`, `valueModel.mulligan`) or by the
+   search's own ranking is dead weight for a policy objective, in training and in the metric alike.
+2. **Compute the metric's composition** on the small corpus: which types contribute how many rows to the weighted average.
+   A metric dominated by rows of menus the player never asks about is not a metric.
+3. **Match the instrument to the objective**: CE → agreement; PPO → head-to-head; both → the noise floor first (2 000-game
+   measurement SD is 1.28, so a 2 000-game difference is ±3.5).
+4. Only then scale.
+
 
 
