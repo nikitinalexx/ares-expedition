@@ -77,7 +77,7 @@ search exposes them. Without it the corpus contains only the search's argmax and
 
 | instrument | measures | noise | role |
 |---|---|---|---|
-| **A. noise floor** | the same bundle, 2 000 games, repeats | **2-3 points** (49.9 vs 47.35 for the same bundle, 27/11) | makes any win-rate claim honest |
+| **A. noise floor** | the same bundle, 2 000 games, repeats | **±2.5 points (95%)** for one number, ±3.5 for a difference (SD 1.28, measured 27/11) | makes any win-rate claim honest |
 | **B. teacher agreement** (`ml/agree.py`) | does the policy's argmax match the search's choice, per menu, on a fixed battery | **0.007-0.028** on the big menus | the step's **signal** |
 | **C. critic-free head-to-head** | the two policies play each other with the search OFF | ±2.2 at 2 000, ±1.4 at 5 000 | the line's **primary number**: is the policy itself stronger |
 | **promotion** | deployed WIP vs deployed champion, **each with its own critics**, 4 000 games | ±1.6 | shipping only |

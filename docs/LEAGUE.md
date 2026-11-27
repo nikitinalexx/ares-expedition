@@ -141,14 +141,18 @@ are kept).
 2. **Teacher-agreement floor**: the same policy on two disjoint halves of the battery → the SD of that instrument.
 3. **Throughput**: games/s at 8 and at 14 threads, so the run's duration is known before committing the machine.
 
-### Instrument A (noise floor) — first reading, 27/11 10:30
+### Instrument A (noise floor) — measured, 27/11 11:30
 
-The same frozen bundle (`2026-11-27_five_it1`) on the same 2 000 games has now produced **49.9%** (23:48 on 26/11) and
-**47.35% [45.2, 49.5]** (10:30 on 27/11). That is a 2.55-point gap where the binomial expectation is ±1.1, i.e. the
-run-to-run spread is roughly **2-3 points at 2 000 games**, and the night's erratic PPO steps (+1.0 / 0.0 / −3.3) were
-inside it all along. Two more repeats are running; until they land, no per-step win rate may be called a regression, and
-the 2 000-game "guard" of this plan is a guard in name only. The teacher-agreement instrument (0.007-0.028) is the only
-per-step signal that is not swamped.
+The same frozen bundle (`2026-11-27_five_it1`), 2 000 games vs NETWORK, three repeats: **47.35%, 49.175%, 46.70%** — mean
+47.74, **SD 1.28 points** against a binomial expectation of 1.12. So there is no large extra variance: one 2 000-game
+number carries ±2.5 points (95%), and a **difference of two carries ±3.5 points**. Consequences:
+
+- the earlier "49.9 vs 47.35" reading was a ~2σ draw, not a systematic drift (this corrects the first note in this file);
+- the night's PPO steps (+1.0 / 0.0 / −3.3) were inside ±3.5 — they were never evidence of anything;
+- a slope over 5 steps carries ~±1.6/√5 ≈ 0.7 points per step, so ~+1 point per step is detectable at the end of a five-step
+  block, and nothing smaller is;
+- instrument C (2 000 games) has the same statistical size, so the policy line is read the same way: five points, then the
+  slope.
 
 ### Instrument B is built and calibrated (27/11)
 
