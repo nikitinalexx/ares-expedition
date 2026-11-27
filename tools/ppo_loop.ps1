@@ -86,15 +86,19 @@ for ($i = 1; $i -le $Iterations; $i++) {
     $ga = py -3 ml/gae.py --data $data --value $Value --out $gae --target margin 2>&1 | Select-String 'advantage mean' | ForEach-Object { $_.Line }
     "[$id] gae: $ga"
 
-    # 3) clipped PPO warm-started from the previous policy
+    # 3) the policy update, warm-started from the previous policy: PPO (advantage-weighted) or CE (plain Expert Iteration)
     $new = "D:/ares/tmp/${id}_bundle"
     Remove-Item -Recurse -Force $new -ErrorAction SilentlyContinue
-    $ppo = py -3 ml/train_policy_ce.py --data $data --out $new --prev $current --objective $Objective --gae $gae `
-        --behaviour-temperature $GuidedTemperature --ppo-clip 0.2 --adv-normalize --adv-target margin `
-        --epochs 2 --lr-per-type "BUILD_CARD:1e-5,DRAFT_CARDS:1e-5,PICK_PHASE:1e-6,MULLIGAN:1e-5" 2>&1 |
+    $trainArgs = @("ml/train_policy_ce.py", "--data", $data, "--out", $new, "--prev", $current,
+        "--objective", $Objective, "--behaviour-temperature", $GuidedTemperature,
+        "--epochs", "2", "--lr-per-type", "BUILD_CARD:1e-5,DRAFT_CARDS:1e-5,PICK_PHASE:1e-6,MULLIGAN:1e-5")
+    if ($Objective -eq "ppo") {
+        $trainArgs += @("--gae", $gae, "--ppo-clip", "0.2", "--adv-normalize", "--adv-target", "margin")
+    }
+    $ppo = py -3 @trainArgs 2>&1 |
         Select-String 'epoch|KL|entropy|saved' | Select-Object -Last 4 | ForEach-Object { $_.Line }
-    "[$id] ppo: $($ppo -join ' | ')"
-    if (-not (Test-Path $new)) { "[$id] PPO produced no bundle - stopping"; break }
+    "[$id] train($Objective): $($ppo -join ' | ')"
+    if (-not (Test-Path $new)) { "[$id] the policy trainer produced no bundle - stopping"; break }
     Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue   # 24 MB/game; keep the bundle, not the rows
 
     # 4) the deployed player, measured the only way that counts
