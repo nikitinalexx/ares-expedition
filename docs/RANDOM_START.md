@@ -82,3 +82,24 @@ may pay for a different player with a different style, and something written off
 - If five consecutive cycle steps fail to beat the previous self beyond the noise band, the line is not "slow" — the
   mechanism is wrong, and the question changes (different exploration, different target, different representation),
   with the measurement that says so.
+
+## 6. The label: the objective is winning, the teacher is the margin (owner, 27/11)
+
+The objective is a **win**, so acceptance is always the win rate; a 1-point win and a 30-point win are the same result.
+But the training label is a different question — it should carry the most information per game:
+
+| label | per-game noise | games to resolve one unit |
+|---|---|---|
+| margin (points) | sd ≈ 24 | 576 for 1 point |
+| outcome (0/1) | sd ≈ 0.5 | 2 500 for 1 percentage point |
+
+So the margin is the better *teacher* (~4x more sample-efficient) and the outcome is the only honest *measure*. The
+standard arrangement follows: train on the margin, accept on the win rate.
+
+They are not identical objectives. Against a much weaker opponent they nearly coincide; against an equal one, maximising
+the margin can prefer a higher-variance line (win by 30 rather than by 1), which the win probability does not. And the
+margin's scale changes with the opponent while the objective does not.
+
+Pre-registered check, once per line: one A/B on the same corpus and architecture, `--target margin` against
+`--target outcome`, verdict by win rate at 4 000 games (never by validation loss). If the margin improves while the win
+rate does not, the style has become risky and the target moves to the outcome.
