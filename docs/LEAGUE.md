@@ -1,0 +1,86 @@
+# The league and the long run — pre-registered before starting
+
+Written 27/11/2026, before the first league update, so that the decision rules cannot be fitted to whatever comes out.
+The owner's challenge, verbatim: *"what if the step happens after 100-200k games, and we need 10 iterations of 20k? You
+will reject everything and say 20k does not work."* This document exists so that cannot happen by accident.
+
+## 1. The arithmetic (honest triple, 16 cores)
+
+| item | value | source |
+|---|---|---|
+| generation | 1.35 games/s at 8 threads, ~2.2 at 14 | measured 26/11 |
+| one update (20 000 games) | 2.5-4 h generation + ~20 min PPO + ~25 min screen | — |
+| 5 updates (100 000 games) | ~18-25 h | `PLAN.md`: this is the **signal** stage |
+| 10 updates (200 000 games) | ~35-50 h | — |
+| 20-50 updates (0.4-1M) | the **scaling** stage; a plateau there is a finding about the method | `PLAN.md` |
+| corpus size | 1.8 MB/game at 8 rows/type → 20k ≈ 36 GB raw ≈ 9 GB packed | measured: 145 GB / 80k games |
+
+**Consequence accepted in advance: the effect may not appear before 100-200k games.** A single 20k update is not a
+verdict, and a valley in the curve is expected (the policy passes through worse play while its preferences move).
+
+## 2. Therefore: no per-step win-rate gate
+
+The failure mode the owner predicted happens exactly when a step is judged by its own win rate. The rules are:
+
+| per step | instrument | used for | may it reject the step? |
+|---|---|---|---|
+| safety | KL(new‖old), entropy, top1 per type, sanity vs RANDOM ≥ 0.85 | "did it break the player" | **yes, only on breakage** |
+| signal | **teacher agreement** on a fixed 5 000-position battery: does the new policy's argmax match the search's choice more often than the old policy's? | "did the policy move toward the teacher" | no |
+| guard | 1 000-game screen vs NETWORK | recorded, plotted | **no** |
+| verdict | the slope over the whole run (≥5 points), then the finalists at 2 000 and 4 000 games | "did the line work" | at the end only |
+
+Teacher agreement is the cheap precise instrument: 5 000 positions, no game outcomes, so its noise is fractions of a
+percent instead of ±2 points. It answers "is the policy learning what the search knows" long before the win rate can.
+
+## 3. The league
+
+Purpose: give the policy **states it does not create itself**. Self-play only contains the current style, so the search
+re-evaluates the same positions and the policy learns nothing new; the benchmark's style is out of distribution by
+construction (L187 showed the two policies play the same profile).
+
+Version 1 (no code change, starts first):
+
+| member | weight | why |
+|---|---|---|
+| current policy vs itself | 45% | keeps the policy coherent; both seats are the same policy, so every row is trainable |
+| NETWORK | 40% | the benchmark's style IS the target distribution; these rows are exactly "positions that must not lose to it" |
+| RANDOM | 15% | "do not lose to anything"; cheap states, not a teacher |
+
+Version 2 (needs the attribution fix): add one **frozen past checkpoint** at 15-20% through `-Dares.agent.models2` +
+`AGENT_V2`. Blocker, stated plainly: `AGENT_V2` is an agent, so its decisions are recorded as our rows too; seats swap
+randomly, so `--seat` cannot separate them. The fix is one flag in the recorder ("this row belongs to the seat we are
+training"), not a workaround.
+
+Exploration (both versions): **25% on `PICK_PHASE`, `BUILD_CARD`, `DRAFT_CARDS`** (the menus that decide the plan — this
+is the only way the corpus contains alternatives to the champion's habit), **5% elsewhere**. Guided (softmax over the
+search's own scores) where the search exposes them.
+
+## 4. What counts as "the line works" (pre-registered)
+
+All three must hold:
+1. **the teacher-agreement slope over ≥5 updates is positive** (regression slope > 0, one-sided p < 0.05 on 10 points);
+2. **at least one checkpoint reaches base + 1.0 point at 2 000 games**, and the best reaches at least the base at 4 000
+   games (the 4 000-game confirmation is the shipping criterion — 26/11 taught that 2 000-game winners evaporate);
+3. **no step broke** (KL/entropy/top1 in band, sanity vs RANDOM ≥ 0.85).
+
+If (1) holds but (2) does not: **the policy learned and the search cannot cash it** — that is a critic/valuator result,
+not a policy failure, and the work moves to the critик line with numbers. If (1) fails, diagnose in the recorded order:
+(a) advantage correlation with the chosen action's later value, (b) baseline calibration on the current policy's states,
+(c) exploration share and entropy, (d) lr/KL — one variable at a time, on the **same packed corpora** (that is why packs
+are kept).
+
+## 5. What is measured BEFORE the long run (so the slope can be read)
+
+1. **Noise floor**: the same bundle, 2 000 games, three repeats → the SD of one measurement (expected ±1.1-1.5). Without it
+   no slope is interpretable.
+2. **Teacher-agreement floor**: the same policy on two disjoint halves of the battery → the SD of that instrument.
+3. **Throughput**: games/s at 8 and at 14 threads, so the run's duration is known before committing the machine.
+
+## 6. Invariants
+
+- Every checkpoint is saved as a bundle (`tools/bundle_snapshot.ps1`); the base is never overwritten; the final choice is
+  made from the saved checkpoints, never only from "the last one".
+- Every step's corpus is packed and kept (`D:/ares/pack/<id>`), raw chunks dropped — corpora are evidence (`PLAN.md`,
+  owner 25/11).
+- Every run prints `[CONFIG]`; every result carries its bundle, its game count and its date.
+- The product (champion + masked trio) is not touched until a checkpoint beats it at 4 000 games.
