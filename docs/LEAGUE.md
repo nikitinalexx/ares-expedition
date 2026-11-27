@@ -67,6 +67,50 @@ Version 1 (no code change, starts first):
 | NETWORK | 40% | the benchmark's style IS the target distribution; these rows are exactly "positions that must not lose to it" |
 | RANDOM | 15% | "do not lose to anything"; cheap states, not a teacher |
 
+### 3.1 The curriculum — how members enter and leave (owner's question, 27/11)
+
+A fixed mix is a v1 convenience, not a design. The league is a **schedule with triggers**, and the end state is a league
+of **our own players only**:
+
+| step | current | NETWORK | past checkpoints | RANDOM |
+|---|---|---|---|---|
+| 1 | 45% | 40% | — | 15% |
+| 2 | 45% | 40% | 10% (`past_1`, needs the attribution fix) | 5% |
+| 3 | 40% | 30% | 30% (`past_1`, `past_2`) | 0% |
+| 4-5 | 35% | 20-0% | 45-65% | 0% |
+| 6+ | 30% | 0% once the trigger fires | 70%, weighted by the frontier rule | 0% |
+
+Triggers, each measured and pre-registered:
+
+- **RANDOM leaves after step 2, or immediately once the sanity gate is in place.** It is not a teacher: it is a smoke
+  test, and a smoke test belongs in the gate (`sanity vs RANDOM ≥ 0.85` every step), not in the corpus. Keeping it for
+  more than the first iteration mixes pure noise into the data.
+- **NETWORK's weight halves when the WIP's win rate against it reaches 52%, and reaches 0 at 55%** (measured with the
+  deployed player at 2 000 games; the noise floor is 2-3 points, so the trigger is read on two consecutive steps, not
+  one). After that NETWORK stays as the **measurement anchor** — it leaves the league, never the benchmark.
+- **Our own checkpoints enter as soon as two exist** (`past_1`, `past_2`, ...), because they are the only opponents that
+  carry the frontier forward. They need the attribution fix first: `AGENT_V2` rows are recorded as ours and seats swap, so
+  `--seat` cannot separate them. The fix is a per-row flag ("this row belongs to the seat we train"), not a workaround.
+
+### 3.2 Which opponent, and how often: the frontier rule (PFSP)
+
+Weights are not chosen by hand once the league has our own players. For each member, keep a measured win rate `p` of the
+current WIP against it, and weight it by how close the match is:
+
+```
+w(p) = 0                    if p < 0.10 or p > 0.90   # no learning signal: hopeless or trivial
+w(p) = 1 - |2p - 1|         otherwise                 # peaks at p = 0.5, the frontier
+```
+
+then normalise over the members and cap the league at **5 members** (drop the oldest at weight 0). A member is measured
+**on entry** (policy-only head-to-head, 2 000 games ≈ 12 min) and the table is refreshed **every 3 steps** — the costs are
+real, so the schedule is explicit rather than continuous.
+
+This is the mechanism that "phases out" both RANDOM and NETWORK automatically: a member whose match leaves the
+[0.10, 0.90] band stops being sampled, whether it is too weak (RANDOM at step 3) or no longer the frontier (NETWORK once
+our players beat it).
+
+
 Version 2 (needs the attribution fix): add one **frozen past checkpoint** at 15-20% through `-Dares.agent.models2` +
 `AGENT_V2`. Blocker, stated plainly: `AGENT_V2` is an agent, so its decisions are recorded as our rows too; seats swap
 randomly, so `--seat` cannot separate them. The fix is one flag in the recorder ("this row belongs to the seat we are

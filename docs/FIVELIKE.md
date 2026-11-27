@@ -53,14 +53,21 @@ Generation command shape (the flags are the deployment configuration, nothing el
 ## 3. The league, and why it is not "self-play with extra steps"
 
 The policy's habits are what it already knows; playing itself cannot show it a position it would not create. The league
-puts **other styles** into the corpus:
+puts **other styles** into the corpus. It is a **schedule with triggers**, not a fixed mix; the full table lives in
+`docs/LEAGUE.md` 3.1-3.2. In short:
 
-| member | weight | role |
-|---|---|---|
-| current policy | 45% | keeps the play coherent; both seats are the same policy, so every row is trainable |
-| **NETWORK** | 40% | the benchmark's style **is** the target distribution — these are the states that must not lose |
-| RANDOM | 15% | "do not lose to anything"; cheap diversity, not a teacher |
-| past checkpoint (v2) | 15-20% | needs the seat-attribution fix: `AGENT_V2` rows are recorded as ours and seats swap, so `--seat` cannot separate them |
+| member | starts at | leaves when | why |
+|---|---|---|---|
+| current policy | 45% | never | keeps the play coherent; both seats are the same policy, so every row is trainable |
+| **NETWORK** | 40% | its weight halves at a 52% win rate for us and reaches 0 at 55% | the benchmark's style **is** the target distribution; after that it stays the *measurement* anchor, not a teacher |
+| RANDOM | 15% | after step 2 | it is a **smoke test**, not a teacher: its job is the per-step sanity gate (≥0.85), not the corpus |
+| our own past checkpoints | 10% at step 2, rising to 70% | never (weighted) | the only opponents that carry the frontier forward — needs the per-row "ours" flag first |
+
+Opponent weights after our own players exist are set by the **frontier rule**: weight `1 - |2p - 1|` where `p` is the
+current win rate against that member, and **zero outside [0.10, 0.90]** (hopeless or trivial opponents teach nothing).
+That is exactly the mechanism that retires RANDOM and later NETWORK without a hand decision: a member whose match leaves
+the band stops being sampled.
+
 
 Exploration lives **only in the generator**, never in the deployed player: 25% on `PICK_PHASE`, `BUILD_CARD`,
 `DRAFT_CARDS` (the menus that decide the plan), 5% elsewhere, guided (softmax over the search's own scores) where the
