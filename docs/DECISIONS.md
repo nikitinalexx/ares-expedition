@@ -105,6 +105,9 @@ the whole set).
 **Trap (measured):** modelling only the candidate kept the queued cards in hand, so every step looked as good as the
 first; the corrected mulligan answered "stop" in 100 % of rows in an earlier corpus. The reference RANDOM seat discards
 nothing, so the null baseline must not discard either.
+**Coupling:** the afterstate also founds the best of the two offered corporations (a hand is worth what it is with a
+corporation), so a corporation whose on-built effect draws cards legitimately changes the hand as well — the swap must
+be isolated when it is tested.
 **Test:** cards discarded per game; win rate of "keep all" vs "sell all" vs the value's mix.
 
 ### 4. `DRAFT_CARDS` — the phase-5 draft

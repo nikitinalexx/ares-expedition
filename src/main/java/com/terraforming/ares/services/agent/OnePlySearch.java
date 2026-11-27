@@ -1798,12 +1798,18 @@ public class OnePlySearch {
     private void applyMulligan(Player me, MarsGame copy, int candidateId) {
         List<Integer> queued = mulliganQueued.get();
         for (int id : queued) {
-            me.getHand().removeCard(id);
+            if (me.getHand().getCards().contains(id)) {
+                // The queue is a per-thread context; an id left over from another position must not be "removed" while
+                // its replacement is still drawn, which would grow the hand by the difference.
+                me.getHand().removeCard(id);
+            }
         }
         me.getHand().removeCard(candidateId);
         List<Integer> draws = mulliganDraws.get();
         if (draws.size() >= queued.size() + 1) {
-            me.getHand().addCards(draws);
+            // Exactly as many as the set discards: the list is a per-thread sample and a stale one (from a previous
+            // decision on the same thread, or a different discard count) must not add extra cards to the hand.
+            me.getHand().addCards(new ArrayList<>(draws.subList(0, queued.size() + 1)));
         } else {
             // No sampled set (a decision that never went through search): fall back to the engine's own draw.
             me.getHand().addCards(cardService.dealCards(copy, queued.size() + 1));

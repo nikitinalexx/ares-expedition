@@ -7,14 +7,18 @@ import com.terraforming.ares.model.GameParameters;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.PlayerDifficulty;
 import com.terraforming.ares.services.GameService;
+import com.terraforming.ares.services.SimulationProcessorService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -34,6 +38,9 @@ class DecisionSimulationSemanticsTest extends EngineTestBase {
 
     @Autowired
     OnePlySearch search;
+
+    @Autowired
+    SimulationProcessorService simulation;
 
     private MarsGame newGame() {
         GameParameters parameters = GameParameters.builder()
@@ -90,6 +97,10 @@ class DecisionSimulationSemanticsTest extends EngineTestBase {
     void theMulliganSwapsOneCardForOneAndCostsNothing() {
         MarsGame game = newGame();
         Player me = firstPlayer(game);
+        // Isolate the swap from the corporation the search founds in the same afterstate: a founded corporation can draw
+        // cards (its on-built effect), and that is a different, legitimate change. With a corporation already selected
+        // the simulation skips founding, so the only delta left is the mulligan itself.
+        me.setSelectedCorporationCard(0);
         int before = me.getHand().getCards().size();
         int mc = me.getMc();
 
@@ -97,6 +108,7 @@ class DecisionSimulationSemanticsTest extends EngineTestBase {
         Player simulated = copy.getPlayerByUuid(me.getUuid());
         int card = simulated.getHand().getCards().get(0);
 
+        search.mulliganContext(List.of()); // the queue a real first mulligan step starts from
         assertTrue(search.applyOn(copy, simulated, card, DecisionType.MULLIGAN, SEED));
 
         assertEquals(before, simulated.getHand().getCards().size(), "the mulligan replaces the card, it does not shrink the hand");
@@ -185,5 +197,59 @@ class DecisionSimulationSemanticsTest extends EngineTestBase {
 
         assertFalse(search.applyOn(copy, simulated, 0, DecisionType.AFTERSTATE, SEED),
                 "AFTERSTATE is a training row, not an action; the simulation must refuse it");
+    }
+
+    /**
+     * A build on a REAL position: the card leaves the hand, enters the played pile, and the money goes down by the
+     * payment. This is the check that would have caught the placement stub: the card was "built" and nothing else
+     * happened, so the value saw a state the game never reaches.
+     */
+    @Test
+    void buildingACardMovesItFromTheHandToThePlayedPile() {
+        Capture build = captureFirst(DecisionType.BUILD_CARD);
+        assertNotNull(build, "a game of two agents must offer at least one build");
+
+        MarsGame copy = new MarsGame(build.game);
+        Player me = copy.getPlayerByUuid(build.playerUuid);
+        int handBefore = me.getHand().getCards().size();
+        int playedBefore = me.getPlayed().getCards().size();
+        int mcBefore = me.getMc();
+
+        assertTrue(search.applyOn(copy, me, build.id, DecisionType.BUILD_CARD, SEED),
+                "the engine must accept the candidate it offered");
+        assertEquals(handBefore - 1, me.getHand().getCards().size(), "the built card leaves the hand");
+        assertTrue(me.getPlayed().getCards().contains(build.id), "the built card is on the table");
+        assertEquals(playedBefore + 1, me.getPlayed().getCards().size());
+        assertTrue(me.getMc() < mcBefore, "a build costs money");
+    }
+
+    private record Capture(MarsGame game, String playerUuid, int id) {
+    }
+
+    /** Plays one game with a probe that keeps the first position of a decision type, before the action is applied. */
+    private Capture captureFirst(DecisionType type) {
+        Map<DecisionType, Capture> seen = new EnumMap<>(DecisionType.class);
+        DecisionProbe.Hook hook = new DecisionProbe.Hook() {
+            @Override
+            public int beforeChoice(Decision decision, MarsGame game, Player player) {
+                return -1;
+            }
+
+            @Override
+            public void afterChoice(Decision decision, MarsGame game, Player player, int index) {
+                int id = decision.candidates().get(index).id();
+                if (decision.type() == DecisionType.BUILD_CARD && id == BuildCardDecisions.STOP) {
+                    return; // a stop is not a build; the build test needs a real card
+                }
+                seen.putIfAbsent(decision.type(), new Capture(new MarsGame(game), player.getUuid(), id));
+            }
+        };
+        DecisionProbe.Hook previous = DecisionProbe.set(hook);
+        try {
+            simulation.processSimulation(newGame());
+        } finally {
+            DecisionProbe.set(previous);
+        }
+        return seen.get(type);
     }
 }
