@@ -154,6 +154,13 @@ number carries ±2.5 points (95%), and a **difference of two carries ±3.5 point
 - instrument C (2 000 games) has the same statistical size, so the policy line is read the same way: five points, then the
   slope.
 
+### Instrument C is validated (27/11, 12:30)
+
+The base policy played **itself** through instrument C (`--a AGENT --b AGENT_V2`, `models` = `models2` = `five_it1`, no
+search flags), 4 000 games: **50.175% [48.6, 51.7]** — no bias toward either seat, and the interval is the binomial
+±1.6. So the critic-free head-to-head is a fair ruler for the policy line, and a difference of two 4 000-game arms carries
+about ±2.2.
+
 ### Instrument B is built and calibrated (27/11)
 
 `ml/agree.py --pack <battery> --models <bundle,bundle>` reads a pack built with `--candidates` and prints, per decision
