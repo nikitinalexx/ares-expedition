@@ -45,6 +45,12 @@ public class AgentDecisionService {
     private final AiTurnService aiTurnService;
     private final CardService cardService;
     private final GuaranteedActions guaranteedActions;
+    /**
+     * The engine's own placement/input heuristic. When the search has no opinion (no value model, or a slot it cannot
+     * rank) the input must not fall back to a uniform draw: the legacy seat resolves it here, and a card placed on the
+     * first legal cell is a card thrown away (owner, 27/11).
+     */
+    private final com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService buildParamsService;
     private final ObservationBuilder observationBuilder;
     /**
      * The last decision of each (game, player): its action has been applied by the time the player decides again, and
@@ -92,7 +98,22 @@ public class AgentDecisionService {
     /** Voluntary (not forced) card selling; {@code -Dares.agent.sell=false} turns it off entirely. */
     private static final boolean VOLUNTARY_SELL = Boolean.parseBoolean(System.getProperty("ares.agent.sell", "true"));
     /** Opening-hand mulligan; {@code -Dares.agent.mulligan=false} keeps the hand, like the legacy RANDOM seat. */
-    private static final boolean MULLIGAN_ENABLED = Boolean.parseBoolean(System.getProperty("ares.agent.mulligan", "true"));    private static final double PHASE5_RATE =
+    private static final boolean MULLIGAN_ENABLED = Boolean.parseBoolean(System.getProperty("ares.agent.mulligan", "true"));
+    /**
+     * {@code -Dares.agent.inputs=heuristic}: resolve placement, tags and blue-action targets with the engine's helper
+     * instead of the value. A probe style (owner, 27/11, METHOD 22): the critic cannot learn that a card pays while
+     * every card is placed on the first legal cell, because then no game contains a well-placed card. The style's gain
+     * counts only if it survives its removal - retrain on its corpus and play without it.
+     */
+    private static final boolean HEURISTIC_INPUTS =
+            "heuristic".equalsIgnoreCase(System.getProperty("ares.agent.inputs", "value").trim());
+    /**
+     * {@code -Dares.agent.noStandard=true}: remove the paid standard projects (ocean, forest, temperature) from the
+     * phase-3 menu. A probe style (owner, 27/11): money can only go into cards and blue actions, so the games can show
+     * whether a card pays. Free conversions (heat, plants) stay.
+     */
+    private static final boolean NO_PAID_STANDARD =
+            Boolean.parseBoolean(System.getProperty("ares.agent.noStandard", "false"));    private static final double PHASE5_RATE =
             Math.max(0.0, Math.min(1.0, Double.parseDouble(System.getProperty("ares.agent.heuristic.phase5Rate", "0"))));
     /**
      * Colour practice of the data generator (off by default): {@code -Dares.agent.preferColor=red|green|blue} takes the first offered card of that
@@ -697,6 +718,25 @@ public class AgentDecisionService {
         // Every legal spend stays on the menu. Comparing a standard project with a card in the hand is a strategy
         // decision that belongs to the policy (owner, 2026-11-15: the bench may watch it, the player may not encode it).
         List<StandardActionChoice> choices = standardActionDecisions.options(game, player, possibleTurns);
+        if (NO_PAID_STANDARD) {
+            // Probe style (owner, 27/11): prefer cards over the paid terraforming projects, so the corpus shows that a
+            // card pays. It must be CONDITIONAL: banning them outright removes the game's clock (Mars is terraformed by
+            // those projects), the probe's games ran 40-89 rounds instead of ~30 and produced margins up to 2262, which
+            // destroyed the training (R2 -13). So the ban applies only while a card can actually be built.
+            Decision buildMenu = buildCardDecisions.build(game, player);
+            boolean cardAvailable = buildMenu.candidates().stream()
+                    .anyMatch(c -> c.id() != BuildCardDecisions.STOP);
+            if (cardAvailable) {
+                choices = choices.stream()
+                        .filter(c -> c.kind() != StandardActionDecisions.SP_OCEAN
+                                && c.kind() != StandardActionDecisions.SP_FOREST
+                                && c.kind() != StandardActionDecisions.SP_TEMPERATURE)
+                        .collect(java.util.stream.Collectors.toList());
+                if (choices.isEmpty()) {
+                    return Optional.empty();
+                }
+            }
+        }
         int index = choose(game, player, standardActionDecisions.decision(game, player, choices));
         StandardActionChoice choice = choices.get(index);
         if (choice.kind() == StandardActionDecisions.STOP) {
@@ -762,13 +802,20 @@ public class AgentDecisionService {
         // What the card does when it is built - which phase is upgraded, which tag is taken, where the animal goes, what
         // MarsUniversity discards - is where a build is won or lost. Each slot with more than one legal option is ranked by
         // the search (OnePlySearch.rankBuildSlot) and the executed index goes through choose() so the corpus records it.
-        Map<Integer, List<Integer>> input = onePlySearch.buildInputs(game, player, card,
-                (decision, choices, partial, slotCard) -> {
-                    int ranked = onePlySearch.rankBuildSlot(game, player, slotCard, choices, partial);
-                    return choose(game, player, decision, ranked);
-                });
+        Map<Integer, List<Integer>> input = null;
+        if (!HEURISTIC_INPUTS) {
+            input = onePlySearch.buildInputs(game, player, card,
+                    (decision, choices, partial, slotCard) -> {
+                        int ranked = onePlySearch.rankBuildSlot(game, player, slotCard, choices, partial);
+                        return choose(game, player, decision, ranked);
+                    });
+        }
         if (input == null) {
-            input = buildInputDecisions.fill(game, player, card, decision -> choose(game, player, decision));
+            try {
+                input = buildParamsService.getInputParamsForBuild(game, player, card);
+            } catch (RuntimeException e) {
+                input = buildInputDecisions.fill(game, player, card, decision -> choose(game, player, decision));
+            }
         }
         List<BuildPaymentChoice> payments = buildPaymentDecisions.options(game, player, card, input);
         // A discount plan changes what the same card costs, so it is worth a real counterfactual rather than the policy's
