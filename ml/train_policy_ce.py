@@ -1,4 +1,4 @@
-﻿"""Train the policy the way it is USED: pick one of the offered candidates (softmax over the candidate set).
+"""Train the policy the way it is USED: pick one of the offered candidates (softmax over the candidate set).
 
 Why this file exists. The old trainer (`train_all.py`) feeds the model the features of the **taken** candidate only and
 trains a binary classifier "will I win this game if I take it" against the game outcome. The other candidates of the same
@@ -64,7 +64,7 @@ def cap_per_game(games, k, rng):
     return np.sort(order[(np.arange(len(g)) - group_start) < k])
 
 
-def load_type(directory, decision, rows_per_game, max_chunks, seed):
+def load_type(directory, decision, rows_per_game, max_chunks, seed, drop_seat=-1):
     """obs [N,obs], cands [N,maxCand,feat], chosen [N], count [N], outcome [N], game [N] for one decision type."""
     rng = np.random.default_rng(seed)
     files = ares_data.chunk_paths(directory, decision)
@@ -102,12 +102,16 @@ def load_type(directory, decision, rows_per_game, max_chunks, seed):
             "obsSize": schema["obsSize"], "candFeatures": schema["candidateFeatures"], "schemaHash": schema["hash"]}
     # rows with a single candidate teach nothing about ranking
     keep = data["count"] >= 2
+    if drop_seat >= 0:
+        # seat 3 is a LEAGUE MEMBER (`DecisionLogs.seatOf`): a policy we are not training. Keeping its rows would pull the
+        # new policy toward the old checkpoint, and positions cannot mark the seat because they swap every game.
+        keep = keep & (data["seat"] != drop_seat)
     for key in ("obs", "cands", "chosen", "ids", "count", "outcome", "game", "margin", "seat", "step"):
         data[key] = data[key][keep]
     return data
 
 
-def load_packed_type(directory, decision, manifest, rows_per_game=0, max_chunks=0, seed=1, seat=-1):
+def load_packed_type(directory, decision, manifest, rows_per_game=0, max_chunks=0, seed=1, seat=-1, drop_seat=-1):
     """The same dict as load_type, from a pack: real candidates only, no padding to the menu maximum.
 
     The raw loader allocates [rows, maxCand, features] (for BUILD_INPUT that is 12 x 269 for a row that usually has 7),
@@ -140,6 +144,10 @@ def load_packed_type(directory, decision, manifest, rows_per_game=0, max_chunks=
         # (measured 19/11: val loss 1.11 -> 1.97, 31% against SMART). Training only on OUR seat keeps the opponent's
         # different play in the states (which is the point) while the action target stays our own policy.
         keep = keep & (np.asarray(data["seat"]) == seat)
+        if not keep.any():
+            return None
+    if drop_seat >= 0:
+        keep = keep & (np.asarray(data["seat"]) != drop_seat)
         if not keep.any():
             return None
     for key in ("obs", "cands", "ids", "chosen", "count", "outcome", "game", "margin"):
@@ -295,6 +303,8 @@ def main():
     parser.add_argument("--adv-value-model", default="",
                         help="value model folder: weight every row by (outcome - V(s)), i.e. a policy-gradient step on "
                              "the real objective instead of pure imitation")
+    parser.add_argument("--drop-seat", type=int, default=-1,
+                        help="drop rows of this seat: 3 = a league member, i.e. a policy we are not training (DecisionLogs.seatOf)")
     parser.add_argument("--seat", type=int, default=-1,
                         help="train on one seat's rows only (-1 = all). The loop's corpora are AGENT vs AGENT with the same "
                              "policy, so both seats are the same teacher and all rows are useful; a corpus of two DIFFERENT "
@@ -362,9 +372,9 @@ def main():
     for decision in decisions:
         if pack_dirs:
             data = load_packed_type(pack_dirs[0], decision, manifest, args.rows_per_game,
-                                    args.max_chunks_per_type, args.seed, args.seat)
+                                    args.max_chunks_per_type, args.seed, args.seat, args.drop_seat)
         else:
-            data = load_type(args.data, decision, args.rows_per_game, args.max_chunks_per_type, args.seed)
+            data = load_type(args.data, decision, args.rows_per_game, args.max_chunks_per_type, args.seed, args.drop_seat)
         if data is None or len(data["obs"]) < 100:
             print(f"  {decision:22s} skipped (no usable rows)")
             continue

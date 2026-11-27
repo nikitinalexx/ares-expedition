@@ -311,7 +311,26 @@ public class DecisionLogs {
         }
     }
 
-    /** Decisions accepted for recording so far (see {@link #rowsAccepted}). */
+    /**
+     * Which seat a recorded row belongs to. 0/1 = OUR seat in that game (its zero-based position), 2 = a non-agent
+     * opponent, and <b>3 = a league member</b> ({@code AGENT_V2}) — a policy we are NOT training.
+     * <p>
+     * Why the third value (owner, 27/11): a league plays the current policy against our own frozen checkpoints, and both
+     * seats are "agents", so without a marker the corpus mixes two different policies' choices and training would pull the
+     * new policy toward the old one. Positions cannot serve as the marker because seats swap every game. The training side
+     * then drops seat 3 ({@code train_policy_ce.py --drop-seat 3}).
+     */
+    private static int seatOf(Pending p, java.util.List<Player> players, Player me) {
+        if (p.opponent()) {
+            return 2;
+        }
+        if (me.getDifficulty() != com.terraforming.ares.model.PlayerDifficulty.AGENT) {
+            return 3;
+        }
+        return players.indexOf(me);
+    }
+
+
     public long rowsAccepted() {
         return rowsAccepted.get();
     }
@@ -402,7 +421,7 @@ public class DecisionLogs {
             DecisionFile.Schema schema = new DecisionFile.Schema(d.type(), d.observation().length,
                     d.type().maxCandidates(), d.candidates().getFirst().features().length, d.type().observationLayout());
             DecisionFile.Row row = new DecisionFile.Row(d.observation(), ids.length, ids, features, p.chosen(),
-                    p.opponent() ? 2 : players.indexOf(me), me.getDifficulty().agentContext(), p.round(), outcome,
+                    seatOf(p, players, me), me.getDifficulty().agentContext(), p.round(), outcome,
                     myPoints - otherPoints, gameId, p.step());
             encoded.add(new EncodedRow(d.type(), schema.obsSize(), schema.maxCandidates(), schema.candidateFeatures(),
                     schema.observationLayout(), DecisionFile.encodeRow(schema, row)));
