@@ -30,6 +30,11 @@ param(
     [int]$RowsPerType = 32,
     # "ppo" = advantage-weighted on the choices the search made; "ce" = plain imitation of the search (Expert Iteration).
     [ValidateSet("ppo", "ce")][string]$Objective = "ppo",
+    # The league (PLAN.md phase 2): whom the current policy plays while generating. Pure self-play sees only itself, so
+    # the corpus never contains a position produced by a different style; the benchmark (NETWORK) is out of distribution
+    # by construction. A mix is the cheapest league: self-play keeps the policy coherent, NETWORK and RANDOM add states
+    # that must not lose.
+    [string]$OpponentMix = "AGENT:AGENT:1",
     [double]$MinScoreVsNetwork = 0.0
 )
 
@@ -70,7 +75,7 @@ for ($i = 1; $i -le $Iterations; $i++) {
         "-Dares.agent.explore=BUILD_CARD:$Explore,DRAFT_CARDS:$Explore,PICK_PHASE:$Explore,MULLIGAN:0.3",
         "-Dares.agent.explore.guided=BUILD_CARD:$GuidedTemperature,DRAFT_CARDS:$GuidedTemperature",
         "-cp", $cp, "com.terraforming.ares.selfplay.SelfPlayMain",
-        "--mode", "play", "--matchups", "AGENT:AGENT:1", "--games", "$Games", "--threads", "8",
+        "--mode", "play", "--matchups", $OpponentMix, "--games", "$Games", "--threads", "8",
         "--games-per-chunk", "5000", "--max-rows-per-game-type", "$RowsPerType", "--out", $data)
     $gen = java @genArgs 2>&1 | Select-String '"stoppedReason"|Exception' | Select-Object -Last 1
     "[$id] gen: $($gen.Line)"
