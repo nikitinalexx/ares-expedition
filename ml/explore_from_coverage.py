@@ -18,6 +18,7 @@ being uniformly random.
 """
 import argparse
 import json
+import math
 import sys
 
 SKIP = {"AFTERSTATE", "COLLECT_INCOME", "UNMI_RT"}
@@ -40,7 +41,12 @@ def main():
     for decision, row in sorted(data.items()):
         if decision in SKIP:
             continue
-        coverage = float(row.get("coverage", 1.0))
+        # `coverage` in the JSON is entropy / log(mean menu size), which exceeds 1 when the menu size varies; the
+        # normalised value that answers "how much of the catalogue does the player use" is entropy / log(#values).
+        entropy = float(row.get("entropy", 0.0))
+        values = max(2.0, float(row.get("values", 2.0)))
+        coverage = entropy / math.log(values) if values > 1 else 1.0
+        coverage = max(0.0, min(1.0, coverage))
         p = max(args.floor, min(args.cap, args.scale * (1.0 - coverage)))
         if decision in FORCED:
             p *= args.forced_factor
