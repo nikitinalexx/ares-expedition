@@ -20,6 +20,8 @@ param(
     [string]$Mulligan = "D:/ares/runs/value/v_1119_hand",
     [double]$BehaviourTemperature = 1.0,
     [int]$EvalGames = 2000,
+    # instrument C: 4000 games, because the measured noise of a 2000-game number is +-2.5 points (LEAGUE.md instrument A).
+    [int]$H2hGames = 4000,
     [int]$BatteryChunks = 2,
     [string]$Types = "BUILD_CARD,DRAFT_CARDS,PICK_PHASE,STANDARD_ACTION,PERFORM_BLUE_ACTION,DISCARD_CARDS,SELL_CARDS,SELL_CARDS_LAST_ROUND,BUILD_PAYMENT,PICK_CORPORATION,BLUE_INPUT,BUILD_INPUT,MULLIGAN"
 )
@@ -89,7 +91,7 @@ if n: print('WEIGHTED %.4f -> %.4f (%+.4f)' % (tot_b/n, tot_a/n, (tot_a-tot_b)/n
     $h2hLog = "D:/ares/tmp/${Tag}_h2h.log"
     java @("-Xmx12g", "-Dares.agent.models=$Base", "-Dares.agent.models2=$bundle", "-cp", $cp,
         "com.terraforming.ares.selfplay.SelfPlayMain", "--mode", "compare", "--a", "AGENT", "--b", "AGENT_V2",
-        "--games", "2000", "--concurrency", "8", "--out", "D:/ares/tmp/${Tag}_h2h.json") 2>&1 |
+        "--games", "$H2hGames", "--concurrency", "8", "--out", "D:/ares/tmp/${Tag}_h2h.json") 2>&1 |
         Select-String 'RESULT' | ForEach-Object { $_.Line } | Set-Content $h2hLog
     $h2h = 0.5
     $h2hLine = (Select-String -Path $h2hLog -Pattern 'aScore=' | Select-Object -Last 1).Line
