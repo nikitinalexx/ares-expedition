@@ -94,6 +94,14 @@ ledger row does not exist.
 - No corpus without a coverage check, and no exploration rate that is a guess: it comes from the coverage gap.
 - No probe left in the player: a style's gain counts only if it survives its removal (METHOD 22).
 
+## 3a. When I am stuck, I ask a reviewer, not the owner (owner, 27/11)
+
+If a measurement is ambiguous, or two consecutive attempts at the same wall fail, spawn an independent reviewer session
+with the docs (`MINIMAL_VALUE`, `LOOP_PLAN`, `DECISIONS`, `METHOD`) and the ledger rows, and ask for the blind spots, the
+unsupported inferences, and a 10-hour alternative with decision rules. The first such review found two confounded arms
+that had produced a +38.7 claim (the true value is +8.4) and a card-null that randomised the stop (the true ranking
+effect is +13.1), so this is not a formality — it is the cheapest way to catch a self-deception.
+
 ## 4. The one assumption I am testing, not assuming
 
 Self-play shrinks: the player stops visiting menus it has stopped liking, the corpus narrows, and the value overfits its
