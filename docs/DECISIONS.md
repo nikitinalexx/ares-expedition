@@ -20,6 +20,13 @@ as a heuristic to hand-code.
 4. **Act only above a margin.** The value has error; an action whose gain is inside that error is a coin flip. Compare
    `V(after) - V(stop)` with a per-type margin and act only above it. This is the legacy "better than chance" gate
    (`doStandardTurnIfBetterThanChance`), and it is the difference between using the value and obeying its noise.
+5. **Honesty: every projection runs in a sampled world, never on the real one** (owner, 27/11). The deck order, the
+   opponent's hand and corporations, and the reward of an *unrevealed ocean* are hidden. A playout that reads them is a
+   peek, and its gain is the price of the answer, not of the play. The engine's `Determinizer` shuffles exactly those
+   pools (projects = opponent's hand + projects deck; corporations = offers + deck; unrevealed ocean rewards) while
+   leaving the visible position untouched, and the seed is per **decision**, never per candidate, so every candidate is
+   judged in the same world. Verified in the code: the playout path (`horizonScore`, `roundScore`) always determinises,
+   independently of `-Dares.agent.search.determinize`, which only extends the same rule to the plain afterstate.
 
 Two corollaries matter as much as the laws:
 
