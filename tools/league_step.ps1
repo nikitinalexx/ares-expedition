@@ -98,7 +98,6 @@ if n: print('WEIGHTED %.4f -> %.4f (%+.4f)' % (tot_b/n, tot_a/n, (tot_a-tot_b)/n
 
     # 8) the guard
     $evalLog = "D:/ares/tmp/${Tag}_eval.log"
-    $cp = "target\classes;" + (Get-Content target\cp.txt -Raw).Trim()
     java @("-Xmx16g", "-Dares.agent.search=oneply", "-Dares.agent.search.symmetric=true", "-Dares.agent.search.pairs=true",
         "-Dares.agent.search.phasePlayout=true", "-Dares.agent.search.playout=MULLIGAN", "-Dares.agent.search.junkGate=MULLIGAN",
         "-Dares.agent.search.junkMargin=50", "-Dares.agent.search.determinize=true", "-Dares.agent.search.determinizeSamples=1",
