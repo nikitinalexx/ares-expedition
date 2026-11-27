@@ -23,7 +23,10 @@ param(
     # instrument C: 4000 games, because the measured noise of a 2000-game number is +-2.5 points (LEAGUE.md instrument A).
     [int]$H2hGames = 4000,
     [int]$BatteryChunks = 2,
-    [string]$Types = "BUILD_CARD,DRAFT_CARDS,PICK_PHASE,STANDARD_ACTION,PERFORM_BLUE_ACTION,DISCARD_CARDS,SELL_CARDS,SELL_CARDS_LAST_ROUND,BUILD_PAYMENT,PICK_CORPORATION,BLUE_INPUT,BUILD_INPUT,MULLIGAN"
+    [string]$Types = "BUILD_CARD,DRAFT_CARDS,PICK_PHASE,STANDARD_ACTION,PERFORM_BLUE_ACTION,DISCARD_CARDS,SELL_CARDS,SELL_CARDS_LAST_ROUND,BUILD_PAYMENT,PICK_CORPORATION,BLUE_INPUT,BUILD_INPUT,MULLIGAN",
+    # Deleting the raw corpus is right for a freshly generated one; a smoke test or a corpus used as a battery source must
+    # survive (27/11: the first smoke deleted the corpus it was reading).
+    [switch]$KeepRaw
 )
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -56,7 +59,7 @@ try {
 
     # 4b) drop the raw corpus: the pack above is the evidence and the training source. A 20k raw corpus is ~36 GB and the
     #     trainer would load it into RAM; the packed path is lazy (real candidate bytes per batch).
-    Remove-Item -Recurse -Force $Data -ErrorAction SilentlyContinue
+    if (-not $KeepRaw) { Remove-Item -Recurse -Force $Data -ErrorAction SilentlyContinue }
 
     # 5) PPO, from the pack, dropping the league member's rows (seat 3) so the new policy does not copy the old checkpoint
     Remove-Item -Recurse -Force $bundle -ErrorAction SilentlyContinue

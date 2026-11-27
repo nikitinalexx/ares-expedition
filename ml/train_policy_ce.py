@@ -150,7 +150,9 @@ def load_packed_type(directory, decision, manifest, rows_per_game=0, max_chunks=
         keep = keep & (np.asarray(data["seat"]) != drop_seat)
         if not keep.any():
             return None
-    for key in ("obs", "cands", "ids", "chosen", "count", "outcome", "game", "margin"):
+    # seat and step MUST be filtered with the rest: gae_lookup joins on both, and a row array that kept its original
+    # length while the others shrank crashed the join with a broadcast error (measured 27/11).
+    for key in ("obs", "cands", "ids", "chosen", "count", "outcome", "game", "margin", "seat", "step"):
         data[key] = data[key][keep]
     return data
 
