@@ -122,8 +122,8 @@ def load_packed_type(directory, decision, manifest, rows_per_game=0, max_chunks=
     legitimate row for each of those heads, and dropping it would silently shrink a policy corpus. The mask exists for the
     value pool, where one state must count once.
     """
-    data = ares_data.open_packed_type(directory, decision, manifest)
-    if "cands" not in data:
+    data = ares_data.open_packed_type(directory, decision, manifest) if decision in manifest.get("types", {}) else None
+    if data is None or "cands" not in data:
         return None
     keep = np.asarray(data["count"]) >= 2
     if rows_per_game:
