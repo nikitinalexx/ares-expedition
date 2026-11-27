@@ -1,0 +1,84 @@
+# RANDOM START — the clean-room line (owner, 27/11)
+
+Purpose: start from a **random player**, not from NETWORK and not from the current champion, and build strength by the
+cycle alone. The measure is not NETWORK. At first it is the win rate against RANDOM (expected to approach 100%); after
+that it is **beating the previous self**.
+
+This line exists because the old line kept inheriting the same prices: every corpus was produced by a V-greedy player,
+so the data never contained a different way to play (METHOD 22). Here the first corpus contains no strategy at all.
+
+## 1. The corpus
+
+`AGENT_R:AGENT_R` — the same decision pipeline, menu and observation as the deployed agent, with a **uniform random
+choice**. This matters: `RANDOM` uses the legacy `Ai*TurnProcessor` path, different menus and a different vector, so a
+corpus from it cannot train the deployed player.
+
+```
+java -cp "target\classes;<cp>" com.terraforming.ares.selfplay.SelfPlayMain \
+  --mode play --matchups AGENT_R:AGENT_R:1.0 \
+  --games 100000 --threads 8 --games-per-chunk 10000 \
+  --max-rows-per-game-type 8 --out D:/ares/data/rand100k
+```
+
+Measured throughput: **84 games/s** at 8 threads (300 games in 3.56 s), 66 rows per game. 100k games ≈ 20 minutes,
+~150 GB raw, ~17 GB packed. Pack first, then delete the raw (corpora are evidence; the pack is the evidence).
+
+```
+py -3 ml/pack_dataset.py --data D:/ares/data/rand100k --out D:/ares/pack/rand100k
+```
+
+## 2. V1
+
+Trained on the random corpus with the **hand identity included** — no `--drop-prefix cards:in_my_hand_`. The hand is
+part of the player's information, and the state value must be able to express "the same card is worth more on the table
+than in hand"; masking it removes the very difference the search needs (L211).
+
+```
+py -3 ml/train_value.py --packed D:/ares/pack/rand100k --out D:/ares/runs/value/v_rand1 \
+  --target margin --epochs 6 --hidden 512,256 --batch 256 --lr 1e-3
+```
+
+Acceptance for V1 is not a win rate yet, it is two properties:
+
+1. **`V(s_final)` against the actual final margin** on held-out games: the critic is a state evaluator, so at the
+   terminal state it must read the real result.
+2. **`dV(table) > dV(hand)`** for the same card: moving a card from hand to the table must raise V, and the sign must
+   hold for most cards. If it does not, the "unrealised hand" mechanism the owner described is not in the data.
+
+## 3. The cycle
+
+```
+V_k -> player (search over V_k) with quiet exploration
+    -> corpus of games
+    -> V_{k+1} trained on new + replay
+    -> measure: V_{k+1}-player vs V_k-player at 4 000 games (noise ±1.6)
+```
+
+Rules carried from the rest of the project:
+
+- **Quiet exploration**: sample from `softmax(search score / T)`, T calibrated so the expected loss per decision is
+  ≤0.5 points. Loud uniform exploration was measured worse (43.7 vs 48.9) because it destroys the competence of the
+  sample.
+- **Coverage**: a card that is never built, or built but never used, is a gap; record it and raise its sampling
+  probability. Coverage is measured on `(card x decision type)`, not on decision types alone.
+- **Replay**: keep the previous corpora with a decaying weight so prices do not drift.
+- **Acceptance**: a step counts only if it beats the previous self with the CI excluding 0.5 at 4 000 games, and
+  replicates on the second half of the games. At 2 000 games the noise is ±2.5, so 2 000 is a screen, not a verdict.
+
+## 4. Diagnostics every iteration
+
+Print and record, per iteration: cards never built; cards built but never used; decisions never taken; the win rate
+against RANDOM and against the previous self. A card that is not played is a **coverage gap**, never a conclusion about
+the card.
+
+**Language rule (owner, 27/11).** When an action is not taken by the current player, the only valid statement is: *the
+current value, as it currently evaluates, does not price it*. It is never "this action does not work": the same action
+may pay for a different player with a different style, and something written off today must not be discarded forever.
+
+## 5. Falsifiers, written before the runs
+
+- If V1 with the hand visible does not satisfy `dV(table) > dV(hand)`, the "unrealised hand" mechanism is not learnable
+  from random play, and the next step is to test it on competent play rather than to mask the hand again.
+- If five consecutive cycle steps fail to beat the previous self beyond the noise band, the line is not "slow" — the
+  mechanism is wrong, and the question changes (different exploration, different target, different representation),
+  with the measurement that says so.
