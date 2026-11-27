@@ -1599,7 +1599,8 @@ public class OnePlySearch {
     }
 
     /** Applies one candidate's effect to a copy. Divided out of {@link #score} so the batch path can reuse it. */
-    private boolean applyOn(MarsGame copy, Player me, int id, DecisionType type, long seed) {
+    /** Package-private so the decision-semantics test can compare it with the engine's own processor. */
+    boolean applyOn(MarsGame copy, Player me, int id, DecisionType type, long seed) {
         Card candidate = type == DecisionType.STANDARD_ACTION ? null : cardService.getCard(id);
         if (type == DecisionType.STANDARD_ACTION) {
             switch (id) {
