@@ -76,6 +76,35 @@ are kept).
 2. **Teacher-agreement floor**: the same policy on two disjoint halves of the battery → the SD of that instrument.
 3. **Throughput**: games/s at 8 and at 14 threads, so the run's duration is known before committing the machine.
 
+### Instrument B is built and calibrated (27/11)
+
+`ml/agree.py --pack <battery> --models <bundle,bundle>` reads a pack built with `--candidates` and prints, per decision
+type, the policy's **top1 against the search's choice** and the mean rank of that choice. Measured on a 150-game battery
+(`D:/ares/pack/battery_champ`), with the noise estimated as the difference between the two halves of the battery:
+
+| menu | top1 (five_it1) | half-gap (instrument noise) | rows |
+|---|---|---|---|
+| BUILD_PAYMENT | 0.828 | 0.028 | 816 |
+| STANDARD_ACTION | 0.761 | 0.022 | 3 567 |
+| BUILD_CARD | 0.664 | 0.020 | 5 178 |
+| PICK_CORPORATION | 0.647 | 0.040 | 150 |
+| PICK_PHASE | 0.597 | 0.019 | 4 410 |
+| PERFORM_BLUE_ACTION | 0.578 | 0.000 | 9 684 |
+| BUILD_INPUT | 0.566 | 0.077 | 888 |
+| MULLIGAN | 0.477 | 0.058 | 816 |
+| DRAFT_CARDS | 0.378 | 0.007 | 4 329 |
+| BLUE_INPUT | 0.313 | 0.011 | 2 897 |
+| SELL_CARDS_LAST_ROUND | 0.272 | 0.013 | 13 189 |
+| DISCARD_CARDS | 0.114 | 0.007 | 544 |
+| SELL_CARDS | 1.000 | 0.000 | 22 138 |
+
+Two facts follow. **(a) The instrument is precise enough**: on the large menus its own noise is 0.007-0.028, so a 20k update
+that moves the policy toward the search by 0.02-0.03 is visible long before the win rate (whose noise is ±1.4 points).
+**(b) The training targets are the menus with the biggest gap** — discard (0.11), last-round sells (0.27), blue inputs
+(0.31), drafts (0.38) — which is exactly where the search overrides the policy most (the teacher matrix: 90% of discards,
+70% of last-round sells). A step that raises agreement there is doing what the loop is supposed to do, even if the win
+rate has not moved yet.
+
 ## 6. Invariants
 
 - Every checkpoint is saved as a bundle (`tools/bundle_snapshot.ps1`); the base is never overwritten; the final choice is
