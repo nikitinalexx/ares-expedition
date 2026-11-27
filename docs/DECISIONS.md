@@ -242,3 +242,26 @@ not to more data.
 | our pipeline's null vs the reference random | 10.5 % |
 | value from 10k random games, own pipeline | AUC 0.80 (reference), 0.83 (ours) |
 | value player above its own null | 17.7 % vs 12.3 % |
+
+## 6. Test coverage of the semantics
+
+`DecisionSimulationSemanticsTest` pins what each action does to the state, against the engine's own processor. Green
+today (9 checks): selling pays 3 MC and removes the card; the end-of-round sale pays the same; the mulligan swaps one
+card for one from the deck and costs nothing (with the corporation founding isolated); a discard removes the card and
+pays nothing; UNMI is −6 MC +1 TR; a temperature step is 8 heat +1 TR; a phase pick lands in the state; a build on a
+**captured real position** moves the card from the hand to the played pile and spends money; an unknown type is refused
+rather than silently returning an unchanged copy.
+
+The suite already paid for itself: it found that the mulligan drew the *whole* stale sample instead of exactly `queued+1`,
+and that it removed queued ids absent from the hand while still drawing replacements, so the simulated hand grew.
+
+Still to pin (each is a captured position or a crafted state):
+
+| decision | check |
+|---|---|
+| `PICK_CORPORATION` | founding sets the corporation and applies its on-built production/input |
+| `BUILD_PAYMENT` | two plans for the same card leave exactly the resources each names (MC vs heat vs discounts) |
+| `BUILD_INPUT` | the placement really happens (a tile on the board, a tag taken, a resource on the named card) |
+| `PERFORM_BLUE_ACTION` / `BLUE_INPUT` | the action's effect is applied with the named target, and its cost is paid |
+| `COLLECT_INCOME` | the chosen card's production is collected a second time and only that card's |
+| the crisis turns | who answers them today, and whether a legal choice exists at all |
