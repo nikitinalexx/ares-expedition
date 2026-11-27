@@ -42,7 +42,10 @@ $common = @(
     "-Dares.agent.sell=false", "-Dares.agent.mulligan=false",
     "-Dares.agent.search=oneply", "-Dares.agent.search.symmetric=true",
     "-Dares.agent.search.determinize=true", "-Dares.agent.search.determinizeSamples=1",
-    "-Dares.agent.search.phasePlayout=true", "-Dares.agent.search.mustBuild=true",
+    "-Dares.agent.search.phasePlayout=true",
+    # The honest player: V decides the stop AND the card (rank=true returns the policy on a stop, which is random
+    # without a policy model - measured as 18.8% against the true 49.1%).
+    "-Dares.agent.search.rank=false",
     "-Dares.agent.search.types=BUILD_CARD,DRAFT_CARDS,PICK_PHASE,STANDARD_ACTION,PERFORM_BLUE_ACTION,DISCARD_CARDS,BUILD_PAYMENT,PICK_CORPORATION,BLUE_INPUT,BUILD_INPUT,MULLIGAN"
 )
 
