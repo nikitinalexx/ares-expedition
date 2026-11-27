@@ -77,6 +77,12 @@ public class OnePlySearch {
      * correctly").
      */
     private final com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService buildParamsService;
+    /**
+     * The engine's blue-action input heuristic, the counterpart of {@link #buildParamsService} for played cards: the
+     * legacy path resolves a blue action's inputs with {@code getActionInputParamsForSmart}, while a simulated action
+     * without a policy fell back to the first menu entry (a microbe on the wrong card, a parameter upgraded for nothing).
+     */
+    private final com.terraforming.ares.services.ai.helpers.AiCardActionHelper actionHelper;
     private final List<MlpValueModel> models;
     /**
      * A separate critic for the phase pick, {@code -Dares.agent.valueModel.phase=DIR}. Entering a phase is a different
@@ -360,7 +366,8 @@ public class OnePlySearch {
                         com.terraforming.ares.services.agent.CorporationDecisions corporationDecisions,
                         com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor collectIncomeTurnProcessor,
                         @Lazy SimulationProcessorService simulationProcessorService, WinPointsService winPointsService,
-                        com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService buildParamsService) {
+                        com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService buildParamsService,
+                        com.terraforming.ares.services.ai.helpers.AiCardActionHelper actionHelper) {
         this.observationBuilder = observationBuilder;
         this.neuralPolicy = neuralPolicy;
         this.buildInputDecisions = buildInputDecisions;
@@ -377,6 +384,7 @@ public class OnePlySearch {
         this.simulationProcessorService = simulationProcessorService;
         this.winPointsService = winPointsService;
         this.buildParamsService = buildParamsService;
+        this.actionHelper = actionHelper;
         String mode = System.getProperty("ares.agent.search", "off");
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
@@ -1609,7 +1617,12 @@ public class OnePlySearch {
             return true;
         }
         if (type == DecisionType.PERFORM_BLUE_ACTION) {
-            Map<Integer, List<Integer>> input = blueInputDecisions.fill(copy, me, candidate, this::innerChoice);
+            Map<Integer, List<Integer>> input;
+            try {
+                input = actionHelper.getActionInputParamsForSmart(copy, me, candidate).getInputParams();
+            } catch (RuntimeException e) {
+                input = blueInputDecisions.fill(copy, me, candidate, this::innerChoice);
+            }
             aiTurnService.performBlueAction(copy, me, id, input);
             return true;
         }
@@ -1634,6 +1647,12 @@ public class OnePlySearch {
         }
         if (isGiveUpCard(type)) {
             me.getHand().removeCard(id);
+            // The engine pays for a sold card (SellCardsGenericTurnProcessor: 3 MC, +1 for each of the two special
+            // effects). The simulation only removed the card, so selling looked like a pure loss to the critic - the
+            // opposite of the game, where selling is a money-for-cards trade.
+            if (type == DecisionType.SELL_CARDS || type == DecisionType.SELL_CARDS_LAST_ROUND) {
+                me.setMc(me.getMc() + 3);
+            }
             return true;
         }
         if (type == DecisionType.PICK_PHASE) {

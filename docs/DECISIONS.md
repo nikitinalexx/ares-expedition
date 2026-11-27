@@ -27,6 +27,11 @@ as a heuristic to hand-code.
    leaving the visible position untouched, and the seed is per **decision**, never per candidate, so every candidate is
    judged in the same world. Verified in the code: the playout path (`horizonScore`, `roundScore`) always determinises,
    independently of `-Dares.agent.search.determinize`, which only extends the same rule to the plain afterstate.
+6. **Sub-choices inside a projection are decisions too** (owner, 27/11). To judge a build, its placement, payment and
+   inputs must be resolved — and they must be resolved by the same `argmax V`, nested with a depth cap, not by a hand
+   heuristic. The engine's helpers (`AiCardBuildParamsService`, `AiCardActionHelper`) are a stopgap only: they make the
+   afterstate real, but a heuristic inside the simulation is a choice the player never makes. The clean rule is
+   depth-2: for each slot, fix the candidate, complete the rest by the same rule, build, read V.
 
 Two corollaries matter as much as the laws:
 
