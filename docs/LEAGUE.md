@@ -76,6 +76,15 @@ are kept).
 2. **Teacher-agreement floor**: the same policy on two disjoint halves of the battery → the SD of that instrument.
 3. **Throughput**: games/s at 8 and at 14 threads, so the run's duration is known before committing the machine.
 
+### Instrument A (noise floor) — first reading, 27/11 10:30
+
+The same frozen bundle (`2026-11-27_five_it1`) on the same 2 000 games has now produced **49.9%** (23:48 on 26/11) and
+**47.35% [45.2, 49.5]** (10:30 on 27/11). That is a 2.55-point gap where the binomial expectation is ±1.1, i.e. the
+run-to-run spread is roughly **2-3 points at 2 000 games**, and the night's erratic PPO steps (+1.0 / 0.0 / −3.3) were
+inside it all along. Two more repeats are running; until they land, no per-step win rate may be called a regression, and
+the 2 000-game "guard" of this plan is a guard in name only. The teacher-agreement instrument (0.007-0.028) is the only
+per-step signal that is not swamped.
+
 ### Instrument B is built and calibrated (27/11)
 
 `ml/agree.py --pack <battery> --models <bundle,bundle>` reads a pack built with `--candidates` and prints, per decision
