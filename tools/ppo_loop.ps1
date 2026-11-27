@@ -100,11 +100,17 @@ for ($i = 1; $i -le $Iterations; $i++) {
     if ($Objective -eq "ppo") {
         $trainArgs += @("--gae", $gae, "--ppo-clip", "0.2", "--adv-normalize", "--adv-target", "margin")
     }
-    $ppo = py -3 @trainArgs 2>&1 |
+    $ppo = py -3 @trainArgs 2>&1 | Tee-Object -FilePath "D:/ares/tmp/${id}_train.log" |
         Select-String 'epoch|KL|entropy|saved' | Select-Object -Last 4 | ForEach-Object { $_.Line }
     "[$id] train($Objective): $($ppo -join ' | ')"
     if (-not (Test-Path $new)) { "[$id] the policy trainer produced no bundle - stopping"; break }
-    Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue   # 24 MB/game; keep the bundle, not the rows
+    # Corpora are evidence (owner, 25/11): pack the step's corpus and drop the raw chunks, so a later one-variable run
+    # (lr sweep, objective comparison) can use the SAME data instead of regenerating it and confounding the attribution.
+    $pack = "D:/ares/pack/$id"
+    Remove-Item -Recurse -Force $pack -ErrorAction SilentlyContinue
+    py -3 ml/pack_dataset.py --data $data --out $pack 2>&1 | Select-String 'obsGiB|seconds' | ForEach-Object { $_.Line.Trim() } | ForEach-Object { "[$id] pack: $_" }
+    if (Test-Path (Join-Path $pack "manifest.json")) { Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue }
+    else { "[$id] packing failed - keeping the raw corpus" }
 
     # 4) the deployed player, measured the only way that counts
     $evalLog = "D:/ares/tmp/${id}_eval.log"
