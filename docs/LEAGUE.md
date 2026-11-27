@@ -26,8 +26,29 @@ The failure mode the owner predicted happens exactly when a step is judged by it
 |---|---|---|---|
 | safety | KL(new‖old), entropy, top1 per type, sanity vs RANDOM ≥ 0.85 | "did it break the player" | **yes, only on breakage** |
 | signal | **teacher agreement** on a fixed 5 000-position battery: does the new policy's argmax match the search's choice more often than the old policy's? | "did the policy move toward the teacher" | no |
+| **policy strength** | **instrument C: the two policies play each other with the SEARCH OFF** (`--a AGENT --b AGENT_V2`, `models` vs `models2`, no search flags), 2 000 games ≈ 12 min | "did the policy itself get stronger" | no, but it is the line's primary number |
 | guard | 1 000-game screen vs NETWORK | recorded, plotted | **no** |
 | verdict | the slope over the whole run (≥5 points), then the finalists at 2 000 and 4 000 games | "did the line work" | at the end only |
+
+**Why instrument C exists (owner's question, 27/11).** A critic trained on policy A's states is *native* to A and out of
+distribution for B, so using it to judge B is biased — and no critic is neutral, because every critic has a native
+distribution. The answer is not a better ruler but a measurement with **no ruler at all**: with the search off the player
+is the pure policy, so two policies can play each other directly. Measured cost: 2 000 games in 738 s (2.7 games/s) for
+the pure-policy match, half the cost of the deployed one. Its limitation is stated in the same breath: policy-only is not
+the deployed player (the search adds +15), so C answers "is the policy growing", never "is the product stronger".
+
+**The pyramid of evidence, and which comparison is allowed where:**
+
+| question | instrument | critic |
+|---|---|---|
+| does the policy line grow? | C: policy vs policy, search off | none |
+| does the policy learn what the search knows? | B: agreement on a battery | one frozen ruler for the whole line |
+| is the PLAYER stronger (promotion)? | deployed vs deployed, **each side with its own critics**, 4 000 games | native to each — and that is the definition of "the player as deployed" |
+| is any win rate believable? | A: the noise floor (2-3 points at 2 000) | — |
+
+So "the same critic for both policies" applies to B (the teaching signal) and never to the promotion test: a promotion
+compares two products as they would actually be deployed, each with its native critic. Mixing those two is what would
+make the comparison meaningless.
 
 Teacher agreement is the cheap precise instrument: 5 000 positions, no game outcomes, so its noise is fractions of a
 percent instead of ±2 points. It answers "is the policy learning what the search knows" long before the win rate can.
