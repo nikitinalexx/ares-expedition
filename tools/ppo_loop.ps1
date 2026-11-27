@@ -25,6 +25,11 @@ param(
     # more than Tolerance below the CURRENT base, so a bad update cannot be "kept" just because it still beats RANDOM.
     [double]$BaseScore = 0.489,
     [double]$Tolerance = 0.015,
+    # rows kept per decision type per game: 24 MB per game-row means the data diet is a real design choice. More games
+    # with fewer rows each buys independent trajectories instead of correlated rows from the same game.
+    [int]$RowsPerType = 32,
+    # "ppo" = advantage-weighted on the choices the search made; "ce" = plain imitation of the search (Expert Iteration).
+    [ValidateSet("ppo", "ce")][string]$Objective = "ppo",
     [double]$MinScoreVsNetwork = 0.0
 )
 
@@ -66,7 +71,7 @@ for ($i = 1; $i -le $Iterations; $i++) {
         "-Dares.agent.explore.guided=BUILD_CARD:$GuidedTemperature,DRAFT_CARDS:$GuidedTemperature",
         "-cp", $cp, "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "play", "--matchups", "AGENT:AGENT:1", "--games", "$Games", "--threads", "8",
-        "--games-per-chunk", "5000", "--max-rows-per-game-type", "32", "--out", $data)
+        "--games-per-chunk", "5000", "--max-rows-per-game-type", "$RowsPerType", "--out", $data)
     $gen = java @genArgs 2>&1 | Select-String '"stoppedReason"|Exception' | Select-Object -Last 1
     "[$id] gen: $($gen.Line)"
     if (-not (Test-Path $data)) { "[$id] generation produced nothing - stopping"; break }
@@ -84,7 +89,7 @@ for ($i = 1; $i -le $Iterations; $i++) {
     # 3) clipped PPO warm-started from the previous policy
     $new = "D:/ares/tmp/${id}_bundle"
     Remove-Item -Recurse -Force $new -ErrorAction SilentlyContinue
-    $ppo = py -3 ml/train_policy_ce.py --data $data --out $new --prev $current --objective ppo --gae $gae `
+    $ppo = py -3 ml/train_policy_ce.py --data $data --out $new --prev $current --objective $Objective --gae $gae `
         --behaviour-temperature $GuidedTemperature --ppo-clip 0.2 --adv-normalize --adv-target margin `
         --epochs 2 --lr-per-type "BUILD_CARD:1e-5,DRAFT_CARDS:1e-5,PICK_PHASE:1e-6,MULLIGAN:1e-5" 2>&1 |
         Select-String 'epoch|KL|entropy|saved' | Select-Object -Last 4 | ForEach-Object { $_.Line }
