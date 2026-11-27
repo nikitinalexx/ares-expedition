@@ -311,6 +311,25 @@ one behaviour, and imitation of them has the same weakness as imitation of NETWO
 The first probes should be aimed at a measured bias, not at intuition: the shipped critic prices cards at +0.093 against
 their printed points (L208), so "points over income" is the first style to run against the champion.
 
+## 23. Generalisation is the mechanism; test it by holding a card out (owner, 27/11)
+
+No model sees all combinations and none needs to — a credit score never sees all customer profiles. The mechanism is
+interpolation from shared features, so the real question is not "how many combinations were covered" but **"does the
+representation make similar things similar"**. Two rules follow.
+
+1. **Coverage of combinations is not a goal.** In one state a 10-card hand and a 40-card table hold 1 225 pairs and
+   19 600 triples (L210); the catalogue holds 3.2M triples. Enumerating them is impossible and unnecessary. What matters
+   is whether the interactions are expressible in the basis — and in this game most are *count-based* ("income per tag =
+   k x tag count"), which collapses into a product of counts rather than a pair of identities.
+2. **Test generalisation the way a credit model is tested: out of sample by card.** Hold a card's bits out of training
+   and predict its value from its mechanics. If it predicts, generalisation works and volume is not the issue. If it does
+   not, the basis is identity-based (268 one-hot bits, no printed points in the critic's input, L208) and no number of
+   games will fix it.
+
+This is also why "the corpus has 88 observations for the median card pair" (L210) is not by itself an indictment: a
+credit model does not need 600 examples of every profile either. It is an indictment **only if** the basis cannot share
+across the family — and that is exactly what the leave-one-card-out check measures.
+
 
 
 
