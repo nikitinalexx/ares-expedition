@@ -89,7 +89,10 @@ public class AgentDecisionService {
             Boolean.parseBoolean(System.getProperty("ares.agent.heuristic.noEmptyPhase3", "false"));
     /** Owner's A/B (22/11): pick phase 5 with this probability when it is legal. */
     private static final boolean APPLY_TO_AGENT = Boolean.parseBoolean(System.getProperty("ares.agent.heuristic.applyToAgent", "false"));
-    private static final double PHASE5_RATE =
+    /** Voluntary (not forced) card selling; {@code -Dares.agent.sell=false} turns it off entirely. */
+    private static final boolean VOLUNTARY_SELL = Boolean.parseBoolean(System.getProperty("ares.agent.sell", "true"));
+    /** Opening-hand mulligan; {@code -Dares.agent.mulligan=false} keeps the hand, like the legacy RANDOM seat. */
+    private static final boolean MULLIGAN_ENABLED = Boolean.parseBoolean(System.getProperty("ares.agent.mulligan", "true"));    private static final double PHASE5_RATE =
             Math.max(0.0, Math.min(1.0, Double.parseDouble(System.getProperty("ares.agent.heuristic.phase5Rate", "0"))));
     /**
      * Colour practice of the data generator (off by default): {@code -Dares.agent.preferColor=red|green|blue} takes the first offered card of that
@@ -612,6 +615,13 @@ public class AgentDecisionService {
     private static final int MULLIGAN_CARDS = Integer.parseInt(System.getProperty("ares.agent.mulligan.cards", "0"));
 
     public List<Integer> mulligan(MarsGame game, Player player) {
+        if (!MULLIGAN_ENABLED) {
+            // The legacy RANDOM seat keeps its whole opening hand (AiMulliganCardsTurn: "doesn't discard anything because
+            // it doesn't see the difference"). A uniform-random chooser on the agent's menu discards about four cards a
+            // game instead, which alone costs more than any value function can win back - measured at 3.2% against the
+            // same RANDOM seat with no value model at all.
+            return List.of();
+        }
         if (MULLIGAN_CARDS > 0) {
             List<Integer> forced = new ArrayList<>();
             for (int step = 0; step < MULLIGAN_CARDS; step++) {
@@ -657,8 +667,16 @@ public class AgentDecisionService {
     /**
      * Cards to sell for their sell price right now. Empty means the agent keeps the hand and takes the other action
      * (build, blue action, and so on). The sale itself does not spend that action.
+     * <p>
+     * {@code -Dares.agent.sell=false} removes voluntary selling entirely (owner, 27/11: in his own runs the player was
+     * never allowed to sell except the forced end-of-round sale down to {@link Constants#MAX_HAND_SIZE_LAST_ROUND}).
+     * It matters because a critic that prices money above cards will otherwise liquidate the whole hand: the
+     * clean-room V trained on random play sold 42.6 cards a game and scored 45 points against RANDOM's 69.
      */
     public List<Integer> sell(MarsGame game, Player player) {
+        if (!VOLUNTARY_SELL) {
+            return List.of();
+        }
         return takeUntilStop(DecisionType.SELL_CARDS, game, player, player.getHand().getCards(), 0);
     }
 

@@ -342,6 +342,23 @@ This is also why "the corpus has 88 observations for the median card pair" (L210
 credit model does not need 600 examples of every profile either. It is an indictment **only if** the basis cannot share
 across the family — and that is exactly what the leave-one-card-out check measures.
 
+## 24. Measure a component with its value switched off before building on it (owner, 27/11)
+
+The clean-room line was built on the product's decision pipeline (`AgentDecisionService` + one-ply search) on the
+assumption that a component carrying a 48.9% champion was validated. It was not: **nobody had measured what it does when
+the value only breaks ties.** With every choice uniform random it scored **50.5 points against the legacy RANDOM's 70.8
+and won 10.5%** — the pipeline, not the data, was the thing that could not play.
+
+The trained critic, the policy and the search had been masking three defects: the random fallback stopped whenever the
+menu offered a stop, the mulligan discarded cards the reference seat keeps, and the simulated build resolved its
+placement/payment with "the first menu entry". The very first experiment on top of it then measured those defects and
+was read as "random play cannot bootstrap a value" — a statement about the data that was really a statement about the
+component.
+
+Rule: **before an experiment is designed on a component, run it with its learned part disabled and compare the null
+behaviour to the reference.** If the null is not comparable (a factor, not a few points), the component is not a
+foundation; fix and re-measure the null first. This is METHOD 21 applied to the player rather than to the corpus.
+
 
 
 

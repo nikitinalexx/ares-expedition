@@ -70,6 +70,13 @@ public class OnePlySearch {
     private final PickPhaseProcessor pickPhaseProcessor;
     private final SimulationProcessorService simulationProcessorService;
     private final WinPointsService winPointsService;
+    /**
+     * The engine's placement/input heuristic. A simulated build must be judged on a REAL placement: without it the
+     * re-entrant input decisions fall back to the first menu entry (see {@link #innerChoice}), so a city is judged by
+     * the first legal cell and every card with inputs looks worthless (owner, 27/11: "V knows everything when applied
+     * correctly").
+     */
+    private final com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService buildParamsService;
     private final List<MlpValueModel> models;
     /**
      * A separate critic for the phase pick, {@code -Dares.agent.valueModel.phase=DIR}. Entering a phase is a different
@@ -352,7 +359,8 @@ public class OnePlySearch {
                         PickCorporationProcessor pickCorporationProcessor,
                         com.terraforming.ares.services.agent.CorporationDecisions corporationDecisions,
                         com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor collectIncomeTurnProcessor,
-                        @Lazy SimulationProcessorService simulationProcessorService, WinPointsService winPointsService) {
+                        @Lazy SimulationProcessorService simulationProcessorService, WinPointsService winPointsService,
+                        com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService buildParamsService) {
         this.observationBuilder = observationBuilder;
         this.neuralPolicy = neuralPolicy;
         this.buildInputDecisions = buildInputDecisions;
@@ -368,6 +376,7 @@ public class OnePlySearch {
         this.collectIncomeTurnProcessor = collectIncomeTurnProcessor;
         this.simulationProcessorService = simulationProcessorService;
         this.winPointsService = winPointsService;
+        this.buildParamsService = buildParamsService;
         String mode = System.getProperty("ares.agent.search", "off");
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
@@ -2285,7 +2294,12 @@ public class OnePlySearch {
     /** Applies one build on the copy exactly as the live game does (sync variants), including its inputs and payment. */
     private void applyBuild(MarsGame copy, Player me, int cardId) {
         Card card = cardService.getCard(cardId);
-        Map<Integer, List<Integer>> input = buildInputDecisions.fill(copy, me, card, this::innerChoice);
+        Map<Integer, List<Integer>> input;
+        try {
+            input = buildParamsService.getInputParamsForBuild(copy, me, card);
+        } catch (RuntimeException e) {
+            input = buildInputDecisions.fill(copy, me, card, this::innerChoice);
+        }
         List<BuildPaymentChoice> payments = buildPaymentDecisions.options(copy, me, card, input);
         int payment = innerChoice(buildPaymentDecisions.decision(copy, me, card, payments));
         // The live game queues the build as a turn (makeAsyncTurn) and the engine applies it later; on a copy there is no
