@@ -25,6 +25,10 @@ public class DraftCardsService {
     }
 
     public DraftCardsDto countCardsToTakeAndDraftByChosenPhase(Player player) {
+        // Phase 5 IS the draft of this game (owner, 27/11): the cards are dealt and the player chooses which to keep.
+        // Default 5 seen / 2 kept; the phase upgrades turn it into 8/2 or 4/3, and special effects plus Luna Project
+        // Office add to both numbers. There is no other draft; the passing of leftover cards in DiscardCardsProcessor
+        // belongs to an expansion-card effect, not to this phase.
         int initialCardsToSee = (player.getChosenPhase() == 5 ? 5 : 2);
         int initialCardsToTake = (player.getChosenPhase() == 5 ? 2 : 1);
 

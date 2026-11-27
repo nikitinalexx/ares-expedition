@@ -46,7 +46,7 @@ currently outside the value and must be audited, not ignored.
 | 1 | `PICK_PHASE` | start of a round | 1–3 legal phases | **projection**: play the round (or the phase) on a copy and read V at the next decision; act above a margin |
 | 2 | `PICK_CORPORATION` | start of game | offered corporations + on-built input | afterstate after founding, **including** the corporation's production/resources/input |
 | 3 | `MULLIGAN` | start of game | one card to discard, or stop | afterstate = discard + replacement draw; keep a card when `V(keep) > V(sell)` |
-| 4 | `DRAFT_CARDS` | draft | one card of the offered set | afterstate = card in hand, 3 MC spent |
+| 4 | `DRAFT_CARDS` | phase 5 (the draft) | one card to discard from the dealt set, until K remain | afterstate = the kept set; the card is lost, not paid for |
 | 5 | `DISCARD_CARDS` | forced by an effect | one card of the hand, exact count | order only: argmax over V(after keeping the rest) |
 | 6 | `SELL_CARDS` | voluntarily, any time | one card, or stop | **off by default**: the reference seat never sells voluntarily; if enabled, act above a margin |
 | 7 | `SELL_CARDS_LAST_ROUND` | hand above the limit | one card, until the limit | order only: sell the least valuable card, never more than the limit |
@@ -102,12 +102,16 @@ first; the corrected mulligan answered "stop" in 100 % of rows in an earlier cor
 nothing, so the null baseline must not discard either.
 **Test:** cards discarded per game; win rate of "keep all" vs "sell all" vs the value's mix.
 
-### 4. `DRAFT_CARDS` — buy a card
-A draft is a purchase: 3 MC for one of the offered cards.
-**Apply:** afterstate = card in hand, money spent; compare with the alternative cards.
-**Trap:** drafts occur ~10 times a game and a bad draft fills the hand with cards the build gate then refuses. The
-value's card price is the only thing that decides it, so the hand must be visible to the critic.
-**Test:** printed points of the drafted cards; correlation of the chosen card's value with the outcome.
+### 4. `DRAFT_CARDS` — the phase-5 draft
+Phase 5 is the draft of this game (owner, 27/11): the player is dealt **5 cards and keeps 2** by default; the phase
+upgrades turn it into 8/2 or 4/3, and special effects plus Luna Project Office add to both numbers
+(`DraftCardsService`). The cards that are not kept are simply removed — there is no payment and no passing. (The
+passing branch in `DiscardCardsProcessor` belongs to an expansion-card effect, not to this phase.)
+**Apply:** the value chooses which cards to lose: afterstate = the hand after the discard, until exactly K remain. The
+value must be able to rank cards, otherwise the draft keeps the wrong two.
+**Trap:** a value that does not price cards keeps arbitrary ones, and every later build inherits the mistake. The
+decision is a forced discard of a known count, so the value orders only, it never decides "whether".
+**Test:** printed points of the kept cards; correlation of the kept cards' value with the outcome.
 
 ### 5. `DISCARD_CARDS` — a forced loss
 The engine wants an exact count; there is no "stop".

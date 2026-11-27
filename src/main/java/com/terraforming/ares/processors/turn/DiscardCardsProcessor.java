@@ -29,6 +29,10 @@ public class DiscardCardsProcessor implements TurnProcessor<DiscardCardsTurn> {
 
         player.getHand().removeCards(leftCards);
 
+        // The passing branch below is the effect of an expansion card, NOT the phase-5 draft (owner, 27/11). The draft
+        // the game actually has is phase 5 itself: see 5 cards and keep 2 (8/2 or 4/3 with the phase upgrades, plus
+        // special effects and Luna Project Office, see DraftCardsService). There the cards that are not kept are simply
+        // removed and `alreadyDrafted` is empty, so this branch never runs for a real draft.
         List<String> alreadyDraftedPlayers = turn.getAlreadyDrafted();
         if (!CollectionUtils.isEmpty(alreadyDraftedPlayers)) {
             List<String> playersWhoDidntDraft = new ArrayList<>(game.getPlayerUuidToPlayer().keySet());
