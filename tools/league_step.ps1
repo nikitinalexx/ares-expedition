@@ -31,6 +31,7 @@ try {
     $battery = "D:/ares/pack/${Tag}_battery"
     $bundle = "D:/ares/tmp/${Tag}_bundle"
     $csv = "D:/ares/tmp/league.csv"
+    $cp = "target\classes;" + (Get-Content target\cp.txt -Raw).Trim()
     if (-not (Test-Path $csv)) {
         "time,step,base,new,agree_before,agree_after,agree_delta,policy_h2h_base,deployed_vs_network,sanity_vs_random,kept" | Set-Content $csv -Encoding ASCII
     }
@@ -63,7 +64,8 @@ try {
     $after = "D:/ares/tmp/${Tag}_agree_after.json"
     py -3 ml/agree.py --pack $battery --models $bundle --types $Types --out $after 2>&1 | Select-Object -Last 14 | ForEach-Object { "[$Tag] after: " + $_ }
 
-    # 7) the delta per type - the step's verdict lives here, not in the win rate    $delta = py -3 -c @"
+    # 7) the delta per type - the step's verdict lives here, not in the win rate
+    $delta = py -3 -c @"
 import json,sys
 b=json.load(open(r'$before')); a=json.load(open(r'$after'))
 names=list(a.keys())
