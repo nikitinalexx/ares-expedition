@@ -51,6 +51,8 @@ public class AgentDecisionService {
      * first legal cell is a card thrown away (owner, 27/11).
      */
     private final com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService buildParamsService;
+    /** The engine's own project projection, used by the {@code buildChoice=legacy} probe only. */
+    private final com.terraforming.ares.services.ai.turnProcessors.AiBuildProjectService aiBuildProjectService;
     private final ObservationBuilder observationBuilder;
     /**
      * The last decision of each (game, player): its action has been applied by the time the player decides again, and
@@ -113,7 +115,15 @@ public class AgentDecisionService {
      * whether a card pays. Free conversions (heat, plants) stay.
      */
     private static final boolean NO_PAID_STANDARD =
-            Boolean.parseBoolean(System.getProperty("ares.agent.noStandard", "false"));    private static final double PHASE5_RATE =
+            Boolean.parseBoolean(System.getProperty("ares.agent.noStandard", "false"));
+    /**
+     * {@code -Dares.agent.buildChoice=legacy}: choose the built card with the engine's own project projection
+     * ({@code AiBuildProjectService.getBestProjectToBuild}), the way the NETWORK seat does. A probe style (owner,
+     * 27/11): "build everything" makes the marginal card junk (the card price fell from 0.95 to 0.58 points in the
+     * corpus), so the games that teach a card's value must contain GOOD cards.
+     */
+    private static final boolean LEGACY_BUILD_CHOICE =
+            "legacy".equalsIgnoreCase(System.getProperty("ares.agent.buildChoice", "value").trim());    private static final double PHASE5_RATE =
             Math.max(0.0, Math.min(1.0, Double.parseDouble(System.getProperty("ares.agent.heuristic.phase5Rate", "0"))));
     /**
      * Colour practice of the data generator (off by default): {@code -Dares.agent.preferColor=red|green|blue} takes the first offered card of that
@@ -1063,7 +1073,27 @@ public class AgentDecisionService {
         if (index < 0) {
             // One-ply search on the state value net (off unless -Dares.agent.search=oneply): the candidate is applied to a
             // copy and V(afterstate) decides. Falls back to the policy for every type / state it does not cover.
-            index = searched >= 0 ? searched : onePlySearch.choose(decision, game, player);
+            if (LEGACY_BUILD_CHOICE && decision.type() == DecisionType.BUILD_CARD) {
+                try {
+                    com.terraforming.ares.services.ai.dto.BuildProjectPrediction best =
+                            aiBuildProjectService.getBestProjectToBuild(game, player, null,
+                                    com.terraforming.ares.services.ai.ProjectionStrategy.FROM_PHASE);
+                    if (best != null && best.isCanBuild()) {
+                        int id = best.getCard().getId();
+                        for (int i = 0; i < decision.candidates().size(); i++) {
+                            if (decision.candidates().get(i).id() == id) {
+                                index = i;
+                                break;
+                            }
+                        }
+                    }
+                } catch (RuntimeException ignored) {
+                    // the engine's projection can refuse a hand; the search decides then
+                }
+            }
+            if (index < 0) {
+                index = searched >= 0 ? searched : onePlySearch.choose(decision, game, player);
+            }
         }
         if (index < 0) {
             index = neuralPolicy.choose(decision,
