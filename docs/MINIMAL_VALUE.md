@@ -131,3 +131,40 @@ by the first critic.
 - No comparing to the legacy RANDOM as if it were the same player.
 - No conclusion about an action from the critic's prices.
 - No single-seed conclusions.
+
+## 11. What the first full day changed (28/11) — read this before any loop run
+
+The loop was first run against RANDOM with a **policy-less** player. Every number it produced was a measurement
+of a different player, and the mistake is worth a section because it cost a day.
+
+| configuration | vs NETWORK (200 games) |
+|---|---|
+| the product bundle (frozen classes + its flags, **policy + phase/mulligan critics + masked trio**) | **46.5 %** |
+| the same config, our loop's value instead of the trio | 3.5 % |
+| **our** config (no policy, `mustBuild` + `pressBlueActions`) with the product's own trio | 4.0 % |
+| our config with our value | 1-4 % |
+| a three-seed masked ensemble trained on a 15 %-exploration league corpus | 23.5 % |
+| a three-seed masked ensemble on a corpus **without self-play** (NETWORK-heavy) | 12.75 % |
+| one masked seed of the product's recipe on the product's corpus | 13-17 % |
+
+Five rules come out of it:
+
+1. **Measure in the product's configuration, or you are measuring a different player.** The policy alone moves the
+   win rate against NETWORK by an order of magnitude; `mustBuild`/`pressBlueActions` were validated against RANDOM and
+   are catastrophic against a strong opponent (4 % with any value). RANDOM is a screen, never the verdict.
+2. **The ensemble is a brick, not a convenience.** One seed of the product's own recipe and corpus is 13-17 % against
+   NETWORK; three are 46.5 %. A single critic's ranking error is systematic per seed, and the search turns it into
+   lost games. Every candidate is judged as a three-seed ensemble.
+3. **Train on the states the player visits.** A corpus without self-play (12.75 %) or from a different player
+   distribution (3.5 %, off-distribution) trains a critic that does not recognise its own search's positions. The
+   league mix is the product's distribution: self ~45 / NETWORK ~40 / RANDOM ~15.
+4. **Exploration dilutes the value labels.** 15 % guided exploration adds states but makes the margin less predictable
+   from the state (R² 0.65 → 0.51) and halves the resulting ensemble (46.5 → 23.5 %). Exploration is for the *policy*
+   side (or for coverage probes), not for the value corpus at that rate.
+5. **Corpus scale matters.** 881k rows (10k games) did not reproduce a critic trained on 1.76M (20k games): the clean
+   10k corpus is the next measurement, and the reference is ~20k games of the product's own play.
+
+The honest summary of the day: the loop is not what made the player strong — the product's configuration, policy and
+masked ensemble are. What the day produced is a correct instrument: a frozen anchor (46.5 %), a measured brick map, and
+the rules above. Any future "improvement" is measured as a three-seed ensemble inside the product config against that
+anchor, and nothing else counts.
