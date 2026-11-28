@@ -193,3 +193,9 @@ and +13.3 at budget 32 (2 000). A corpus of its games, trained on the game outco
 (80.7 against 79.1) and wins LESS (39.7 % against 60.3 %), even after per-type outcome balancing lifts R² to 0.76.
 A **score without wins** is a degeneracy: the value learned the level of the tree's play, not its decisions. Distil the
 tree's DECISION - its chosen action (policy) or its candidate scores (Q-ranking) - never its game outcome.
+
+**Outcome vs margin is corpus-conditional (owner, 28/11; L266).** On the balanced tree corpus the outcome target wins
+41.2 % and plays 31.0 turns, the margin target 39.7 % and 37.2 turns: outcome is directionally better and stalls less,
+but neither makes the value competitive (V3' 58.8 %). The margin's extra signal is only useful when it measures
+dominance; when it is inflated by a long engine game it teaches the score level. The target is not a rescue for a
+confounded corpus, and the transfer that works here is the policy (the tree's decisions, +4.15 points as a prior).
