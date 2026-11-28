@@ -176,7 +176,13 @@ Five rules come out of it:
 5. **Corpus scale matters.** 881k rows (10k games) did not reproduce a critic trained on 1.76M (20k games): the clean
    10k corpus is the next measurement, and the reference is ~20k games of the product's own play.
 
-The honest summary of the day: the loop is not what made the player strong — the product's configuration, policy and
+The honest summary of the day: the loop is not what made the player strong - the product's configuration, policy and
 masked ensemble are. What the day produced is a correct instrument: a frozen anchor (46.5 %), a measured brick map, and
 the rules above. Any future "improvement" is measured as a three-seed ensemble inside the product config against that
 anchor, and nothing else counts.
+
+**The deck shifts (METHOD 26).** A snapshot carries the actual deck order; a decision changes when and how many cards
+are drawn, so every later draw shifts. That shift is the causal effect of the action, not noise - do not "fix" it by
+forcing the same cards. What must be shared is the WORLD: replay both arms in the same K determinised worlds and average
+the margins. Comparing an arm on the real deck with an arm on a re-sampled one flips the sign (L258: +1.5 unpaired,
+-4.5 with K=2 paired).

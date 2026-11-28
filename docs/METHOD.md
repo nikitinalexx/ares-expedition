@@ -376,6 +376,30 @@ card choice was worth **+33.6 points** over a random one. The prices were the th
 4. **A delayed-return action needs its gate open by default.** The payment is immediate and the return arrives later,
    so any one-step comparison systematically says stop. The value's job there is *which* action, not *whether*.
 
+## 26. The deck shifts: a counterfactual must share the WORLD and average over draws (28/11)
+
+A snapshot is a full copy of the game, including the current deck order, the opponent's hand and the unrevealed
+rewards. A decision changes **when and how many** cards are drawn, so the subsequent draw sequence shifts. **That shift
+is not noise: it is part of the causal effect of the action** - the action changes which cards you will see. Never
+"fix" it by forcing the same cards to appear at the same positions; that is an intervention the rules do not allow, and
+it measures a different game.
+
+What must be held fixed is the **world**, not the draw:
+
+1. Both counterfactual arms are played in the same determinised world (same deck order, opponent hand, unrevealed
+   rewards): common random numbers, one seed per world shared by the arms.
+2. One fork per state is a single sample of the order, and the order dominates the margin. Average over K worlds
+   (K >= 2, 4 preferred) and over many states; the target is `E[outcome | s]`.
+3. The paired difference **within a world** is the action's effect; the average over worlds is what the value learns.
+
+Measured (L258): an unpaired comparison (the greedy arm reshuffled, the original played the actual deck) gave +6.35 at
+20 states and +1.51 at 700; the paired K=2 at 100 states gave **-4.52**. The sign flipped: the earlier positive was
+the world, not the action. `--mode relabel --worlds K` now shares the seeds between the arms.
+
+Consequence for the loop: never compare an arm that plays the real deck with an arm that plays a re-sampled one. And
+when the current policy's action is not better than a random one, `V(s)` of that policy cannot teach the search to
+prefer the better action - use per-action `Q(s,a)` labels over the candidates, in the same worlds.
+
 
 
 

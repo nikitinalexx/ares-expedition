@@ -32,6 +32,9 @@ as a heuristic to hand-code.
    leaving the visible position untouched, and the seed is per **decision**, never per candidate, so every candidate is
    judged in the same world. Verified in the code: the playout path (`horizonScore`, `roundScore`) always determinises,
    independently of `-Dares.agent.search.determinize`, which only extends the same rule to the plain afterstate.
+   For a **counterfactual label** (a row that teaches the value), sharing the world is not enough: both arms must be
+   replayed in the same K worlds and the draws averaged, because one decision shifts the whole draw sequence - see
+   METHOD 26.
 6. **Sub-choices inside a projection are decisions too** (owner, 27/11). To judge a build, its placement, payment and
    inputs must be resolved — and they must be resolved by the same `argmax V`, nested with a depth cap, not by a hand
    heuristic. The engine's helpers (`AiCardBuildParamsService`, `AiCardActionHelper`) are a stopgap only: they make the
