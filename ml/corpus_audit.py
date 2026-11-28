@@ -13,6 +13,11 @@ The audit is model-free and cheap. It flags:
   3. against `--base`, a type whose outcome moved by more than half the threshold (the generator changed the label
      structure, not only the states).
 
+The defaults are calibrated on the known-good corpora, not on one target: `league1` (20k, the 46.5 % champion corpus)
+and `league3` (10k) have a close share of 0.08-0.10 and a per-type spread of ~0.03, while the rejected style mirror has
+0.001 and a spread of 0.32-0.54. `cycle3` is an outlier at 0.26, so the old 0.20 threshold was wrong and rejected the
+champion's own corpora.
+
 Exit code 0 = PASS, 1 = REJECT. Use it as a gate: never spend a 3-seed training on a REJECT.
 """
 import argparse
@@ -30,7 +35,9 @@ def stats(pack):
     manifest = json.load(open(os.path.join(pack, "manifest.json"), encoding="utf-8"))
     per = {}
     for name, meta in manifest["types"].items():
-        if meta["rows"] == 0 or name == "AFTERSTATE":
+        if meta["rows"] == 0 or name in ("AFTERSTATE", "COLLECT_INCOME"):
+            # AFTERSTATE is not a decision; COLLECT_INCOME is a forced engine turn, not a choice (its outcome mean
+            # is a property of when the engine fires, and it rejected the known-good champion corpora on its own).
             continue
         data = ares_data.open_packed_type(pack, name)
         outcome = np.asarray(data["outcome"], dtype=np.float32)
@@ -49,8 +56,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--pack", required=True)
     parser.add_argument("--base", default="", help="a known-good pack to compare the per-type label structure against")
-    parser.add_argument("--max-type-delta", type=float, default=0.10)
-    parser.add_argument("--min-close", type=float, default=0.20)
+    parser.add_argument("--max-type-delta", type=float, default=0.15)
+    parser.add_argument("--min-close", type=float, default=0.03)
+    parser.add_argument("--min-type-rows", type=int, default=1000,
+                        help="do not judge a rare type: its outcome mean is noise (the known-good champion corpora "
+                             "were rejected by COLLECT_INCOME alone, a few hundred rows)")
     parser.add_argument("--json-out", default="")
     args = parser.parse_args()
 
@@ -62,6 +72,8 @@ def main():
     close = sum(v["closeShare"] * v["rows"] for v in per.values()) / rows
     flags = []
     for name, value in sorted(per.items()):
+        if value["rows"] < args.min_type_rows:
+            continue
         delta = value["outcome"] - outcome
         if abs(delta) > args.max_type_delta:
             flags.append(f"{name}: outcome {value['outcome']:.3f} vs corpus {outcome:.3f} (delta {delta:+.3f})")
@@ -72,6 +84,8 @@ def main():
     if args.base:
         _, base = stats(args.base)
         for name, value in sorted(per.items()):
+            if value["rows"] < args.min_type_rows:
+                continue
             if name in base:
                 delta = value["outcome"] - base[name]["outcome"]
                 comparison[name] = {
