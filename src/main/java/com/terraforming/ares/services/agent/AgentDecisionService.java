@@ -123,7 +123,23 @@ public class AgentDecisionService {
      * corpus), so the games that teach a card's value must contain GOOD cards.
      */
     private static final boolean LEGACY_BUILD_CHOICE =
-            "legacy".equalsIgnoreCase(System.getProperty("ares.agent.buildChoice", "value").trim());    private static final double PHASE5_RATE =
+            "legacy".equalsIgnoreCase(System.getProperty("ares.agent.buildChoice", "value").trim());
+    /**
+     * {@code -Dares.agent.buildChoice=random}: choose the built card uniformly among the NON-STOP candidates. The true
+     * null for the card-ranking metric: the gate stays as it is and only the card choice is random. (The
+     * {@code explore=1.0} flag randomises the stop too, so it cannot answer "is the critic's card ranking worth
+     * anything".)
+     */
+    private static final boolean RANDOM_BUILD_CHOICE =
+            "random".equalsIgnoreCase(System.getProperty("ares.agent.buildChoice", "value").trim());
+    /**
+     * {@code -Dares.agent.buildChoice=points}: choose the built card with the highest PRINTED victory points — the
+     * oracle for "how much headroom does the card ranking have". The engine knows the number, a human sees it on the
+     * card, and the critic has never been given it (L208); if this beats the critic's own ranking, the missing feature
+     * is the defect, not the training.
+     */
+    private static final boolean POINTS_BUILD_CHOICE =
+            "points".equalsIgnoreCase(System.getProperty("ares.agent.buildChoice", "value").trim());    private static final double PHASE5_RATE =
             Math.max(0.0, Math.min(1.0, Double.parseDouble(System.getProperty("ares.agent.heuristic.phase5Rate", "0"))));
     /**
      * Colour practice of the data generator (off by default): {@code -Dares.agent.preferColor=red|green|blue} takes the first offered card of that
@@ -148,6 +164,12 @@ public class AgentDecisionService {
      * good result, and a plan can only be learned from games in which it was played. See {@link TagNudge}.
      */
     private static final String PREFER_TAG = System.getProperty("ares.agent.preferTag", "").trim();
+    /**
+     * Which seat the tag practice applies to ({@code -Dares.agent.preferTagSeat=AGENT_V2}), so one seat of a head-to-head
+     * can play the style and the other cannot - the A/B the style tournament needs. Empty = every seat (the old behaviour).
+     */
+    private static final String PREFER_TAG_SEAT =
+            System.getProperty("ares.agent.preferTagSeat", "").trim();
     /**
      * Set practice of the data generator (off by default): {@code -Dares.agent.preferSet=microbe} chases the cards that hold, produce, consume or hand
      * over a microbe (see {@link MicrobeCards}). The owner's correction (20/11): the MICROBE TAG is the wrong definition - the plan is the resource.
@@ -475,10 +497,15 @@ public class AgentDecisionService {
      * Tag practice of the data generator (off unless {@code -Dares.agent.preferTag=microbe} is set): build and draft a card carrying the tag, and give
      * up untagged cards where a card must leave. Not a rule of the player - off by default, and the shipped bundle never sets it.
      */
-    private int tagNudge(Decision decision) {
+    private int tagNudge(Decision decision, Player player) {
         boolean build = COLOUR_NUDGE_TYPES.contains(decision.type());
         boolean keep = COLOUR_KEEP_TYPES.contains(decision.type());
         if (PREFER_TAG.isEmpty() || (!build && !keep)) {
+            return -1;
+        }
+        if (!PREFER_TAG_SEAT.isEmpty()
+                && (player.getDifficulty() == null
+                || !PREFER_TAG_SEAT.equalsIgnoreCase(player.getDifficulty().name()))) {
             return -1;
         }
         if (TAG_NUDGE_RATE < 1
@@ -1054,7 +1081,7 @@ public class AgentDecisionService {
         }
         if (index < 0) {
             // Tag practice of the data generator (off unless -Dares.agent.preferTag is set): see TagNudge.
-            index = tagNudge(decision);
+            index = tagNudge(decision, player);
         }
         if (index < 0) {
             // Set practice of the data generator (off unless -Dares.agent.preferSet is set): see MicrobeCards.
@@ -1073,7 +1100,40 @@ public class AgentDecisionService {
         if (index < 0) {
             // One-ply search on the state value net (off unless -Dares.agent.search=oneply): the candidate is applied to a
             // copy and V(afterstate) decides. Falls back to the policy for every type / state it does not cover.
-            if (LEGACY_BUILD_CHOICE && decision.type() == DecisionType.BUILD_CARD) {
+            if (POINTS_BUILD_CHOICE && decision.type() == DecisionType.BUILD_CARD) {
+                int best = -1;
+                int bestPoints = Integer.MIN_VALUE;
+                for (int i = 0; i < decision.candidates().size(); i++) {
+                    int id = decision.candidates().get(i).id();
+                    if (id == BuildCardDecisions.STOP) {
+                        continue;
+                    }
+                    com.terraforming.ares.model.Card card = cardService.getCard(id);
+                    if (card == null) {
+                        continue;
+                    }
+                    int points = card.getWinningPoints();
+                    if (points > bestPoints) {
+                        bestPoints = points;
+                        best = i;
+                    }
+                }
+                if (best >= 0) {
+                    index = best;
+                }
+            }
+            if (index < 0 && RANDOM_BUILD_CHOICE && decision.type() == DecisionType.BUILD_CARD) {
+                java.util.List<Integer> cards = new java.util.ArrayList<>(decision.candidates().size());
+                for (int i = 0; i < decision.candidates().size(); i++) {
+                    if (decision.candidates().get(i).id() != BuildCardDecisions.STOP) {
+                        cards.add(i);
+                    }
+                }
+                if (!cards.isEmpty()) {
+                    index = cards.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(cards.size()));
+                }
+            }
+            if (index < 0 && LEGACY_BUILD_CHOICE && decision.type() == DecisionType.BUILD_CARD) {
                 try {
                     com.terraforming.ares.services.ai.dto.BuildProjectPrediction best =
                             aiBuildProjectService.getBestProjectToBuild(game, player, null,
