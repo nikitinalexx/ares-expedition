@@ -65,6 +65,21 @@ The harness has no per-seat value model: both seats use `ares.agent.valueModel`.
    outcome. `tree10k` raw is kept; repack with `--candidates` and train `ml/train_policy_ce.py`, or use the `RelabelQ`
    candidate scores. The tree may also be deployed directly if ~7 s CPU per game is acceptable.
 
+### 28/11 night - the tree line (current state)
+
+- **P_n+1 = tree + policy.** Flat PUCT on `BUILD_CARD`+`PICK_PHASE`, the policy trained on the tree's chosen actions as
+  the PUCT prior: **58.4 %** against the 1-ply at 4 000 (1-ply 41.6 %, z -10.6), score 82.4 against 61.4, normal length
+  (~29 turns). Budget 8 is as good as budget 16 - the prior carries the search.
+- **The fast student.** The same policy on `BUILD_CARD`+`PICK_PHASE` inside a plain 1-ply gives **53.3 %** (value seat
+  46.7 %, z -3.0); five menus do not add (53.3 vs 53.4). The tree's search still adds ~5 points beyond the policy.
+- **What distils:** decisions, not outcomes. The outcome corpus is 39.7 % (margin) / 41.2 % (outcome) and prolongs the
+  game; the policy prior is 58.4 %.
+- **Running:** `teacher10k` from tree+policy1 -> `policy_tree2` -> eval (the second distillation iteration).
+- **Next levers, in order:** (1) policy iteration while it compounds (teacher = the new tree+policy); (2) the LINE tree
+  (`search.tree.turn=true`, depth 3-4) with the policy prior - the flat tree saturates at the prior; (3) Q-ranking on the
+  tree's candidate scores (`RelabelQ`, `tree10k_cand`) for a value that ranks candidates, not the chosen action; (4) an
+  absolute screen against SMART/RANDOM (never NETWORK) to know where the tree+policy stands.
+
 **What would falsify this plan.**
 - A three-seed ensemble trained on a mixed-generator corpus that does not beat P_n at 4 000 with disjoint intervals means generator diversity is not the binding constraint; the next suspect is representation (features), not more data.
 - A head-to-head baseline of the same model on both seats that is not ~50 % means the instrument is broken and no ladder number is valid.
