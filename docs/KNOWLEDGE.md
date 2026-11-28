@@ -6,6 +6,13 @@
 Last consolidated: **27/11/2026, 10:45**. Owner's benchmark is **always `NETWORK`** (the old feed-forward net) — never
 `NETWORK_V2` (86.4% for us, L188), never `SMART` (a proxy only).
 
+> **28/11, the brick map — read `MINIMAL_VALUE.md` §11 before any loop run.** The product bundle scores **46.5 %** vs
+> NETWORK with its own frozen classes, flags, policy and masked trio; the same value without the policy, or a
+> policy-less player with `mustBuild`, is **1-4 %**. One masked seed of the product's own recipe is 13-17 %, three are
+> 46.5 %. A value trained off the player's distribution (self-play only, or a NETWORK-heavy corpus without self-play)
+> does not transfer (3.5 % / 12.75 %). 15 % exploration in the value corpus dilutes the labels (R² 0.65 → 0.51, the
+> player 46.5 → 23.5 %). **RANDOM is a screen, never the verdict.**
+
 ---
 
 ## 0. Bootstrap — if the context was just summarised, these are the facts that must not be lost
