@@ -1,5 +1,56 @@
 # PLAN — the current plan only (20/11)
 
+## Current plan - 28/11/2026 (supersedes everything below)
+
+**Goal.** A player that is stronger than the previous one, grown by its own loop, with no external opponent as the source or the ceiling.
+
+**Principle (the invariant).**
+`generator -> states -> honest labels -> VALUE -> search -> player`
+The label is always the true outcome; VALUE extracts the signal; the search is the improvement. The only variable between iterations is the GENERATOR - the policy that decides which states get visited. Iteration 1 (a random player) worked because the generator was maximally diverse; the later loop collapsed because the generator became the greedy player itself.
+
+**Measured facts this plan rests on.**
+- Random 20k -> V1 48.8 %, V2 56.5 %, V3 62.25 % vs RANDOM at 4 000; V4 61.9 % = plateau.
+- The plateau is the GENERATOR, not the value: self-play visited one style.
+- At equal size (10k, same generator and mix), 15 % guided exploration was BETTER: 23.5 % vs 17.75 %, R2 0.51 vs 0.42 (L248). The earlier "exploration dilutes" compared 10k with 20k and measured scale.
+- A hard named style is a handicap as a PLAYER (mirror: baseline 49.8 %, tags ~40 %), but a weak generator is still a valid source of states - the random player was weak and its corpus was the most useful we ever had.
+- The ensemble is a brick: one seed 13-17 %, three seeds 46.5 % in the product config (L240).
+- The product's 46.5 % anchor is NETWORK's world; it is retired as the ruler and may be used once at the end as a curiosity, not as a target.
+
+**The generator ladder (each step one variable).**
+- G0 **Lineage**: our own past checkpoints V1..V4 (and the exploratory player) as generators, ~2k games each, merged. Diversity from our own history, no hand labels.
+- G1 **Soft exploration**: 15 % guided at BUILD_CARD/DRAFT_CARDS/PICK_PHASE, one coherent profile per game, never per-decision noise.
+- G2 **Uncertainty**: with the three-seed ensemble, the generation root picks by `mean(V) + beta*std(V)`; beta = 0 at measurement. Explores where V is uncertain, no prior.
+- G3 **Latent z**: one continuous vector per game modulating the policy; V learns the mixture; at play time the search picks z. Needs a schema change and a new model line - last.
+- G4 **Randomised objective / weight-space mutation (ES)**: only if G0-G3 are flat.
+
+**The measurement (fixed for every step).**
+- Three masked seeds (`--drop-prefix cards:in_my_hand_`), target margin, 512/256, 6 epochs.
+- Head-to-head vs the frozen P_n at 4 000 games; accept only if the 95 % intervals are disjoint and the effect is at least +3 points.
+- Degeneracy profile: cards built per game, phase mix, standard-project share. A win bought by collapse is not accepted.
+- RANDOM and SMART are screens, never the verdict. NETWORK is out of the loop.
+- Novelty check for the generator: state distribution (phase mix, card families), not just win rate.
+
+**Infrastructure gap to close first.**
+The harness has no per-seat value model: both seats use `ares.agent.valueModel`. Add `ares.agent.valueModel2` for the strong seat (AGENT_V2), so (a) P_n vs P_n+1 is a direct head-to-head and (b) past checkpoints can be opponents. Default empty = today's behaviour.
+
+**Order of work.**
+1. Finish the tag-A/B diagnostic (running); record it, do not build on it.
+2. `valueModel2` + sanity: the same model on both seats must be ~50 %.
+3. G0+G1 corpus (lineage + 15 % guided), three seeds, head-to-head vs V3/V4.
+4. If it wins: keep the generator mix and iterate. If flat: G2 (uncertainty), then G3 (latent z).
+5. Tree-over-a-line (`search.tree.turn`) as a separate teacher only after the generator line is settled; its measured cost is 0.08-0.2 games/s.
+
+**What would falsify this plan.**
+- A three-seed ensemble trained on a mixed-generator corpus that does not beat P_n at 4 000 with disjoint intervals means generator diversity is not the binding constraint; the next suspect is representation (features), not more data.
+- A head-to-head baseline of the same model on both seats that is not ~50 % means the instrument is broken and no ladder number is valid.
+
+**Risks.**
+- Self-referential drift: the population can converge to a local style. Antidote: the generator population + novelty check + the archive.
+- Label contamination: the generator must be coherent per game; never per-decision noise.
+- Disk and memory: pack and delete the raw corpus; chunk size follows rows per game (afterstates OOM at 5 000-game chunks).
+
+---
+
 History and the reasoning that produced it: `docs/LEDGER.md` (what we ran and concluded) and `docs/METHOD.md` (the rules). Older plan documents are
 in `docs/archive/` and are not current.
 
