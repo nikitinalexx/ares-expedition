@@ -52,6 +52,9 @@ The legacy `RANDOM` seat cannot be used: it does not log agent rows, and its men
 - 20k games ≈ **1 minute** on the NVMe disk (measured 339 games/s), 1.3M rows, 22 GB raw → 3.2 GB packed.
 - 8 rows per type (66 rows per game) because a row is 2.5 KB of state and 14-34 KB of candidate padding; the pack keeps
   the state only.
+- **Chunk size follows the rows per game**: the runner holds a whole chunk in memory before writing. 5 000 games at 66
+  rows is ~13 GB and survives `-Xmx12g`; with afterstates on (~150 rows per game) the same chunk is ~21 GB and the JVM
+  dies with **OUT OF MEMORY (exit 6)** at game 4 654. With afterstates use `--games-per-chunk 1000` and `-Xmx20g`.
 - Pack, verify the manifest, then delete the raw.
 
 ## 5. The training
