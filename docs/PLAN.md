@@ -58,6 +58,12 @@ The harness has no per-seat value model: both seats use `ares.agent.valueModel`.
    `Q(s,a)` labels**: fork every candidate (or the top-k) in the same K worlds, record the afterstate observation and
    its continuation margin, and train the value on afterstates. The search already reads `V(afterstate)` per candidate,
    so this is the quantity it consumes.
+9. **The tree is the improvement operator (28/11).** The flat PUCT on `BUILD_CARD`+`PICK_PHASE` with the V3' value is
+   **+7.25 points at 2 000 games** (L261). Its OUTCOME corpus does not distil: the distilled 1-ply is 40.1 % against
+   V3' (L262), because the engine builder wins and the blue-action rows are winner-heavy. The right distillation is the
+   tree's DECISION - its chosen action (policy target) or its candidate scores (value-ranking target), never the game
+   outcome. `tree10k` raw is kept; repack with `--candidates` and train `ml/train_policy_ce.py`, or use the `RelabelQ`
+   candidate scores. The tree may also be deployed directly if ~7 s CPU per game is acceptable.
 
 **What would falsify this plan.**
 - A three-seed ensemble trained on a mixed-generator corpus that does not beat P_n at 4 000 with disjoint intervals means generator diversity is not the binding constraint; the next suspect is representation (features), not more data.
