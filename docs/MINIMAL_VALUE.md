@@ -161,6 +161,9 @@ Five rules come out of it:
 4. **Exploration dilutes the value labels.** 15 % guided exploration adds states but makes the margin less predictable
    from the state (R² 0.65 → 0.51) and halves the resulting ensemble (46.5 → 23.5 %). Exploration is for the *policy*
    side (or for coverage probes), not for the value corpus at that rate.
+   *Correction (28/11, after the equal-size control): this compared a 10k exploratory corpus with a 20k clean one. At
+   equal size the exploratory corpus was BETTER - 23.5 % vs 17.75 % and R2 0.51 vs 0.42 (`league2` vs `league3`, both
+   10k, same mix, same generator). The dilution was the scale gap, not the exploration. See L248.*
 5. **Corpus scale matters.** 881k rows (10k games) did not reproduce a critic trained on 1.76M (20k games): the clean
    10k corpus is the next measurement, and the reference is ~20k games of the product's own play.
 
