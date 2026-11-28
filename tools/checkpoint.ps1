@@ -21,7 +21,7 @@ Get-ChildItem D:/ares/tmp -Filter *.json -ErrorAction SilentlyContinue |
     ForEach-Object { "  {0}  {1}  {2} KB" -f $_.Name, $_.LastWriteTime.ToString('HH:mm'), [math]::Round($_.Length / 1KB) }
 
 "--- newest value models:"
-Get-ChildItem D:/ares/runs/value -Directory -ErrorAction SilentlyContinue |
+Get-ChildItem C:/ares/runs/value, D:/ares/runs/value -Directory -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 4 |
     ForEach-Object { "  {0}  {1}" -f $_.Name, $_.LastWriteTime.ToString('HH:mm') }
 
