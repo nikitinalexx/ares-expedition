@@ -214,7 +214,7 @@ public class AgentDecisionService {
             Boolean.parseBoolean(System.getProperty("ares.agent.preferIncome", "false"));
 
     private static final Map<DecisionType, Double> EXPLORE =
-            parseExplore(System.getProperty("ares.agent.explore", ""));
+            parseExplore(System.getProperty("ares.agent.explore", ""), true);
     /**
      * {@code -Dares.agent.generation.saveAbove=N}: a MEASUREMENT instrument for the data, not a rule of the player. While
      * generating, a build is declined while the player holds more than N MC, so the corpus contains the state the player never
@@ -235,7 +235,7 @@ public class AgentDecisionService {
      * That is the only kind of data that can teach a plan the player does not choose itself.
      */
     private static final Map<DecisionType, Double> GUIDED =
-            parseExplore(System.getProperty("ares.agent.explore.guided", ""));
+            parseExplore(System.getProperty("ares.agent.explore.guided", ""), false);
 
     /**
      * Records a decision unless a hypothetical computation is in progress (`OnePlySearch.isBusy`): a rollout plays hundreds of
@@ -425,7 +425,7 @@ public class AgentDecisionService {
     }
 
     /** {@code TYPE:probability,...} - see {@link #EXPLORE}. Unknown types and bad numbers are a hard error. */
-    private static Map<DecisionType, Double> parseExplore(String spec) {
+    private static Map<DecisionType, Double> parseExplore(String spec, boolean probability) {
         if (spec == null || spec.isBlank()) {
             return Map.of();
         }
@@ -439,11 +439,18 @@ public class AgentDecisionService {
                 throw new IllegalArgumentException("explore entry must look like TYPE:probability, got '" + part + "'");
             }
             DecisionType type = DecisionType.valueOf(pieces[0].trim());
-            double probability = Double.parseDouble(pieces[1].trim());
-            if (probability < 0 || probability > 1) {
-                throw new IllegalArgumentException("explore probability out of [0,1]: '" + part + "'");
+            double value = Double.parseDouble(pieces[1].trim());
+            if (probability) {
+                if (value < 0 || value > 1) {
+                    throw new IllegalArgumentException("explore probability out of [0,1]: '" + part + "'");
+                }
+            } else if (value < 0 || value > 100) {
+                // The guided value is the softmax TEMPERATURE, not a probability: 1.0 is the old, nearly-greedy
+                // behaviour, and values above 1 are how the generator is made to play differently (28/11: the parser
+                // rejected T>1, so every "15 % exploration" run was much closer to greedy than intended).
+                throw new IllegalArgumentException("guided temperature out of [0,100]: '" + part + "'");
             }
-            result.put(type, probability);
+            result.put(type, value);
         }
         return result;
     }
