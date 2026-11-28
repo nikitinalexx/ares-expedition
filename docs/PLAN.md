@@ -51,6 +51,13 @@ The harness has no per-seat value model: both seats use `ares.agent.valueModel`.
 5. **G0 lineage** only after G1 is settled, and only as one variable on top of it.
 6. G2 uncertainty (std only, not a value-ranked plan) and G3 latent z last.
 7. Tree-over-a-line as a separate teacher only after the generator line is settled (0.08-0.2 games/s).
+8. **Counterfactual labels (28/11 evening).** The deck shifts after every decision, so a label fork must share the K
+   determinised worlds and average (METHOD 26). `--mode relabel` implements one state / two labels (exploratory game vs
+   the deployed player's continuation). The measured sign flip (+1.5 unpaired vs -4.5 paired at K=2) says the current
+   policy's build is not better than a random one at these states. If that holds at 2k states, switch to **per-action
+   `Q(s,a)` labels**: fork every candidate (or the top-k) in the same K worlds, record the afterstate observation and
+   its continuation margin, and train the value on afterstates. The search already reads `V(afterstate)` per candidate,
+   so this is the quantity it consumes.
 
 **What would falsify this plan.**
 - A three-seed ensemble trained on a mixed-generator corpus that does not beat P_n at 4 000 with disjoint intervals means generator diversity is not the binding constraint; the next suspect is representation (features), not more data.
