@@ -186,3 +186,10 @@ are drawn, so every later draw shifts. That shift is the causal effect of the ac
 forcing the same cards. What must be shared is the WORLD: replay both arms in the same K determinised worlds and average
 the margins. Comparing an arm on the real deck with an arm on a re-sampled one flips the sign (L258: +1.5 unpaired,
 -4.5 with K=2 paired).
+
+**The tree is the improvement operator (L261, L263), and its OUTCOMES do not distil (L262, L264).** The flat PUCT on
+`BUILD_CARD`+`PICK_PHASE`, with the same V3' value and the same opponent, is **+10.4 points at 4 000 games** (budget 16)
+and +13.3 at budget 32 (2 000). A corpus of its games, trained on the game outcome, gives a player that scores MORE
+(80.7 against 79.1) and wins LESS (39.7 % against 60.3 %), even after per-type outcome balancing lifts R² to 0.76.
+A **score without wins** is a degeneracy: the value learned the level of the tree's play, not its decisions. Distil the
+tree's DECISION - its chosen action (policy) or its candidate scores (Q-ranking) - never its game outcome.

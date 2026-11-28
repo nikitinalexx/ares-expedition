@@ -13,6 +13,8 @@ Last consolidated: **27/11/2026, 10:45**. Owner's benchmark is **always `NETWORK
 > does not transfer (3.5 % / 12.75 %). 15 % exploration in the value corpus dilutes the labels (R² 0.65 → 0.51, the
 > player 46.5 → 23.5 %). *Correction (28/11): at equal size 15 % guided exploration was BETTER - 23.5 % vs 17.75 %, R2 0.51 vs 0.42 (both 10k, same generator and mix); the apparent dilution was the 10k-vs-20k scale gap. The generator is the lever, not the label (L248).*
 >
+> **The tree is +10.4 (L261/263)** on the same value and opponent; its OUTCOME corpus does not distil (39.7 %, L262/264 - a score without wins). Distil its DECISIONS, not its game outcomes.
+>
 > **RANDOM is a screen, never the verdict.**
 
 ---
