@@ -13,7 +13,9 @@ The label is always the true outcome; VALUE extracts the signal; the search is t
 - The plateau is the GENERATOR, not the value: self-play visited one style.
 - At equal size (10k, same generator and mix), 15 % guided exploration was BETTER: 23.5 % vs 17.75 %, R2 0.51 vs 0.42 (L248). The earlier "exploration dilutes" compared 10k with 20k and measured scale.
 - A hard named style is a handicap as a PLAYER (mirror: baseline 49.8 %, tags ~40 %), but a weak generator is still a valid source of states - the random player was weak and its corpus was the most useful we ever had.
-- The ensemble is a brick: one seed 13-17 %, three seeds 46.5 % in the product config (L240).
+- The ensemble is a brick of about **+5**, not +30: one seed of the shipped recipe is 40.6 % [36.4, 45.0], the trio
+  45.8 % [43.6, 48.0] (L166). The 13-17 % arm differed in batch size and weight decay, not only in seed count (28/11
+  audit).
 - The product's 46.5 % anchor is NETWORK's world; it is retired as the ruler and may be used once at the end as a curiosity, not as a target.
 
 **The generator ladder (each step one variable).**
@@ -24,7 +26,9 @@ The label is always the true outcome; VALUE extracts the signal; the search is t
 - G4 **Randomised objective / weight-space mutation (ES)**: only if G0-G3 are flat.
 
 **The measurement (fixed for every step).**
-- Three masked seeds (`--drop-prefix cards:in_my_hand_`), target margin, 512/256, 6 epochs.
+- Three masked seeds (`--drop-prefix cards:in_my_hand_`), target margin, 512/256, **batch 4096, weight decay 1e-3,
+  dropout 0.2 on both hidden layers, 4 epochs** (the champion recipe; L62 and the 28/11 audit). The old loop recipe
+  (batch 256, wd 1e-5, 6 epochs) is retired.
 - Head-to-head vs the frozen P_n at 4 000 games; accept only if the 95 % intervals are disjoint and the effect is at least +3 points.
 - Degeneracy profile: cards built per game, phase mix, standard-project share. A win bought by collapse is not accepted.
 - RANDOM and SMART are screens, never the verdict. NETWORK is out of the loop.
@@ -33,12 +37,20 @@ The label is always the true outcome; VALUE extracts the signal; the search is t
 **Infrastructure gap to close first.**
 The harness has no per-seat value model: both seats use `ares.agent.valueModel`. Add `ares.agent.valueModel2` for the strong seat (AGENT_V2), so (a) P_n vs P_n+1 is a direct head-to-head and (b) past checkpoints can be opponents. Default empty = today's behaviour.
 
-**Order of work.**
-1. Finish the tag-A/B diagnostic (running); record it, do not build on it.
-2. `valueModel2` + sanity: the same model on both seats must be ~50 %.
-3. G0+G1 corpus (lineage + 15 % guided), three seeds, head-to-head vs V3/V4.
-4. If it wins: keep the generator mix and iterate. If flat: G2 (uncertainty), then G3 (latent z).
-5. Tree-over-a-line (`search.tree.turn`) as a separate teacher only after the generator line is settled; its measured cost is 0.08-0.2 games/s.
+**Order of work (revised after the 28/11 review).**
+0. **Recipe audit (running).** The loop was trained with batch 256 / wd 1e-5 while the champion uses batch 4096 / wd 1e-3
+   (L62). Retrain the existing 10k corpora on the champion recipe and re-measure the exploration/scale contrasts before
+   any new corpus. Dropout 0.2 on both hidden layers is mandatory from here (owner, 28/11).
+1. Tag-A/B: recorded as a diagnostic only (hard named styles are handicaps as players, ~40 % against the 49.8 % baseline).
+2. `valueModel2`: done - the same model on both seats is 52.5 %, a weak seed on the strong seat gives the base 74 %.
+3. **G1 alone** (15 % guided, same generator, 20k games, champion recipe), **three trios**, each against the frozen P_n:
+   3 x 4 000 games, score margin primary, win rate secondary, seat split and degeneracy panel. Accept only if the median
+   trio is at least +3 points and both the across-game and across-trio intervals exclude 50 %.
+4. **Feature audit in parallel** (L208/L209/L211): if the features cannot express the winning combination, no generator
+   will help; representation comes before G2/G3.
+5. **G0 lineage** only after G1 is settled, and only as one variable on top of it.
+6. G2 uncertainty (std only, not a value-ranked plan) and G3 latent z last.
+7. Tree-over-a-line as a separate teacher only after the generator line is settled (0.08-0.2 games/s).
 
 **What would falsify this plan.**
 - A three-seed ensemble trained on a mixed-generator corpus that does not beat P_n at 4 000 with disjoint intervals means generator diversity is not the binding constraint; the next suspect is representation (features), not more data.

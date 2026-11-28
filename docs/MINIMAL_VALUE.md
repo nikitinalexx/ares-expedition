@@ -61,8 +61,17 @@ The legacy `RANDOM` seat cannot be used: it does not log agent rows, and its men
 
 ```
 py -3 ml/train_value.py --packed <pack> --out <dir> \
-  --target margin --epochs 6 --hidden 512,256 --batch 256 --lr 1e-3
+  --target margin --epochs 4 --hidden 512,256 --batch 4096 --lr 1e-3 --weight-decay 1e-3 \
+  --dropout-first 0.2 --dropout-second 0.2 --drop-prefix cards:in_my_hand_
 ```
+
+- This is the **champion's recipe**, not the loop's old one. Audit of 28/11: the trio member `v_masked_s1` is
+  batch 4096 / wd 1e-3 / 4 epochs with R² **0.656**, while batch 256 / wd 1e-5 / 6 epochs gives R² **0.498** on the same
+  corpus - and L62 already said batch 4096 wins. Every loop number quoted before 28/11 was trained with the smaller batch,
+  so the scale and exploration contrasts must be re-measured on this recipe.
+- **Dropout 0.2 on both hidden layers is the owner's requirement (28/11)**, together with weight decay 1e-3. Dropout has
+  no exported parameters, so the Java inference is unchanged. Measure 0 vs 0.2 once on the winning recipe instead of
+  assuming its size.
 
 - Target **margin** (the teacher), acceptance **win rate** (the objective). Outcome as a target measured the same or
   worse as a player (13.4 % vs 13.0 % on the same corpus).
