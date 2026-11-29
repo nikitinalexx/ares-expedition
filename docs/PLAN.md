@@ -800,3 +800,21 @@ result, if positive, is "the allocator adds to this pipeline", not "the player i
    instrumentation/corpus symmetry (the tree seat cannot write BUILD_CARD rows as it stands).
 
 Nothing of E2 is run before steps 1-3.
+
+**Review of the corrected step (29/11, second pass) - the instrument was wrong before it was built.**
+- Fatal: the tree's allocation and the 1-ply derived the same seed for the same state, so an evaluation through that
+  stream would re-score the pick on its own samples; `search.seed` pins only the determinizer, while the round playout
+  spends unseeded `ThreadLocalRandom` in the AI services; round-robin at budget = candidates is the 1-ply under another
+  seed, not an attribution cell; 2 000/arm is underpowered for a prior-vs-uniform difference below the 3.4 total; the
+  profile gate was read on played cards and a 52-vs-53 win count.
+- Fixed before use: `decisionSeed(base, salt, ...)` with separate search/evaluation salt namespaces, an
+  `allocationSeed` that refuses to run without `search.seed`, and a `PhaseGap` tool that evaluates both picks with
+  explicitly fresh seeds and asserts `E_k` outside `[S, S+32)`. `DecisionSeedTest` 6/6.
+- Profile gate (L284): phases 12/30/32/10/17 -> 8/32/37/8/16 %, played cards 29.0 -> 30.48; no collapse, no phase above
+  40 %. A safety check, not a band and not a strength claim.
+- The tool's remaining limit is explicit: the playout's engine RNG is not pinned, so the design is root-paired, not
+  fully paired. The same-pick control is the falsifier for the tool itself; if it is as large as the gap, the gap is
+  not measurable this way and the direction is closed.
+- Order: pilot `PhaseGap` (20 states x 2 worlds) to size the paired sd; then 200 states x K=4 with a state-clustered
+  bootstrap; then `prior=uniform` and a forced one-sweep on the SAME states (allocation vs samples); then a 4 000-game
+  confirmation. BUILD_CARD only after its own V-leaf gap with `pairs` kept.

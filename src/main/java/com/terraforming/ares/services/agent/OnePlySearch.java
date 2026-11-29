@@ -590,8 +590,25 @@ public class OnePlySearch {
      */
     private static final long SEARCH_SEED = Long.parseLong(System.getProperty("ares.agent.search.seed", "0"));
 
-    static long decisionSeed(long base, MarsGame game, Player player, Decision decision) {
-        long h = base;
+    /** Namespaces the decision seed: the search's allocation stream and a counterfactual tool's evaluation stream. */
+    private static final long SEED_SALT_SEARCH = 0x9E3779B97F4A7C15L;
+    public static final long SEED_SALT_EVAL = 0xD1B54A32D192ED03L;
+
+    /** The seed the tree's allocation used for this decision; a paired evaluation must stay outside `[seed, seed + budget)`. */
+    public static long allocationSeed(MarsGame game, Player player, Decision decision) {
+        if (SEARCH_SEED == 0) {
+            throw new IllegalStateException("set -Dares.agent.search.seed: without it the allocation worlds are not "
+                    + "reproducible and an evaluation cannot be shown disjoint from them");
+        }
+        return decisionSeed(SEARCH_SEED, SEED_SALT_SEARCH, game, player, decision);
+    }
+
+    public static long evaluationSeed(long base, long salt, MarsGame game, Player player, Decision decision) {
+        return decisionSeed(base, salt, game, player, decision);
+    }
+
+    static long decisionSeed(long base, long salt, MarsGame game, Player player, Decision decision) {
+        long h = base ^ salt;
         h = h * 31 + (game == null ? 0 : game.getTurns());
         h = h * 31 + (player == null || player.getUuid() == null ? 0 : player.getUuid().hashCode());
         h = h * 31 + decision.type().ordinal();
@@ -605,7 +622,7 @@ public class OnePlySearch {
     private long nextSeed(MarsGame game, Player player, Decision decision) {
         return SEARCH_SEED == 0
                 ? ThreadLocalRandom.current().nextLong()
-                : decisionSeed(SEARCH_SEED, game, player, decision);
+                : decisionSeed(SEARCH_SEED, SEED_SALT_SEARCH, game, player, decision);
     }
 
     /** Mean logit of every net of the ensemble: the score of one observation on its own. */
@@ -1149,6 +1166,39 @@ public class OnePlySearch {
             busy.set(Boolean.FALSE);
             currentNets.remove();
             nanos.addAndGet(System.nanoTime() - started);
+        }
+    }
+
+    /**
+     * Values ONE candidate of a decision in an explicitly chosen world. A counterfactual tool uses this to score the
+     * picks of two policies under the same fresh seeds: the search's own seeds are namespaced away from them, so the
+     * comparison cannot be won by re-using the samples the pick was selected on (29/11 review).
+     *
+     * @return the candidate's value (logit or round-playout points), or NaN when the engine rejects it
+     */
+    public double evaluateCandidate(MarsGame game, Player player, int candidateId, DecisionType type, long seed) {
+        List<MlpValueModel> netsForThis = netsFor(player);
+        if (type == DecisionType.PICK_PHASE && !phaseModels.isEmpty()) {
+            netsForThis = phaseModels;
+        } else if (type == DecisionType.MULLIGAN && !mulliganModels.isEmpty()) {
+            netsForThis = mulliganModels;
+        } else {
+            List<MlpValueModel> dedicated = typeModels.get(type);
+            if (dedicated != null && !dedicated.isEmpty()) {
+                netsForThis = dedicated;
+            }
+        }
+        boolean wasBusy = busy.get();
+        currentNets.set(netsForThis);
+        strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
+        busy.set(Boolean.TRUE);
+        try {
+            Integer milli = score(game, player, candidateId, type, seed, DETERMINIZE_AFTERSTATE);
+            return milli == null ? Double.NaN : milli / 1000.0;
+        } finally {
+            busy.set(wasBusy);
+            strongAnswer.set(Boolean.FALSE);
+            currentNets.remove();
         }
     }
 

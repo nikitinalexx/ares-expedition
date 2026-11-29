@@ -9,6 +9,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * A counterfactual pair is only paired if both arms run the same continuation at the same decision. A sequential
@@ -32,38 +33,54 @@ class DecisionSeedTest {
     @Test
     void theSameDecisionGetsTheSameSeed() {
         Decision d = decision(new float[]{0.5f, 1f}, 7, 11);
-        assertEquals(OnePlySearch.decisionSeed(42L, GAME, PLAYER, d),
-                OnePlySearch.decisionSeed(42L, GAME, PLAYER, d),
+        assertEquals(OnePlySearch.decisionSeed(42L, 1L, GAME, PLAYER, d),
+                OnePlySearch.decisionSeed(42L, 1L, GAME, PLAYER, d),
                 "the same decision must replay the same continuation");
     }
 
     @Test
     void theBaseSeedChangesTheSeed() {
         Decision d = decision(new float[]{0.5f}, 7);
-        assertNotEquals(OnePlySearch.decisionSeed(42L, GAME, PLAYER, d),
-                OnePlySearch.decisionSeed(43L, GAME, PLAYER, d));
+        assertNotEquals(OnePlySearch.decisionSeed(42L, 1L, GAME, PLAYER, d),
+                OnePlySearch.decisionSeed(43L, 1L, GAME, PLAYER, d));
     }
 
     @Test
     void theObservationChangesTheSeed() {
         assertNotEquals(
-                OnePlySearch.decisionSeed(42L, GAME, PLAYER, decision(new float[]{0.5f}, 7)),
-                OnePlySearch.decisionSeed(42L, GAME, PLAYER, decision(new float[]{0.75f}, 7)));
+                OnePlySearch.decisionSeed(42L, 1L, GAME, PLAYER, decision(new float[]{0.5f}, 7)),
+                OnePlySearch.decisionSeed(42L, 1L, GAME, PLAYER, decision(new float[]{0.75f}, 7)));
     }
 
     @Test
     void theMenuChangesTheSeed() {
         float[] observation = {0.5f};
         assertNotEquals(
-                OnePlySearch.decisionSeed(42L, GAME, PLAYER, decision(observation, 7, 9)),
-                OnePlySearch.decisionSeed(42L, GAME, PLAYER, decision(observation, 7, 11)));
+                OnePlySearch.decisionSeed(42L, 1L, GAME, PLAYER, decision(observation, 7, 9)),
+                OnePlySearch.decisionSeed(42L, 1L, GAME, PLAYER, decision(observation, 7, 11)));
     }
 
     @Test
     void theSeatChangesTheSeed() {
         Decision d = decision(new float[]{0.5f}, 7);
         assertNotEquals(
-                OnePlySearch.decisionSeed(42L, GAME, PLAYER, d),
-                OnePlySearch.decisionSeed(42L, GAME, Player.builder().uuid("q").build(), d));
+                OnePlySearch.decisionSeed(42L, 1L, GAME, PLAYER, d),
+                OnePlySearch.decisionSeed(42L, 1L, GAME, Player.builder().uuid("q").build(), d));
+    }
+
+    @Test
+    void theSaltSeparatesTheAllocationStreamFromTheEvaluationStream() {
+        Decision d = decision(new float[]{0.5f}, 7);
+        assertNotEquals(
+                OnePlySearch.decisionSeed(42L, 1L, GAME, PLAYER, d),
+                OnePlySearch.decisionSeed(42L, OnePlySearch.SEED_SALT_EVAL, GAME, PLAYER, d),
+                "an evaluation must not replay the worlds the pick was selected on");
+    }
+
+    @Test
+    void anAllocationSeedRequiresAConfiguredSearchSeed() {
+        Decision d = decision(new float[]{0.5f}, 7);
+        assertThrows(IllegalStateException.class, () -> OnePlySearch.allocationSeed(GAME, PLAYER, d),
+                "without ares.agent.search.seed the allocation worlds are not reproducible, so no disjoint evaluation");
     }
 }
