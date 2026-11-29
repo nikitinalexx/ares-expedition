@@ -25,6 +25,9 @@ CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
 
 VALUE_MEMBERS = {
     "champion": CHAMPION + "/value_1",
+    "v2": CHAMPION + "/value_2",
+    "v3": CHAMPION + "/value_3",
+    "line": "D:/ares/bundles/2026-11-29_line/models/value_1",
     "gate_off": "C:/ares/runs/value/gate_off_s1",
     "gate_on": "C:/ares/runs/value/gate_on_s1",
     "hand_u1": "C:/ares/runs/value/hand_u1",
