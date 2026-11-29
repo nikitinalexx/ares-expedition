@@ -35,6 +35,11 @@ def read_cells(directory):
 
 
 def fit(cells):
+    """Bradley-Terry by damped Newton (no scipy on this box).
+
+    The step is capped and the objective is ridged, so a member with a single cell (a rank-deficient column) cannot send
+    the fit to infinity - it is shrunk toward the field mean and its standard error says so.
+    """
     members = sorted({c["a"] for c in cells} | {c["b"] for c in cells})
     index = {m: i for i, m in enumerate(members)}
     n = len(members)
@@ -42,30 +47,35 @@ def fit(cells):
     played = np.zeros((n, n))
     for c in cells:
         i, j = index[c["a"]], index[c["b"]]
-        won = c["aWins"] - c["bWins"]  # draws are half-wins on both sides and cancel in the gradient
-        wins[i] += won / 2.0
-        wins[j] -= won / 2.0
-        played[i, j] += c["games"] / 2.0
-        played[j, i] += c["games"] / 2.0
+        # The BT gradient needs the ACTUAL wins; a draw is half a win for each side.
+        games = c["aWins"] + c["bWins"] + c["draws"]
+        wins[i] += c["aWins"] + 0.5 * c["draws"]
+        wins[j] += c["bWins"] + 0.5 * c["draws"]
+        played[i, j] += games
+        played[j, i] += games
     theta = np.zeros(n)
-    ridge = 0.01  # a two-member field with one cell has no finite MLE; the ridge bounds it and shrinks tiny fields
-    for _ in range(200):  # Newton on the logistic model, theta[0] pinned by centring
-        p = 1.0 / (1.0 + np.exp(-(theta[:, None] - theta[None, :])))
+    ridge = 1e-3
+    for _ in range(20000):
+        z = np.clip(theta[:, None] - theta[None, :], -30, 30)
+        p = 1.0 / (1.0 + np.exp(-z))
         weight = played * p * (1 - p)
         np.fill_diagonal(weight, 0.0)
-        gradient = wins - (weight + played * p * p).sum(axis=1) + np.diag(played * p * p) - ridge * theta
+        gradient = wins - (played * p).sum(axis=1) - ridge * theta
         hessian = -weight
         hessian[np.diag_indices(n)] = weight.sum(axis=1) + ridge
         step = np.linalg.lstsq(hessian, gradient, rcond=None)[0]
         step -= step.mean()
+        norm = np.linalg.norm(step)
+        if norm > 0.5:
+            step *= 0.5 / norm
         theta += step
-        if np.abs(step).max() < 1e-9:
+        if norm < 1e-8:
             break
-    # Fisher information for the standard errors
-    p = 1.0 / (1.0 + np.exp(-(theta[:, None] - theta[None, :])))
+    z = np.clip(theta[:, None] - theta[None, :], -30, 30)
+    p = 1.0 / (1.0 + np.exp(-z))
     weight = played * p * (1 - p)
     info = weight.copy()
-    np.fill_diagonal(info, weight.sum(axis=1))
+    np.fill_diagonal(info, weight.sum(axis=1) + ridge)
     cov = np.linalg.pinv(info)
     se = np.sqrt(np.maximum(np.diag(cov), 0))
     return members, theta, se
