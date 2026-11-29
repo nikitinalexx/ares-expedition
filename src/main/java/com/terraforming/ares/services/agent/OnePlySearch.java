@@ -401,6 +401,7 @@ public class OnePlySearch {
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
+        String spec2 = System.getProperty("ares.agent.valueModel2", "").trim();
         this.types = parseTypes(System.getProperty("ares.agent.search.types", "BUILD_CARD"));
         /**
          * Menus where the policy's candidate is kept and the critic only gates the act (with stopMargin).
@@ -436,7 +437,7 @@ public class OnePlySearch {
                 Boolean.parseBoolean(System.getProperty("ares.agent.search.horizonStop", "false"));
         float configuredJunkMargin =
                 Float.parseFloat(System.getProperty("ares.agent.search.junkMargin", "0"));
-        if (!mode.equals("oneply") || spec.isEmpty()) {
+        if (!mode.equals("oneply") || (spec.isEmpty() && spec2.isEmpty())) {
             this.models = List.of();
             this.models2 = List.of();
             this.phaseModels = List.of();
@@ -509,7 +510,6 @@ public class OnePlySearch {
         this.projectBuilds = configuredProjectBuilds;
         this.horizonStop = configuredHorizonStop;
         this.models = loadNets(spec);
-        String spec2 = System.getProperty("ares.agent.valueModel2", "").trim();
         this.models2 = spec2.isEmpty() ? List.of() : loadNets(spec2);
         String phaseSpec = System.getProperty("ares.agent.valueModel.phase", "").trim();
         this.phaseModels = phaseSpec.isEmpty() ? List.of() : loadNets(phaseSpec);
@@ -528,8 +528,38 @@ public class OnePlySearch {
         if (models.isEmpty() && models2.isEmpty()) {
             throw new IllegalStateException("ares.agent.valueModel has no directory: " + spec);
         }
+        // A flag that cannot do anything must not be accepted silently (L279: the depth-2 line was credited with a win
+        // while `tree.turn` returned -1 every decision). These combinations were reachable and silently ignored: the tree
+        // returns before the rank/pairs/junk block, pairs and the junk gate live inside that block, and a tree menu never
+        // plays out. Refuse them at startup instead of measuring a config that is not playing what it says.
+        java.util.List<String> dead = new java.util.ArrayList<>();
+        if (configuredPairs && !configuredRank) {
+            dead.add("pairs=true with rank=false (pairs are scored inside the rank block)");
+        }
+        if (!configuredRank && !junkGateTypes.isEmpty()) {
+            dead.add("junkGate=" + junkGateTypes + " with rank=false (the gate is decided inside the rank block)");
+        }
+        if (configuredPairs && treeTypes.contains(DecisionType.BUILD_CARD)) {
+            dead.add("pairs=true with tree=BUILD_CARD (the tree returns before the pairs block)");
+        }
+        if (configuredHorizon > 0 && !java.util.Collections.disjoint(treeTypes, horizonTypes)) {
+            dead.add("tree and horizonTypes overlap: " + intersection(treeTypes, horizonTypes)
+                    + " (the tree decides the menu, the horizon is never read)");
+        }
+        if (!java.util.Collections.disjoint(treeTypes, playoutTypes)) {
+            dead.add("tree and playout overlap: " + intersection(treeTypes, playoutTypes)
+                    + " (the tree's leaf is score(), never the playout)");
+        }
+        if (!java.util.Collections.disjoint(treeTypes, policyChoiceTypes)) {
+            dead.add("tree and policyChoice overlap: " + intersection(treeTypes, policyChoiceTypes)
+                    + " (the tree returns before policyChoice is applied)");
+        }
+        if (!dead.isEmpty()) {
+            throw new IllegalStateException("silent no-op configuration: " + String.join("; ", dead)
+                    + ". Remove the flag or make the mechanism reachable; do not run it and credit it with a result.");
+        }
         log.info("one-ply search: value model {}, types {}, observation hash {}",
-                spec, types, models.get(0).observationHash());
+                spec, types, (models.isEmpty() ? models2 : models).get(0).observationHash());
         System.out.println("[SEARCH] tree " + treeTypes + " budget " + treeBudget);
         System.out.println("[SEARCH] playout " + playoutTypes + ", horizon types " + horizonTypes
                 + " x" + horizonTurns + ", junk margin " + junkMargin);
@@ -539,8 +569,9 @@ public class OnePlySearch {
                 + (phaseModels.isEmpty() ? "" : " (phase pick: "
                    + System.getProperty("ares.agent.valueModel.phase", "").trim() + ")")
                 + (typeModels.isEmpty() ? "" : " (dedicated: " + typeModels.keySet() + ")")
-                + " (" + models.size() + " net(s), obs " + models.get(0).obsSize()
-                + ", hash " + models.get(0).observationHash()
+                + " (" + (models.isEmpty() ? models2 : models).size() + " net(s), obs "
+                + (models.isEmpty() ? models2 : models).get(0).obsSize()
+                + ", hash " + (models.isEmpty() ? models2 : models).get(0).observationHash()
                 + ", rank=" + rankOnly + ", symmetric=" + symmetric + ", mustBuild=" + mustBuild + ", pairs=" + pairs
                 + ", horizon=" + horizonTurns + " gen, samples=" + samples
                 + (phasePlayout ? ", phase pick by a round playout" : "") + ")");
@@ -719,7 +750,36 @@ public class OnePlySearch {
     }
 
     public boolean enabled() {
-        return !models.isEmpty();
+        return hasCritic();
+    }
+
+    /**
+     * Whether ANY critic is configured. The second set ({@code ares.agent.valueModel2}, the strong seat) is a critic too:
+     * the guards used to test only the first set, so a models2-only configuration silently disabled payments, inputs and
+     * corporations (found by the 29/11 review).
+     */
+    boolean hasCritic() {
+        return !models.isEmpty() || !models2.isEmpty();
+    }
+
+    /**
+     * Whether the payment plans are ranked for this configuration. The guard used to test only the FIRST critic set, so a
+     * models2-only seat silently paid by the policy (found by the 29/11 review).
+     */
+    boolean ranksPayments() {
+        return hasCritic() && types.contains(DecisionType.BUILD_PAYMENT);
+    }
+
+    /** Configured types present in both sets, for the fail-fast message. */
+    private static java.util.Set<DecisionType> intersection(java.util.Set<DecisionType> a,
+                                                           java.util.Set<DecisionType> b) {
+        java.util.Set<DecisionType> both = java.util.EnumSet.noneOf(DecisionType.class);
+        for (DecisionType type : a) {
+            if (b.contains(type)) {
+                both.add(type);
+            }
+        }
+        return both;
     }
 
     /**
@@ -1010,7 +1070,7 @@ public class OnePlySearch {
      */
     public int choosePayment(MarsGame game, Player player, int cardId, Map<Integer, List<Integer>> input,
                              List<BuildPaymentChoice> plans) {
-        if (models.isEmpty() || !types.contains(DecisionType.BUILD_PAYMENT) || busy.get() || plans.size() < 2) {
+        if (!ranksPayments() || busy.get() || plans.size() < 2) {
             return -1;
         }
         busy.set(Boolean.TRUE);
@@ -1091,7 +1151,7 @@ public class OnePlySearch {
      */
     public Map<Integer, List<Integer>> blueInputs(MarsGame game, Player player, Card card,
                                                   BlueInputDecisions.SlotChooser chooser) {
-        if (models.isEmpty() || !types.contains(DecisionType.BLUE_INPUT)) {
+        if (!hasCritic() || !types.contains(DecisionType.BLUE_INPUT)) {
             return null;
         }
         return blueInputDecisions.fillRanked(game, player, card, chooser);
@@ -1103,7 +1163,7 @@ public class OnePlySearch {
      */
     public Map<Integer, List<Integer>> buildInputs(MarsGame game, Player player, Card card,
                                                    BuildInputDecisions.SlotChooser chooser) {
-        if (models.isEmpty() || !types.contains(DecisionType.BUILD_INPUT)) {
+        if (!hasCritic() || !types.contains(DecisionType.BUILD_INPUT)) {
             return null;
         }
         return buildInputDecisions.fillRanked(game, player, card, chooser);
@@ -1121,7 +1181,7 @@ public class OnePlySearch {
      */
     public int rankBuildSlot(MarsGame game, Player player, Card card, List<BuildInputChoice> choices,
                              Map<Integer, List<Integer>> partial) {
-        if (models.isEmpty() || !types.contains(DecisionType.BUILD_INPUT) || busy.get() || choices.size() < 2) {
+        if (!hasCritic() || !types.contains(DecisionType.BUILD_INPUT) || busy.get() || choices.size() < 2) {
             return -1;
         }
         busy.set(Boolean.TRUE);
@@ -1189,7 +1249,7 @@ public class OnePlySearch {
      */
     public int rankBlueSlot(MarsGame game, Player player, Card card, List<BlueInputChoice> choices,
                             Map<Integer, List<Integer>> partial) {
-        if (models.isEmpty() || !types.contains(DecisionType.BLUE_INPUT) || busy.get() || choices.size() < 2) {
+        if (!hasCritic() || !types.contains(DecisionType.BLUE_INPUT) || busy.get() || choices.size() < 2) {
             return -1;
         }
         busy.set(Boolean.TRUE);
@@ -1237,7 +1297,7 @@ public class OnePlySearch {
      * @return the index of the corporation with the best afterstate, or -1 when the search does not apply
      */
     public int chooseCorporation(MarsGame game, Player player, List<CorporationChoice> choices) {
-        if (models.isEmpty() || !types.contains(DecisionType.PICK_CORPORATION) || busy.get() || choices.size() < 2) {
+        if (!hasCritic() || !types.contains(DecisionType.PICK_CORPORATION) || busy.get() || choices.size() < 2) {
             return -1;
         }
         busy.set(Boolean.TRUE);
@@ -2430,7 +2490,7 @@ public class OnePlySearch {
     }
 
     private void report() {
-        if (models.isEmpty() || decisions.get() == 0) {
+        if (!hasCritic() || decisions.get() == 0) {
             return;
         }
         long n = decisions.get();

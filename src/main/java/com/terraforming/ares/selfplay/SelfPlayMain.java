@@ -307,6 +307,7 @@ public final class SelfPlayMain {
                 Integer.parseInt(a.getOrDefault("decisions", "500")),
                 Integer.parseInt(a.getOrDefault("games", "200")),
                 com.terraforming.ares.services.agent.DecisionType.valueOf(a.getOrDefault("type", "BUILD_CARD")),
+                Boolean.parseBoolean(a.getOrDefault("flatTree", "false")),
                 context.getBean(com.terraforming.ares.services.agent.AgentDecisionService.class));
         System.out.println("[AGREEMENT] " + new ObjectMapper().writeValueAsString(report));
         return report.captured() == 0 ? 1 : 0;

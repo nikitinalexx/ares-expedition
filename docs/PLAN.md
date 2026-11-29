@@ -681,3 +681,23 @@ The next plan (one variable at a time, the product pipeline, the product's flags
    NETWORK-free leaf critic within one iteration of any adoption.
 
 The ruler: the same-pipeline delta; the product's 46.5-49 % (its config) as the absolute anchor; NETWORK once at the end.
+
+### 29/11 - the review's findings are tests, not notes
+
+Every silent no-op the review found is now either impossible or red in CI (L280):
+
+- `pairs=true` with `rank=false` -> startup error (pairs are scored inside the rank block);
+- `junkGate` with `rank=false` -> startup error (the gate is decided inside the rank block);
+- `pairs=true` with `tree=BUILD_CARD` -> startup error (the tree returns before the pairs block);
+- tree overlapping `horizonTypes` / `playout` / `policyChoice` -> startup error (the tree never reads them);
+- a critic in `valueModel2` alone now enables the search, and the payment/input/corporation guards use both sets;
+- `PolicyHeadCoverageTest`: a bundle cannot declare a search type its policy has no head for unless the type's own
+  switch disables it (`mulligan=false`, `sell=false`);
+- `ChoiceAgreement` restores the `tree.*` properties (a leaked `tree.turn=true` turned later searches into the line).
+
+`TreeFlagLivenessTest` remains red by design: the depth-2 line is dead and must be repaired or rejected fail-fast;
+until then nothing may be credited to it. The product and champion configurations are asserted to still construct.
+
+Still open for the next review: `RelabelGreedy`'s `Force` matches a candidate index, not an id; `RelabelGreedy` has
+no `inSearch()`/`IN_EVAL` guard; the continuation seeds are not pinned (so a same-candidate control is not 0). Those
+belong to the falsifier tools, and no run of them starts before they are fixed.

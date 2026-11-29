@@ -76,19 +76,37 @@ public class ChoiceAgreement {
     /** True while the tool is evaluating the two searches: the hook must not capture THEIR simulated decisions. */
     private static final ThreadLocal<Boolean> IN_EVAL = ThreadLocal.withInitial(() -> false);
 
-    public Report run(Path out, int decisions, int maxGames, DecisionType type,
+    public Report run(Path out, int decisions, int maxGames, DecisionType type, boolean flatTree,
                       com.terraforming.ares.services.agent.AgentDecisionService agent) throws Exception {
-        // The flat instance is created with the tree off; the line instance after the tree flags are set. The product's
-        // own search bean was created at context start and is not affected.
-        System.setProperty("ares.agent.search.tree", "");
-        System.setProperty("ares.agent.search.tree.turn", "false");
-        OnePlySearch flat = make();
-        System.setProperty("ares.agent.search.tree", "BUILD_CARD,PICK_PHASE");
-        System.setProperty("ares.agent.search.tree.turn", "true");
-        System.setProperty("ares.agent.search.tree.depth", "2");
-        System.setProperty("ares.agent.search.tree.breadth", "4");
-        System.setProperty("ares.agent.search.tree.iterations", "16");
-        OnePlySearch line = make();
+        // The two instances differ only in the tree flags; the properties are restored afterwards, because a leaked
+        // `tree.turn=true` silently turns every LATER search in this JVM into the line (29/11 review).
+        java.util.Map<String, String> before = new java.util.LinkedHashMap<>();
+        for (String name : new String[]{"ares.agent.search.tree", "ares.agent.search.tree.turn",
+                "ares.agent.search.tree.depth", "ares.agent.search.tree.breadth",
+                "ares.agent.search.tree.iterations"}) {
+            before.put(name, System.getProperty(name));
+        }
+        OnePlySearch flat;
+        OnePlySearch line;
+        try {
+            System.setProperty("ares.agent.search.tree", flatTree ? "BUILD_CARD,PICK_PHASE" : "");
+            System.setProperty("ares.agent.search.tree.turn", "false");
+            flat = make();
+            System.setProperty("ares.agent.search.tree", "BUILD_CARD,PICK_PHASE");
+            System.setProperty("ares.agent.search.tree.turn", "true");
+            System.setProperty("ares.agent.search.tree.depth", "2");
+            System.setProperty("ares.agent.search.tree.breadth", "4");
+            System.setProperty("ares.agent.search.tree.iterations", "16");
+            line = make();
+        } finally {
+            before.forEach((name, value) -> {
+                if (value == null) {
+                    System.clearProperty(name);
+                } else {
+                    System.setProperty(name, value);
+                }
+            });
+        }
 
         List<Row> rows = new ArrayList<>();
         int games = 0;

@@ -1,0 +1,176 @@
+package com.terraforming.ares.services.agent;
+
+import com.terraforming.ares.EngineTestBase;
+import com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor;
+import com.terraforming.ares.processors.turn.PickCorporationProcessor;
+import com.terraforming.ares.processors.turn.PickPhaseProcessor;
+import com.terraforming.ares.services.CardService;
+import com.terraforming.ares.services.SimulationProcessorService;
+import com.terraforming.ares.services.StateTransitionService;
+import com.terraforming.ares.services.WinPointsService;
+import com.terraforming.ares.services.ai.helpers.AiCardActionHelper;
+import com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService;
+import com.terraforming.ares.services.ai.turnProcessors.AiTurnService;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Flags that were silently doing nothing (found by the 29/11 review of the plan; L279 is the same class of miss).
+ * <p>
+ * The depth-2 line was credited with a 62 % champion while `tree.turn` returned -1 on every decision. The same review
+ * found three more silent no-ops: `pairs` and the junk gate live inside the rank block (`rank=false` disables both), and
+ * a payment menu is never ranked when only the SECOND critic set (`valueModel2`) is configured. A no-op must fail at
+ * startup, not after a 4 000-game measurement.
+ */
+class SearchConfigLivenessTest extends EngineTestBase {
+
+    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_new_s1");
+
+    private static final String[] TOUCHED = {
+            "ares.agent.search", "ares.agent.valueModel", "ares.agent.valueModel2",
+            "ares.agent.search.types", "ares.agent.search.rank", "ares.agent.search.pairs",
+            "ares.agent.search.junkGate", "ares.agent.search.tree", "ares.agent.search.playout",
+            "ares.agent.search.policyChoice", "ares.agent.search.phasePlayout"};
+
+    @Autowired ObservationBuilder observationBuilder;
+    @Autowired NeuralPolicy neuralPolicy;
+    @Autowired BuildInputDecisions buildInputDecisions;
+    @Autowired BuildPaymentDecisions buildPaymentDecisions;
+    @Autowired BlueInputDecisions blueInputDecisions;
+    @Autowired HandCardDecisions handCardDecisions;
+    @Autowired AiTurnService aiTurnService;
+    @Autowired CardService cardService;
+    @Autowired StateTransitionService stateTransitionService;
+    @Autowired PickPhaseProcessor pickPhaseProcessor;
+    @Autowired PickCorporationProcessor pickCorporationProcessor;
+    @Autowired CorporationDecisions corporationDecisions;
+    @Autowired CollectIncomeTurnProcessor collectIncomeTurnProcessor;
+    @Autowired SimulationProcessorService simulation;
+    @Autowired WinPointsService winPointsService;
+    @Autowired AiCardBuildParamsService buildParamsService;
+    @Autowired AiCardActionHelper actionHelper;
+
+    private OnePlySearch make() {
+        return new OnePlySearch(observationBuilder, neuralPolicy, buildInputDecisions, buildPaymentDecisions,
+                blueInputDecisions, handCardDecisions, aiTurnService, cardService, stateTransitionService,
+                pickPhaseProcessor, pickCorporationProcessor, corporationDecisions, collectIncomeTurnProcessor,
+                simulation, winPointsService, buildParamsService, actionHelper);
+    }
+
+    /** Runs {@code body} with the given agent properties, restoring the previous values afterwards. */
+    private void withProps(Map<String, String> props, Runnable body) {
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : TOUCHED) {
+            before.put(name, System.getProperty(name));
+        }
+        try {
+            for (String name : TOUCHED) {
+                System.clearProperty(name);
+            }
+            props.forEach(System::setProperty);
+            body.run();
+        } finally {
+            for (String name : TOUCHED) {
+                String value = before.get(name);
+                if (value == null) {
+                    System.clearProperty(name);
+                } else {
+                    System.setProperty(name, value);
+                }
+            }
+        }
+    }
+
+    private static Map<String, String> base(String types) {
+        Map<String, String> props = new LinkedHashMap<>();
+        props.put("ares.agent.search", "oneply");
+        props.put("ares.agent.valueModel", MODEL.toString());
+        props.put("ares.agent.search.types", types);
+        return props;
+    }
+
+    @Test
+    void pairsWithRankFalseIsRejectedInsteadOfSilentlyIgnored() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.search.rank", "false");
+        props.put("ares.agent.search.pairs", "true");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "rank=false silently disables pairs: the pairs block is inside the rank block (review 29/11)");
+            assertTrue(e.getMessage().contains("pairs"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void junkGateWithRankFalseIsRejectedInsteadOfSilentlyIgnored() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.search.rank", "false");
+        props.put("ares.agent.search.junkGate", "MULLIGAN");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "rank=false silently disables the junk gate: the decision is inside the rank block");
+            assertTrue(e.getMessage().contains("junkGate"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void pairsWithTheTreeOnBuildCardIsRejected() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.search.rank", "true");
+        props.put("ares.agent.search.pairs", "true");
+        props.put("ares.agent.search.tree", "BUILD_CARD");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "the tree returns before the pairs block: pairs=true with tree=BUILD_CARD is a silent no-op");
+            assertTrue(e.getMessage().contains("pairs"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void theSecondCriticAloneRanksThePaymentMenu() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_PAYMENT");
+        props.put("ares.agent.valueModel", "");
+        props.put("ares.agent.valueModel2", MODEL.toString());
+        withProps(props, () -> {
+            OnePlySearch search = make();
+            assertTrue(search.hasCritic(), "valueModel2 alone must be a critic, not an empty search");
+            assertTrue(search.ranksPayments(),
+                    "valueModel2 alone must rank payments; the guard used to test only the first critic set");
+        });
+    }
+
+    @Test
+    void theProductAndChampionConfigurationsStillConstruct() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> product = base("BUILD_CARD,DRAFT_CARDS,PICK_PHASE,STANDARD_ACTION,PERFORM_BLUE_ACTION,"
+                + "DISCARD_CARDS,SELL_CARDS,SELL_CARDS_LAST_ROUND,BUILD_PAYMENT,PICK_CORPORATION,BLUE_INPUT,"
+                + "BUILD_INPUT,MULLIGAN");
+        product.put("ares.agent.search.pairs", "true");
+        product.put("ares.agent.search.junkGate", "MULLIGAN");
+        product.put("ares.agent.search.playout", "MULLIGAN");
+        product.put("ares.agent.search.phasePlayout", "true");
+        withProps(product, () -> assertDoesNotThrow(this::make, "the product config must not be rejected"));
+
+        Map<String, String> champion = base("BUILD_CARD,DRAFT_CARDS,PICK_PHASE,STANDARD_ACTION,PERFORM_BLUE_ACTION,"
+                + "DISCARD_CARDS,BUILD_PAYMENT,PICK_CORPORATION,BLUE_INPUT,BUILD_INPUT,MULLIGAN");
+        champion.put("ares.agent.search.rank", "false");
+        champion.put("ares.agent.search.phasePlayout", "true");
+        champion.put("ares.agent.search.tree", "BUILD_CARD,PICK_PHASE");
+        withProps(champion, () -> assertDoesNotThrow(this::make,
+                "the flat-PUCT champion (rank=false, no pairs/junk, tree on two menus) must still construct"));
+    }
+}
