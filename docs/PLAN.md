@@ -1160,3 +1160,11 @@ pointless; the review is right that a one-hot generalises to nothing - so the mi
 Test (falsifier, pre-declared): hold out 20 % of card CLASSES, train with and without the columns, compare the pairwise
 ordering on the HELD-OUT cards; no gain ⇒ keep identity only and record the falsification. This needs a new corpus (the
 columns change `ObservationBuilder.size`), so it does not ride on the gate packs and does not block the paired labels.
+
+**Paired card labels — first read (29/11).** `RelabelQ` (one state, every arm, one world; stop arm always labelled; arms drawn
+by the state seed; arms run in parallel across states) produced 120 BUILD_CARD states / 401 rows, 99 % with a real spread
+(mean 22 points). The deployed value's **pairwise accuracy is 0.438 [0.373, 0.503]** — it does not rank the arms of a build
+menu better than a coin, the hard number behind the hand-blindness audit. `train_pairs` on 96 train states reaches 0.371 on
+the 24 held-out states (deployed 0.377 there): 96 states cannot teach 268 one-hot identities, which is the content argument
+in numbers. Next: the **label's reliability** (does one world predict another? the ceiling any model faces, per-world
+margins are now stored) and a **scaled sample**; only then v4 content features with the held-out-card falsifier.
