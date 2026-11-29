@@ -1168,3 +1168,18 @@ menu better than a coin, the hard number behind the hand-blindness audit. `train
 the 24 held-out states (deployed 0.377 there): 96 states cannot teach 268 one-hot identities, which is the content argument
 in numbers. Next: the **label's reliability** (does one world predict another? the ceiling any model faces, per-world
 margins are now stored) and a **scaled sample**; only then v4 content features with the held-out-card falsifier.
+
+**Card line: CLOSED as a value lever (30/11, L354).** The pre-declared early fork fired against it: in the empty-table region
+(300 states, K=4) the arms of a build menu are indistinguishable (F 0.881, true between-arm SD <= 4.0 points at 95 %), the
+value's card ranking is 0.523 [0.476, 0.569], and the label's K=4 ceiling (0.80 reliability, ~0.90 accuracy) is unreachable
+because the arms are not distinguished at all. Combined with L344 (the terminal margin closed at the whole-game level) this
+closes the direction "a better value teaches which card". What was established on the way and stays: the value is an
+**aggregate reader** (context R2 0.614, drop 0.205; L347), the product value_1..3 are **masked** (268/268 zero hand weights)
+while the gate values were **unmasked** (L351), the **empty table is the worst-calibrated region** (R2 0.303, AUC 0.789) and
+its ceiling is **0.67** (deck variance 273 against 76 late, L353), and printed points explain nothing of card value (r=+0.063,
+L338). The one door the critic left open is the CONTINUATION: a plateaued policy cannot convert a card into points, and only a
+stronger continuation would test it - not more states, not more worlds.
+
+**Next: the league as the ruler** (`docs/LEAGUE.md`). v0 runs the value axis (six cells x 400 games, AGENT vs AGENT_V2 with
+two value models, Bradley-Terry with SEs). The full roster of past bundles needs per-seat model loading, which the runner
+does not have; that is the next engineering item, and until then every league comparison is UNPAIRED and says so (L336).
