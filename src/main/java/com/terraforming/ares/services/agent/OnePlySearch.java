@@ -578,6 +578,33 @@ public class OnePlySearch {
         Runtime.getRuntime().addShutdownHook(new Thread(this::report, "one-ply-report"));
     }
 
+    /**
+     * {@code -Dares.agent.search.seed=N}: derive every stochastic choice of a decision from the SEED and the decision's
+     * own state (turn, seat, type, observation, candidates) instead of a sequential thread RNG. Two counterfactual arms
+     * that reach the SAME decision then run the SAME continuation; arms that reached different states legitimately
+     * differ. Without it, "the same candidate in both arms gives 0" is not true and the noise floor is inflated (29/11
+     * review, METHOD 26). Off by default: 0 keeps the old behaviour.
+     */
+    private static final long SEARCH_SEED = Long.parseLong(System.getProperty("ares.agent.search.seed", "0"));
+
+    static long decisionSeed(long base, MarsGame game, Player player, Decision decision) {
+        long h = base;
+        h = h * 31 + (game == null ? 0 : game.getTurns());
+        h = h * 31 + (player == null || player.getUuid() == null ? 0 : player.getUuid().hashCode());
+        h = h * 31 + decision.type().ordinal();
+        h = h * 31 + java.util.Arrays.hashCode(decision.observation());
+        for (Candidate candidate : decision.candidates()) {
+            h = h * 31 + candidate.id();
+        }
+        return h;
+    }
+
+    private long nextSeed(MarsGame game, Player player, Decision decision) {
+        return SEARCH_SEED == 0
+                ? ThreadLocalRandom.current().nextLong()
+                : decisionSeed(SEARCH_SEED, game, player, decision);
+    }
+
     /** Mean logit of every net of the ensemble: the score of one observation on its own. */
     private List<MlpValueModel> nets() {
         List<MlpValueModel> nets = currentNets.get();
@@ -877,7 +904,7 @@ public class OnePlySearch {
         float stopValue = logit(decision.observation());
         float[] sum = new float[count];
         int[] visits = new int[count];
-        long baseSeed = ThreadLocalRandom.current().nextLong();
+        long baseSeed = nextSeed(game, player, decision);
         int best = -1;
         float bestMean = Float.NEGATIVE_INFINITY;
         for (int step = 0; step < Math.max(1, budget); step++) {
@@ -923,7 +950,7 @@ public class OnePlySearch {
         int breadth = Math.max(1, treeTurnBreadth);
         float value = logit(decision.observation());
         com.terraforming.ares.services.agent.tree.TreeDriver last = null;
-        long baseSeed = ThreadLocalRandom.current().nextLong();
+        long baseSeed = nextSeed(game, player, decision);
         for (int i = 0; i < budget; i++) {
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(player.getUuid());
@@ -1361,7 +1388,7 @@ public class OnePlySearch {
         // The stop candidate changes nothing: its afterstate is the current state, whose observation the decision
         // already carries. Everything else is built on a copy and scored by V(afterstate).
         float[] stopObs = decision.observation();
-        long seed = ThreadLocalRandom.current().nextLong();
+        long seed = nextSeed(game, player, decision);
         if (decision.type() == DecisionType.MULLIGAN) {
             mulliganDraws.set(drawMulliganCards(game, player.getUuid(), mulliganQueued.get().size() + 1, seed));
         }
