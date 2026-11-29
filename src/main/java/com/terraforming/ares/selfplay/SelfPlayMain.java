@@ -170,6 +170,8 @@ public final class SelfPlayMain {
                     return agreement(context, arguments);
                 case "phasegap":
                     return phaseGap(context, arguments);
+                case "spread":
+                    return spread(context, arguments);
                 case "phasedist":
                     return phaseDist(context, arguments);
                 case "cardaudit":
@@ -318,6 +320,16 @@ public final class SelfPlayMain {
     }
 
     /** Decision-level falsifier: does the flat PUCT pick a better phase than the 1-ply in the same fresh worlds? */
+    private static int spread(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        SpreadProbe.Report report = context.getBean(SpreadProbe.class).run(
+                Path.of(required(a, "out")),
+                Integer.parseInt(a.getOrDefault("states", "200")),
+                com.terraforming.ares.services.agent.DecisionType.valueOf(a.getOrDefault("type", "DRAFT_CARDS")),
+                Integer.parseInt(a.getOrDefault("games", "200")));
+        System.out.println("[SPREAD] " + new ObjectMapper().writeValueAsString(report));
+        return report.states() == 0 ? 1 : 0;
+    }
+
     private static int phaseGap(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
         PhaseGap.Report report = context.getBean(PhaseGap.class).run(
                 Path.of(required(a, "out")),
