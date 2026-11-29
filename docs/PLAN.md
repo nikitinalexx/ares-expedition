@@ -915,3 +915,34 @@ activation player; NETWORK is the build/card-throughput player. The gap is real.
 **Acceptance.** The gated player is non-inferior overall; the phase-1 conditional win rate and the build conversion
 improve; the new player's phase-1 share rises without degeneracy; a head-to-head vs the base at 4 000 with a CI, then
 the league table. A negative is a dossier for the critic (METHOD 28), not a closure.
+
+**Review of the phase-1 plan (29/11, adversarial): NOT EXECUTABLE.** The gate `phase1MinGreen` is L114 with a filter:
+phase 1 is `BUILD_GREEN_PROJECTS`, everyone gets one green at full price when it resolves, and the pick buys a -6
+discount or a second build at -12; we hold greens in 100 % of games, so "a green in hand" is near-constant and the gate
+is affordability - money, not the phase. `buildPhaseWithWork` already implements it. The named phase teacher is
+negative (L134, L143), the forks are unpaired (`baseSeed + step`, the opponent's pick drawn from the seed), the
+acceptance is the gate's own condition, and the league controller does not exist. The premise is also inconsistent: the
+product is at parity (50.9 %, L156) and builds more cards in the honest comparison (17.6 vs 12.5, L159); the mixes
+differ, the deficit is not established.
+
+**E0 result (raw tree10k corpus, 80 000 PICK_PHASE rows).** The packed value corpus keeps no chosen id, so the phase was
+read from the raw decisions (cycle3 raw is gone; tree10k raw exists).
+
+| phase | share | mean margin | win |
+|---|---|---|---|
+| 1 | 20.7 % | +4.41 | 53.8 % |
+| 2 | 20.3 % | -1.43 | 48.6 % |
+| 3 | 21.2 % | **-7.79** | 43.4 % |
+| 4 | 23.0 % | **+11.78** | 60.1 % |
+| 5 | 14.8 % | -10.51 | 41.1 % |
+
+Descriptive and confounded by the policy's own selection (the phase is picked in different positions), so not causal.
+It does **not** support "phase 1 is the weakness": phase 1 is the second-best, and the weak rows are phases 3 and 5.
+
+**Corrected first experiment (for review before running).** A paired fork at PICK_PHASE: at every state where phase 1
+is in the menu and a green is affordable at -6 (in-process predicate), fork A = take phase 1, B = the policy, in ONE
+world (one determinisation seed, one opponent pick, one continuation policy), K = 4, read the next pick and the final
+margin, cluster by game. If A's paired mean margin is <= 0 (CI upper < +2), close the phase-1 direction without a
+corpus. If > +2, the gate is a menu probe at a measured firing rate, seat-swapped, against a fixed roster opponent,
+common blocks, 4 000 games, accepted on the gate-off retrained player, never on the cell. The same fork is the test for
+phases 3 and 5, where the descriptive table points.
