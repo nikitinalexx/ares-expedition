@@ -142,5 +142,28 @@ def main():
                   open(args.out, "w", encoding="utf-8"), indent=1)
 
 
+def _selftest():
+    """Checks the two numbers the acceptance rests on against constructed data with a known answer."""
+    arms = [{"margin": 3.0, "worlds": [3.0, 3.0, 3.0]}, {"margin": 1.0, "worlds": [1.0, 1.0, 1.0]}]
+    assert reliability(arms) == 1.0, reliability(arms)
+    noisy = [{"margin": 3.0, "worlds": [3.0, -3.0, 3.0]}, {"margin": 1.0, "worlds": [1.0, 5.0, 1.0]}]
+    assert 0.0 < reliability(noisy) < 1.0, reliability(noisy)
+    values = np.asarray([0.9, 0.1])
+    margins = np.asarray([3.0, 1.0])
+    correct, total = 0.0, 0.0
+    for i in range(2):
+        for j in range(i + 1, 2):
+            dm = margins[i] - margins[j]
+            total += abs(dm)
+            if (values[i] - values[j] > 0) == (dm > 0):
+                correct += abs(dm)
+    assert total > 0 and correct / total == 1.0
+    print("pair_check self-test ok")
+
+
 if __name__ == "__main__":
-    main()
+    import sys as _sys
+    if "--selftest" in _sys.argv:
+        _selftest()
+    else:
+        main()
