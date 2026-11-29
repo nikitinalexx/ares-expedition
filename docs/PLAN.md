@@ -1145,3 +1145,18 @@ with no win change. The points/blue style gate neither helps nor hurts at 10 000
 4. **The league** (the global ruler) with the current player as a member, the hand-visible value as one brick.
 The content vector is **features only** (the aggregable dimensions), never a 60-70-effect-flag target; the one-hot
 identity already is the effect.
+
+**Representation review (29/11) — what it changed.** The plan bits (`plan:my_code_bit_0..3`) are a generator label, not a
+position; they are zero in every pack (audited) and now gated: `PlanCodeContainmentTest` 4/4 + `ml/action_coverage.py`
+refuses a codepack (exit 2) unless `--allow-plan-codes`. The **green/red table identity is NOT a hole** (its footprint is
+TR/tags/incomes/points) — struck. The table resource list is complete for the played pool (Penguins/Pets are EXPERIMENTAL;
+`TableResourceCoverageTest`). Duplicate hand cards collapse to one bit - known, small.
+
+**The content gap (v4, not on the current packs).** The state has card *identity* (a one-hot per class) and no card
+*content*: the hand summary carries counts/tags/colour/price but **no printed WP, no TR, no income, no action count**, the
+three dimensions the owner named plus the one that decides an action chain. The owner is right that a 60-70-effect table is
+pointless; the review is right that a one-hot generalises to nothing - so the minimal v4 adds **5-6 aggregable columns**
+(hand sum/max printed WP, hand sum TR, hand income sum, hand action count, duplicates), never an effect table.
+Test (falsifier, pre-declared): hold out 20 % of card CLASSES, train with and without the columns, compare the pairwise
+ordering on the HELD-OUT cards; no gain ⇒ keep identity only and record the falsification. This needs a new corpus (the
+columns change `ObservationBuilder.size`), so it does not ride on the gate packs and does not block the paired labels.
