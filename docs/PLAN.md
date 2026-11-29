@@ -633,3 +633,24 @@ NETWORK for the line.
 once at the end as the absolute. 4 000 games/arm, the paired delta, the degeneracy profile.
 
 **Process rule (owner, 29/11):** every conclusion that changes the plan is reviewed by an independent critic BEFORE the next experiment; the findings and the accepted/rejected points are recorded (METHOD 27). A plan that was not reviewed is a proposal.
+
+### 29/11 - E0.5, the decision-level falsifier (for review before running)
+
+E0 passed: the product flags verbatim, `AGENT` vs `AGENT_V2`, **50.8 % [47.7, 53.9]** at 999 games (1 failed) - the
+runner and the seat are unbiased.
+
+The falsifier: reuse the `ChoiceAgreement` capture of the product's REAL `BUILD_CARD` decisions, keep only the states
+where the line and the 1-ply choose **different** candidates (~17 % in the 100-state sample), and for each diverging
+state fork the snapshot twice:
+
+- arm F: the flat/1-ply candidate;
+- arm L: the line candidate;
+
+each followed by the SAME product 1-ply continuation in the SAME K=2 determinised worlds (common seeds, `Determinizer`),
+so the only difference is the one decision. Score = the realised margin of the product's player at the end; the metric
+is the mean (L - F) over the diverging states.
+
+Acceptance: mean (L - F) > 0 with a 95 % CI excluding 0 at ~100 states x K=2; if <= 0, the 17 % divergence is noise at
+the decision level and the line direction is dead (with the E1 seat swap as the second falsifier).
+
+Controls: the same state with the flat candidate in both arms (must be 0); the line candidate in both arms (must be 0).
