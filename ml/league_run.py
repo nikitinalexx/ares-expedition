@@ -1,13 +1,17 @@
-"""Run the league cells (docs/LEAGUE.md, v0 = the value axis) and fit Bradley-Terry.
+"""Run league cells (docs/LEAGUE.md) and fit Bradley-Terry.
 
-Why Python and not the .ps1: the runner needs ~20 -D properties per game and PowerShell mangled the array; a subprocess
-list is exact.
+Two axes, one runner:
+  * `--axis value`  - same policy (the champion bundle), two VALUE models (the card line's axis). The seat is AGENT with
+    `-Dares.agent.valueModel` against AGENT_V2 with `-Dares.agent.valueModel2`.
+  * `--axis bundle` - two full model sets: AGENT plays `-Dares.agent.models` (policy/phase/mulligan of member A) and
+    AGENT_V2 plays `-Dares.agent.models2` (member B's), each with its own critic. The phase and mulligan critics are
+    GLOBAL properties, so both seats share one phase/mulligan model - the bundles in the roster have to agree on those, or
+    the comparison is not a fair mirror (state it; do not silently mix).
 
-Members are value-model directories. The compare runner seats AGENT with `valueModel` and AGENT_V2 with `valueModel2`, so
-each cell is a fair mirror of two value models under the same policy/phase/mulligan (the full bundle roster needs per-seat
-model loading, which does not exist yet - see the ledger, L336/L354).
+Why Python and not the .ps1: the runner needs ~20 -D properties per game and PowerShell mangled the array.
 
-    py -3 ml/league_run.py --out C:/ares/tmp/league_v0 --games 400 --concurrency 10
+    py -3 ml/league_run.py --axis value --out C:/ares/tmp/league_v0 --games 400
+    py -3 ml/league_run.py --axis bundle --out C:/ares/tmp/league_bundles --games 800 --pairs "champion:line"
 """
 import argparse
 import json
@@ -17,16 +21,21 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PREV = "D:/ares/bundles/2026-11-27_five_it1/models"
-MEMBERS = {
-    "champion": "D:/ares/bundles/2026-11-27_five_it1/models/value_1",
+CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
+
+VALUE_MEMBERS = {
+    "champion": CHAMPION + "/value_1",
     "gate_off": "C:/ares/runs/value/gate_off_s1",
     "gate_on": "C:/ares/runs/value/gate_on_s1",
     "hand_u1": "C:/ares/runs/value/hand_u1",
     "hand_m1": "C:/ares/runs/value/hand_m1",
 }
-PAIRS = [("champion", "gate_off"), ("champion", "gate_on"), ("champion", "hand_u1"),
-         ("gate_off", "gate_on"), ("hand_u1", "hand_m1"), ("gate_off", "hand_u1")]
+BUNDLE_MEMBERS = {
+    "champion": CHAMPION,
+    "line": "D:/ares/bundles/2026-11-29_line/models",
+}
+VALUE_PAIRS = [("champion", "gate_off"), ("champion", "gate_on"), ("champion", "hand_u1"),
+               ("gate_off", "gate_on"), ("hand_u1", "hand_m1"), ("gate_off", "hand_u1")]
 
 PROPERTIES = [
     "-Dares.agent.search=oneply", "-Dares.agent.search.symmetric=true", "-Dares.agent.search.pairs=true",
@@ -44,17 +53,35 @@ def classpath():
     return "target/classes" + os.pathsep + extra
 
 
-def run_cell(a, b, out, games, concurrency):
+def member_models(axis, name):
+    """(models dir for the seat, value dir for its critic)."""
+    if axis == "value":
+        if name not in VALUE_MEMBERS:
+            raise SystemExit(f"unknown value member '{name}'")
+        return os.path.join(CHAMPION, "policy"), VALUE_MEMBERS[name]
+    if name not in BUNDLE_MEMBERS:
+        raise SystemExit(f"unknown bundle member '{name}'")
+    root = BUNDLE_MEMBERS[name]
+    # the model root is the POLICY folder (its children are the per-decision-type models), not the bundle root
+    return os.path.join(root, "policy"), os.path.join(root, "value_1")
+
+
+def run_cell(axis, a, b, out, games, concurrency):
     path = os.path.join(out, f"{a}-vs-{b}.json")
     if os.path.exists(path):
         print(f"[LEAGUE] skip (done) {a} vs {b}")
         return path
+    models_a, value_a = member_models(axis, a)
+    models_b, value_b = member_models(axis, b)
     command = ["java", "-Xmx12g"] + PROPERTIES + [
-        f"-Dares.agent.models={PREV}/policy",
-        f"-Dares.agent.valueModel={MEMBERS[a]}",
-        f"-Dares.agent.valueModel2={MEMBERS[b]}",
-        f"-Dares.agent.valueModel.phase={PREV}/phase",
-        f"-Dares.agent.valueModel.mulligan={PREV}/mulligan",
+        f"-Dares.agent.models={models_a}",
+        f"-Dares.agent.models2={models_b}",
+        f"-Dares.agent.valueModel={value_a}",
+        f"-Dares.agent.valueModel2={value_b}",
+        # the critics of the phase pick and the mulligan are global: both seats share the champion's, so a bundle
+        # comparison below isolates the policy+value pair and says so in the report.
+        f"-Dares.agent.valueModel.phase={CHAMPION}/phase",
+        f"-Dares.agent.valueModel.mulligan={CHAMPION}/mulligan",
         "-cp", classpath(), "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "compare", "--a", "AGENT", "--b", "AGENT_V2",
         "--games", str(games), "--concurrency", str(concurrency), "--out", path,
@@ -74,6 +101,7 @@ def run_cell(a, b, out, games, concurrency):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--axis", choices=("value", "bundle"), default="value")
     parser.add_argument("--out", default="C:/ares/tmp/league_v0")
     parser.add_argument("--games", type=int, default=400)
     parser.add_argument("--concurrency", type=int, default=10)
@@ -81,11 +109,11 @@ def main():
     args = parser.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
-    pairs = PAIRS
+    pairs = VALUE_PAIRS if args.axis == "value" else [("champion", "line")]
     if args.pairs:
         pairs = [(p.split(":")[0], p.split(":")[1]) for p in args.pairs.split(",")]
     for a, b in pairs:
-        run_cell(a, b, args.out, args.games, args.concurrency)
+        run_cell(args.axis, a, b, args.out, args.games, args.concurrency)
     subprocess.run([sys.executable, os.path.join(ROOT, "ml", "league.py"), "--dir", args.out], cwd=ROOT)
 
 
