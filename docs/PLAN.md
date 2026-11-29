@@ -4,6 +4,29 @@
 
 **Goal.** A player that is stronger than the previous one, grown by its own loop, with no external opponent as the source or the ceiling.
 
+**The global goal and the ruler (owner, 29/11).** The goal is a player that is strong **across styles**, not against one
+opponent. It plays the hand it was dealt: every decision is "what can I maximise with these cards now", not "which plan
+am I executing". It knows the whole card pool, including cards and lines no current player uses, and it finds new ones
+by itself.
+- **Strength is a property of a population, not a matchup.** The game is non-transitive: an income-heavy opponent
+  punishes frequent phase 4, a build-heavy opponent punishes a slow engine, and one win rate flips with the opponent
+  (62.05 % against one, 57.8/42.2 against another in a different config). The ruler is therefore a **league**: frozen
+  past selves (every bundle), a **held-out** set the candidate never trained on, and **exploiters** (a sparring player
+  selected to beat the current champion). A candidate is accepted on its **cross-play matrix** and its
+  style-conditional table; a cell below 50 % is a named weakness. A single match - against NETWORK, the previous
+  agent, or the last snapshot - is a screen, never the verdict.
+- **The distillation trap (explicit).** "A new distilled snapshot beats an older distilled snapshot of the same
+  tactic" is **not** strength. It is accepted only with held-out past selves beaten and no style cell lost. A ladder
+  that only distils its own tactic is a closed loop, not growth.
+- **Diversity is a gate, not a preference.** Per-decision-type and per-card coverage, phase mix, builds/game and the
+  standard-project share are measured every generation; a win bought by collapse is not a win (the 29/11 decay:
+  phase mix 20 % -> 7 % -> 2.2 %, mulligan declined in 100 % of rows, nothing looked).
+- **Exploration is an output.** The loop measures coverage, turns a thin type or a dead card into exploration for the
+  next generation, and records every known gap with a reason (`ml/gap_allowlist.json`). Finding new cards and new
+  lines is the loop's job, not the owner's.
+- **Evaluation cost.** Many opponents need paired games with common seeds (the runner has no `--seed` yet); the matrix
+  is the acceptance, the single match is the screen.
+
 **Principle (the invariant).**
 `generator -> states -> honest labels -> VALUE -> search -> player`
 The label is always the true outcome; VALUE extracts the signal; the search is the improvement. The only variable between iterations is the GENERATOR - the policy that decides which states get visited. Iteration 1 (a random player) worked because the generator was maximally diverse; the later loop collapsed because the generator became the greedy player itself.

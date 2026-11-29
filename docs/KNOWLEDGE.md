@@ -3,8 +3,9 @@
 > **Read this first; before starting any line, search this file.** Every claim cites a ledger row (`L###`) or a document.
 > The ledger is the evidence; this file is the index. If the two disagree, the ledger wins and this file is wrong.
 
-Last consolidated: **27/11/2026, 10:45**. Owner's benchmark is **always `NETWORK`** (the old feed-forward net) — never
-`NETWORK_V2` (86.4% for us, L188), never `SMART` (a proxy only).
+Last consolidated: **27/11/2026, 10:45**. The ruler is the **league of past selves** (frozen bundles + held-out past
+selves + exploiters, cross-play matrix) - see `PLAN.md`, "The global goal and the ruler (29/11)". `NETWORK` is a frozen
+anchor used once as a curiosity, never the daily ruler; `NETWORK_V2` (86.4% for us, L188) and `SMART` are not verdicts.
 
 > **28/11, the brick map — read `MINIMAL_VALUE.md` §11 before any loop run.** The product bundle scores **46.5 %** vs
 > NETWORK with its own frozen classes, flags, policy and masked trio; the same value without the policy, or a
