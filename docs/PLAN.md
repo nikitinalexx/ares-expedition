@@ -963,3 +963,27 @@ Next (for review): measure the **conversion** of drafted cards (drafted -> built
 corpus with both seats; then the causal fork for phase 5 under the NETWORK fishing condition (thin hand). If the
 conversion is the gap, the fix is a draft card-value signal (a critic with the hand identity visible on DRAFT_CARDS, or a
 build-projection signal), not a phase-5 frequency target.
+
+**Owner's audit (29/11): the card blindness is systemic.** Toggling a hand-card bit: `value_1..3` and `phase` move
+by **0.0**; only the `mulligan` critic sees the hand. The menus whose action is a card are therefore blind where the
+search ranks them: DRAFT_CARDS, DISCARD_CARDS, SELL_CARDS, SELL_CARDS_LAST_ROUND, the card-choice sub-decisions of
+BUILD_INPUT (Mars University discard, card targets) and BLUE_INPUT (hand discard, draw-and-keep), the phase-5 choice, and
+the "build A now vs B later" part of BUILD_CARD (the built card is on the table, the remaining hand is not). The
+mulligan is the one card menu whose dedicated critic sees the hand.
+
+Level of the miss: a training workaround (the hand mask, measured +1.6 vs RANDOM at L195 and confounded with seed count
+at L239) was carried into the V3' recipe; the `search.types` list inherited the blind menus; and no test asserted the
+contract **"a critic may rank a type only if it can distinguish that type's candidates"**. Behaviour tests (mirror,
+coverage, profile) and the global R2/AUC cannot see it, because the policy often agrees and the mask leaves the global
+metrics unchanged.
+
+**Fix order (to the critic before any training):**
+1. Stop the blind ranking now: policy-only (or search off) for the hand-card menus; measure the player before/after on
+   one config. This is a config/behaviour change, not a model change.
+2. Train the general value and the phase critic **hand-visible**, with the owner's decay property (L211): an unrealised
+   card's value decays to zero by the last round, tested as a property of V (dV of a hand card by round), not as a
+   price. The mulligan critic is the existence proof.
+3. The phase-5 mechanism: an expected-value comparison over the actual draft cards with OUR hand-visible value (sample
+   the deck, score the cards, compare with V(now) and the opponent's draw) - the logic, not a port; the old NETWORK
+   count proxy is rejected.
+4. A per-type sensitivity test in CI: every type the search ranks must show a non-zero response to its action.
