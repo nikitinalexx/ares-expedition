@@ -352,8 +352,9 @@ public class BuildInputDecisions {
      * the agent from ever choosing the wasted option.
      */
     private List<BuildInputChoice> legalPhases(Player player, List<BuildInputChoice> choices) {
-        choices.removeIf(c -> c.kind() == KIND_PHASE && !PhaseUpgrades.isAllowed(player, c.id()));
-        return choices;
+        List<BuildInputChoice> legal = new ArrayList<>(choices);   // phasePair returns an immutable List.of
+        legal.removeIf(c -> c.kind() == KIND_PHASE && !PhaseUpgrades.isAllowed(player, c.id()));
+        return legal;
     }
 
     private List<BuildInputChoice> phaseChoicesFor(CardAction action) {

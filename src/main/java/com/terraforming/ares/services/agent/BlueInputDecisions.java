@@ -349,8 +349,9 @@ public class BlueInputDecisions {
 
     /** The menu half of the phase-upgrade rule; the engine guard in {@code UpgradePhaseHelper} is the hard check. */
     private List<BlueInputChoice> legalPhases(Player player, List<BlueInputChoice> choices) {
-        choices.removeIf(c -> c.kind() == KIND_PHASE && !PhaseUpgrades.isAllowed(player, c.id()));
-        return choices;
+        List<BlueInputChoice> legal = new ArrayList<>(choices);
+        legal.removeIf(c -> c.kind() == KIND_PHASE && !PhaseUpgrades.isAllowed(player, c.id()));
+        return legal;
     }
 
     private List<BlueInputChoice> tagChoices(Player player) {
