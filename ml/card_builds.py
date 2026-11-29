@@ -51,9 +51,9 @@ def main():
     ids = data["ids"]
     names = card_names(args.cards)
     counts = collections.Counter()
-    for index, game in zip(chosen.tolist(), games.tolist()):
-        if 0 <= index < len(ids[0]):
-            counts[int(ids[0][index])] += 1
+    for row, (index, game) in enumerate(zip(chosen.tolist(), games.tolist())):
+        if 0 <= index < len(ids[row]):
+            counts[int(ids[row][index])] += 1
     games_total = len(set(games.tolist()))
     print(f"{args.pack}: {games_total} games, {len(chosen)} build decisions, {len(counts)} distinct cards built")
     print(f"{'card':44s} {'built':>7s} {'per game':>9s}")
