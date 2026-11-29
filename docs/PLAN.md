@@ -946,3 +946,20 @@ margin, cluster by game. If A's paired mean margin is <= 0 (CI upper < +2), clos
 corpus. If > +2, the gate is a menu probe at a measured firing rate, seat-swapped, against a fixed roster opponent,
 common blocks, 4 000 games, accepted on the gate-off retrained player, never on the cell. The same fork is the test for
 phases 3 and 5, where the descriptive table points.
+
+**Owner's correction (29/11): phase 5 is a fishing strategy, not a weak phase.** NETWORK plays phase 5 ~21-25 % because
+it hunts powerful cards. Its rule (`mayPlayPhaseFiveAi`) compares the network's value before with the projected value
+after the draft: the projection adds the number of cards (5/2, 8/3 with upgrades, +0.45 per card seen), counts bad and
+positive cards by simulating each card's build and reading the network, and adds +5 cards for a thin hand; the draft pick
+is `AiPickCardProjectionService` - simulate building each offered card and read the network's value change. Its phase 5
+is a **signal-driven search**, not a habit.
+
+Our phase 5: the phase choice is the search/policy, but the value was trained with the hand identity masked
+(`drop-prefix cards:in_my_hand_`), so it cannot price the specific drafted card; the draft pick is the policy head (the
+search is equally blind), trained on our games where phase 5 is ~15 % of picks. The E0 -10.51 margin is therefore
+conditional on **our** phase-5 play, not a verdict on the phase.
+
+Next (for review): measure the **conversion** of drafted cards (drafted -> built/played/points) against NETWORK on one
+corpus with both seats; then the causal fork for phase 5 under the NETWORK fishing condition (thin hand). If the
+conversion is the gap, the fix is a draft card-value signal (a critic with the hand identity visible on DRAFT_CARDS, or a
+build-projection signal), not a phase-5 frequency target.
