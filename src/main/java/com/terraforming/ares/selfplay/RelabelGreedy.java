@@ -11,6 +11,7 @@ import com.terraforming.ares.services.WinPointsService;
 import com.terraforming.ares.services.agent.Decision;
 import com.terraforming.ares.services.agent.DecisionProbe;
 import com.terraforming.ares.services.agent.DecisionType;
+import com.terraforming.ares.services.agent.OnePlySearch;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -46,27 +47,30 @@ public class RelabelGreedy {
     private final GameService gameService;
     private final SimulationProcessorService simulation;
     private final WinPointsService winPointsService;
+    private final OnePlySearch search;
 
     /**
      * At the first decision of the type, with probability {@code rate}, snapshot the state and answer a random
      * candidate. The rest of the game is the deployed player's own play, so the original label is the outcome of a game
      * whose only difference from greedy is that one action.
      */
-    private static final class ExploreCapture implements DecisionProbe.Hook {
+    static final class ExploreCapture implements DecisionProbe.Hook {
         final DecisionType type;
         final double rate;
         final Random random;
         final int targetTurn;
+        final java.util.function.BooleanSupplier inSearch;
         MarsGame snapshot;
         Decision decision;
         String playerUuid;
-        int chosen = -1;
+        int chosenId = -1;
         boolean fired;
 
-        ExploreCapture(DecisionType type, double rate, long seed) {
+        ExploreCapture(DecisionType type, double rate, long seed, java.util.function.BooleanSupplier inSearch) {
             this.type = type;
             this.rate = rate;
             this.random = new Random(seed);
+            this.inSearch = inSearch;
             // Spread the captured states across the game: the first decision of a type is always the opening, and a
             // corpus of openings cannot teach the mid-game. Each game captures at or after a random turn.
             this.targetTurn = 1 + random.nextInt(20);
@@ -74,6 +78,11 @@ public class RelabelGreedy {
 
         @Override
         public int beforeChoice(Decision decision, MarsGame game, Player player) {
+            // The probe sees the decisions the SEARCH simulates on this thread as well. Capturing one of those would
+            // record a hypothetical state and then "continue" from it (29/11 review).
+            if (inSearch.getAsBoolean()) {
+                return -1;
+            }
             if (fired || decision.type() != type || game.getTurns() < targetTurn
                     || decision.candidates().size() < 2) {
                 return -1;
@@ -85,8 +94,8 @@ public class RelabelGreedy {
             this.snapshot = new MarsGame(game);
             this.decision = decision;
             this.playerUuid = player.getUuid();
-            this.chosen = random.nextInt(decision.candidates().size());
-            return chosen;
+            this.chosenId = decision.candidates().get(random.nextInt(decision.candidates().size())).id();
+            return -1;   // the candidate is forced by id in the fork, not by an index here
         }
 
         @Override
@@ -125,7 +134,7 @@ public class RelabelGreedy {
 
     private List<Row> captureWithRetry(DecisionType type, double rate, int worlds, long seed) {
         for (int attempt = 0; attempt < 10; attempt++) {
-            ExploreCapture hook = new ExploreCapture(type, rate, seed * 31 + attempt);
+            ExploreCapture hook = new ExploreCapture(type, rate, seed * 31 + attempt, search::isBusy);
             MarsGame game = newGame();
             DecisionProbe.Hook previous = DecisionProbe.set(hook);
             try {
@@ -146,10 +155,10 @@ public class RelabelGreedy {
             for (int world = 0; world < worlds; world++) {
                 long worldSeed = baseSeed + world;
                 originalSum += playOut(new MarsGame(hook.snapshot), hook.playerUuid,
-                        new Force(type, hook.chosen, hook.playerUuid), worldSeed, true);
+                        new Force(type, hook.chosenId, hook.playerUuid, search::isBusy), worldSeed, true);
                 greedySum += playOut(new MarsGame(hook.snapshot), hook.playerUuid, null, worldSeed, true);
             }
-            return List.of(new Row(type.name(), hook.chosen, hook.decision.observation(),
+            return List.of(new Row(type.name(), hook.chosenId, hook.decision.observation(),
                     originalSum / worlds, greedySum / worlds));
         }
         return List.of();
@@ -175,26 +184,37 @@ public class RelabelGreedy {
     }
 
     /** Forces one candidate at the captured decision, so the exploratory arm applies the SAME action in every world. */
-    private static final class Force implements DecisionProbe.Hook {
+    static final class Force implements DecisionProbe.Hook {
         final DecisionType type;
-        final int index;
+        final int id;
         final String playerUuid;
+        final java.util.function.BooleanSupplier inSearch;
         boolean used;
 
-        Force(DecisionType type, int index, String playerUuid) {
+        Force(DecisionType type, int id, String playerUuid, java.util.function.BooleanSupplier inSearch) {
             this.type = type;
-            this.index = index;
+            this.id = id;
             this.playerUuid = playerUuid;
+            this.inSearch = inSearch;
         }
 
         @Override
         public int beforeChoice(Decision decision, MarsGame game, Player player) {
-            if (!used && decision.type() == type && player.getUuid().equals(playerUuid)
-                    && index < decision.candidates().size()) {
-                used = true;
-                return index;
+            // Not inside a search simulation: the probe is installed for the whole continuation, and a rollout's inner
+            // decision must not consume the one-shot force (29/11 review).
+            if (used || inSearch.getAsBoolean() || decision.type() != type
+                    || !player.getUuid().equals(playerUuid)) {
+                return -1;
             }
-            return -1;
+            // By ID, not by index: the menu is rebuilt from the state, and an index is not a stable name for the action.
+            for (int i = 0; i < decision.candidates().size(); i++) {
+                if (decision.candidates().get(i).id() == id) {
+                    used = true;
+                    return i;
+                }
+            }
+            throw new IllegalStateException("the forced candidate " + id + " of " + type
+                    + " is not in the replayed menu: the snapshot is not replayable, do not write a row for it");
         }
 
         @Override

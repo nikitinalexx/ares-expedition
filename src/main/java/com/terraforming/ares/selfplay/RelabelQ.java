@@ -51,20 +51,27 @@ public class RelabelQ {
     private final ObservationBuilder observationBuilder;
 
     /** Captures one state at the first decision of the type at or after a random turn; the game is abandoned there. */
-    private static final class Capture implements DecisionProbe.Hook {
+    static final class Capture implements DecisionProbe.Hook {
         final DecisionType type;
         final int targetTurn;
+        final java.util.function.BooleanSupplier inSearch;
         MarsGame snapshot;
         Decision decision;
         String playerUuid;
 
-        Capture(DecisionType type, long seed) {
+        Capture(DecisionType type, long seed, java.util.function.BooleanSupplier inSearch) {
             this.type = type;
             this.targetTurn = 1 + new Random(seed).nextInt(20);
+            this.inSearch = inSearch;
         }
 
         @Override
         public int beforeChoice(Decision decision, MarsGame game, Player player) {
+            // The probe also sees the search's simulated decisions on this thread; a captured rollout state is not a
+            // state the game was ever in (29/11 review).
+            if (inSearch.getAsBoolean()) {
+                return -1;
+            }
             if (snapshot == null && decision.type() == type && game.getTurns() >= targetTurn
                     && decision.candidates().size() > 1) {
                 snapshot = new MarsGame(game);
@@ -87,7 +94,7 @@ public class RelabelQ {
         int k = Math.max(1, worlds);
         while (captured < positions && attempts < guard) {
             attempts++;
-            Capture hook = new Capture(type, attempts);
+            Capture hook = new Capture(type, attempts, search::isBusy);
             MarsGame game = newGame();
             DecisionProbe.Hook previous = DecisionProbe.set(hook);
             try {
