@@ -1120,3 +1120,28 @@ the training (~1 h), the eval (~2 h).
 
 Kill: if the corpus player is not superior, the data route under this generator is closed; the next would be the
 content features alone, and no further unmask-only spend.
+
+**Stage C gate: CLOSED as a corpus lever (the 10k is null).** gate_off value 4 902 / gate_on value 5 002 / 96 draws;
+bScore **50.5 % [49.5, 51.5]**, z -1.0; the gate's val R2 advantage (+1.9) did not translate; the average points +1.3
+with no win change. The points/blue style gate neither helps nor hurts at 10 000 games.
+
+**What the card line established (one place):**
+- The hand blindness is real and systemic: value_1..3/phase dV=0 on a hand card; the mulligan critic is the exception;
+  NETWORK_V2 has per-card hand flags, the old NETWORK only a count (L295/L296/L325).
+- Unmask-only is CLOSED as a lever (E-A); the identity weights are uncalibrated, not absent.
+- Through the engine, the card prices are card-specific: early **0.26-0.57x** the sell floor (underpriced option),
+  late **1.1-1.5x** (AiCentral 1.31/1.55, AntiGravity 1.13/-0.27 depending on the mask); the masked aggregates rank
+  more strongly than the unmasked on every menu (L315/L318).
+- The new 2 000-game corpora carry a strong per-card signal (+0.96) but the conversion drafted->built is **1.0-1.4 %**;
+  the player drafts cards it rarely builds.
+- The points gate (the only cheap coherent style shift) neither moves the phase mix nor the player.
+
+**The options (for the critic):**
+1. **The floor/content target** for the early underpricing (a value change; the property: early hand card >= its
+   option value, not the sell floor only). The measured gap is early, not late.
+2. **A content-based corpus gate** (the owner's "expensive powerful cards late": WP + TR + tags + income, one coherent
+   style per game), which the points-only gate does not express.
+3. **Paired card data** (METHOD 26): the same state, two cards, one world - the only label that teaches *which* card.
+4. **The league** (the global ruler) with the current player as a member, the hand-visible value as one brick.
+The content vector is **features only** (the aggregable dimensions), never a 60-70-effect-flag target; the one-hot
+identity already is the effect.
