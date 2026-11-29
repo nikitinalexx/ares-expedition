@@ -1065,3 +1065,18 @@ Next: E-A on `cycle3` (3 unmasked + 3 masked, same recipe), the sell-floor decay
 player, and the pre-registered `symmetric=false` arm; the separate safety arm (blind menus policy-only vs on). Then the
 phase-3 fork (`--require activatable`), phase 5 after the hand-visible phase value. The phase-1 forced-pick gate is
 CLOSED (L301); the specialist and the hand-visible value are not.
+
+**Owner's correction on the card signal (29/11): it is player-conditional.** A low or negative per-card correlation can be
+the current player's misuse, not the card's worth: SyntheticCatastrophe needs a red card on the table and the right
+target; ExperimentalTechnology can buy an upgrade the player already owns and lose 1 TR, while its tags/effects still
+carry value. A value trained on the blind player's outcomes learns the misuse. The hand-visible value needs a competent
+card-use corpus and/or a **card-content teacher** (tags, printed points, price/income, effect), and its card ordering is
+validated **conditional on the opportunity** (a red card for Synthetic, an unowned upgrade for Experimental), not by a
+global margin correlation. Stage 0's `cycle3` +0.53 shows the corpus can teach the cards the current player can use; the
+cards it cannot use need the content/projection signal.
+
+E-A is started on `cycle3`: unmasked seed 1 and the masked control seed 1, same recipe (batch 4096, wd 1e-3, dropout 0.2,
+4 epochs, margin target), the hand menus enabled (METHOD 16). The acceptance is the per-type spread above the
+determinisation noise, the card ordering conditional on the opportunity, the decay to the sell floor, and the player in
+the deployment config, with the pre-registered `symmetric=false` arm. The global per-card margin correlation is not the
+acceptance.
