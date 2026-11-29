@@ -1,0 +1,165 @@
+package com.terraforming.ares.selfplay;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.terraforming.ares.mars.MarsGame;
+import com.terraforming.ares.model.GameParameters;
+import com.terraforming.ares.model.Player;
+import com.terraforming.ares.model.PlayerDifficulty;
+import com.terraforming.ares.services.GameService;
+import com.terraforming.ares.services.SimulationProcessorService;
+import com.terraforming.ares.services.WinPointsService;
+import com.terraforming.ares.services.agent.Decision;
+import com.terraforming.ares.services.agent.DecisionProbe;
+import com.terraforming.ares.services.agent.DecisionType;
+import com.terraforming.ares.services.agent.ObservationBuilder;
+import com.terraforming.ares.services.agent.OnePlySearch;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Per-action counterfactual labels: for ONE state, every candidate is applied to a copy, its AFTERSTATE is recorded, and
+ * the deployed player plays the rest greedily in K determinised worlds. The label of an afterstate is therefore the
+ * continuation the search will actually use when it reads V(afterstate) for that candidate.
+ * <p>
+ * Why it exists (28/11, L258): the V(s) relabel showed that the current policy's action is not reliably better than a
+ * random one, so a label that only describes the policy's own action cannot teach the search to prefer a better one.
+ * The quantity the search consumes is V(afterstate) per candidate - that is Q(s, a) for a deterministic engine. This
+ * tool writes exactly that slice. The world is shared across the arms (same seeds) per METHOD 26.
+ * <p>
+ * Usage: {@code --mode relabelq --out FILE.json --positions N --type BUILD_CARD --candidates 4 --worlds 2}.
+ */
+@Component
+@RequiredArgsConstructor
+public class RelabelQ {
+
+    public record Row(String type, int candidate, float[] observation, double margin) {
+    }
+
+    public record Report(int positions, int rows, double meanMargin, String out) {
+    }
+
+    private final GameService gameService;
+    private final SimulationProcessorService simulation;
+    private final WinPointsService winPointsService;
+    private final OnePlySearch search;
+    private final ObservationBuilder observationBuilder;
+
+    /** Captures one state at the first decision of the type at or after a random turn; the game is abandoned there. */
+    private static final class Capture implements DecisionProbe.Hook {
+        final DecisionType type;
+        final int targetTurn;
+        MarsGame snapshot;
+        Decision decision;
+        String playerUuid;
+
+        Capture(DecisionType type, long seed) {
+            this.type = type;
+            this.targetTurn = 1 + new Random(seed).nextInt(20);
+        }
+
+        @Override
+        public int beforeChoice(Decision decision, MarsGame game, Player player) {
+            if (snapshot == null && decision.type() == type && game.getTurns() >= targetTurn
+                    && decision.candidates().size() > 1) {
+                snapshot = new MarsGame(game);
+                this.decision = decision;
+                this.playerUuid = player.getUuid();
+            }
+            return -1;
+        }
+
+        @Override
+        public void afterChoice(Decision decision, MarsGame game, Player player, int index) {
+        }
+    }
+
+    public Report run(Path out, int positions, DecisionType type, int maxCandidates, int worlds) throws Exception {
+        List<Row> rows = new ArrayList<>();
+        int captured = 0;
+        int attempts = 0;
+        int guard = Math.max(1, positions) * 10;
+        int k = Math.max(1, worlds);
+        while (captured < positions && attempts < guard) {
+            attempts++;
+            Capture hook = new Capture(type, attempts);
+            MarsGame game = newGame();
+            DecisionProbe.Hook previous = DecisionProbe.set(hook);
+            try {
+                simulation.processSimulation(game, current -> {
+                    if (hook.snapshot != null) {
+                        throw new StopPlayout();
+                    }
+                });
+            } catch (StopPlayout stop) {
+                // the state is captured; the rest of the game is replaced by the candidate forks
+            } finally {
+                DecisionProbe.set(previous);
+            }
+            if (hook.snapshot == null) {
+                continue;
+            }
+            int candidates = Math.min(Math.max(1, maxCandidates), hook.decision.candidates().size());
+            for (int index = 0; index < candidates; index++) {
+                MarsGame after = new MarsGame(hook.snapshot);
+                Player me = after.getPlayerByUuid(hook.playerUuid);
+                long seed = 104729L * (rows.size() + 1) + index;
+                if (!search.applyOn(after, me, hook.decision.candidates().get(index).id(), type, seed)) {
+                    continue;
+                }
+                float[] observation = observationBuilder.build(after, me);
+                double sum = 0;
+                for (int world = 0; world < k; world++) {
+                    sum += playOut(new MarsGame(after), hook.playerUuid, seed + world);
+                }
+                rows.add(new Row(type.name(), hook.decision.candidates().get(index).id(), observation, sum / k));
+            }
+            captured++;
+        }
+        if (out.getParent() != null) {
+            Files.createDirectories(out.getParent());
+        }
+        new ObjectMapper().writeValue(out.toFile(), rows);
+        double meanMargin = rows.stream().mapToDouble(Row::margin).average().orElse(0);
+        Report report = new Report(captured, rows.size(), meanMargin, out.toString());
+        System.out.printf("[RELABELQ] %s: %d states, %d candidate rows, mean margin %+.2f%n",
+                type, report.positions(), report.rows(), report.meanMargin());
+        return report;
+    }
+
+    private double playOut(MarsGame sim, String uuid, long seed) {
+        com.terraforming.ares.services.agent.Determinizer.shuffle(sim, uuid, seed);
+        DecisionProbe.Hook previous = DecisionProbe.set(null);
+        try {
+            simulation.processSimulation(sim);
+        } finally {
+            DecisionProbe.set(previous);
+        }
+        Player me = sim.getPlayerByUuid(uuid);
+        Player other = sim.getPlayerUuidToPlayer().values().stream()
+                .filter(p -> !p.getUuid().equals(uuid)).findFirst().orElseThrow();
+        return winPointsService.countWinPoints(me, sim) - winPointsService.countWinPoints(other, sim);
+    }
+
+    private static final class StopPlayout extends RuntimeException {
+        StopPlayout() {
+            super(null, null, false, false);
+        }
+    }
+
+    private MarsGame newGame() {
+        return gameService.createNewSimulation(GameParameters.builder()
+                .playerNames(new ArrayList<>(List.of("A", "B")))
+                .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT))
+                .mulligan(true)
+                .expansion(com.terraforming.ares.model.Expansion.BASE)
+                .expansion(com.terraforming.ares.model.Expansion.DISCOVERY)
+                .expansion(com.terraforming.ares.model.Expansion.BUFFED_CORPORATION)
+                .dummyHand(true).build());
+    }
+}

@@ -61,6 +61,10 @@ def main():
     parser.add_argument("--min-type-rows", type=int, default=1000,
                         help="do not judge a rare type: its outcome mean is noise (the known-good champion corpora "
                              "were rejected by COLLECT_INCOME alone, a few hundred rows)")
+    parser.add_argument("--min-close-ratio", type=float, default=0.5,
+                        help="with --base, reject when the close-game share is below this fraction of the base's; "
+                             "the base must be the SAME player/config, because the champion and the loop have "
+                             "different natural dispersions")
     parser.add_argument("--json-out", default="")
     args = parser.parse_args()
 
@@ -82,7 +86,16 @@ def main():
 
     comparison = {}
     if args.base:
-        _, base = stats(args.base)
+        base_manifest, base = stats(args.base)
+        base_rows = sum(v["rows"] for v in base.values())
+        base_close = (sum(v["closeShare"] * v["rows"] for v in base.values()) / base_rows) if base_rows else 0.0
+        # Relative dispersion, not an absolute threshold: a corpus is judged against a base of the SAME player and
+        # config. The champion corpora (league1/3) have a close share of 0.08-0.10 and work in their config; the loop's
+        # working corpus cycle3 has 0.26. loop4 (0.048) is much closer to the rejected mirror (0.001) than to cycle3,
+        # and an absolute threshold passed it because it was calibrated across two different configs.
+        if base_close > 0 and close < args.min_close_ratio * base_close:
+            flags.append(f"close-game share {close:.3f} < {args.min_close_ratio:.2f} x base {base_close:.3f} "
+                         f"(the corpus is lopsided relative to its own base)")
         for name, value in sorted(per.items()):
             if value["rows"] < args.min_type_rows:
                 continue

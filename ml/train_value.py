@@ -535,7 +535,7 @@ def cap_per_game(games, k, rng):
 
 
 def load_pool(data_dirs, rows_per_game, rng, val_fraction, keep_round=False, drop_columns=None,
-              include_afterstates=False, score_columns=None):
+              include_afterstates=False, score_columns=None, seat_filter=-1):
     """Reads every decision type, de-duplicates states, caps the rows of a game, splits by game.
 
     The value model sees only the observation, so the candidate layout (and with it the per-type schema hash) is
@@ -612,6 +612,8 @@ def load_pool(data_dirs, rows_per_game, rng, val_fraction, keep_round=False, dro
         picked = cap_per_game(game, rows_per_game, rng)
     else:
         picked = np.arange(len(obs))
+    if seat_filter is not None and seat_filter >= 0:
+        picked = picked[seat[picked] == seat_filter]
     obs, outcome, margin, game, context, round_no, step, seat = (obs[picked], outcome[picked], margin[picked],
                                                                  game[picked], context[picked], round_no[picked],
                                                                  step[picked], seat[picked])
@@ -640,7 +642,7 @@ def load_pool(data_dirs, rows_per_game, rng, val_fraction, keep_round=False, dro
 
 
 def load_packed(directory, rows_per_game, rng, val_fraction, drop_columns=None, score_columns=None,
-                include_afterstates=False, with_breakdown=False, games_limit=0):
+                include_afterstates=False, with_breakdown=False, games_limit=0, seat_filter=-1):
     """The same pool as load_pool, read from a pack (ml/pack_dataset.py) instead of the raw chunks.
 
     Two costs dominated every earlier run and both are gone here: the raw files are 78% candidate blocks, which a value
@@ -696,6 +698,10 @@ def load_packed(directory, rows_per_game, rng, val_fraction, drop_columns=None, 
     label = {field: np.concatenate(values) for field, values in collected.items()}
     keep = np.concatenate(keeps)
     index = np.flatnonzero(keep)  # global row numbers that survive de-duplication
+    if seat_filter is not None and seat_filter >= 0:
+        # One seat only: the player under training. The opponent's rows carry the opponent's continuation, and mixing
+        # them shifts the label (measured 28/11 on the lineage corpus: -12 points).
+        index = index[label["seat"][index] == seat_filter]
     if games_limit:
         # A deterministic, NESTED subset: the first `games_limit` game ids in ascending order, so the 1 000-game run is a
         # strict subset of the 5 000-game run and the only thing that changes between the two volumes is the volume.
@@ -819,6 +825,10 @@ def main():
     parser.add_argument("--games-limit", type=int, default=0,
                         help="keep only the first N game ids (ascending), a NESTED subset: the 1 000-game run is a strict "
                              "subset of the 5 000-game run, so the only variable between two volumes is the volume")
+    parser.add_argument("--seat", type=int, default=-1,
+                        help="keep only the rows of one seat (-1 = both). A league corpus records both players; the "
+                             "critic of the player under training must be read from the player's own seat only, or the "
+                             "label mixes two continuations (measured 28/11: the mixed lineage corpus cost 12 points)")
     parser.add_argument("--val-fraction", type=float, default=0.1)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--stats", choices=("random", "head"), default="random",
@@ -973,7 +983,7 @@ def main():
                            drop_columns=drop, score_columns=score_columns,
                            include_afterstates=args.include_afterstates,
                            with_breakdown=args.target == "myscore",
-                           games_limit=args.games_limit)
+                           games_limit=args.games_limit, seat_filter=args.seat)
         print(f"  packed pool: {len(pool['obs'])} rows of {pool['totalRows']} packed, "
               f"{pool['obsSize']} observation features", flush=True)
         megabytes = len(pool["obs"]) * pool["obsSize"] * 2 / 2 ** 20
@@ -986,7 +996,8 @@ def main():
             print(f"  pool stays on disk ({megabytes:.0f} MB): every epoch gathers from the pack", flush=True)
     else:
         pool = load_pool(args.data, args.rows_per_game, rng, args.val_fraction, keep_round=True, drop_columns=drop,
-                         include_afterstates=args.include_afterstates, score_columns=score_columns)
+                         include_afterstates=args.include_afterstates, score_columns=score_columns,
+                         seat_filter=args.seat)
     split = pool["validation"]
     row_keep = None
     if getattr(args, "balance_outcome", False):

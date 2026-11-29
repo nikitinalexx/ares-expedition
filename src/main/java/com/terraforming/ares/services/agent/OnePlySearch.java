@@ -85,6 +85,13 @@ public class OnePlySearch {
     private final com.terraforming.ares.services.ai.helpers.AiCardActionHelper actionHelper;
     private final List<MlpValueModel> models;
     /**
+     * {@code -Dares.agent.valueModel2=DIR[,DIR]}: the critic of the STRONG seat
+     * ({@link com.terraforming.ares.model.PlayerDifficulty#AGENT_V2}), so one match can put P_n on the ordinary seat and
+     * P_n+1 on the strong one - the head-to-head the ladder needs, and the way a past checkpoint becomes an opponent.
+     * Empty = both seats use {@link #models}, which is the old behaviour.
+     */
+    private final List<MlpValueModel> models2;
+    /**
      * A separate critic for the phase pick, {@code -Dares.agent.valueModel.phase=DIR}. Entering a phase is a different
      * question from building a card: the afterstate is the START of a phase, whose distribution is not the distribution of
      * ordinary decision states. One net for both questions averages two different answers.
@@ -166,6 +173,11 @@ public class OnePlySearch {
     private final int treeTurnBreadth;
     /** {@code -Dares.agent.search.tree.budget=N} is shared: iterations per decision for the line tree too. */
     private final int treeTurnBudget;
+    /**
+     * {@code -Dares.agent.search.tree.seat=AGENT_V2}: the tree runs on one seat only, so a mirror can compare the 1-ply
+     * search against the tree in the same match (same value, same opponent). Empty = every seat.
+     */
+    private static final String TREE_SEAT = System.getProperty("ares.agent.search.tree.seat", "").trim();
     /**
      * {@code -Dares.agent.search.junkMargin=<milli-logit>}: how close to the stop baseline a removal must be to count as
      * "free". A value function needs a small band (10 = 0.01 of V); a playout is a sampled comparison and needs a wider one,
@@ -426,6 +438,7 @@ public class OnePlySearch {
                 Float.parseFloat(System.getProperty("ares.agent.search.junkMargin", "0"));
         if (!mode.equals("oneply") || spec.isEmpty()) {
             this.models = List.of();
+            this.models2 = List.of();
             this.phaseModels = List.of();
             this.mulliganModels = List.of();
             this.typeModels = java.util.Map.of();
@@ -496,6 +509,8 @@ public class OnePlySearch {
         this.projectBuilds = configuredProjectBuilds;
         this.horizonStop = configuredHorizonStop;
         this.models = loadNets(spec);
+        String spec2 = System.getProperty("ares.agent.valueModel2", "").trim();
+        this.models2 = spec2.isEmpty() ? List.of() : loadNets(spec2);
         String phaseSpec = System.getProperty("ares.agent.valueModel.phase", "").trim();
         this.phaseModels = phaseSpec.isEmpty() ? List.of() : loadNets(phaseSpec);
         String mulliganSpec = System.getProperty("ares.agent.valueModel.mulligan", "").trim();
@@ -510,7 +525,7 @@ public class OnePlySearch {
          * the phase critic already showed that a dedicated net can take a menu over.
          */
         this.typeModels = parseTypeNets(System.getProperty("ares.agent.valueModel.types", "").trim());
-        if (models.isEmpty()) {
+        if (models.isEmpty() && models2.isEmpty()) {
             throw new IllegalStateException("ares.agent.valueModel has no directory: " + spec);
         }
         log.info("one-ply search: value model {}, types {}, observation hash {}",
@@ -536,6 +551,23 @@ public class OnePlySearch {
     private List<MlpValueModel> nets() {
         List<MlpValueModel> nets = currentNets.get();
         return nets == null ? models : nets;
+    }
+
+    /**
+     * The nets of the seat that is deciding. The strong seat may carry its own critic, which is what turns a mirror into a
+     * head-to-head between two players; every other seat keeps the ordinary set.
+     */
+    private List<MlpValueModel> netsFor(Player player) {
+        if (models2.isEmpty() || player == null || player.getDifficulty() == null
+                || !player.getDifficulty().isStrongAgent()) {
+            return models;
+        }
+        return models2;
+    }
+
+    private boolean treeAllowed(Player player) {
+        return TREE_SEAT.isEmpty() || (player.getDifficulty() != null
+                && TREE_SEAT.equalsIgnoreCase(player.getDifficulty().name()));
     }
 
     /**
@@ -932,13 +964,13 @@ public class OnePlySearch {
     }
 
     public int choose(Decision decision, MarsGame game, Player player) {
-        if (models.isEmpty() || !types.contains(decision.type()) || busy.get()) {
+        if ((models.isEmpty() && models2.isEmpty()) || !types.contains(decision.type()) || busy.get()) {
             return -1;
         }
         busy.set(Boolean.TRUE);
         ANY_BUSY.set(true);
         strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
-        List<MlpValueModel> netsForThis = models;
+        List<MlpValueModel> netsForThis = netsFor(player);
         if (decision.type() == DecisionType.PICK_PHASE && !phaseModels.isEmpty()) {
             netsForThis = phaseModels;
         } else if (decision.type() == DecisionType.MULLIGAN && !mulliganModels.isEmpty()) {
@@ -983,7 +1015,7 @@ public class OnePlySearch {
         }
         busy.set(Boolean.TRUE);
         strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
-        currentNets.set(models);
+        currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
             Card card = cardService.getCard(cardId);
@@ -1094,7 +1126,7 @@ public class OnePlySearch {
         }
         busy.set(Boolean.TRUE);
         strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
-        currentNets.set(models);
+        currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
             int best = -1;
@@ -1162,7 +1194,7 @@ public class OnePlySearch {
         }
         busy.set(Boolean.TRUE);
         strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
-        currentNets.set(models);
+        currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
             int best = -1;
@@ -1210,7 +1242,7 @@ public class OnePlySearch {
         }
         busy.set(Boolean.TRUE);
         strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
-        currentNets.set(models);
+        currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
             int best = -1;
@@ -1245,7 +1277,7 @@ public class OnePlySearch {
     }
 
     private int search(Decision decision, MarsGame game, Player player) {
-        if (treeTypes.contains(decision.type())) {
+        if (treeTypes.contains(decision.type()) && treeAllowed(player)) {
             // `tree.turn=true` is the LINE tree over several of our decisions; without it the FLAT PUCT (`treeChoice`) is the
             // tree. Before 23/11 the whole block required `tree.turn`, so `-Dares.agent.search.tree=TYPE` alone was a no-op and
             // the 71.65% "tree" run could not have used the flat tree it claimed to test (ledger row 96).
@@ -1514,8 +1546,11 @@ public class OnePlySearch {
         }
         // The ranking is a policy-improvement target: the trainer can distil the whole ordering (all candidates) instead
         // of only the card that was taken. Recorded by DecisionLogs when it writes this decision's row.
-        if (!models.isEmpty() && (decision.type() == DecisionType.BUILD_CARD
-                || decision.type() == DecisionType.DRAFT_CARDS)) {
+        // Every scored menu is published for the guided exploration: writing only BUILD_CARD and DRAFT_CARDS silently
+        // turned `explore.guided` into a uniform draw on exactly the types the coverage gap names (BLUE_INPUT,
+        // PERFORM_BLUE_ACTION, BUILD_INPUT), i.e. it injected the "random stop / random target" defect the loop exists
+        // to remove (reviewer, 27/11).
+        if (!models.isEmpty()) {
             SearchScores.put(decision, scores.clone());
         }
         return best;
@@ -1599,8 +1634,8 @@ public class OnePlySearch {
     }
 
     /** Applies one candidate's effect to a copy. Divided out of {@link #score} so the batch path can reuse it. */
-    /** Package-private so the decision-semantics test can compare it with the engine's own processor. */
-    boolean applyOn(MarsGame copy, Player me, int id, DecisionType type, long seed) {
+    /** Public for the counterfactual tools (`selfplay`): the same application the search uses to score a candidate. */
+    public boolean applyOn(MarsGame copy, Player me, int id, DecisionType type, long seed) {
         Card candidate = type == DecisionType.STANDARD_ACTION ? null : cardService.getCard(id);
         if (type == DecisionType.STANDARD_ACTION) {
             switch (id) {

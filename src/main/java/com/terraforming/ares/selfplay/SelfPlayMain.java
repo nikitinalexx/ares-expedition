@@ -162,6 +162,10 @@ public final class SelfPlayMain {
                     return macroAudit(context, arguments);
                 case "rollouttest":
                     return rolloutTest(context, arguments);
+                case "relabel":
+                    return relabel(context, arguments);
+                case "relabelq":
+                    return relabelQ(context, arguments);
                 case "phasedist":
                     return phaseDist(context, arguments);
                 case "cardaudit":
@@ -272,6 +276,27 @@ public final class SelfPlayMain {
                 Integer.parseInt(a.getOrDefault("games", "24")),
                 com.terraforming.ares.services.agent.DecisionType.valueOf(a.getOrDefault("type", "BUILD_CARD")));
         return report.positions() == 0 ? 1 : 0;
+    }
+
+    private static int relabel(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        RelabelGreedy.Report report = context.getBean(RelabelGreedy.class).run(
+                Path.of(required(a, "out")),
+                Integer.parseInt(a.getOrDefault("positions", "2000")),
+                com.terraforming.ares.services.agent.DecisionType.valueOf(a.getOrDefault("type", "BUILD_CARD")),
+                Double.parseDouble(a.getOrDefault("rate", "1.0")),
+                Integer.parseInt(a.getOrDefault("worlds", "2")),
+                Integer.parseInt(a.getOrDefault("threads", "8")));
+        return report.positions() == 0 ? 1 : 0;
+    }
+
+    private static int relabelQ(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        RelabelQ.Report report = context.getBean(RelabelQ.class).run(
+                Path.of(required(a, "out")),
+                Integer.parseInt(a.getOrDefault("positions", "500")),
+                com.terraforming.ares.services.agent.DecisionType.valueOf(a.getOrDefault("type", "BUILD_CARD")),
+                Integer.parseInt(a.getOrDefault("candidates", "4")),
+                Integer.parseInt(a.getOrDefault("worlds", "2")));
+        return report.rows() == 0 ? 1 : 0;
     }
 
     /**
