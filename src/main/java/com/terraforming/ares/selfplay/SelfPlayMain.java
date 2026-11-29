@@ -321,7 +321,8 @@ public final class SelfPlayMain {
                 Path.of(required(a, "out")),
                 Integer.parseInt(a.getOrDefault("states", "200")),
                 Integer.parseInt(a.getOrDefault("worlds", "4")),
-                Integer.parseInt(a.getOrDefault("games", "200")));
+                Integer.parseInt(a.getOrDefault("games", "200")),
+                Integer.parseInt(a.getOrDefault("perGame", "5")));
         System.out.println("[PHASEGAP] " + new ObjectMapper().writeValueAsString(report));
         return report.states() == 0 ? 1 : 0;
     }

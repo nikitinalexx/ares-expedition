@@ -52,7 +52,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class PhaseGap {
 
-    public record Row(int turn, String seat, int onePlyId, int treeId, double gap, double control) {
+    public record Row(int game, int turn, String seat, int onePlyId, int treeId, double gap, double control) {
     }
 
     public record Report(int states, int games, double divergence, double meanGap, double meanControl,
@@ -83,7 +83,7 @@ public class PhaseGap {
     private final AiCardBuildParamsService buildParamsService;
     private final AiCardActionHelper actionHelper;
 
-    public Report run(Path out, int statesWanted, int worlds, int maxGames) throws Exception {
+    public Report run(Path out, int statesWanted, int worlds, int maxGames, int maxPerGame) throws Exception {
         if (Long.parseLong(System.getProperty("ares.agent.search.seed", "0")) == 0) {
             throw new IllegalStateException("phasegap needs -Dares.agent.search.seed: without it the allocation "
                     + "worlds are not reproducible and the evaluation cannot be shown disjoint from them");
@@ -115,12 +115,15 @@ public class PhaseGap {
         int games = 0;
         while (rows.size() < statesWanted && games < maxGames) {
             games++;
+            final int gameIndex = games;
+            final int[] perGame = {0};
             MarsGame game = newGame();
             DecisionProbe.Hook hook = new DecisionProbe.Hook() {
                 @Override
                 public int beforeChoice(Decision decision, MarsGame current, Player player) {
-                    if (agent.inSearch() || IN_EVAL.get() || decision.type() != DecisionType.PICK_PHASE
-                            || decision.candidates().size() < 3 || rows.size() >= statesWanted) {
+                    if (agent.inSearch() || IN_EVAL.get()
+                            || !shouldCapture(decision.type(), decision.candidates().size(), rows.size(),
+                                    statesWanted, perGame[0], maxPerGame)) {
                         return -1;
                     }
                     String key = current.getTurns() + ":" + player.getUuid() + ":"
@@ -144,10 +147,7 @@ public class PhaseGap {
                         for (int k = 0; k < worlds; k++) {
                             long seed = OnePlySearch.evaluationSeed(EVAL_BASE,
                                     OnePlySearch.SEED_SALT_EVAL ^ k, current, player, decision);
-                            if (seed >= allocation && seed < allocation + TREE_BUDGET) {
-                                throw new IllegalStateException("the evaluation world overlaps the allocation stream; "
-                                        + "refusing a self-confirming gap");
-                            }
+                            requireDisjoint(seed, allocation, TREE_BUDGET);
                             MarsGame copy = new MarsGame(current);
                             Player me = copy.getPlayerByUuid(player.getUuid());
                             double vOne = onePly.evaluateCandidate(new MarsGame(copy), me, onePlyId,
@@ -164,8 +164,9 @@ public class PhaseGap {
                             used++;
                         }
                         if (used > 0) {
-                            rows.add(new Row(current.getTurns(), player.getUuid(), onePlyId, treeId,
+                            rows.add(new Row(gameIndex, current.getTurns(), player.getUuid(), onePlyId, treeId,
                                     gapSum / used, controlSum / used));
+                            perGame[0]++;
                         }
                     } finally {
                         IN_EVAL.set(false);
@@ -188,6 +189,22 @@ public class PhaseGap {
             Files.createDirectories(out.getParent());
         }
         new ObjectMapper().writeValue(out.toFile(), rows);
+        Report report = summarize(rows, games, out);
+        System.out.printf(java.util.Locale.ROOT,
+                "[PHASEGAP] %d states in %d games: picks differ %.1f %%; gap(tree - 1-ply) %+.3f (sd %.3f, se %.3f); "
+                        + "same-pick control %+.3f%n",
+                report.states(), report.games(), 100 * report.divergence(), report.meanGap(), report.sdGap(),
+                report.seGap(), report.meanControl());
+        return report;
+    }
+
+    /** The capture gate of the run: only real phase menus, never more than the per-game cap or the total. */
+    static boolean shouldCapture(DecisionType type, int candidates, int rows, int wanted, int perGame, int maxPerGame) {
+        return type == DecisionType.PICK_PHASE && candidates >= 3 && rows < wanted && perGame < maxPerGame;
+    }
+
+    /** The acceptance arithmetic, separated so it is testable without a game. */
+    static Report summarize(List<Row> rows, int games, Path out) {
         int n = rows.size();
         double divergence = n == 0 ? 0 : rows.stream().filter(r -> r.onePlyId() != r.treeId()).count() / (double) n;
         double meanGap = rows.stream().mapToDouble(Row::gap).average().orElse(0);
@@ -195,12 +212,18 @@ public class PhaseGap {
         double sd = n < 2 ? 0 : Math.sqrt(rows.stream().mapToDouble(r -> (r.gap() - meanGap) * (r.gap() - meanGap))
                 .sum() / (n - 1));
         double se = n == 0 ? 0 : sd / Math.sqrt(n);
-        Report report = new Report(n, games, divergence, meanGap, meanControl, sd, se, out.toString());
-        System.out.printf(java.util.Locale.ROOT,
-                "[PHASEGAP] %d states in %d games: picks differ %.1f %%; gap(tree - 1-ply) %+.3f (sd %.3f, se %.3f); "
-                        + "same-pick control %+.3f%n",
-                n, games, 100 * divergence, meanGap, sd, se, meanControl);
-        return report;
+        return new Report(n, games, divergence, meanGap, meanControl, sd, se, out.toString());
+    }
+
+    /**
+     * A self-confirming gap is the failure mode this tool exists to avoid: the evaluation world must not be one of the
+     * worlds the pick was selected on.
+     */
+    static void requireDisjoint(long evaluationSeed, long allocationSeed, int budget) {
+        if (evaluationSeed >= allocationSeed && evaluationSeed < allocationSeed + budget) {
+            throw new IllegalStateException("the evaluation world overlaps the allocation stream; refusing a "
+                    + "self-confirming gap");
+        }
     }
 
     private static String ids(Decision decision) {
