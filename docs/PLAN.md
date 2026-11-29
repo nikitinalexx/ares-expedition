@@ -1041,3 +1041,15 @@ ruler. A negative or a hoarding result is a dossier for the critic (METHOD 28), 
 3 unmasked + 3 masked seeds on the same pack/recipe; per-type spread, card ordering, decay to the sell floor, the
 10 000-game player in the deployment config, plus `symmetric=false`. **E-B** only if (i)-(iii) pass and the symmetric-off
 player hoards. The owner's directive (V sees the hand) stands; the mask is not the only suspect.
+
+**Phase-1 forced-pick gate: CLOSED (METHOD 28 final).** The v2 fork meets the pre-declared rule: mean -1.34 <= 0, CI upper
++0.22 < +2; the gate is not a +2 lever. It is not "no effect" (a 2.85-point loss is compatible) and not "phase 1 is bad".
+Scope: the forced pick, in a mirror, with the deployed hand-blind continuation. The specialist, a forced build, a
+hand-visible phase value and another opponent are **not tested**. v1's -2.98 is invalid and must not be quoted; E0's
++4.41 is a selected cell. Residual instrument fixes before reuse: the build-extra branch misreads `priceLimit=12`; the
+`Force.afterChoice` lacks the `inSearch` guard and the build-state/discount check; the conversion is world-0 only.
+
+**Next: the hand-visible value first.** Stage 0 (in progress): the pack hand block is honest (L300), the teacher signal
+per card on `rand20k` and the separate safety arm remain. Then E-A (3 unmasked + 3 masked, same pack; the sell-floor
+decay, the per-type spread, the 10 000-game player, `symmetric=false`). The phase-3 fork (`--require activatable`) comes
+after the hand-visible phase value; phase 5 after that, with our own expected-value-over-cards mechanism.
