@@ -20,8 +20,13 @@ import org.springframework.stereotype.Component;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Per-action counterfactual labels: for ONE state, every candidate is applied to a copy, its AFTERSTATE is recorded, and
@@ -33,7 +38,9 @@ import java.util.Random;
  * The quantity the search consumes is V(afterstate) per candidate - that is Q(s, a) for a deterministic engine. This
  * tool writes exactly that slice. The world is shared across the arms (same seeds) per METHOD 26.
  * <p>
- * Usage: {@code --mode relabelq --out FILE.json --positions N --type BUILD_CARD --candidates 4 --worlds 2}.
+ * Usage: {@code --mode relabelq --out FILE.json --positions N --type BUILD_CARD --candidates 4 --worlds 2 --threads 8}.
+ * The playouts are the cost (a search-enabled game each); the states are captured sequentially because the decision
+ * probe is per-thread, and the arms are evaluated in parallel across states, never within one state's world.
  */
 @Component
 @RequiredArgsConstructor
@@ -87,14 +94,20 @@ public class RelabelQ {
         }
     }
 
+    /** One captured state, with the index the paired labels are grouped by. */
+    private record Snapshot(int index, MarsGame game, Decision decision, String playerUuid) {
+    }
+
     public Report run(Path out, int positions, DecisionType type, int maxCandidates, int worlds) throws Exception {
-        List<Row> rows = new ArrayList<>();
-        int captured = 0;
-        int failures = 0;
+        return run(out, positions, type, maxCandidates, worlds, 1);
+    }
+
+    public Report run(Path out, int positions, DecisionType type, int maxCandidates, int worlds, int threads)
+            throws Exception {
+        List<Snapshot> states = new ArrayList<>();
         int attempts = 0;
         int guard = Math.max(1, positions) * 10;
-        int k = Math.max(1, worlds);
-        while (captured < positions && attempts < guard) {
+        while (states.size() < positions && attempts < guard) {
             attempts++;
             Capture hook = new Capture(type, attempts, search::isBusy);
             MarsGame game = newGame();
@@ -113,50 +126,69 @@ public class RelabelQ {
             if (hook.snapshot == null) {
                 continue;
             }
-            int candidates = Math.min(Math.max(1, maxCandidates), hook.decision.candidates().size());
-            // METHOD 26: every candidate of ONE state is played in the SAME world. The seed belongs to the state, not
-            // to the candidate index.
-            long stateSeed = 104729L * (captured + 1L);
-            for (int index = 0; index < candidates; index++) {
-                MarsGame after = new MarsGame(hook.snapshot);
-                Player me = after.getPlayerByUuid(hook.playerUuid);
-                long seed = stateSeed;
-                int candidateId = hook.decision.candidates().get(index).id();
-                boolean applied;
-                // The menu's stop arm ("build/sell/discard nothing") is the CURRENT state played out, not an engine call:
-                // it has no card, so applyOn throws on it. The live judge handles it the same way (OnePlySearch: the stop
-                // is `applied = true`). Without this the stop arm of every BUILD_CARD menu had no label at all.
-                try {
-                    applied = applyCandidate(after, me, candidateId, type, seed);
-                } catch (RuntimeException e) {
-                    // One inapplicable candidate must not kill the whole capture: report it, skip it, keep the rest of
-                    // the state's pair (METHOD 26 needs the remaining arms).
-                    if (failures++ < 5) {
-                        System.out.printf("[RELABELQ] skip %s id %d: %s%n", type, candidateId, e);
-                    }
-                    continue;
-                }
-                if (!applied) {
-                    continue;
-                }
-                float[] observation = observationBuilder.build(after, me);
-                double sum = 0;
-                for (int world = 0; world < k; world++) {
-                    sum += playOut(new MarsGame(after), hook.playerUuid, stateSeed + world);
-                }
-                rows.add(new Row(captured, type.name(), candidateId, observation, sum / k));
-            }
-            captured++;
+            states.add(new Snapshot(states.size(), hook.snapshot, hook.decision, hook.playerUuid));
         }
+        int k = Math.max(1, worlds);
+        List<Row> rows = java.util.Collections.synchronizedList(new ArrayList<>());
+        AtomicInteger failures = new AtomicInteger();
+        int workers = Math.max(1, Math.min(threads, Math.max(1, states.size())));
+        try (ExecutorService pool = Executors.newFixedThreadPool(workers)) {
+            List<Future<?>> pending = new ArrayList<>();
+            for (Snapshot state : states) {
+                pending.add(pool.submit(() -> fork(state, type, maxCandidates, k, rows, failures)));
+            }
+            for (Future<?> future : pending) {
+                future.get();
+            }
+        }
+        List<Row> ordered = new ArrayList<>(rows);
+        ordered.sort(Comparator.comparingInt(Row::state).thenComparingInt(Row::candidate));
         if (out.getParent() != null) {
             Files.createDirectories(out.getParent());
         }
-        new ObjectMapper().writeValue(out.toFile(), rows);
-        double meanMargin = rows.stream().mapToDouble(Row::margin).average().orElse(0);
-        Report report = new Report(captured, rows.size(), meanMargin, out.toString());
+        new ObjectMapper().writeValue(out.toFile(), ordered);
+        double meanMargin = ordered.stream().mapToDouble(Row::margin).average().orElse(0);
+        Report report = new Report(states.size(), ordered.size(), meanMargin, out.toString());
         System.out.printf("[RELABELQ] %s: %d states, %d candidate rows, mean margin %+.2f%n",
                 type, report.positions(), report.rows(), report.meanMargin());
         return report;
+    }
+
+    /** Plays every arm of ONE state: same world (same seeds), the state's own stream for each candidate. */
+    private void fork(Snapshot state, DecisionType type, int maxCandidates, int k, List<Row> rows,
+                      AtomicInteger failures) {
+        int candidates = Math.min(Math.max(1, maxCandidates), state.decision.candidates().size());
+        // METHOD 26: every candidate of ONE state is played in the SAME world. The seed belongs to the state, not to
+        // the candidate index.
+        long stateSeed = 104729L * (state.index + 1L);
+        for (int index = 0; index < candidates; index++) {
+            MarsGame after = new MarsGame(state.game);
+            Player me = after.getPlayerByUuid(state.playerUuid);
+            int candidateId = state.decision.candidates().get(index).id();
+            boolean applied;
+            // The menu's stop arm ("build/sell/discard nothing") is the CURRENT state played out, not an engine call: it
+            // has no card, so applyOn throws on it. The live judge handles it the same way (OnePlySearch: the stop is
+            // `applied = true`). Without this the stop arm of every BUILD_CARD menu had no label at all.
+            try {
+                applied = applyCandidate(after, me, candidateId, type, stateSeed);
+            } catch (RuntimeException e) {
+                // One inapplicable candidate must not kill the whole capture: report it, skip it, keep the rest of the
+                // state's pair (METHOD 26 needs the remaining arms).
+                if (failures.incrementAndGet() <= 5) {
+                    System.out.printf("[RELABELQ] skip %s id %d: %s%n", type, candidateId, e);
+                }
+                continue;
+            }
+            if (!applied) {
+                continue;
+            }
+            float[] observation = observationBuilder.build(after, me);
+            double sum = 0;
+            for (int world = 0; world < k; world++) {
+                sum += playOut(new MarsGame(after), state.playerUuid, stateSeed + world);
+            }
+            rows.add(new Row(state.index, type.name(), candidateId, observation, sum / k));
+        }
     }
 
     private static final long PLAYOUT_SALT = 0x51EEDC0FFEEL;

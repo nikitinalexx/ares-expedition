@@ -305,7 +305,8 @@ public final class SelfPlayMain {
                 Integer.parseInt(a.getOrDefault("positions", "500")),
                 com.terraforming.ares.services.agent.DecisionType.valueOf(a.getOrDefault("type", "BUILD_CARD")),
                 Integer.parseInt(a.getOrDefault("candidates", "4")),
-                Integer.parseInt(a.getOrDefault("worlds", "2")));
+                Integer.parseInt(a.getOrDefault("worlds", "2")),
+                Integer.parseInt(a.getOrDefault("threads", "1")));
         return report.rows() == 0 ? 1 : 0;
     }
 
