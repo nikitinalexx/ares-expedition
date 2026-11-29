@@ -884,3 +884,34 @@ goal is the league/growth ruler, not another menu: frozen past selves, a held-ou
 a style table and coverage gates (the 29/11 goal block). The concrete league plan - roster, blocks, seeds, matrix,
 acceptance, cost - is written and sent to the critic before any run (METHOD 27). The alternative, if the owner prefers
 one more local line, is the BUILD_CARD V-leaf gap with `pairs`; it does not need the league and can run first.
+
+### 29/11 - the phase-style gap: a gated build specialist, not a forced preference (for review before any run)
+
+The owner's observation, measured: NETWORK picks **35 / 39 / 4 / 2 / 21 %** (phases 1-2 = 74 %, phase 3 = 4 %), our
+product player **12 / 28 / 34 / 10 / 16**; the champion 9.2 / 30.8 / 38.4 / 5.6 / 15.9 (L54, L292). Our player is the
+activation player; NETWORK is the build/card-throughput player. The gap is real.
+
+**Already closed - do not repeat:**
+- a forced phase-1/2 preference in the corpus (2 000 games, rate 0.5) gave **10.9 % vs NETWORK** (L114): the preference
+  makes games played by a player that does not know the plan, and imitating them teaches the plan's incompetence;
+- a forced plan at rate 1.0 gave 44.25 % with an oscillating corpus (L20, L33); forcing phase 3 gave -7.2 vs SMART
+  (L134). A plan is judged by a **specialist trained for it**, not by a player forced to pick it (METHOD 1/4);
+- the phase mix alone is not a degeneracy signal (L37); the named target is the **combination**: the agent's clock with
+  NETWORK's income channels (L54).
+
+**The plan (one variable at a time).**
+1. **Diagnose, no training.** At every PICK_PHASE, count the opportunity (phase 1 legal, a green card buildable, a
+   paying upgrade) and the conversion (when phase 1 is picked, is a green card built; the score breakdown of those
+   games). The question: is the gap a **menu** (no green cards) or a **choice** (cards present, phase 3 picked)?
+2. **The gate.** A legal player rule `phase1MinGreen`: phase 1 is selected only when a green card is buildable or the
+   upgrade pays. Test it on ONE seat, 2 000 games vs the base, with the phase mix and the phase-1 conversion. A gated
+   specialist is a specialist; a blind preference is the closed route.
+3. **If the gate is not worse and improves the phase-1 cell:** generate a corpus with the gated style (coherent per
+   game), train the value on the game outcomes (V3' recipe), and distil the **search's** decisions into the policy (not
+   the forced picks - METHOD 17). Audit the phase mix; the new player at play time has **no nudge**.
+4. **League.** The specialist enters the roster; the gate/league chooses the style per game; cross-play matrix,
+   held-out, exploiters (the 29/11 goal block).
+
+**Acceptance.** The gated player is non-inferior overall; the phase-1 conditional win rate and the build conversion
+improve; the new player's phase-1 share rises without degeneracy; a head-to-head vs the base at 4 000 with a CI, then
+the league table. A negative is a dossier for the critic (METHOD 28), not a closure.
