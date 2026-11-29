@@ -1,0 +1,59 @@
+# Night 29-30/11 — the owner is away for ~10 hours; do not stop
+
+This file is the agenda. The owner asked for continuous work with reminders. A background heartbeat timer resumes the
+session every ~40 minutes; on each resume: **re-arm the next timer first**, then do the next item, then commit.
+
+## Where the line stands (read the ledger rows below before acting)
+
+- 325-326: the two benchmarks - NETWORK_V2 sees the cards (268 hand flags), the old NETWORK only counts; AiCentral is
+  1.3-1.55x the sell floor late.
+- 327-328: the gate null is uninformative at the margin (the +2 acceptance sat at the MDE); the +0.96 card signal survives
+  MC/hand/score/build controls (0.95-0.96 retained).
+- 329-332: RelabelQ paired worlds (state seed, scoped RNG); the representation review acted on: plan codes are a generator
+  label (zero in every pack, gated by a test + the pack audit), green/red identity struck, the resource list complete.
+- 333-340: the offline instruments (value_oracle 2e-7, pair_check, train_pairs, action_coverage plan gate); the capped menu
+  no longer labels the lowest card ids; the stop arm always has a label.
+- 341-346: paired labels: 120/200-state samples; the terminal margin has **no power at K=3** (F 0.958, true between-arm SD
+  <= 4.5); the value's 0.568 is ~23 % of the 0.80 ceiling (Spearman-Brown), i.e. weak skill, not "not skill".
+- 347-351: the value is an **aggregate reader** (context R2 0.614 alone, drop 0.205); the identity bits are masked in the
+  product (268/268 zero weight rows) and unmasked in the gate values; "0.000 marginal" is NOT a reading.
+- 352-353: the worst-calibrated region is the **empty table** (R2 0.303, AUC 0.789 against 0.861/0.976 dense), and its
+  ceiling is **0.67** (within-state deck variance 273 vs 76 late) - the game's future, not only the value.
+
+## The open item: the early fork (running)
+
+`C:/ares/tmp/pairs_early300_k4.json` - 300 early states (turn <= 6, empty table), 4 arms, K=4 worlds.
+
+On completion:
+1. `py -3 ml/pair_check.py --rows C:/ares/tmp/pairs_early300_k4.json --model C:/ares/runs/value/gate_off_s1`
+   (it prints the weighted pairwise accuracy, the reliability, and the ANOVA line MSB/MSW/F + the implied true SD).
+2. `py -3 ml/pair_check.py --rows ... ` on the same file restricted to table <= 0.12 if the file mixes (the run already
+   caps the turn, so it should not).
+3. Record a ledger row: F, the implied SD, the accuracy against the **0.67 ceiling**, and whether the arms differ.
+
+Decision (pre-declared):
+- **F <= 1.3** -> the early region does not open the card line either; the card line is CLOSED as a value lever. Go to the
+  league (below) and to the corpus/nightly health checks.
+- **F > 1.3** -> a card effect exists in the early region; the next experiment is the content features limited to that
+  region (hand aggregates: sum TR, income, action count, max printed WP, duplicates) with a held-out-CARD evaluation of the
+  per-card identity model, and the region calibration re-measured afterwards.
+
+## The league (parallel, the new ruler)
+
+`docs/LEAGUE.md` has the design. The blocker is blocks (a game is not reproducible from a seed, L336), so the first matrix
+is UNPAIRED and says so.
+
+1. Write `tools/league.ps1`: a roster of members (product bundle, the gate variants as held-out selves, NETWORK, SMART,
+   RANDOM), the pair list, the compare command per pair, the JSON out per pair.
+2. Run a small ring first (each member against 3 others, 400 games per cell) and fit Bradley-Terry from the pair results
+   (wins/games, seats swapped), with the style table (cards built, phase mix) next to the rating.
+3. Acceptance per the design doc: a new bundle replaces the incumbent only if its profile is not degenerate and its rating
+   does not fall below the incumbent's CI lower bound on the HELD-OUT members.
+
+## Housekeeping on every wake
+
+- `git status` must show only the owner's own uncommitted files (AGENTS.md, ml/train_network_v2*.py, RegolithEaters.java,
+  tools/value_cycle.ps1, ml/decision_profile.py). Do not touch those.
+- `mvn -s .mvn/settings.xml test -Dtest=PhaseForkCaptureTest,PlanCodeContainmentTest,TableResourceCoverageTest,RelabelQArmSelectionTest`
+  must stay green.
+- Commit with a message that names the ledger row.
