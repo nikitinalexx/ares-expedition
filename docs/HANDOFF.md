@@ -4,6 +4,23 @@
 > `docs/METHOD.md`; the outside review and its verification are in `docs/reviews/`.** This file is the long history (sessions, repairs, file map,
 > commands). Where this file and the ledger disagree, the ledger wins, because every row there carries its measurement.
 
+## 29/11: representation reviewed, the paired card labels instrumented (ledger rows 325-340)
+
+The representation went to the critic (owner's request) and came back with one real risk and several non-defects:
+- **`plan:my_code_bit_0..3` is a generator label, not a position.** Audited: zero in every pack and every play-time run, and
+  now gated — `PlanCodeContainmentTest` 4/4 and `ml/action_coverage.py` refuses a coded pack (`exit 2`).
+- The **green/red table identity is NOT a hole** (its footprint is TR/tags/incomes/points) — struck from the plan.
+- The table resource list is complete for the played pool (`TableResourceCoverageTest`; Penguins/Pets are EXPERIMENTAL).
+- **Content vs identity** is the real gap: the hand summary has counts/tags/colour/price and no TR/income/action count.
+  Printed points carry nothing (r=+0.063 with the value's card dV, L338), so v4 adds TR, income and action count only, with
+  a held-out-CARD falsifier, and needs its own corpus (it changes `ObservationBuilder.size`).
+- The paired label tool (`RelabelQ`) now labels the **stop arm** (it had none: id 65535 threw), draws a capped menu's arms
+  instead of the lowest ids, and evaluates arms in parallel across states (`--threads`).
+- Offline scoring exists: `ml/value_oracle.py` (numpy forward pass, 2e-7 against `reference.json`), `ml/pair_check.py`
+  (state-clustered pairwise accuracy), `ml/train_pairs.py` (state-grouped split + softplus pairwise term).
+- The league's **blocks are blocked**: a thread-scoped `--seed` did not replay a game (89.5 vs 87.5 points, L336); a
+  reproducible game needs a game-scoped seed carried by the turn executor. Design: `docs/LEAGUE.md`.
+
 ## 24/11 night: what moved and what closed (ledger rows 99-120)
 
 The night attacked the owner's question — "can a 50/50 agent/NETWORK mix make a player that plays half of each, and can it beat
