@@ -52,6 +52,31 @@ def pair_scores(arms, values):
             "best": float(margins.max()), "identical": identical}
 
 
+def reliability(arms):
+    """How well one WORLD predicts another world's arm order: the ceiling on any pairwise accuracy.
+
+    Two arms of a state are played in K worlds; the label is their mean. If the pairs of arms order differently from
+    world to world, no model - and no card - can rank them, and "pairwise accuracy > 0.5" would be a request for noise
+    fitting. This counts, over every arm pair and every world pair, the share of world pairs whose sign agrees.
+    """
+    if not arms or "worlds" not in arms[0]:
+        return None
+    worlds = [np.asarray(a["worlds"], dtype=np.float64) for a in arms]
+    k = min(len(w) for w in worlds)
+    agree = total = 0
+    for i in range(len(arms)):
+        for j in range(i + 1, len(arms)):
+            signs = [np.sign(worlds[i][w] - worlds[j][w]) for w in range(k)]
+            for w1 in range(k):
+                for w2 in range(w1 + 1, k):
+                    if signs[w1] == 0 or signs[w2] == 0:
+                        continue
+                    total += 1
+                    if signs[w1] == signs[w2]:
+                        agree += 1
+    return agree / total if total else None
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--rows", required=True)
@@ -107,6 +132,10 @@ def main():
           f"over {n} states, ties-of-value {identical}")
     print(f"argmax regret: mean {np.mean(regrets):+.3f}, median {np.median(regrets):+.3f}, "
           f"zero-regret {np.mean(np.asarray(regrets) < 1e-9) * 100:.0f}%")
+    ceilings = [r for r in (reliability(arms) for arms in states.values()) if r is not None]
+    if ceilings:
+        print(f"label reliability (one world predicts another): mean {np.mean(ceilings):.3f} over {len(ceilings)} states "
+              f"- a model cannot beat this by ranking cards")
     if args.out:
         json.dump({"accuracy": accuracy, "ci": [low, high], "states": n, "informative": informative,
                    "identical": identical, "regret": float(np.mean(regrets))},

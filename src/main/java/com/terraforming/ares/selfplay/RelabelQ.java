@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RequiredArgsConstructor
 public class RelabelQ {
 
-    public record Row(int state, String type, int candidate, float[] observation, double margin) {
+    public record Row(int state, String type, int candidate, float[] observation, double margin, double[] worlds) {
     }
 
     public record Report(int positions, int rows, double meanMargin, String out) {
@@ -183,11 +183,17 @@ public class RelabelQ {
                 continue;
             }
             float[] observation = observationBuilder.build(after, me);
-            double sum = 0;
+            // The worlds are kept, not only their mean: a difference between arms is a card only if it survives the
+            // world's own noise, and that ceiling is measurable only from the individual worlds.
+            double[] perWorld = new double[k];
             for (int world = 0; world < k; world++) {
-                sum += playOut(new MarsGame(after), state.playerUuid, stateSeed + world);
+                perWorld[world] = playOut(new MarsGame(after), state.playerUuid, stateSeed + world);
             }
-            rows.add(new Row(state.index, type.name(), candidateId, observation, sum / k));
+            double sum = 0;
+            for (double margin : perWorld) {
+                sum += margin;
+            }
+            rows.add(new Row(state.index, type.name(), candidateId, observation, sum / k, perWorld));
         }
     }
 
