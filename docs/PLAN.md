@@ -1183,3 +1183,14 @@ stronger continuation would test it - not more states, not more worlds.
 **Next: the league as the ruler** (`docs/LEAGUE.md`). v0 runs the value axis (six cells x 400 games, AGENT vs AGENT_V2 with
 two value models, Bradley-Terry with SEs). The full roster of past bundles needs per-seat model loading, which the runner
 does not have; that is the next engineering item, and until then every league comparison is UNPAIRED and says so (L336).
+
+**The league's first results (30/11, L356-L360).** The ruler works and the first thing it measured is the lever nobody had
+isolated: **the value alone swings the win rate by ~30 points** (the deployed value_1 79.4 % / 76.9 % / 75.1 % against
+gate_off / gate_on / hand_u1, mirror control 53.5 %). The three ensemble members are interchangeable (50.9 / 48.1 / 53.0),
+so the trio is one value; the line bundle's value loses 75.9 % when held to the five_it1 policy, which is a MISMATCH
+(the line value is masked and was trained with the line policy), so the bundle axis is the fair cell (running).
+
+Why the gap: **identical recipe, 10x the games** (value_1: 20 000 games, val R2 0.656; the gate values: 2 000, R2 0.50) -
+so the gate null was not evidence against corpus work, and the lever is data volume. The 2 000-game subset of the same
+corpus is training now; the league will rank it against value_1. Acceptance for any new member is the mirror-corrected cell
+(`ml/league_accept.py`): replace the incumbent only if the corrected lower bound is above 50 %.
