@@ -422,3 +422,23 @@ proposal, not the plan. If the review says the plan is not executable (a flag th
 missing controller), the instrument is fixed first: a long run on an unexecutable plan is the most expensive mistake we
 can make. This rule was paid for on 29/11: the first "the product beats the line" plan named a per-seat `rank` flag
 that did not exist and a C1 arm the ledger had already measured as worse.
+
+## 28. A direction is closed only by the critic's verdict (owner, 29/11)
+
+The agent measures and reports; the critic closes. A closure - "no mechanism", "does not add", "the line is dead" - is a
+plan change of the same weight as a new experiment, and METHOD 14 says the default hypothesis for a negative is the
+pipeline. So the agent prepares a **closure dossier** and an independent, adversarial reviewer rules on it.
+
+The dossier must contain:
+1. the exact config and flags, the players and models, the sample, and the seed/block policy;
+2. the estimate with its interval (clustered where the design requires it) and the controls: the same-action control,
+   the value/prior-off arm, and the instrument's own noise floor;
+3. what was varied and what was held fixed - the one-variable statement;
+4. the alternative explanations, and the six METHOD-14 checks (teacher signal, evaluation state, inputs, objective,
+   control, code path) with their results;
+5. the power: what effect the design could have detected (MDE) and whether the predicted effect was inside it.
+
+The verdict is one of: **CLOSED** (the measurement is valid and the effect is absent), **OPEN (implementation)** (the
+instrument or the pipeline is suspect, fix it first), **REPEAT** (a different design is required). A silent "we move on"
+is not a verdict. The ledger may not say "closed" before it. A positive result that changes the plan is still governed
+by METHOD 27; this law covers the negative, the retirement and the "dead" claim.

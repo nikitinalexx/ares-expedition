@@ -660,7 +660,7 @@ NETWORK for the line.
 **The metric**: the same-pipeline delta is the measurable; the product is the pipeline; the 1-ply is a screen; NETWORK
 once at the end as the absolute. 4 000 games/arm, the paired delta, the degeneracy profile.
 
-**Process rule (owner, 29/11):** every conclusion that changes the plan is reviewed by an independent critic BEFORE the next experiment; the findings and the accepted/rejected points are recorded (METHOD 27). A plan that was not reviewed is a proposal.
+**Process rule (owner, 29/11):** every conclusion that changes the plan is reviewed by an independent critic BEFORE the next experiment; the findings and the accepted/rejected points are recorded (METHOD 27). A plan that was not reviewed is a proposal. **Closing a direction is also the critic's verdict, not the agent's** (METHOD 28): the agent brings a closure dossier - config, interval, controls, noise floor, one-variable statement, METHOD-14 checks, MDE - and the critic rules CLOSED / OPEN (implementation) / REPEAT. The ledger may not say "closed" before that verdict.
 
 ### 29/11 - E0.5, the decision-level falsifier (for review before running)
 
