@@ -765,3 +765,38 @@ earlier E1 failed to ask this: it replaced the product's stop with the value gat
 
 **Not done here.** No corpus is written (the per-type coverage audit does not apply); NETWORK is not an opponent; the
 result, if positive, is "the allocator adds to this pipeline", not "the player is stronger than X".
+
+**Review of E2 (29/11, adversarial) - do not run it as written.** The findings, in order:
+1. **C0 is not the product.** `pairs` fires on every BUILD_CARD with >2 candidates; switching it off on both seats
+   makes C1 "product minus pairs plus tree", two changes against the product and one against an unmeasured player, and
+   the delta cannot be added to L281 (which ran `pairs=true`).
+2. **The transfer is structurally unsupported.** L281's leaf is a phase round playout (high variance); BUILD_CARD's
+   leaf is `V(afterstate)` (low variance). The plausible mechanism - averaging a noisy leaf - is mostly absent on the
+   ported menu, and L281's +3.4 is unattributed (no prior-off, no budget control).
+3. **Zero-visit candidates are silently deleted.** `selectByPuct` seeds unvisited candidates at `stopValue` and `best`
+   updates only on a visited pick, so a card the PUCT never samples cannot win; on a 10-15 card menu with budget 32 the
+   tail is at risk and nothing counts it.
+4. **No common random numbers.** The 1-ply scores all candidates under one seed; the tree uses `baseSeed + step` per
+   sample, so the candidate means are unpaired and the argmax is partly world luck (METHOD 26).
+5. **`tree.stop=policy` is not enough.** `mustBuild`, `stopMargin(s)`, `junkGate` and `fullTypes` also live in the rank
+   block after the tree's early return; the equivalence holds only for the exact product flags and is untested.
+6. **Tree menus skip all instrumentation.** The early return is before `menuDecisions`/`decisions`/`stops`/
+   `disagreements`/`SearchScores.put`, so the arms' diagnostics are not comparable and a self-play corpus from this
+   config loses the tree seat's BUILD_CARD labels - an asymmetric corpus (the L280 class).
+7. **Power.** 4 000 pooled gives SE ~1.1 and MDE ~3.1; 2 000 gives MDE ~4.4, and the acceptance point sits on the only
+   prior estimate (~50 % power). "Budget 4 = each candidate once" is false on a 10+ card menu; C0 is one mirror run,
+   not two.
+
+**Corrected order.**
+1. Close the profile gate (the tree seat's builds/phases against the product's own).
+2. **Attribute L281** on the menu that already pays, before porting: the same 2 000 protocol with `prior=uniform`, and
+   a round-robin allocation at budget = candidate count (samples vs allocation). If the gain is the extra samples on a
+   high-variance leaf, BUILD_CARD (low-variance V) should not reproduce it.
+3. **A decision-level V-gap falsifier** decides whether any 4 000-game port is worth running: capture N real
+   PICK_PHASE states, value the 1-ply pick and the tree pick under the SAME K worlds, and require a positive paired gap
+   with a CI excluding 0. If the tree does not pick better phases on the same worlds, the game-level +3.4 is not skill.
+4. Only then BUILD_CARD, and only with: every candidate visited at least once and counted, common random numbers across
+   candidates, `stop=policy` preserving every rank-block override (or an explicit restriction), and a decision on
+   instrumentation/corpus symmetry (the tree seat cannot write BUILD_CARD rows as it stands).
+
+Nothing of E2 is run before steps 1-3.
