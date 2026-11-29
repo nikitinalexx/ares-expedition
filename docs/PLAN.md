@@ -597,3 +597,37 @@ the separate product axis.
 - E5: the profile/degeneracy (builds, phases, score per turn, standard projects) and the deployment (two players, fine).
 
 **Rules.** The product bundle (2026-11-27_five_it1) is the anchor; the 1-ply is a screen; the line bundle (2026-11-29_line) is the loop best. Head-to-head at 1 000-4 000 with disjoint intervals; the degeneracy profile; the corpus audit; no NETWORK as the source or the daily ruler.
+
+### 29/11 - the corrected plan after the review
+
+The 57.8/42.2 is a **CONFIG comparison**, not a player verdict: the match ran under the line globals, which removed the
+product bricks (`rank=true`, `pairs=true`, the 13 types). Champion-vs-champion is structurally unanswerable because
+every knob is global; the measurable is the **SAME-PIPELINE DELTA**. The agreement falsifier is measured: the line
+differs from the product 1-ply on **17 % of the real BUILD_CARD decisions** (83/100, 2 games) - not a no-op.
+
+**The C0->C3 ladder** (one pipeline, one variable at a time, 1 000 games each; a per-seat `rank` flag so the base seat
+is fixed):
+- C0: the product as shipped (`rank=true`, `pairs=true`, 13 types, the phase/mulligan critics).
+- C1: C0 + the value build gate (`rank=false` on the tested seat).
+- C2: C1 + the flat PUCT on BUILD_CARD (`tree=BUILD_CARD`, budget 16).
+- C3: C2 + PICK_PHASE at depth 2 (`tree.turn=true`, `tree=BUILD_CARD,PICK_PHASE`).
+
+The base seat is the same 1-ply product in every arm; only the tested seat changes. C1 is predicted to be the likely
+winner; the line delta is predicted <= 2.
+
+**The clean E1** (the product bricks + the line, the tree as the only difference): both seats use the product value,
+policy, phase and mulligan; `tree.seat` puts the line on one seat; the phase/mulligan critics stay on for both (both
+arms are the product, no leak); swap the seat (`tree.seat=AGENT_V2` 2 000, then `AGENT` 2 000); acceptance >=54 % after
+1 000, then >=53 % at 4 000 total with the paired interval excluding 50; else "not additive".
+
+**Code fixes before E1**: `policy_tree` has 8 heads vs the product 13 (retrain on 13 or restrict the types); the phase
+critic hijacks the PICK_PHASE tree (`currentNets` fixed at the root type); `pairs` and the tree are mutually exclusive
+on BUILD_CARD (`search()` returns before the rank/pairs block); `choosePayment` requires `models` and ignores `models2`;
+`heuristicPhase` fires on AGENT_V2.
+
+**The NETWORK exception**: the product trio is the 45/40/15 league (NETWORK 40); using it at the leaves uses NETWORK-era
+data. Either use it only as the frozen anchor/pipeline and write the exception down, or train a new leaf critic without
+NETWORK for the line.
+
+**The metric**: the same-pipeline delta is the measurable; the product is the pipeline; the 1-ply is a screen; NETWORK
+once at the end as the absolute. 4 000 games/arm, the paired delta, the degeneracy profile.
