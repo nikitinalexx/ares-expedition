@@ -73,14 +73,18 @@ public class RelabelQ {
     static final class Capture implements DecisionProbe.Hook {
         final DecisionType type;
         final int targetTurn;
+        final int maxTurn;
         final java.util.function.BooleanSupplier inSearch;
         MarsGame snapshot;
         Decision decision;
         String playerUuid;
 
-        Capture(DecisionType type, long seed, java.util.function.BooleanSupplier inSearch) {
+        Capture(DecisionType type, long seed, java.util.function.BooleanSupplier inSearch, int maxTurn) {
             this.type = type;
-            this.targetTurn = 1 + new Random(seed).nextInt(20);
+            // With a turn ceiling the target is drawn inside it: otherwise most attempts would play a whole game and
+            // still be unable to capture (the guard would burn the budget).
+            this.targetTurn = 1 + new Random(seed).nextInt(maxTurn > 0 ? maxTurn : 20);
+            this.maxTurn = maxTurn;
             this.inSearch = inSearch;
         }
 
@@ -92,6 +96,7 @@ public class RelabelQ {
                 return -1;
             }
             if (snapshot == null && decision.type() == type && game.getTurns() >= targetTurn
+                    && (maxTurn <= 0 || game.getTurns() <= maxTurn)
                     && decision.candidates().size() > 1) {
                 snapshot = new MarsGame(game);
                 this.decision = decision;
@@ -109,11 +114,20 @@ public class RelabelQ {
     private record Snapshot(int index, MarsGame game, Decision decision, String playerUuid) {
     }
 
-    public Report run(Path out, int positions, DecisionType type, int maxCandidates, int worlds) throws Exception {
-        return run(out, positions, type, maxCandidates, worlds, 1);
+        public Report run(Path out, int positions, DecisionType type, int maxCandidates, int worlds) throws Exception {
+        return run(out, positions, type, maxCandidates, worlds, 1, 0);
     }
 
     public Report run(Path out, int positions, DecisionType type, int maxCandidates, int worlds, int threads)
+            throws Exception {
+        return run(out, positions, type, maxCandidates, worlds, threads, 0);
+    }
+
+        /**
+     * @param maxTurn keep only states at or before this turn (0 = any). The empty-table region is where the value is
+     *                worst calibrated (L352), so the fork that tests a card there must be capturable.
+     */
+    public Report run(Path out, int positions, DecisionType type, int maxCandidates, int worlds, int threads, int maxTurn)
             throws Exception {
         int k = Math.max(1, worlds);
         List<Row> rows = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -134,7 +148,7 @@ public class RelabelQ {
                         if (attempt > guard) {
                             return;
                         }
-                        Capture hook = new Capture(type, attempt, search::isBusy);
+                        Capture hook = new Capture(type, attempt, search::isBusy, maxTurn);
                         MarsGame game = newGame();
                         DecisionProbe.Hook previous = DecisionProbe.set(hook);
                         try {

@@ -77,6 +77,34 @@ def reliability(arms):
     return agree / total if total else None
 
 
+def variance_components(states):
+    """The ANOVA the acceptance needs: is the between-arm spread bigger than the worlds' own noise?
+
+    MSB compares the arm means inside a state against the K worlds' residual; F <= 1 means the arms are
+    indistinguishable at this K, so no label (and no model) can rank them. `implied true SD` is the card's own spread after
+    the noise is removed - the number that says whether raising K can ever help.
+    """
+    num = den = 0.0
+    dfb = dfw = 0
+    for arms in states.values():
+        worlds = [a["worlds"] for a in arms if "worlds" in a]
+        if len(worlds) < 2:
+            continue
+        W = np.asarray(worlds, dtype=np.float64)
+        means = W.mean(axis=1)
+        k = W.shape[1]
+        num += k * ((means - W.mean()) ** 2).sum()
+        dfb += W.shape[0] - 1
+        den += ((W - means[:, None]) ** 2).sum()
+        dfw += W.size - W.shape[0]
+    if dfb == 0 or dfw == 0 or den <= 0:
+        return None
+    msb, msw = num / dfb, den / dfw
+    k = np.mean([len(a["worlds"]) for a in states.values() if "worlds" in a and a])
+    true_sd = max(0.0, (msb - msw) / max(k, 1.0)) ** 0.5
+    return {"msb": msb, "msw": msw, "F": msb / msw, "dfb": dfb, "dfw": dfw, "trueSd": true_sd, "k": float(k)}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--rows", required=True)
@@ -136,6 +164,12 @@ def main():
     if ceilings:
         print(f"label reliability (one world predicts another): mean {np.mean(ceilings):.3f} over {len(ceilings)} states "
               f"- a model cannot beat this by ranking cards")
+    components = variance_components(states)
+    if components:
+        print(f"between-arm vs worlds: MSB {components['msb']:.1f}, MSW {components['msw']:.1f}, "
+              f"F {components['F']:.3f} (df {components['dfb']}/{components['dfw']}, K {components['k']:.1f}); "
+              f"implied true between-arm SD {components['trueSd']:.2f} points "
+              f"({'arms differ' if components['F'] > 1.3 else 'arms indistinguishable at this K'})")
     if args.out:
         json.dump({"accuracy": accuracy, "ci": [low, high], "states": n, "informative": informative,
                    "identical": identical, "regret": float(np.mean(regrets))},
