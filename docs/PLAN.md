@@ -1104,3 +1104,19 @@ Acceptance for E-B: the (c) property passes (last-bin hand dV >= the sell floor,
 the (a) spread does not fall; the player (3 unmasked seeds vs 3 masked on the same pack) is not worse at 10 000 games
 (the single-seed screen was -2.1/-5.2); the card ordering against the content table is positive; then the phase-5
 decision-level check. A negative is a dossier for the critic (METHOD 28).
+
+**The competent corpus (1), for review before the run.** The generator: the hand-visible player (`hand_u1` value + the
+product policy/phase/mulligan) with **guided exploration** on the card menus (BUILD_CARD, DRAFT_CARDS, DISCARD_CARDS,
+PICK_PHASE at ~15 %), 10 000 games, the same engine, the decisions recorded, then packed. One variable: the CORPUS (the
+data), against the current corpus/generator; the recipe and the player config unchanged. Inside the same arm, the floor
+guard (ratio to +3 MC in the same state, engine-built) and the content features (points/tags/price/income/effect) may be
+added - they are the guard and the representation, not a separate arm.
+
+The value: the same recipe on the mix, hand-visible. The eval: the new value + the product policy vs the masked control
+(same pack/recipe/seeds), 10 000 games, **superiority with a pre-declared margin** (the E-A single-seed screen was
+-2.1/-5.2; non-inferiority is not an acceptance); the per-type spread, the card-specific decay, the identity swap
+(engine-built), the card-conditioned conversion, and the degeneracy profile. Cost: 10 000 games (~30 min), the pack and
+the training (~1 h), the eval (~2 h).
+
+Kill: if the corpus player is not superior, the data route under this generator is closed; the next would be the
+content features alone, and no further unmask-only spend.
