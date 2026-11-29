@@ -839,3 +839,22 @@ If the sd falls to ~0.06, the observed 0.016 is ~4 SE and resolved at 200; if it
 positive value **after** the pin, the PICK_PHASE mechanism is closed (and the 2 000-game result gets its own replication
 row). A positive gap licenses the attribution (`prior=uniform`, forced one-sweep on the same states), never a
 BUILD_CARD port by itself: that needs its own V-leaf gap with `pairs` after the tree.
+
+**METHOD 28 verdict, round 2 - leaf CLOSED, game-level OPEN (replication).** The pinned `PhaseGap` is clean (control
+exactly 0 on 100 %, ICC ~ 0, disjoint seeds) and on it the tree's phase pick is not better by its own leaf: gap -0.003,
+95 % CI [-0.022, +0.017]; diverging -0.007 (34/48, p 0.14). The unpinned +0.016 is not reproduced; the gap's sd is
+unchanged by the pin (0.140), so that reading was sampling variation, not a bias. The closure trigger was mis-specified
+(a null question needs an equivalence margin, not a sign), 600 states is the wrong spend on an uncalibrated leaf, and
+there is no calibration between one round and ~200 phase decisions: a zero leaf gap and a +3.4 game effect are not
+contradictory.
+
+**The final measurement of the direction (pre-declared, no third appeal).** Replication in the units of the claim, on
+the pinned code: product flags verbatim, the same bundle, `search.seed` off (or a per-game salt, pre-declared), no
+NETWORK, no corpus; tree=PICK_PHASE, budget 32, prior=policy; `tree.seat=AGENT_V2` 2 000 + the seat swap 2 000 (4 000
+pooled; 2 000 pooled is ~55 % power for 3.4). Acceptance: pooled >= 52 %, game-level binomial CI excluding 50, both
+blocks > 50, gross profile check on the same run. Met -> the game claim survives the pin; only then the attribution
+arms (`prior=uniform`, one-sweep) at game level. Missed -> **the PICK_PHASE direction is CLOSED**.
+
+**What may not be built on:** no attribution and no BUILD_CARD port may cite the leaf gap; the port needs its own
+V-leaf gap with `pairs` after the tree. Reusable assets: `ScopedRandom`, `PhaseGap`, the exact control, the
+seed-disjointness assertion.
