@@ -24,8 +24,13 @@ by itself.
 - **Exploration is an output.** The loop measures coverage, turns a thin type or a dead card into exploration for the
   next generation, and records every known gap with a reason (`ml/gap_allowlist.json`). Finding new cards and new
   lines is the loop's job, not the owner's.
-- **Evaluation cost.** Many opponents need paired games with common seeds (the runner has no `--seed` yet); the matrix
-  is the acceptance, the single match is the screen.
+- **Evaluation cost and the meaning of a seed.** Many opponents need a **blocked design**, not "paired games": a set of
+  world seeds (deck order, corporation offers, opponent hands) is shared by every cell of a block, seats are swapped,
+  and the number of DISTINCT worlds is what the interval is computed over. A common seed does **not** keep two games
+  identical after the first differing decision - and must not (METHOD 26: the deck shift is part of the effect). What it
+  buys is (a) the same world at the fork, so the opening luck cancels within a block, (b) replayability, (c) a correct
+  cluster bootstrap over worlds. Whole-game pairing is never claimed; decision-level counterfactuals (same K worlds,
+  same continuation) are where pairing is strong.
 
 **Principle (the invariant).**
 `generator -> states -> honest labels -> VALUE -> search -> player`

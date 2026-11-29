@@ -400,6 +400,14 @@ Consequence for the loop: never compare an arm that plays the real deck with an 
 when the current policy's action is not better than a random one, `V(s)` of that policy cannot teach the search to
 prefer the better action - use per-action `Q(s,a)` labels over the candidates, in the same worlds.
 
+**Corollary (owner's question, 29/11): a common seed is not a paired test of two whole games.** Two arms that make a
+different decision consume the deck differently from that point on; the futures are different worlds, and forcing the
+same cards to appear would be the illegal intervention above. A seed is a **block**: it makes the opening world common,
+so the deck/corporation luck cancels when several opponents or arms are compared *within* it, and it makes the game
+replayable. The interval is over distinct worlds (cluster bootstrap), not over games. Pairing belongs to the single
+decision (one fork, K worlds, one continuation); a whole-game claim is a difference of means, stratified by block.
+
+
 
 
 
