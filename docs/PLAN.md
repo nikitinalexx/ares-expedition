@@ -571,3 +571,10 @@ Prioritised by measured leverage, not by taste. Each item is a one-variable expe
 
 The order is the default: 1 and 2 first (cheap, measured), then 3-6, then 7-9, with 10 as the infrastructure side quest and 11 as
 the separate product axis.
+
+### 29/11 early - the LINE is the strongest player
+
+- Depth-2 line (turn tree, breadth 4, 16 iterations) + policy1: **64.4 %** vs the 1-ply at 1 000 (35.6 %, z -9.11), score 89.5 vs 57.1, turns 28.4; 200 games 64.0 %. The 4 000-game confirmation is running.
+- The flat tree+policy1 (58.4 % at 4 000) is the fast deployment; the line is the strength ceiling.
+- The line-policy distillation is NEGATIVE at partial scale (flat tree+policy_line 46.4 %, fast student 47.6 %, L272); a line corpus OOMs at 8 threads and needs a restart pipeline.
+- Next: the 4 000 confirmation, the degeneracy profile (cards/phase/standard at score 89.5), a bigger line budget (breadth 6 / 32 iterations), and the deployment cost (9.6 ms/decision, ~78 s CPU/game).
