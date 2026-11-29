@@ -578,3 +578,22 @@ the separate product axis.
 - The flat tree+policy1 (58.4 % at 4 000) is the fast deployment; the line is the strength ceiling.
 - The line-policy distillation is NEGATIVE at partial scale (flat tree+policy_line 46.4 %, fast student 47.6 %, L272); a line corpus OOMs at 8 threads and needs a restart pipeline.
 - Next: the 4 000 confirmation, the degeneracy profile (cards/phase/standard at score 89.5), a bigger line budget (breadth 6 / 32 iterations), and the deployment cost (9.6 ms/decision, ~78 s CPU/game).
+
+### 29/11 - the head-to-head, the conclusions and the next plan
+
+**The result.** The previous product champion (its value/policy/phase/mulligan on the AGENT seat) beats the line champion **57.83 % against 42.17 %** at 300 games (z 2.71; score 88.4 against 78.3; 30.4 turns). Confounds: the match ran under the new global config (no pairs, 11 types, sell/mulligan off) and the previous phase/mulligan critics were global; the previous is not at its measured config, but the direction is clear.
+
+**Conclusions.**
+1. The line is a real search improvement inside the loop: 62.05 % against the 1-ply at 4 000 (+24), profile healthy (20.6 builds, phases 22/19/25/28/6). The search is the lever the loop lacked.
+2. The loop self-play value (V3') is behind the product league/masked value: the same line that beats the 1-ply 62/38 loses to the product 42/58. The search does not compensate for the value/policy gap.
+3. The product bricks (policy, phase/mulligan critics, masked league trio) are the missing strength; the self-play line reached its ceiling against the product.
+4. The ruler changes: the 1-ply is a screen; the product bundle is the anchor. A gain against the 1-ply is not a gain against the product.
+
+**Next plan (ordered).**
+- E1 (the key combination): the product value/policy/phase/mulligan + the line tree on BUILD_CARD+PICK_PHASE (the line replaces the 1-ply on those menus). Match against the product, 1 000-2 000 games, under the product config (pairs=true, 13 types, its sell/mulligan) and under the loop config, to separate the config from the line. Acceptance: the line+product beats the product with disjoint intervals; otherwise the line is not additive to the product.
+- E2: if E1 wins, adopt line+product as P_n+1; measure against NETWORK once (the absolute) and the profile.
+- E3: if E1 is flat/loses, the next lever is the value at the leaves: a critic trained on the line+product games (outcome or margin, balanced, audited), used at the line leaves; measure against the product.
+- E4: the Q-ranking of the line candidates for a value that ranks, not just the chosen action.
+- E5: the profile/degeneracy (builds, phases, score per turn, standard projects) and the deployment (two players, fine).
+
+**Rules.** The product bundle (2026-11-27_five_it1) is the anchor; the 1-ply is a screen; the line bundle (2026-11-29_line) is the loop best. Head-to-head at 1 000-4 000 with disjoint intervals; the degeneracy profile; the corpus audit; no NETWORK as the source or the daily ruler.
