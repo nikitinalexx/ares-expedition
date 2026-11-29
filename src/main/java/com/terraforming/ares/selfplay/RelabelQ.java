@@ -157,11 +157,11 @@ public class RelabelQ {
     /** Plays every arm of ONE state: same world (same seeds), the state's own stream for each candidate. */
     private void fork(Snapshot state, DecisionType type, int maxCandidates, int k, List<Row> rows,
                       AtomicInteger failures) {
-        int candidates = Math.min(Math.max(1, maxCandidates), state.decision.candidates().size());
         // METHOD 26: every candidate of ONE state is played in the SAME world. The seed belongs to the state, not to
         // the candidate index.
         long stateSeed = 104729L * (state.index + 1L);
-        for (int index = 0; index < candidates; index++) {
+        List<Integer> arms = selectArms(state.decision, Math.max(1, maxCandidates), stateSeed);
+        for (int index : arms) {
             MarsGame after = new MarsGame(state.game);
             Player me = after.getPlayerByUuid(state.playerUuid);
             int candidateId = state.decision.candidates().get(index).id();
@@ -189,6 +189,42 @@ public class RelabelQ {
             }
             rows.add(new Row(state.index, type.name(), candidateId, observation, sum / k));
         }
+    }
+
+    /**
+     * Which arms of a menu to play when the menu is wider than the cap. The candidates are in id order, so taking the
+     * first N would label only the LOWEST-id cards - a systematic bias that no amount of data fixes. The stop arm (the
+     * "do nothing" baseline) is always kept; the rest are drawn from the state's own seed, so the choice is reproducible
+     * per state and independent of the card ids.
+     */
+    static List<Integer> selectArms(Decision decision, int cap, long stateSeed) {
+        int size = decision.candidates().size();
+        List<Integer> all = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            all.add(i);
+        }
+        if (size <= cap) {
+            return all;
+        }
+        int stop = -1;
+        for (int i = 0; i < size; i++) {
+            if (decision.candidates().get(i).id() == com.terraforming.ares.services.agent.CardFeatures.STOP_ID) {
+                stop = i;
+                break;
+            }
+        }
+        List<Integer> rest = new ArrayList<>(all);
+        if (stop >= 0) {
+            rest.remove(Integer.valueOf(stop));
+        }
+        java.util.Collections.shuffle(rest, new Random(stateSeed));
+        List<Integer> chosen = new ArrayList<>(cap);
+        if (stop >= 0) {
+            chosen.add(stop);
+        }
+        chosen.addAll(rest.subList(0, Math.min(cap - chosen.size(), rest.size())));
+        java.util.Collections.sort(chosen);
+        return chosen;
     }
 
     private static final long PLAYOUT_SALT = 0x51EEDC0FFEEL;
