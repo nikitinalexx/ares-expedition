@@ -1,0 +1,117 @@
+"""Does the current value rank the arms of a card menu the way the engine's margins do? (METHOD 26 paired labels)
+
+Reads a `RelabelQ` json (rows of state / candidate / observation / margin, all arms of one state in ONE world) and reports:
+
+  * the spread: states where the arms' margins actually differ (a state where every arm ends the same teaches nothing);
+  * the value's pairwise accuracy inside a state, weighted by |dM|, with a bootstrap CI over STATES (arms of one state are
+    not independent, so the cluster is the state, not the row);
+  * the regret of the value's argmax arm against the best measured arm;
+  * how often the value sees the arms as IDENTICAL (the masked identity: two cards collapse to the same vector).
+
+    py -3 ml/pair_check.py --rows C:/ares/tmp/relabelq_b40.json --model C:/ares/runs/value/gate_off_s1
+"""
+import argparse
+import json
+import os
+import sys
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import value_oracle  # noqa: E402
+
+
+def by_state(rows):
+    states = {}
+    for row in rows:
+        states.setdefault(int(row["state"]), []).append(row)
+    return states
+
+
+def pair_scores(arms, values):
+    """Weighted pairwise accuracy and the argmax regret of one state. None when the state has one arm."""
+    margins = np.asarray([a["margin"] for a in arms], dtype=np.float64)
+    values = np.asarray(values, dtype=np.float64)
+    if len(arms) < 2:
+        return None
+    correct = 0.0
+    total = 0.0
+    for i in range(len(arms)):
+        for j in range(i + 1, len(arms)):
+            dm = margins[i] - margins[j]
+            if abs(dm) < 1e-9:
+                continue
+            total += abs(dm)
+            dv = values[i] - values[j]
+            if abs(dv) > 1e-9 and (dv > 0) == (dm > 0):
+                correct += abs(dm)
+    regret = float(margins.max() - margins[int(np.argmax(values))])
+    identical = int(np.ptp(values) < 1e-9)
+    return {"weight": total, "correct": correct, "regret": regret,
+            "best": float(margins.max()), "identical": identical}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rows", required=True)
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--boot", type=int, default=2000)
+    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--out", default="")
+    args = parser.parse_args()
+
+    rows = json.load(open(args.rows, encoding="utf-8"))
+    model = value_oracle.load(args.model)
+    print(f"{args.rows}: {len(rows)} rows, obsSize {len(rows[0]['observation'])}; model self-check {model.check()}")
+    states = by_state(rows)
+
+    spreads = []
+    weighted = []
+    regrets = []
+    identical = 0
+    same_obs = 0
+    for state, arms in sorted(states.items()):
+        margins = np.asarray([a["margin"] for a in arms], dtype=np.float64)
+        spreads.append(float(margins.max() - margins.min()))
+        observations = np.asarray([a["observation"] for a in arms], dtype=np.float64)
+        if np.ptp(observations, axis=0).max() < 1e-9:
+            same_obs += 1
+        score = pair_scores(arms, model(observations))
+        if score is None:
+            continue
+        regrets.append(score["regret"])
+        identical += score["identical"]
+        if score["weight"] > 1e-9:
+            weighted.append((score["correct"], score["weight"], score["best"]))
+
+    spreads = np.asarray(spreads)
+    informative = float((spreads > 1e-6).mean()) if len(spreads) else 0.0
+    print(f"states {len(states)}: spread mean {spreads.mean():+.3f}, median {np.median(spreads):+.3f}, "
+          f"share with spread>0 {informative * 100:.0f}%")
+    print(f"  states whose arms share ONE observation vector: {same_obs}")
+    if not weighted:
+        print("no informative pairs: every arm of every state ends the same - the state set is not usable")
+        return
+    correct = np.asarray([w[0] for w in weighted])
+    weight = np.asarray([w[1] for w in weighted])
+    accuracy = float(correct.sum() / weight.sum())
+    rng = np.random.default_rng(args.seed)
+    boots = []
+    n = len(weighted)
+    for _ in range(args.boot):
+        take = rng.integers(0, n, n)
+        boots.append(float(correct[take].sum() / max(1e-9, weight[take].sum())))
+    low, high = np.percentile(boots, [2.5, 97.5])
+    print(f"pairwise accuracy (|dM| weighted): {accuracy:.3f}  CI95 [{low:.3f}, {high:.3f}] "
+          f"over {n} states, ties-of-value {identical}")
+    print(f"argmax regret: mean {np.mean(regrets):+.3f}, median {np.median(regrets):+.3f}, "
+          f"zero-regret {np.mean(np.asarray(regrets) < 1e-9) * 100:.0f}%")
+    if args.out:
+        json.dump({"accuracy": accuracy, "ci": [low, high], "states": n, "informative": informative,
+                   "identical": identical, "regret": float(np.mean(regrets))},
+                  open(args.out, "w", encoding="utf-8"), indent=1)
+
+
+if __name__ == "__main__":
+    main()
