@@ -818,3 +818,24 @@ Nothing of E2 is run before steps 1-3.
 - Order: pilot `PhaseGap` (20 states x 2 worlds) to size the paired sd; then 200 states x K=4 with a state-clustered
   bootstrap; then `prior=uniform` and a forced one-sweep on the SAME states (allocation vs samples); then a 4 000-game
   confirmation. BUILD_CARD only after its own V-leaf gap with `pairs` kept.
+
+**METHOD 28 verdict on L287: OPEN (implementation), not CLOSED.** The agent's own reading ("the effect is real and
+small, compatible with +3.4 %") is withdrawn: a point below the design's MDE with a CI including 0 is not "real". The
+2 000-game +3.4 % stands, unattributed. The verdict's reason: the interval is inflated by an instrument whose
+same-action control is not noise-free (sd 0.037; exactly 0 on ~70 % of states), so the design cannot resolve the effect
+it is aimed at.
+
+**Fix applied (L288).** Every `ThreadLocalRandom` draw on the engine/AI path goes through `ScopedRandom`; `roundScore`
+pushes a seeded `Random((seed + k) ^ PLAYOUT_SALT)` around `playRound`, shared by both arms. Unscoped, `ScopedRandom` is
+the thread's ordinary random, so production behaviour is unchanged (110 call sites). Tests: `PlayoutDeterminismTest`
+(the same candidate and seed price exactly identically with the round-playout leaf), `ScopedRandomTest` 3/3.
+
+**Next measurement (pre-declared).** Re-run `PhaseGap` 200 states x K=4, the same config and seed. Acceptance:
+- same-pick control exactly 0 on **100 %** of states (a deterministic pin, not mean-zero);
+- all-state mean > 0 with a game-clustered CI excluding 0;
+- diverging-state mean > 0 with one pre-declared test (sign test p < 0.1, or a CI excluding 0);
+- report the ICC and the diverging-state control, not only the all-state mean.
+If the sd falls to ~0.06, the observed 0.016 is ~4 SE and resolved at 200; if it is still <= 0 with a CI excluding a
+positive value **after** the pin, the PICK_PHASE mechanism is closed (and the 2 000-game result gets its own replication
+row). A positive gap licenses the attribution (`prior=uniform`, forced one-sweep on the same states), never a
+BUILD_CARD port by itself: that needs its own V-leaf gap with `pairs` after the tree.
