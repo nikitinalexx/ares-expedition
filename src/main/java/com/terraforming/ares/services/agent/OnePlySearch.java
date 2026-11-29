@@ -368,6 +368,9 @@ public class OnePlySearch {
     private final AtomicLong policyStops = new AtomicLong();
     private final AtomicLong gainSum = new AtomicLong();
     private final AtomicLong nanos = new AtomicLong();
+    /** Diagnostics of the flat PUCT: how many menus it saw and how many candidates it never visited (they cannot win). */
+    private final AtomicLong treeMenus = new AtomicLong();
+    private final AtomicLong treeZeroVisits = new AtomicLong();
 
     public OnePlySearch(ObservationBuilder observationBuilder, NeuralPolicy neuralPolicy,
                         BuildInputDecisions buildInputDecisions, BuildPaymentDecisions buildPaymentDecisions,
@@ -931,6 +934,20 @@ public class OnePlySearch {
                 bestMean = mean;
                 best = pick;
             }
+        }
+        // A candidate the PUCT never visits cannot win: `best` only updates on a visited pick. Count the starved tail so a
+        // null is diagnosable and the BUILD_CARD port can be required to visit every card at least once (29/11 review).
+        int zeroVisits = 0;
+        for (int i = 0; i < count; i++) {
+            if (visits[i] == 0) {
+                zeroVisits++;
+            }
+        }
+        treeMenus.incrementAndGet();
+        treeZeroVisits.addAndGet(zeroVisits);
+        if (debug > 0 && zeroVisits > 0) {
+            System.out.println("[TREE] " + zeroVisits + "/" + count + " candidates never sampled in a menu of "
+                    + decision.type());
         }
         return best;
     }
@@ -2521,6 +2538,10 @@ public class OnePlySearch {
             return;
         }
         long n = decisions.get();
+        if (treeMenus.get() > 0) {
+            System.out.println("[TREE] " + treeMenus.get() + " menus, " + treeZeroVisits.get()
+                    + " candidates the PUCT never sampled (they cannot win)");
+        }
         if (debugJunk && junkSamples.get() > 0) {
             System.out.printf(Locale.ROOT, "[JUNK] %d mulligan afterstates founded a corporation; %d gated decisions, "
                             + "free %d (%.1f%%), gap min %d mean %.1f max %d milli%n",
