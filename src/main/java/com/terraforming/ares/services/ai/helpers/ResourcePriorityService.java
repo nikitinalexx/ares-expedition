@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai.helpers;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.cards.blue.*;
 import com.terraforming.ares.cards.buffedCorporations.BuffedArclightCorporation;
 import com.terraforming.ares.cards.corporations.ArclightCorporation;
@@ -105,7 +107,7 @@ public class ResourcePriorityService {
 
         if (cardsByPriorities.containsKey(ResourceValue.MAX)) {
             List<Card> bestCards = cardsByPriorities.get(ResourceValue.MAX);
-            return Optional.of(bestCards.get(ThreadLocalRandom.current().nextInt(bestCards.size())).getId());
+            return Optional.of(bestCards.get(ScopedRandom.nextInt(bestCards.size())).getId());
         }
 
         for (ResourceValue rv : List.of(ResourceValue.MEDIUM, ResourceValue.MIN)) {

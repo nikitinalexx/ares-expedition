@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.agent;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -38,9 +40,9 @@ public class UniformRandomAgent implements DecisionAgent {
                 }
             }
             if (!others.isEmpty()) {
-                return others.get(ThreadLocalRandom.current().nextInt(others.size()));
+                return others.get(ScopedRandom.nextInt(others.size()));
             }
         }
-        return ThreadLocalRandom.current().nextInt(size);
+        return ScopedRandom.nextInt(size);
     }
 }

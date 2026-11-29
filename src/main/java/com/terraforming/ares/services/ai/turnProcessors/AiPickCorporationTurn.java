@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai.turnProcessors;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Card;
 import com.terraforming.ares.model.CardAction;
@@ -59,7 +61,7 @@ public class AiPickCorporationTurn implements AiTurnProcessor {
         switch (player.getDifficulty().CARDS_PICK) {
             case RANDOM:
             case FILE_VALUE:
-                selectedCorporationId = corporations.get(ThreadLocalRandom.current().nextInt(corporations.size()));
+                selectedCorporationId = corporations.get(ScopedRandom.nextInt(corporations.size()));
                 break;
             case NETWORK_PROJECTION:
                 MarsGame gameAfterOpponentPlay = testAiService.projectOpponentCorporationBuildExperiment(game, player);

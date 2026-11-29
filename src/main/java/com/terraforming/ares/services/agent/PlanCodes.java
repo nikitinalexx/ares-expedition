@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.agent;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.model.Player;
 
 /**
@@ -45,7 +47,7 @@ public final class PlanCodes {
 
     /** A uniform random code: the generator's latent variable for one seat of one game. */
     public static int random() {
-        return java.util.concurrent.ThreadLocalRandom.current().nextInt(CODES);
+        return ScopedRandom.nextInt(CODES);
     }
 
     /** Let the code switch the generator's nudges. Only meaningful while generating training data. */
@@ -67,7 +69,7 @@ public final class PlanCodes {
     /** True when this nudge is allowed to fire now. */
     public static boolean rollNudge() {
         double rate = nudgeRate();
-        return rate >= 1 || (rate > 0 && java.util.concurrent.ThreadLocalRandom.current().nextDouble() < rate);
+        return rate >= 1 || (rate > 0 && ScopedRandom.nextDouble() < rate);
     }
 
     /** Bits: 1 = prefer income cards, 2 = prefer non-green builds, 4 = press blue actions, 8 = prefer build phases. */

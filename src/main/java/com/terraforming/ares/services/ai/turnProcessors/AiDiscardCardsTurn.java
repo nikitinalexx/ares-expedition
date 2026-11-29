@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai.turnProcessors;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.*;
 import com.terraforming.ares.model.ai.AiCardsChoice;
@@ -82,7 +84,7 @@ public class AiDiscardCardsTurn implements AiTurnProcessor {
                         }
                         break;
                     case RANDOM:
-                        bestCard = cardsToDiscard.get(ThreadLocalRandom.current().nextInt(cardsToDiscard.size()));
+                        bestCard = cardsToDiscard.get(ScopedRandom.nextInt(cardsToDiscard.size()));
                         break;
                 }
 

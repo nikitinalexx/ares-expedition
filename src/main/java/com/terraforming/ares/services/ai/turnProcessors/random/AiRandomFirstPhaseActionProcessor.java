@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai.turnProcessors.random;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.CardColor;
 import com.terraforming.ares.model.Player;
@@ -39,7 +41,7 @@ public class AiRandomFirstPhaseActionProcessor {
             availableTurns.add(new AvailableTurn(AvailableTurnType.BUILD_PROJECT));
         }
 
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
         while (!availableTurns.isEmpty()) {
             AvailableTurn availableTurn = availableTurns.get(random.nextInt(availableTurns.size()));
 
@@ -54,7 +56,7 @@ public class AiRandomFirstPhaseActionProcessor {
             boolean canBuildBlueRed = player.canBuildBlueRed();
 
             List<Integer> hand = new ArrayList<>(player.getHand().getCards());
-            Collections.shuffle(hand);
+            Collections.shuffle(hand, ScopedRandom.current());
 
             boolean built = hand.stream()
                     .map(cardService::getCard)

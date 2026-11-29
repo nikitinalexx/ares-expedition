@@ -1,5 +1,7 @@
 package com.terraforming.ares.selfplay;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Expansion;
 import com.terraforming.ares.model.GameParameters;
@@ -149,7 +151,7 @@ public class SelfPlayRunner {
                 attempted.incrementAndGet();
                 pool.submit(() -> {
                     Matchup matchup = pick(options.matchups());
-                    boolean swap = ThreadLocalRandom.current().nextBoolean();
+                    boolean swap = ScopedRandom.nextBoolean();
                     PlayerDifficulty first = swap ? matchup.b() : matchup.a();
                     PlayerDifficulty second = swap ? matchup.a() : matchup.b();
                     MarsGame game = null;
@@ -262,7 +264,7 @@ public class SelfPlayRunner {
 
     private static Matchup pick(List<Matchup> matchups) {
         double total = matchups.stream().mapToDouble(Matchup::weight).sum();
-        double x = ThreadLocalRandom.current().nextDouble() * total;
+        double x = ScopedRandom.nextDouble() * total;
         for (Matchup matchup : matchups) {
             x -= matchup.weight();
             if (x <= 0) {

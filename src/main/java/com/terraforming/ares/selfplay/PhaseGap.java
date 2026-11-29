@@ -56,7 +56,7 @@ public class PhaseGap {
     }
 
     public record Report(int states, int games, double divergence, double meanGap, double meanControl,
-                         double sdGap, double seGap, String out) {
+                         double controlZeroShare, double sdGap, double seGap, String out) {
     }
 
     private static final long EVAL_BASE = 0x5EED_2026_C0FFEEL;
@@ -192,9 +192,9 @@ public class PhaseGap {
         Report report = summarize(rows, games, out);
         System.out.printf(java.util.Locale.ROOT,
                 "[PHASEGAP] %d states in %d games: picks differ %.1f %%; gap(tree - 1-ply) %+.3f (sd %.3f, se %.3f); "
-                        + "same-pick control %+.3f%n",
+                        + "same-pick control %+.3f (%.0f %% exactly zero)%n",
                 report.states(), report.games(), 100 * report.divergence(), report.meanGap(), report.sdGap(),
-                report.seGap(), report.meanControl());
+                report.seGap(), report.meanControl(), 100 * report.controlZeroShare());
         return report;
     }
 
@@ -212,7 +212,8 @@ public class PhaseGap {
         double sd = n < 2 ? 0 : Math.sqrt(rows.stream().mapToDouble(r -> (r.gap() - meanGap) * (r.gap() - meanGap))
                 .sum() / (n - 1));
         double se = n == 0 ? 0 : sd / Math.sqrt(n);
-        return new Report(n, games, divergence, meanGap, meanControl, sd, se, out.toString());
+        double zeroShare = n == 0 ? 0 : rows.stream().filter(r -> r.control() == 0.0).count() / (double) n;
+        return new Report(n, games, divergence, meanGap, meanControl, zeroShare, sd, se, out.toString());
     }
 
     /**

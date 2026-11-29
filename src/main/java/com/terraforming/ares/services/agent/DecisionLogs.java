@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.agent;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.services.WinPointsService;
@@ -159,7 +161,7 @@ public class DecisionLogs {
     public void startRecordingAfterExisting(Path writeDir, int gamesPerChunk, Path... countDirs) {
         startRecording(writeDir, gamesPerChunk);
         synchronized (lock) {
-            this.gameIdBase = java.util.concurrent.ThreadLocalRandom.current().nextLong() & 0xFFFFFFFF00000000L;
+            this.gameIdBase = ScopedRandom.nextLong() & 0xFFFFFFFF00000000L;
             int next = 1;
             for (Path dir : countDirs) {
                 if (dir == null || !Files.isDirectory(dir)) {
@@ -476,7 +478,7 @@ public class DecisionLogs {
             return list;
         }
         boolean[] keep = new boolean[list.size()];
-        java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
         for (Map.Entry<DecisionType, List<Integer>> entry : byType.entrySet()) {
             List<Integer> positions = entry.getValue();
             java.util.Collections.shuffle(positions, random);

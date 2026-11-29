@@ -51,7 +51,7 @@ public class StateTransitionService {
         crisisDetrimentService.updateDetrimentTokens(game);
 
         if (crisisDetrimentService.detrimentFromOceanIsPresent(game)) {
-            ThreadLocalRandom random = ThreadLocalRandom.current();
+            java.util.Random random = ScopedRandom.current();
             List<Player> players = new ArrayList<>(game.getPlayerUuidToPlayer().values());
 
             final Player player = players.get(random.nextInt(players.size()));

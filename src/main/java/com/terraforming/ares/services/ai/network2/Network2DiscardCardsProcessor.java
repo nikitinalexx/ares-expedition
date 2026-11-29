@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai.network2;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.services.CardService;
@@ -140,7 +142,7 @@ public class Network2DiscardCardsProcessor {
         if (temperature < 0.0001) temperature = 0.0001; // Защита от деления на 0
 
         List<Integer> result = new ArrayList<>(cardsToKeepCount);
-        Random rnd = ThreadLocalRandom.current();
+        Random rnd = ScopedRandom.current();
 
         for (int pick = 0; pick < cardsToKeepCount && !window.isEmpty(); pick++) {
             // Чтобы минимизировать probWithoutCard через Softmax,

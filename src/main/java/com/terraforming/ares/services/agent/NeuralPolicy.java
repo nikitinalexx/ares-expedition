@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.agent;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -224,7 +226,7 @@ public class NeuralPolicy {
             weights[i] = Math.exp((logits[i] - logits[best]) / temperature);
             total += weights[i];
         }
-        double x = ThreadLocalRandom.current().nextDouble() * total;
+        double x = ScopedRandom.nextDouble() * total;
         for (int i = 0; i < weights.length; i++) {
             x -= weights[i];
             if (x <= 0) {

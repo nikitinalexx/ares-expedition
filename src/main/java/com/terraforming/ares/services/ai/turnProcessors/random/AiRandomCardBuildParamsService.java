@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai.turnProcessors.random;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.cards.CardMetadata;
 import com.terraforming.ares.cards.blue.Decomposers;
 import com.terraforming.ares.mars.MarsGame;
@@ -125,13 +127,13 @@ public class AiRandomCardBuildParamsService {
                 return null;
             }
             result.put(InputFlag.SYNTHETIC_CATASTROPHE_CARD.getId(),
-                    List.of(playedRedCards.get(ThreadLocalRandom.current().nextInt(playedRedCards.size())).getId()));
+                    List.of(playedRedCards.get(ScopedRandom.nextInt(playedRedCards.size())).getId()));
         }
 
         result.putAll(getActiveInputFromCards(player, playedCards, card, result));
 
         if (!cardMetadata.getBonuses().isEmpty() && cardMetadata.getBonuses().stream().anyMatch(bonus -> bonus.getType() == GainType.INFRASTRUCTURE)) {
-            if (ThreadLocalRandom.current().nextBoolean()) {
+            if (ScopedRandom.nextBoolean()) {
                 result.put(InputFlag.CARGO_SHIPS.getId(), List.of(InputFlag.CARGO_SHIPS_HEAT.getId()));
             }
         }
@@ -154,7 +156,7 @@ public class AiRandomCardBuildParamsService {
     }
 
     private void addBiomedicalImportsInput(MarsGame game, Player player, Map<Integer, List<Integer>> result) {
-        boolean upgradePhase = ThreadLocalRandom.current().nextBoolean() || game.getPlanetAtTheStartOfThePhase().isOxygenMax();
+        boolean upgradePhase = ScopedRandom.nextBoolean() || game.getPlanetAtTheStartOfThePhase().isOxygenMax();
 
         if (upgradePhase) {
             result.put(InputFlag.PHASE_UPGRADE_CARD.getId(),
@@ -177,7 +179,7 @@ public class AiRandomCardBuildParamsService {
         }
         possibleOptions.add(PLANT_FLAG);
 
-        int option = possibleOptions.get(ThreadLocalRandom.current().nextInt(possibleOptions.size()));
+        int option = possibleOptions.get(ScopedRandom.nextInt(possibleOptions.size()));
         if (option == PLANT_FLAG) {
             result.put(InputFlag.IMPORTED_HYDROGEN_PICK_PLANT.getId(), List.of());
         } else {
@@ -197,7 +199,7 @@ public class AiRandomCardBuildParamsService {
 
     private void addLargeConvoyInput(Player player, Map<Integer, List<Integer>> result) {
         List<Card> animalCards = aiUtility.getPlayerCardsWithResource(player, Set.of(CardCollectableResource.ANIMAL));
-        boolean shouldPickPlants = ThreadLocalRandom.current().nextBoolean() || animalCards.isEmpty();
+        boolean shouldPickPlants = ScopedRandom.nextBoolean() || animalCards.isEmpty();
 
         if (shouldPickPlants) {
             result.put(InputFlag.LARGE_CONVOY_PICK_PLANT.getId(), List.of());
@@ -219,7 +221,7 @@ public class AiRandomCardBuildParamsService {
         }
 
         result.put(InputFlag.LOCAL_HEAT_TRAPPING_PUT_RESOURCE.getId(),
-                List.of(options.isEmpty() ? InputFlag.SKIP_ACTION.getId() : options.get(ThreadLocalRandom.current().nextInt(options.size()))));
+                List.of(options.isEmpty() ? InputFlag.SKIP_ACTION.getId() : options.get(ScopedRandom.nextInt(options.size()))));
     }
 
     private void addResourceInput(Player player, Map<Integer, List<Integer>> result,
@@ -249,7 +251,7 @@ public class AiRandomCardBuildParamsService {
             return Map.of();
         }
 
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
 
         List<Integer> handCards = new ArrayList<>(player.getHand().getCards());
 
@@ -278,7 +280,7 @@ public class AiRandomCardBuildParamsService {
             return Map.of();
         }
 
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
         int takeMicrobes = 0;
         int takeCards = 0;
         int microbesOnCard = player.getCardResourcesCount().getOrDefault(Decomposers.class, 0);
@@ -330,7 +332,7 @@ public class AiRandomCardBuildParamsService {
 
         Map<Integer, Integer> optionToCount = new HashMap<>();
         for (int i = 0; i < tagsCount; i++) {
-            int option = possibleOptions.get(ThreadLocalRandom.current().nextInt(possibleOptions.size()));
+            int option = possibleOptions.get(ScopedRandom.nextInt(possibleOptions.size()));
             optionToCount.merge(option, 1, Integer::sum);
         }
 
@@ -357,7 +359,7 @@ public class AiRandomCardBuildParamsService {
     }
 
     private int getRandomCardIdFromList(List<Card> cards) {
-        return cards.get(ThreadLocalRandom.current().nextInt(cards.size())).getId();
+        return cards.get(ScopedRandom.nextInt(cards.size())).getId();
     }
 
     private List<Card> getCardsWithResource(List<Card> cards, Set<CardCollectableResource> resources) {
@@ -367,7 +369,7 @@ public class AiRandomCardBuildParamsService {
     }
 
     private List<Card> chooseRandomResourceCards(List<Card> microbes, List<Card> animals) {
-        boolean pickMicrobe = ThreadLocalRandom.current().nextBoolean();
+        boolean pickMicrobe = ScopedRandom.nextBoolean();
         if (pickMicrobe && !microbes.isEmpty()) {
             return microbes;
         } else if (!pickMicrobe && !animals.isEmpty()) {

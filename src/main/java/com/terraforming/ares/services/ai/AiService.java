@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.dto.ActionsDto;
 import com.terraforming.ares.factories.StateFactory;
 import com.terraforming.ares.mars.MarsGame;
@@ -71,7 +73,7 @@ public class AiService {
                 .stream()
                 .filter(Player::isComputer)
                 .filter(player -> !passTurnToRealPlayer(player, game)).collect(Collectors.toList());
-        Collections.shuffle(filteredPlayers);
+        Collections.shuffle(filteredPlayers, ScopedRandom.current());
         filteredPlayers.forEach(player -> processAiTurn(game, player));
     }
 

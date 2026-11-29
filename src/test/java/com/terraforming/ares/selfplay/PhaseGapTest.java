@@ -34,6 +34,7 @@ class PhaseGapTest {
         assertEquals(2 / 3.0, report.divergence(), 1e-12, "two of three states have different picks");
         assertEquals(0.25 / 3, report.meanGap(), 1e-12);
         assertEquals(0.01 / 3, report.meanControl(), 1e-12);
+        assertEquals(1 / 3.0, report.controlZeroShare(), 1e-12, "one of three controls is exactly zero");
         assertEquals(0.1258305739, report.sdGap(), 1e-6);
         assertEquals(0.1258305739 / Math.sqrt(3), report.seGap(), 1e-6);
     }
@@ -45,6 +46,7 @@ class PhaseGapTest {
         assertEquals(0.0, report.divergence());
         assertEquals(0.0, report.meanGap());
         assertEquals(0.0, report.meanControl());
+        assertEquals(0.0, report.controlZeroShare());
         assertFalse(Double.isNaN(report.sdGap()));
         assertFalse(Double.isNaN(report.seGap()));
     }
@@ -56,6 +58,7 @@ class PhaseGapTest {
         assertEquals(0.4, report.meanGap(), 1e-12);
         assertEquals(0.0, report.sdGap());
         assertEquals(0.0, report.seGap());
+        assertEquals(1.0, report.controlZeroShare());
     }
 
     @Test

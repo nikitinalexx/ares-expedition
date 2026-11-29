@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Card;
 import com.terraforming.ares.model.CardColor;
@@ -32,7 +34,7 @@ public class AiCollectIncomePhaseService {
         }
 
         if (player.getDifficulty().PICK_PHASE == AiTurnChoice.RANDOM) {
-            return greenCards.get(ThreadLocalRandom.current().nextInt(greenCards.size())).getId();
+            return greenCards.get(ScopedRandom.nextInt(greenCards.size())).getId();
         }
 
         boolean canIncreaseOxygen = terraformingService.canIncreaseOxygen(game);

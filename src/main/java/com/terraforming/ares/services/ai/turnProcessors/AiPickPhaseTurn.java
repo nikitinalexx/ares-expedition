@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai.turnProcessors;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.cards.CardMetadata;
 import com.terraforming.ares.cards.blue.*;
 import com.terraforming.ares.dto.DraftCardsDto;
@@ -157,7 +159,7 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
             // generator's heuristics or from the value".
             boolean phaseThreeExplore = phaseThreeNoHeuristics()
                     ? notPrevious
-                    : (notPrevious && ThreadLocalRandom.current().nextDouble() < phaseThreeExploration());
+                    : (notPrevious && ScopedRandom.nextDouble() < phaseThreeExploration());
             if (com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.applies(player)
                     && com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.PHASE3_MIN_ACTIVE > 0
                     && activatableCount(game, player)
@@ -180,7 +182,7 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
 
         int chosenPhase;
 
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
         if (possiblePhases.isEmpty()) {
             if (previousChosenPhase == null) {
                 chosenPhase = 5;

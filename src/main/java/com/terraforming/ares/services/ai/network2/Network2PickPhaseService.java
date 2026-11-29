@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai.network2;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.dto.DraftCardsDto;
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.*;
@@ -136,7 +138,7 @@ public class Network2PickPhaseService {
             sum += w;
         }
 
-        double r = ThreadLocalRandom.current().nextDouble() * sum;
+        double r = ScopedRandom.nextDouble() * sum;
         double acc = 0.0;
 
         for (int i = 0; i < phases.size(); i++) {
@@ -331,7 +333,7 @@ public class Network2PickPhaseService {
     }
 
     private Double getFifthPhaseChance(MarsGame game, String playerUuid) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
         game = new MarsGame(game);
         final List<Player> players = new ArrayList<>(game.getPlayerUuidToPlayer().values());
         Player player = game.getPlayerByUuid(playerUuid);
@@ -407,7 +409,7 @@ public class Network2PickPhaseService {
     }
 
     private Double getFifthPhaseChanceAnother(MarsGame game, String playerUuid) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
         game = new MarsGame(game);
         final List<Player> players = new ArrayList<>(game.getPlayerUuidToPlayer().values());
         Player player = game.getPlayerByUuid(playerUuid);
@@ -550,7 +552,7 @@ public class Network2PickPhaseService {
         // Создаем буфер один раз, а не в цикле
         double[] buffer = new double[cardsSeen];
         int deckSize = deckDeltas.size();
-        ThreadLocalRandom rnd = ThreadLocalRandom.current();
+        java.util.Random rnd = ScopedRandom.current();
 
         for (int i = 0; i < iterations; i++) {
             // Заполняем буфер случайными элементами (имитация randomSubset)

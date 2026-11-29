@@ -213,7 +213,7 @@ public class CardService {
         if (cards.size() < count) {
             throw new IllegalStateException("Unable to create a Crisis deck");
         }
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
         for (int i = 0; i < count; i++) {
             cards.remove(random.nextInt(cards.size()));
         }

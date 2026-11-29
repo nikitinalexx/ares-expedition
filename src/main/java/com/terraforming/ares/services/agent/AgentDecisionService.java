@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.agent;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Card;
 import com.terraforming.ares.model.CardAction;
@@ -286,7 +288,7 @@ public class AgentDecisionService {
                 phase = id;
             }
         }
-        if (PHASE5_RATE > 0 && phase != 5 && java.util.concurrent.ThreadLocalRandom.current().nextDouble() < PHASE5_RATE) {
+        if (PHASE5_RATE > 0 && phase != 5 && ScopedRandom.nextDouble() < PHASE5_RATE) {
             int five = candidatePhase(decision, 5);
             if (five >= 0) {
                 phase = five;
@@ -333,7 +335,7 @@ public class AgentDecisionService {
         Decision decision = pickPhaseDecisions.build(game, player);
         int forced = forcedPhase(decision);
         if (forced >= 0 && PREFER_PHASE_RATE < 1
-                && java.util.concurrent.ThreadLocalRandom.current().nextDouble() >= PREFER_PHASE_RATE) {
+                && ScopedRandom.nextDouble() >= PREFER_PHASE_RATE) {
             // A phase preference is a preference, not a compulsion (owner, 20/11): at a rate below 1 the player keeps its own choice in the rounds
             // where the dice do not fire, so a corpus of "phase 5 play" is produced without clamping the player to it.
             forced = -1;
@@ -486,7 +488,7 @@ public class AgentDecisionService {
             return -1;
         }
         if (COLOUR_NUDGE_RATE < 1
-                && java.util.concurrent.ThreadLocalRandom.current().nextDouble() >= COLOUR_NUDGE_RATE) {
+                && ScopedRandom.nextDouble() >= COLOUR_NUDGE_RATE) {
             return -1;
         }
         CardColor wanted;
@@ -516,7 +518,7 @@ public class AgentDecisionService {
             return -1;
         }
         if (TAG_NUDGE_RATE < 1
-                && java.util.concurrent.ThreadLocalRandom.current().nextDouble() >= TAG_NUDGE_RATE) {
+                && ScopedRandom.nextDouble() >= TAG_NUDGE_RATE) {
             return -1;
         }
         com.terraforming.ares.model.Tag wanted;
@@ -544,7 +546,7 @@ public class AgentDecisionService {
             return -1;
         }
         if (TAG_NUDGE_RATE < 1
-                && java.util.concurrent.ThreadLocalRandom.current().nextDouble() >= TAG_NUDGE_RATE) {
+                && ScopedRandom.nextDouble() >= TAG_NUDGE_RATE) {
             return -1;
         }
         return TagNudge.index(decision.candidates(),
@@ -567,7 +569,7 @@ public class AgentDecisionService {
             return -1;
         }
         if (TAG_NUDGE_RATE < 1
-                && java.util.concurrent.ThreadLocalRandom.current().nextDouble() >= TAG_NUDGE_RATE) {
+                && ScopedRandom.nextDouble() >= TAG_NUDGE_RATE) {
             return -1;
         }
         for (int i = 0; i < decision.candidates().size(); i++) {
@@ -591,7 +593,7 @@ public class AgentDecisionService {
             return -1;
         }
         if (TAG_NUDGE_RATE < 1
-                && java.util.concurrent.ThreadLocalRandom.current().nextDouble() >= TAG_NUDGE_RATE) {
+                && ScopedRandom.nextDouble() >= TAG_NUDGE_RATE) {
             return -1;
         }
         return TagNudge.index(decision.candidates(),
@@ -601,7 +603,7 @@ public class AgentDecisionService {
 
     private static int explore(Decision decision) {
         Double probability = EXPLORE.get(decision.type());
-        if (probability == null || java.util.concurrent.ThreadLocalRandom.current().nextDouble() >= probability) {
+        if (probability == null || ScopedRandom.nextDouble() >= probability) {
             return -1;
         }
         Double temperature = GUIDED.get(decision.type());
@@ -612,7 +614,7 @@ public class AgentDecisionService {
                 return guided;
             }
         }
-        return java.util.concurrent.ThreadLocalRandom.current().nextInt(decision.candidates().size());
+        return ScopedRandom.nextInt(decision.candidates().size());
     }
 
     /**
@@ -647,7 +649,7 @@ public class AgentDecisionService {
         if (total <= 0) {
             return -1;
         }
-        double draw = java.util.concurrent.ThreadLocalRandom.current().nextDouble() * total;
+        double draw = ScopedRandom.nextDouble() * total;
         for (int i = 0; i < weights.length; i++) {
             draw -= weights[i];
             if (draw <= 0 && weights[i] > 0) {
@@ -1137,7 +1139,7 @@ public class AgentDecisionService {
                     }
                 }
                 if (!cards.isEmpty()) {
-                    index = cards.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(cards.size()));
+                    index = cards.get(ScopedRandom.nextInt(cards.size()));
                 }
             }
             if (index < 0 && LEGACY_BUILD_CHOICE && decision.type() == DecisionType.BUILD_CARD) {

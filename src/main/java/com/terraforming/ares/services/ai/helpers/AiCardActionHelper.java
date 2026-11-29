@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai.helpers;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.cards.CardMetadata;
 import com.terraforming.ares.cards.blue.ResearchGrant;
 import com.terraforming.ares.mars.MarsGame;
@@ -261,7 +263,7 @@ public class AiCardActionHelper {
     }
 
     private List<Integer> getRandomHandCards(Player player, int max) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
 
         List<Integer> cards = new ArrayList<>(player.getHand().getCards());
 
@@ -315,7 +317,7 @@ public class AiCardActionHelper {
                     break;
                 }
                 default:
-                    Integer card = cards.get(ThreadLocalRandom.current().nextInt(cards.size()));
+                    Integer card = cards.get(ScopedRandom.nextInt(cards.size()));
 
                     cardsToDiscard.add(card);
                     cards.remove(card);

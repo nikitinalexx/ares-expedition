@@ -44,7 +44,7 @@ public class CrysisService {
     public void forbidRandomNonPlayedPhase(MarsGame game, Player player) {
         final CrysisData crysisData = game.getCrysisData();
 
-        Integer randomPhase = ALL_PHASES.get(ThreadLocalRandom.current().nextInt(ALL_PHASES.size()));
+        Integer randomPhase = ALL_PHASES.get(ScopedRandom.nextInt(ALL_PHASES.size()));
         if (player.getChosenPhase() != null && player.getChosenPhase().equals(randomPhase)) {
             randomPhase++;
             randomPhase %= ALL_PHASES.size();
@@ -65,6 +65,6 @@ public class CrysisService {
             return;
         }
 
-        terraformingService.hideOcean(game, openedOceans.get(ThreadLocalRandom.current().nextInt(openedOceans.size())));
+        terraformingService.hideOcean(game, openedOceans.get(ScopedRandom.nextInt(openedOceans.size())));
     }
 }

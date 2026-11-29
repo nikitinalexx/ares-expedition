@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.agent;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Card;
 import com.terraforming.ares.model.Player;
@@ -594,6 +596,13 @@ public class OnePlySearch {
     private static final long SEED_SALT_SEARCH = 0x9E3779B97F4A7C15L;
     public static final long SEED_SALT_EVAL = 0xD1B54A32D192ED03L;
 
+    /**
+     * Namespaces the playout stream. A round playout is scoped with this seed so both counterfactual arms see the same
+     * continuation randomness: without it the same state and seed still differ, and the same-action control is noise
+     * (METHOD 26, 29/11 review).
+     */
+    private static final long PLAYOUT_SALT = 0x7F4A7C159E3779B9L;
+
     /** The seed the tree's allocation used for this decision; a paired evaluation must stay outside `[seed, seed + budget)`. */
     public static long allocationSeed(MarsGame game, Player player, Decision decision) {
         if (SEARCH_SEED == 0) {
@@ -621,7 +630,7 @@ public class OnePlySearch {
 
     private long nextSeed(MarsGame game, Player player, Decision decision) {
         return SEARCH_SEED == 0
-                ? ThreadLocalRandom.current().nextLong()
+                ? ScopedRandom.nextLong()
                 : decisionSeed(SEARCH_SEED, SEED_SALT_SEARCH, game, player, decision);
     }
 
@@ -1567,7 +1576,7 @@ public class OnePlySearch {
                 failed++;
                 continue;
             }
-            scores[i] = shuffle ? ThreadLocalRandom.current().nextFloat() * 1000f : afterstate;
+            scores[i] = shuffle ? ScopedRandom.nextFloat() * 1000f : afterstate;
             scored++;
             if (debugThis && afterstate > debugBest) {
                 debugBest = afterstate;
@@ -2148,7 +2157,15 @@ public class OnePlySearch {
         for (int k = 0; k < samples; k++) {
             MarsGame sim = k == 0 ? copy : new MarsGame(copy);
             Determinizer.shuffle(sim, uuid, seed + k);
-            float leaf = playRound(sim, uuid);
+            // The playout's AI draws from ScopedRandom; pin it so two arms at the same state and seed run the SAME
+            // continuation. Outside this scope production behaviour is the ordinary thread random.
+            java.util.Random previous = ScopedRandom.push(new java.util.Random((seed + k) ^ PLAYOUT_SALT));
+            float leaf;
+            try {
+                leaf = playRound(sim, uuid);
+            } finally {
+                ScopedRandom.pop(previous);
+            }
             if (!Float.isNaN(leaf)) {
                 sum += leaf;
                 ok++;

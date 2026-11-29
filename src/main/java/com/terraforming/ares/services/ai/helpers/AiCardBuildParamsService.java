@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai.helpers;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.cards.blue.Decomposers;
 import com.terraforming.ares.cards.red.AdvancedEcosystems;
 import com.terraforming.ares.cards.red.InterstellarColonyShip;
@@ -273,7 +275,7 @@ public class AiCardBuildParamsService {
                     List.of(bestResourceCard.orElseGet(
                             () -> {
                                 List<Card> playerCardsWithAnyResource = getPlayerCardsWithAnyResource(player);
-                                return playerCardsWithAnyResource.get(ThreadLocalRandom.current().nextInt(playerCardsWithAnyResource.size())).getId();
+                                return playerCardsWithAnyResource.get(ScopedRandom.nextInt(playerCardsWithAnyResource.size())).getId();
                             }))
             );
         }
@@ -472,7 +474,7 @@ public class AiCardBuildParamsService {
         return List.of(
                 cards.size() == 1
                         ? cards.get(0).getId()
-                        : cards.get(ThreadLocalRandom.current().nextInt(cards.size())).getId()
+                        : cards.get(ScopedRandom.nextInt(cards.size())).getId()
         );
     }
 
@@ -586,7 +588,7 @@ public class AiCardBuildParamsService {
                     card = cardValueService.getWorstCard(game, player, cards, game.getTurns()).getCardId();
                     break;
                 case RANDOM:
-                    card = cards.get(ThreadLocalRandom.current().nextInt(cards.size()));
+                    card = cards.get(ScopedRandom.nextInt(cards.size()));
                     break;
             }
             if (card != null) {
@@ -600,7 +602,7 @@ public class AiCardBuildParamsService {
     }
 
     private List<Integer> getRandomCards(List<Card> cards, int count) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
         List<Integer> result = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             if (cards.isEmpty()) {

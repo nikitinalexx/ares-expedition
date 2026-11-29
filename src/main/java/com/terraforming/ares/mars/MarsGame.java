@@ -1,5 +1,7 @@
 package com.terraforming.ares.mars;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.terraforming.ares.cards.blue.SelfReplicatingBacteria;
 import com.terraforming.ares.model.*;
@@ -80,7 +82,7 @@ public class MarsGame {
 
         List<Player> players = new ArrayList<>();
 
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
 
         for (int i = 0; i < playerNames.size(); i++) {
             Player player = Player.builder()

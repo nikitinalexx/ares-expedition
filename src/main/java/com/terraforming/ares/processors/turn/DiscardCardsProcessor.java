@@ -1,5 +1,7 @@
 package com.terraforming.ares.processors.turn;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.TurnResponse;
@@ -39,7 +41,7 @@ public class DiscardCardsProcessor implements TurnProcessor<DiscardCardsTurn> {
             playersWhoDidntDraft.removeAll(alreadyDraftedPlayers);
 
             if (!playersWhoDidntDraft.isEmpty()) {
-                String nextPlayerUuid = playersWhoDidntDraft.get(ThreadLocalRandom.current().nextInt(playersWhoDidntDraft.size()));
+                String nextPlayerUuid = playersWhoDidntDraft.get(ScopedRandom.nextInt(playersWhoDidntDraft.size()));
 
                 Player nextPlayer = game.getPlayerByUuid(nextPlayerUuid);
                 nextPlayer.getHand().addCards(leftCards);

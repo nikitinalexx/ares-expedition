@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.*;
 import com.terraforming.ares.services.CardService;
@@ -123,7 +125,7 @@ public class AiEndgameService {
     }
 
     private void performRandomStandardProject(MarsGame game, Player player, List<StandardProjectType> standardProjects) {
-        int indexToPick = standardProjects.size() == 1 ? 0 : ThreadLocalRandom.current().nextInt(standardProjects.size());
+        int indexToPick = standardProjects.size() == 1 ? 0 : ScopedRandom.nextInt(standardProjects.size());
         aiTurnService.standardProjectTurn(game, player, standardProjects.get(indexToPick));
     }
 

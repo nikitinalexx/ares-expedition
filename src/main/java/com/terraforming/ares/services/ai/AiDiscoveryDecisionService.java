@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.*;
 import com.terraforming.ares.model.ai.AiCardsChoice;
@@ -38,7 +40,7 @@ public class AiDiscoveryDecisionService {
         switch (player.getDifficulty().PHASE_TAG_UPGRADE) {
             case RANDOM:
             case SMART:
-                chooseSecondUpgrade = ThreadLocalRandom.current().nextBoolean();
+                chooseSecondUpgrade = ScopedRandom.nextBoolean();
                 break;
             case NETWORK:
                 List<Integer> phaseUpgrades = player.getPhaseCards();
@@ -79,7 +81,7 @@ public class AiDiscoveryDecisionService {
     }
 
     public List<Integer> chooseTwoPhaseUpgrades(MarsGame game, Player player) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
         switch (player.getDifficulty().PHASE_TAG_UPGRADE) {
             case RANDOM:
                 int firstUpgrade = random.nextInt(5);
@@ -222,7 +224,7 @@ public class AiDiscoveryDecisionService {
             }
         }
 
-        int phaseIndex = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+        int phaseIndex = candidates.get(ScopedRandom.nextInt(candidates.size()));
         int currentState = phaseCards.get(phaseIndex);
 
         int upgradeIndex;
@@ -247,7 +249,7 @@ public class AiDiscoveryDecisionService {
 
         int upgradeIndex;
         if (currentState == 0) {
-            upgradeIndex = ThreadLocalRandom.current().nextBoolean() ? 0 : 1;
+            upgradeIndex = ScopedRandom.nextBoolean() ? 0 : 1;
         } else if (currentState == 1) {
             upgradeIndex = 1;
         } else {
@@ -297,7 +299,7 @@ public class AiDiscoveryDecisionService {
         List<Milestone> milestones = game.getMilestones();
 
         if (player.getDifficulty().CARDS_PICK == AiCardsChoice.RANDOM) {
-            return ThreadLocalRandom.current().nextInt(milestones.size());
+            return ScopedRandom.nextInt(milestones.size());
         }
 
         Map<Tag, Long> tagToCount = cardService.countTagsOnCards(player.getHand().getCards().stream().map(cardService::getCard).toList());
@@ -384,7 +386,7 @@ public class AiDiscoveryDecisionService {
         }
 
         // 3. Честный рандом для RANDOM (и как fallback для SMART)
-        return candidates.get(ThreadLocalRandom.current().nextInt(candidates.size())).ordinal();
+        return candidates.get(ScopedRandom.nextInt(candidates.size())).ordinal();
     }
 
 

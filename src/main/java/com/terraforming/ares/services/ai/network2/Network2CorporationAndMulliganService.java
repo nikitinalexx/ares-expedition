@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai.network2;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.*;
 import com.terraforming.ares.services.CardService;
@@ -70,7 +72,7 @@ public class Network2CorporationAndMulliganService {
         projectsDeck.removeCards(originalPlayer.getHand().getCards());
         List<Integer> deck = new ArrayList<>(projectsDeck.getCards());
 
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
 
         for (Integer corpId : corps) {
             // Проводим N симуляций для каждой корпорации
@@ -171,15 +173,15 @@ public class Network2CorporationAndMulliganService {
 
     private StartupDecision getBestStartupDecision(List<StartupDecision> options) {
         StartupDecision bestStartupDecision;
-        if (AiConstants.EXPLORATION_ON_CORP_PICK && (ThreadLocalRandom.current().nextInt(10) == 1 || Math.abs(options.get(0).expectedValue - options.get(1).expectedValue) <= 0.02)) {
-            bestStartupDecision = options.get(ThreadLocalRandom.current().nextInt(2));
+        if (AiConstants.EXPLORATION_ON_CORP_PICK && (ScopedRandom.nextInt(10) == 1 || Math.abs(options.get(0).expectedValue - options.get(1).expectedValue) <= 0.02)) {
+            bestStartupDecision = options.get(ScopedRandom.nextInt(2));
         } else {
             bestStartupDecision = options.stream().max(Comparator.comparingDouble(StartupDecision::expectedValue)).orElseThrow();
         }
         return bestStartupDecision;
     }
 
-    private List<Integer> getFiveRandomCards(List<Integer> deck, ThreadLocalRandom random, List<Integer> newCards) {
+    private List<Integer> getFiveRandomCards(List<Integer> deck, java.util.Random random, List<Integer> newCards) {
         List<Integer> fiveRandomCards = new ArrayList<>();
         while (fiveRandomCards.size() < 5) {
             int randomCard = deck.get(random.nextInt(deck.size()));
@@ -338,7 +340,7 @@ public class Network2CorporationAndMulliganService {
         projectsDeck.removeCards(originalPlayer.getHand().getCards());
         List<Integer> deck = projectsDeck.getCards();
 
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        java.util.Random random = ScopedRandom.current();
 
         for (Integer corpId : corps) {
             // Проводим N симуляций для каждой корпорации

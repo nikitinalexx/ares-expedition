@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.ai.turnProcessors;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.ai.AiCardsChoice;
@@ -50,7 +52,7 @@ public class AiSellCardsLastRoundTurn implements AiTurnProcessor {
                 Integer cardToSell;
                 switch (player.getDifficulty().CARDS_PICK) {
                     case RANDOM:
-                        cardToSell = allCards.get(ThreadLocalRandom.current().nextInt(allCards.size()));
+                        cardToSell = allCards.get(ScopedRandom.nextInt(allCards.size()));
                         break;
                     case FILE_VALUE:
                         cardToSell = cardValueService.getWorstCard(game, player, allCards, game.getTurns()).getCardId();
