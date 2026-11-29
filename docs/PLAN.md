@@ -987,3 +987,35 @@ metrics unchanged.
    the deck, score the cards, compare with V(now) and the opponent's draw) - the logic, not a port; the old NETWORK
    count proxy is rejected.
 4. A per-type sensitivity test in CI: every type the search ranks must show a non-zero response to its action.
+
+**Owner's directive (29/11): V must see the hand; the card blindness is the next line.** The audit (L295/L296): value_1..3
+and the phase critic move by 0.0 when a hand-card bit toggles; only the mulligan critic sees the hand. The search ranks
+DRAFT/DISCARD/SELL, the card sub-decisions of BUILD_INPUT/BLUE_INPUT and the phase-5 choice with a blind critic. The
+mask was a measured workaround (L195: +1.6 vs RANDOM; the 29-point comparison at L239 is confounded with seed count) and
+the owner's re-framing (L211) states the requirement: V must see the hand, and an unrealised card's value must decay to
+zero by the last round - a property of V, not a price.
+
+**E-A (one variable: the mask).** Train three seeds with the V3' recipe on the same pack (`rand20k + cycle3`), batch
+4096, wd 1e-3, dropout 0.2, 4 epochs, target margin, **with `--drop-prefix cards:in_my_hand_` removed**. Measure:
+1. the sensitivity test per critic (the hand-bit dV must be > 0; the red test goes green);
+2. the **decay curve**: dV of a hand card by round on a held-out sample; it must fall toward 0 at the last round (the
+   acceptance is a curve, not a price; a flat/rising curve means the value credits unrealised cards);
+3. the player: 2 000 + seat swap 2 000 against the masked trio in the same config, same search, with the profile and
+   the hand-card decisions; the corpus is unchanged, so the mask is the only variable;
+4. the per-type search: re-enable the hand-card menus only after 1-2 pass; until then the search is policy-only/off
+   for those types (a separate config test, the immediate safety change).
+
+**E-B (only if E-A hoards).** A decay objective: the value's target is the final margin, where an unbuilt hand card is
+worth 0; the mid-game overvaluation is the calibration gap. The candidate is a paired counterfactual constraint: for
+states that differ by one hand card, the value difference must not exceed the card's realisable points times the
+remaining-round fraction. This is a new signal; it needs its own design and review before training.
+
+**E-C (after the value).** The phase-5 mechanism: an expected-value comparison over the actual draft cards with OUR
+hand-visible value - sample the deck, score the cards through the hand bits, take the top `cardsToKeep` of a sampled
+`cardsToSee`, compare with V(now) and the opponent's draw. The logic is the correct expectation, not a code copy of
+NETWORK_V2; the old NETWORK count proxy is rejected. Before the game run: a decision-level check that the phase-5 value
+ranks the actual draft cards in the right order on held-out states.
+
+**Acceptance for E-A:** the sensitivity test green; the decay curve monotone toward 0 (pre-declared bins); the player
+not worse than the masked trio at 4 000 games (CI), and the hand-card per-type audit improves; no NETWORK as source or
+ruler. A negative or a hoarding result is a dossier for the critic (METHOD 28), not a closure.
