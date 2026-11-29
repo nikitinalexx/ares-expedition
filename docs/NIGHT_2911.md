@@ -57,3 +57,20 @@ is UNPAIRED and says so.
 - `mvn -s .mvn/settings.xml test -Dtest=PhaseForkCaptureTest,PlanCodeContainmentTest,TableResourceCoverageTest,RelabelQArmSelectionTest`
   must stay green.
 - Commit with a message that names the ledger row.
+
+## Update 30/11 ~00:40 — the league's first finding changes the priority
+
+L356: the **value alone** swings the win rate ~**30 points** (champion value_1 79.4 % vs gate_off, 76.9 % vs gate_on,
+75.1 % vs hand_u1; mirror control 53.5 % [48.6, 58.3], i.e. a ~3.5-point seat bias that must be subtracted from every cell).
+The gate null (L326) compared **two weak siblings**; the deployed value_1 is in another class. The card line stays closed
+(L354/L355: even under SMART the arms are indistinguishable, F 0.67), but the VALUE line is wide open - and it is the axis
+the owner always said mattered.
+
+Next (in this order):
+1. Finish the value-axis ring (3 cells still running: gate_off-gate_on, hand_u1-hand_m1, gate_off-hand_u1).
+2. Add the ensemble members and the line bundle's value to the ring: `v2` = champion/value_2, `v3` = champion/value_3,
+   `line` = D:/ares/bundles/2026-11-29_line/models/value_1. Cells: champion:v2, champion:v3, v2:v3, champion:line.
+3. If the spread is recipe/corpus (a 30-point gap is enormous), the next experiment is ONE variable at a time on the corpus
+   the champion used: (a) the same corpus with the gate recipe, (b) the gate corpus with the champion recipe. The league
+   ranks the four values; the winner answers which factor carries the 30 points.
+4. Every cell from now on reports the mirror-corrected score (subtract the seat bias measured in the mirror).
