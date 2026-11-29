@@ -857,7 +857,7 @@ public class OnePlySearch {
      * could only measure the same plan more precisely; here the SEARCH chooses at our nodes, which is what allows one line to be
      * compared with another.
      */
-    private int treeTurnChoice(Decision decision, MarsGame game, Player player) {
+    int treeTurnChoice(Decision decision, MarsGame game, Player player) {
         int budget = Math.max(1, treeTurnBudget);
         int depth = Math.max(1, treeTurnDepth);
         int breadth = Math.max(1, treeTurnBreadth);
