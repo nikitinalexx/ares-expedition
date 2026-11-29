@@ -1121,7 +1121,7 @@ the training (~1 h), the eval (~2 h).
 Kill: if the corpus player is not superior, the data route under this generator is closed; the next would be the
 content features alone, and no further unmask-only spend.
 
-**Stage C gate: CLOSED as a corpus lever (the 10k is null).** gate_off value 4 902 / gate_on value 5 002 / 96 draws;
+**Stage C gate: UNRESOLVED at the +2 threshold (the 10k is null but underpowered: the design MDE is ~2.8, power ~52 %).** gate_off value 4 902 / gate_on value 5 002 / 96 draws;
 bScore **50.5 % [49.5, 51.5]**, z -1.0; the gate's val R2 advantage (+1.9) did not translate; the average points +1.3
 with no win change. The points/blue style gate neither helps nor hurts at 10 000 games.
 
