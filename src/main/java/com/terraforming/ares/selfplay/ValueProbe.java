@@ -55,7 +55,7 @@ public class ValueProbe {
     private final CardService cardService;
 
     public Report run(Path out, DecisionType type, int statesWanted, int cardA, int cardB, String modelDir,
-                      int maxGames) throws Exception {
+                      int maxGames, int perGame) throws Exception {
         MlpValueModel model = MlpValueModel.load(Path.of(modelDir));
         if (model.obsSize() != ObservationBuilder.size()) {
             throw new IllegalStateException("the model expects " + model.obsSize() + " values, the encoder builds "
@@ -67,12 +67,17 @@ public class ValueProbe {
         while (rows.size() < statesWanted && games < maxGames) {
             games++;
             final int gameIndex = games;
+            // One state per game by default, at a random turn: 300 states inside 8 games is an 8-sample estimate.
+            final int targetTurn = 1 + new java.util.Random(gameIndex * 31L).nextInt(20);
+            final int[] perGameCount = {0};
+            final boolean[] done = {false};
             MarsGame game = newGame();
             DecisionProbe.Hook hook = new DecisionProbe.Hook() {
                 @Override
                 public int beforeChoice(Decision decision, MarsGame current, Player player) {
                     if (agent.inSearch() || IN_EVAL.get() || decision.type() != type
-                            || decision.candidates().size() < 2 || rows.size() >= statesWanted) {
+                            || decision.candidates().size() < 2 || rows.size() >= statesWanted
+                            || current.getTurns() < targetTurn || perGameCount[0] >= perGame) {
                         return -1;
                     }
                     String key = current.getTurns() + ":" + player.getUuid() + ":"
@@ -93,6 +98,8 @@ public class ValueProbe {
                         double m = withMc(current, player.getUuid(), 3, model) - base;
                         rows.add(new Row(gameIndex, type.name(), current.getTurns(), a, b, m,
                                 name(cardA), name(cardB)));
+                        perGameCount[0]++;
+                        done[0] = true;
                     } finally {
                         IN_EVAL.set(false);
                     }
@@ -105,7 +112,13 @@ public class ValueProbe {
             };
             DecisionProbe.Hook previous = DecisionProbe.set(hook);
             try {
-                simulation.processSimulation(game);
+                simulation.processSimulation(game, g -> {
+                    if (done[0]) {
+                        throw new StopPlayout();
+                    }
+                });
+            } catch (StopPlayout stop) {
+                // the state is captured; the rest of the game is not needed
             } finally {
                 DecisionProbe.set(previous);
             }
@@ -141,6 +154,13 @@ public class ValueProbe {
     private String name(int id) {
         var card = cardService.getCard(id);
         return card == null ? String.valueOf(id) : card.getClass().getSimpleName();
+    }
+
+    /** A single-state capture stops the game after the row: 300 states inside 8 games is not an estimate. */
+    private static final class StopPlayout extends RuntimeException {
+        StopPlayout() {
+            super(null, null, false, false);
+        }
     }
 
     private MarsGame newGame() {

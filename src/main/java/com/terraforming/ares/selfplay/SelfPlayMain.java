@@ -331,7 +331,8 @@ public final class SelfPlayMain {
                 Integer.parseInt(cards[0].trim()),
                 Integer.parseInt(cards[1].trim()),
                 required(a, "probeModel"),
-                Integer.parseInt(a.getOrDefault("games", "300")));
+                Integer.parseInt(a.getOrDefault("games", "300")),
+                Integer.parseInt(a.getOrDefault("perGame", "1")));
         System.out.println("[VALUEPROBE] " + new ObjectMapper().writeValueAsString(report));
         return report.states() == 0 ? 1 : 0;
     }
