@@ -24,7 +24,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
 
 VALUE_MEMBERS = {
-    "champion": CHAMPION + "/value_1",
+    # The deployed champion is an ENSEMBLE of the three critics (RUN.json: valueModel=value_1,value_2,value_3).
+    # `champion` is that ensemble; `v1`/`v2`/`v3` are its members alone, which is how the ensemble's own value is measured.
+    "champion": CHAMPION + "/value_1," + CHAMPION + "/value_2," + CHAMPION + "/value_3",
+    "v1": CHAMPION + "/value_1",
     "v2": CHAMPION + "/value_2",
     "v3": CHAMPION + "/value_3",
     "line": "D:/ares/bundles/2026-11-29_line/models/value_1",
