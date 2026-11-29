@@ -48,13 +48,14 @@ def fit(cells):
         played[i, j] += c["games"] / 2.0
         played[j, i] += c["games"] / 2.0
     theta = np.zeros(n)
+    ridge = 0.01  # a two-member field with one cell has no finite MLE; the ridge bounds it and shrinks tiny fields
     for _ in range(200):  # Newton on the logistic model, theta[0] pinned by centring
         p = 1.0 / (1.0 + np.exp(-(theta[:, None] - theta[None, :])))
         weight = played * p * (1 - p)
         np.fill_diagonal(weight, 0.0)
-        gradient = wins - (weight + played * p * p).sum(axis=1) + np.diag(played * p * p)
+        gradient = wins - (weight + played * p * p).sum(axis=1) + np.diag(played * p * p) - ridge * theta
         hessian = -weight
-        hessian[np.diag_indices(n)] = weight.sum(axis=1)
+        hessian[np.diag_indices(n)] = weight.sum(axis=1) + ridge
         step = np.linalg.lstsq(hessian, gradient, rcond=None)[0]
         step -= step.mean()
         theta += step
