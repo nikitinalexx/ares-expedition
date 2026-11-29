@@ -729,3 +729,39 @@ until then nothing may be credited to it. The product and champion configuration
 Still open for the next review: `RelabelGreedy`'s `Force` matches a candidate index, not an id; `RelabelGreedy` has
 no `inSearch()`/`IN_EVAL` guard; the continuation seeds are not pinned (so a same-candidate control is not 0). Those
 belong to the falsifier tools, and no run of them starts before they are fixed.
+
+### 29/11 - PICK_PHASE passed (L281); the BUILD_CARD rung, for review before any run
+
+The chance PICK_PHASE screen passed: the tree seat is **53.37 % [51.19, 55.56]** over 2 000 games (53.95 on
+`AGENT_V2`, 52.8 on `AGENT`; both the same sign), product flags verbatim, `tree=PICK_PHASE`, `tree.budget=32`. The
+profile gate (the tree seat's phase mix and builds against the product's own) is being measured now. The result is a
+same-pipeline delta, not a strength claim.
+
+**The next question.** Does the allocator add on `BUILD_CARD` **while the product keeps its own stop rule**? The
+earlier E1 failed to ask this: it replaced the product's stop with the value gate (L218: 49.1 vs 57.5) and dropped
+`pairs`, so its null was predicted by two existing measurements. E2 changes one thing.
+
+**Instrument first (no run before it exists).**
+- `tree.stop=policy|value` (default `value`, so the frozen champion is unchanged): with `policy`, the tree allocates
+  only over non-stop candidates and returns the policy's stop unchanged. Without it the tree is the value gate again.
+- `tree.prior=policy|uniform` (default `policy`): the control that switches the prior off (METHOD 24) without
+  touching the samples.
+- Both are refused by the new fail-fast when combined with a flag that would silently override them.
+
+**Arms (product flags verbatim except the one variable).**
+- **C0 (control):** the product config, `pairs=false` on BOTH seats, `rank=true`, tree off. Pairs is turned off on both
+  seats because the tree returns before the pairs block; turning it off on one seat would be a second variable.
+- **C1:** C0 + `tree=BUILD_CARD`, `tree.stop=policy`, `tree.budget=32`, on ONE seat (`tree.seat`), 1 000 games + the
+  seat swap 1 000. The only difference is which card gets how many samples: the policy still decides stop, and the
+  cards are compared through the same V(afterstate) the 1-ply uses.
+- Acceptance: pooled tree seat >= 53 %, interval excluding 50, both blocks the same sign, and the tree seat's
+  builds/phase mix within the product's band. A null retires the BUILD_CARD rebuild.
+- **Attribution, only if C1 passes:** `tree.prior=uniform` (1 000 + swap) to separate the prior from the extra
+  samples; then `tree.budget` 4 (each candidate about once) to separate "more samples" from "allocation".
+- **Pairs rung, separate:** add `pairs` back on both seats and implement the pair score inside the tree's leaf, one
+  variable, 1 000 + swap. Not part of C1.
+
+**Cost.** 4 JVM runs for C1 (two arms x two seats) plus 4 for the attribution, ~20 min each at the observed rate.
+
+**Not done here.** No corpus is written (the per-type coverage audit does not apply); NETWORK is not an opponent; the
+result, if positive, is "the allocator adds to this pipeline", not "the player is stronger than X".
