@@ -869,3 +869,18 @@ player. Profile on the same config: phases 8/31/35/10/16 vs the product mirror 1
 The honest reading, pending the critic's verdict on the gap: the game-level effect, if any, is ~1.6 pp (CI barely
 excluding 50), not the +3.4 claimed; the leaf mechanism is already CLOSED. No attribution and no BUILD_CARD port may
 cite either; the port still needs its own V-leaf gap with `pairs`.
+
+**METHOD 28 final verdict: PICK_PHASE is CLOSED as a strength brick.** The pinned replication is ~1.6 pp (CI
+[50.08, 53.17], the lower bound inside the interval-method spread and with half-credited draws), below the pre-declared
+52 % bar, and with no decision-level mechanism (L290: leaf gap -0.003, diverging 34/48). Not adopted, not attributed:
+the attribution arms are not run (a two-arm difference at this size has MDE ~4.4 pp, and there is no mechanism to
+attribute). The tree stays off in the product config; the ~2.7x search cost on that menu is not bought by a <= 1.6 pp
+edge with no mechanism. The pre-pin 53.37 is not reproduced at its own size, and the pin changed ~110 RNG sites, so the
+data cannot separate "pre-pin was high by chance" from "the pin changed the player"; both are said. **BUILD_CARD is not
+closed by this row**: it needs its own V-leaf gap with `pairs` after the tree, and its prior is now lower.
+
+**Next direction (proposal, for the critic before any run).** The search-menu line is exhausted for now. The global
+goal is the league/growth ruler, not another menu: frozen past selves, a held-out set, exploiters, a cross-play matrix,
+a style table and coverage gates (the 29/11 goal block). The concrete league plan - roster, blocks, seeds, matrix,
+acceptance, cost - is written and sent to the critic before any run (METHOD 27). The alternative, if the owner prefers
+one more local line, is the BUILD_CARD V-leaf gap with `pairs`; it does not need the league and can run first.
