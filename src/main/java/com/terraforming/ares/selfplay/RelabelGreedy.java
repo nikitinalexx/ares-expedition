@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Card;
 import com.terraforming.ares.model.CardColor;
+import com.terraforming.ares.model.Constants;
 import com.terraforming.ares.model.GameParameters;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.PlayerDifficulty;
 import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.GameService;
+import com.terraforming.ares.services.ScopedRandom;
 import com.terraforming.ares.services.SimulationProcessorService;
 import com.terraforming.ares.services.WinPointsService;
 import com.terraforming.ares.services.agent.BlueActionDecisions;
@@ -41,12 +43,12 @@ import java.util.Random;
 @RequiredArgsConstructor
 public class RelabelGreedy {
 
-    public record Row(int position, String type, int chosen, float[] observation, double originalMargin,
-                      double greedyMargin) {
+    public record Row(int position, String type, int chosen, int forcedBuild, boolean forcedBuiltGreen,
+                      float[] observation, double originalMargin, double greedyMargin) {
     }
 
     public record Report(int positions, int attempts, double meanOriginal, double meanGreedy, double meanDifference,
-                         String out) {
+                         double forcedGreenShare, String out) {
     }
 
     /** What a fork may require of the captured state: the forced id is in the menu plus a cheap eligibility rule. */
@@ -153,25 +155,36 @@ public class RelabelGreedy {
         new ObjectMapper().writeValue(out.toFile(), rows);
         double meanOriginal = rows.stream().mapToDouble(Row::originalMargin).average().orElse(0);
         double meanGreedy = rows.stream().mapToDouble(Row::greedyMargin).average().orElse(0);
+        double greenShare = rows.isEmpty() ? 0
+                : rows.stream().filter(Row::forcedBuiltGreen).count() / (double) rows.size();
         Report report = new Report(rows.size(), positions, meanOriginal, meanGreedy,
-                meanGreedy - meanOriginal, out.toString());
-        System.out.printf("[RELABEL] %s: %d positions in %d threads, original %+.2f, greedy %+.2f, difference %+.2f%n",
+                meanGreedy - meanOriginal, greenShare, out.toString());
+        System.out.printf("[RELABEL] %s: %d positions in %d threads, original %+.2f, greedy %+.2f, difference "
+                        + "%+.2f, forced green built %.1f %% %n",
                 type, report.positions(), n, report.meanOriginal(), report.meanGreedy(),
-                report.meanDifference());
+                report.meanDifference(), 100 * report.forcedGreenShare());
         return report;
     }
 
     private List<Row> captureWithRetry(DecisionType type, double rate, int worlds, long seed, int forceId,
                                        Eligibility eligibility) {
         for (int attempt = 0; attempt < 10; attempt++) {
+            // The captured game is seeded too: otherwise the 300 positions are not reproducible (METHOD 20) and the
+            // same command yields a different dossier.
+            java.util.Random captureRng = ScopedRandom.push(new java.util.Random(seed * 1_000_003L + attempt));
             ExploreCapture hook = new ExploreCapture(type, rate, seed * 31 + attempt, search::isBusy,
                     forceId, eligibility);
-            MarsGame game = newGame();
-            DecisionProbe.Hook previous = DecisionProbe.set(hook);
+            MarsGame game;
             try {
-                simulation.processSimulation(game);
+                game = newGame();
+                DecisionProbe.Hook previous = DecisionProbe.set(hook);
+                try {
+                    simulation.processSimulation(game);
+                } finally {
+                    DecisionProbe.set(previous);
+                }
             } finally {
-                DecisionProbe.set(previous);
+                ScopedRandom.pop(captureRng);
             }
             if (hook.snapshot == null) {
                 continue;
@@ -183,36 +196,58 @@ public class RelabelGreedy {
             long baseSeed = 7919L * seed + attempt;
             double originalSum = 0;
             double greedySum = 0;
+            int forcedBuild = -1;
             for (int world = 0; world < worlds; world++) {
                 long worldSeed = baseSeed + world;
-                originalSum += playOut(new MarsGame(hook.snapshot), hook.playerUuid,
-                        new Force(type, hook.chosenId, hook.playerUuid, search::isBusy), worldSeed, true);
+                Force force = new Force(type, hook.chosenId, hook.playerUuid, search::isBusy);
+                originalSum += playOut(new MarsGame(hook.snapshot), hook.playerUuid, force, worldSeed, true);
+                if (world == 0) {
+                    forcedBuild = force.firstBuildId;
+                }
                 greedySum += playOut(new MarsGame(hook.snapshot), hook.playerUuid, null, worldSeed, true);
             }
-            return List.of(new Row((int) seed, type.name(), hook.chosenId, hook.decision.observation(),
-                    originalSum / worlds, greedySum / worlds));
+            // The conversion: did the forced phase-1 pick actually build a green? Without it "the pick is bad" and "the
+            // continuation wasted it" are indistinguishable (29/11 review).
+            boolean builtGreen = false;
+            if (forcedBuild > 0) {
+                Card forcedCard = cardService.getCard(forcedBuild);
+                builtGreen = forcedCard != null && forcedCard.getColor() == CardColor.GREEN;
+            }
+            return List.of(new Row((int) seed, type.name(), hook.chosenId, forcedBuild, builtGreen,
+                    hook.decision.observation(), originalSum / worlds, greedySum / worlds));
         }
         return List.of();
     }
 
-    private double playOut(MarsGame sim, String uuid, DecisionProbe.Hook hook, long seed, boolean shuffle) {
-        // The two arms share the seed: same determinized world, same actual deck order, same opponent hand. The action
-        // changes WHEN and HOW MANY cards are drawn, so the draw sequence shifts - that shift is the causal effect of the
-        // action, not noise. What must not differ between the arms is the world they are played in.
-        if (shuffle) {
-            com.terraforming.ares.services.agent.Determinizer.shuffle(sim, uuid, seed);
-        }
-        DecisionProbe.Hook previous = DecisionProbe.set(hook);
+    /**
+     * Plays the continuation in a pinned RNG scope: the two arms share the world seed AND the same scoped stream, so
+     * "the same action twice" is exactly the same game, not merely the same deck. Without the scope the deployed
+     * player's own draws (ties, exploration, the opponent's phase) differ between the arms (29/11 review).
+     */
+    double playOut(MarsGame sim, String uuid, DecisionProbe.Hook hook, long seed, boolean shuffle) {
+        java.util.Random rng = ScopedRandom.push(new java.util.Random(seed ^ PLAYOUT_SALT));
+        DecisionProbe.Hook previous = DecisionProbe.current();
         try {
+            // The two arms share the seed: same determinized world, same actual deck order, same opponent hand. The action
+            // changes WHEN and HOW MANY cards are drawn, so the draw sequence shifts - that shift is the causal effect of
+            // the action, not noise. What must not differ between the arms is the world they are played in.
+            if (shuffle) {
+                com.terraforming.ares.services.agent.Determinizer.shuffle(sim, uuid, seed);
+            }
+            DecisionProbe.set(hook);
             simulation.processSimulation(sim);
         } finally {
             DecisionProbe.set(previous);
+            ScopedRandom.pop(rng);
         }
         Player me = sim.getPlayerByUuid(uuid);
         Player other = sim.getPlayerUuidToPlayer().values().stream()
                 .filter(p -> !p.getUuid().equals(uuid)).findFirst().orElseThrow();
         return winPointsService.countWinPoints(me, sim) - winPointsService.countWinPoints(other, sim);
     }
+
+    /** The playout namespace; a fixed salt keeps the two arms on the same stream. */
+    private static final long PLAYOUT_SALT = 0x5EEDF00DC0FFEEL;
 
     /** Forces one candidate at the captured decision, so the exploratory arm applies the SAME action in every world. */
     static final class Force implements DecisionProbe.Hook {
@@ -221,6 +256,9 @@ public class RelabelGreedy {
         final String playerUuid;
         final java.util.function.BooleanSupplier inSearch;
         boolean used;
+        /** The first BUILD_CARD the continuation takes after the forced decision: the conversion check. */
+        int firstBuildId = -1;
+        boolean buildSeen;
 
         Force(DecisionType type, int id, String playerUuid, java.util.function.BooleanSupplier inSearch) {
             this.type = type;
@@ -250,6 +288,12 @@ public class RelabelGreedy {
 
         @Override
         public void afterChoice(Decision decision, MarsGame game, Player player, int chosen) {
+            // The first build after the forced phase tells whether the pick was converted or wasted.
+            if (used && !buildSeen && decision.type() == DecisionType.BUILD_CARD
+                    && player.getUuid().equals(playerUuid)) {
+                buildSeen = true;
+                firstBuildId = decision.candidates().get(chosen).id();
+            }
         }
     }
 
@@ -281,13 +325,25 @@ public class RelabelGreedy {
         };
     }
 
+    /** The phase-1 first-build discount: 6 with the discount upgrade, 3 otherwise (the base pick and the build-extra). */
+    static int phase1Discount(Player player) {
+        return player.hasPhaseUpgrade(Constants.PHASE_1_UPGRADE_DISCOUNT) ? 6 : 3;
+    }
+
     private boolean greenAffordable(Player player) {
+        int discount = phase1Discount(player);
+        boolean second = player.hasPhaseUpgrade(Constants.PHASE_1_UPGRADE_BUILD_EXTRA);
         for (Integer id : player.getHand().getCards()) {
             Card card = cardService.getCard(id);
             if (card == null || card.getColor() != CardColor.GREEN) {
                 continue;
             }
-            if (player.getMc() >= card.getPrice() - 6) {
+            int price = card.getPrice();
+            if (player.getMc() >= price - discount) {
+                return true;
+            }
+            // The build-extra upgrade buys a second green at -12; the first build is still the -3 discount above.
+            if (second && player.getMc() >= price - 12) {
                 return true;
             }
         }

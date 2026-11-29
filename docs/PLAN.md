@@ -1019,3 +1019,25 @@ ranks the actual draft cards in the right order on held-out states.
 **Acceptance for E-A:** the sensitivity test green; the decay curve monotone toward 0 (pre-declared bins); the player
 not worse than the masked trio at 4 000 games (CI), and the hand-card per-type audit improves; no NETWORK as source or
 ruler. A negative or a hoarding result is a dossier for the critic (METHOD 28), not a closure.
+
+**Hand-visible value - review correction (29/11).** The plan is not executable as written; the corrected design:
+- **The decay target is the SELL FLOOR (3 MC + tag/blue synergy), not 0.** A card in hand is a real option; "dV -> 0"
+  would reward ignoring it. The acceptance is a decline toward the floor by turns-remaining, not to zero.
+- **The `symmetricScore` confound is tested first.** Unmasking makes `V(me_private)` price my hand while
+  `V(opponent_public)` zeroes the opponent's hand; the symmetric leaf then gains +1/2 of my hand value,
+  candidate-dependent. That can manufacture the "hoarding" L239 attributes to the mask. Pre-registered arm:
+  `symmetric=false`.
+- **The masked control is retrained on the same pack** (`rand20k + cycle3`, 3 seeds, same recipe/seeds); L239's trio is
+  a different corpus and seed count, so it is not the control.
+- **The player arm keeps the hand menus enabled** (METHOD 16); the policy-only safety change is a separate
+  behaviour-only arm.
+- **Round axis** = turns-remaining fraction, pre-declared bins (50.3 % of SELL rows have turn > 14).
+- **Sensitivity test** = per-type spread over the ACTUAL menu candidates, above the N=1 determinisation noise.
+- **Teacher signal** on `rand20k` is checked per card before blaming the value; if it is at noise, the corpus changes.
+- **Power**: 4 000 games has MDE ~3.1; a <= 1.5 effect needs 10 000, with a stated non-inferiority margin.
+- `load_packed` gets the schema-hash check.
+
+**Stage 0 (no training, ~1 day):** pack integrity, per-card teacher signal, the separate safety arm. **Stage 1 (E-A):**
+3 unmasked + 3 masked seeds on the same pack/recipe; per-type spread, card ordering, decay to the sell floor, the
+10 000-game player in the deployment config, plus `symmetric=false`. **E-B** only if (i)-(iii) pass and the symmetric-off
+player hoards. The owner's directive (V sees the hand) stands; the mask is not the only suspect.

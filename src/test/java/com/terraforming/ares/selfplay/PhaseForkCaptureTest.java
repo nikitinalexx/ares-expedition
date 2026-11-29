@@ -3,6 +3,7 @@ package com.terraforming.ares.selfplay;
 import com.terraforming.ares.EngineTestBase;
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Expansion;
+import com.terraforming.ares.model.Constants;
 import com.terraforming.ares.model.GameParameters;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.PlayerDifficulty;
@@ -30,6 +31,9 @@ class PhaseForkCaptureTest extends EngineTestBase {
 
     @Autowired
     GameService gameService;
+
+    @Autowired
+    RelabelGreedy relabel;
 
     private MarsGame game() {
         return gameService.createNewSimulation(GameParameters.builder()
@@ -81,5 +85,37 @@ class PhaseForkCaptureTest extends EngineTestBase {
                 (decision, g, p) -> decision.candidates().stream().anyMatch(c -> c.id() == 1), 0);
         assertEquals(-1, fork.beforeChoice(phaseDecision(2, 3, 4), game(), player("p")));
         assertNull(fork.snapshot);
+    }
+
+    @Test
+    void thePredicateUsesTheActualPhaseOneDiscount() {
+        Player player = player("p");
+        assertEquals(3, RelabelGreedy.phase1Discount(player), "the base pick is a -3 discount");
+        player.updatePhaseCard(0, Constants.PHASE_1_UPGRADE_DISCOUNT);
+        assertEquals(6, RelabelGreedy.phase1Discount(player), "the discount upgrade is -6");
+        player.updatePhaseCard(0, Constants.PHASE_1_UPGRADE_BUILD_EXTRA);
+        assertEquals(3, RelabelGreedy.phase1Discount(player),
+                "the build-extra upgrade keeps the -3 first build and buys a second at -12");
+    }
+
+    @Test
+    void theForceRecordsTheFirstBuildAfterTheForcedPhase() {
+        RelabelGreedy.Force force = new RelabelGreedy.Force(
+                DecisionType.PICK_PHASE, 1, "p", () -> false);
+        assertEquals(0, force.beforeChoice(phaseDecision(1, 2, 3), game(), player("p")), "the force returns the index it takes");
+        Decision build = new Decision(DecisionType.BUILD_CARD, "p", new float[0],
+                List.of(new Candidate(41, new float[]{0f}), new Candidate(42, new float[]{0f})));
+        force.afterChoice(build, game(), player("p"), 1);
+        assertEquals(42, force.firstBuildId, "the conversion must be recorded, not guessed");
+    }
+
+    @Test
+    void thePlayoutIsDeterministicAtAFixedSeed() {
+        MarsGame game = game();
+        String uuid = game.getPlayerUuidToPlayer().keySet().iterator().next();
+        double first = relabel.playOut(new MarsGame(game), uuid, null, 99L, true);
+        double second = relabel.playOut(new MarsGame(game), uuid, null, 99L, true);
+        assertEquals(first, second, 0.0,
+                "the same state and seed must replay the same continuation; otherwise the fork is only root-paired");
     }
 }
