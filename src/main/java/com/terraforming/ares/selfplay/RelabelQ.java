@@ -104,38 +104,47 @@ public class RelabelQ {
 
     public Report run(Path out, int positions, DecisionType type, int maxCandidates, int worlds, int threads)
             throws Exception {
-        List<Snapshot> states = new ArrayList<>();
-        int attempts = 0;
-        int guard = Math.max(1, positions) * 10;
-        while (states.size() < positions && attempts < guard) {
-            attempts++;
-            Capture hook = new Capture(type, attempts, search::isBusy);
-            MarsGame game = newGame();
-            DecisionProbe.Hook previous = DecisionProbe.set(hook);
-            try {
-                simulation.processSimulation(game, current -> {
-                    if (hook.snapshot != null) {
-                        throw new StopPlayout();
-                    }
-                });
-            } catch (StopPlayout stop) {
-                // the state is captured; the rest of the game is replaced by the candidate forks
-            } finally {
-                DecisionProbe.set(previous);
-            }
-            if (hook.snapshot == null) {
-                continue;
-            }
-            states.add(new Snapshot(states.size(), hook.snapshot, hook.decision, hook.playerUuid));
-        }
         int k = Math.max(1, worlds);
         List<Row> rows = java.util.Collections.synchronizedList(new ArrayList<>());
         AtomicInteger failures = new AtomicInteger();
-        int workers = Math.max(1, Math.min(threads, Math.max(1, states.size())));
+        AtomicInteger captured = new AtomicInteger();
+        AtomicInteger attempts = new AtomicInteger();
+        int guard = Math.max(1, positions) * 10;
+        int workers = Math.max(1, Math.min(threads, Math.max(1, positions)));
         try (ExecutorService pool = Executors.newFixedThreadPool(workers)) {
             List<Future<?>> pending = new ArrayList<>();
-            for (Snapshot state : states) {
-                pending.add(pool.submit(() -> fork(state, type, maxCandidates, k, rows, failures)));
+            for (int worker = 0; worker < workers; worker++) {
+                pending.add(pool.submit(() -> {
+                    // Capture and fork in the same task: the snapshot of a state is kept only while its arms run, so the
+                    // memory follows the worker count, not the sample size. The decision probe and the search's busy flag
+                    // are per-thread, so a capture is safe to run on its own thread.
+                    while (captured.get() < positions) {
+                        int attempt = attempts.incrementAndGet();
+                        if (attempt > guard) {
+                            return;
+                        }
+                        Capture hook = new Capture(type, attempt, search::isBusy);
+                        MarsGame game = newGame();
+                        DecisionProbe.Hook previous = DecisionProbe.set(hook);
+                        try {
+                            simulation.processSimulation(game, current -> {
+                                if (hook.snapshot != null) {
+                                    throw new StopPlayout();
+                                }
+                            });
+                        } catch (StopPlayout stop) {
+                            // the state is captured; the rest of the game is replaced by the candidate forks
+                        } finally {
+                            DecisionProbe.set(previous);
+                        }
+                        if (hook.snapshot == null || captured.get() >= positions) {
+                            continue;
+                        }
+                        Snapshot state = new Snapshot(captured.getAndIncrement(), hook.snapshot, hook.decision,
+                                hook.playerUuid);
+                        fork(state, type, maxCandidates, k, rows, failures);
+                    }
+                }));
             }
             for (Future<?> future : pending) {
                 future.get();
@@ -148,7 +157,7 @@ public class RelabelQ {
         }
         new ObjectMapper().writeValue(out.toFile(), ordered);
         double meanMargin = ordered.stream().mapToDouble(Row::margin).average().orElse(0);
-        Report report = new Report(states.size(), ordered.size(), meanMargin, out.toString());
+        Report report = new Report(captured.get(), ordered.size(), meanMargin, out.toString());
         System.out.printf("[RELABELQ] %s: %d states, %d candidate rows, mean margin %+.2f%n",
                 type, report.positions(), report.rows(), report.meanMargin());
         return report;
