@@ -49,3 +49,21 @@ runs when a bundle is proposed for acceptance.
 - Which card is worth what: that is the paired labels (METHOD 26) and the value calibration, a brick, not a player.
 - Whether a **new plan** is good: METHOD 1's rule stands - a plan is gated on the derivative of its curve, and the value
   may not arbitrate an untrained plan.
+
+## Correction (30/11, L362/L365): a bundle cannot be played head-to-head in one runner
+
+A bundle is the tuple **(models, classes, flags)**, and the two champions differ in all three: the `line` bundle ships its
+own `classes/` and its flags enable a depth-2 tree (16 iterations), so a 60-game mirror inside the 1-ply runner never
+finished, and under 1-ply flags its models score ~51 points a game. A head-to-head cell between two bundles therefore
+measures flag/code mismatch as much as strength.
+
+The ruler for bundles:
+
+1. Each bundle runs **its own `play.ps1`**, one process per bundle, against a **fixed reference opponent** (the same
+   opponent and the same game count for every member), and its score/points are recorded.
+2. Members are ranked by their score against the reference, with the same mirror correction the value axis uses (a bundle
+   against itself gives the seat bias).
+3. Only bundles built on ONE commit may be compared head-to-head; across commits the reference-opponent method is the
+   only valid comparison.
+
+The value axis (one policy, one flag set, two critics) is unaffected and remains the league's clean evidence.
