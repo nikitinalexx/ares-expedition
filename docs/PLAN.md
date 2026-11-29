@@ -654,3 +654,30 @@ Acceptance: mean (L - F) > 0 with a 95 % CI excluding 0 at ~100 states x K=2; if
 the decision level and the line direction is dead (with the E1 seat swap as the second falsifier).
 
 Controls: the same state with the flat candidate in both arms (must be 0); the line candidate in both arms (must be 0).
+
+### 29/11 - the flat PUCT is the champion; the corrected next plan (for review before running)
+
+Verified (L279): the flat PUCT and the "line attempt" choose the same candidate on **195/200 real BUILD_CARD states
+(97.5 %)**; the line is dead code. The 62.05 % champion is the **flat PUCT on BUILD_CARD+PICK_PHASE**
+(`tree=BUILD_CARD,PICK_PHASE`, `tree.budget` 32, the policy prior) over the V3' value + `policy_tree`; the
+`tree.turn`/`depth`/`breadth`/`iterations` flags are no-ops. The bundle reproduces the player; its RECIPE is corrected.
+
+The 57.8/42.2 product-vs-champion is a **CONFIG comparison** (the product's `rank`/`pairs`/13 types were removed); the
+mirror E0 passed: 50.8 % [47.7, 53.9] at 999 games.
+
+The next plan (one variable at a time, the product pipeline, the product's flags verbatim):
+
+1. **Instrument fixes (mandatory before any arm):** the per-seat `rank` (`rankSeat`) with the `pairs`/junk gate
+   decoupled from the rank; the policy heads (`policy_tree` 12 vs the product 14 - retrain on 14 or restrict the
+   types); the phase critic in the PICK_PHASE PUCT (disable it for the tree seat or use the general value); the
+   `choosePayment`/`models2`; the `heuristicPhase` on `AGENT_V2` (it overrides the PICK_PHASE result after the search).
+2. **E1:** the product's flags verbatim (the E0 config), both seats the product, the flat PUCT on ONE seat
+   (`tree.seat`), the phase/mulligan on both; 2 000 + the seat swap 2 000; acceptance >=54 % at 1 000 (screen), then
+   >=53 % at 4 000 with the seat-blocked interval excluding 50; a null is "not additive".
+3. **C3 rung only after E1:** the PICK_PHASE PUCT with the phase critic fixed, compared within the product pipeline.
+4. **Skip C1** (L218: the value gate 49.1 vs the forced 57.5; the forced gate is the product's `rank=true`) and the
+   underpowered decision-level E0.5 (sd 25; n=100 -> MDE ~7; the predicted delta <=2).
+5. **NETWORK exception:** the product trio is the 45/40/15 league; use it only as the frozen pipeline/anchor, with a
+   NETWORK-free leaf critic within one iteration of any adoption.
+
+The ruler: the same-pipeline delta; the product's 46.5-49 % (its config) as the absolute anchor; NETWORK once at the end.
