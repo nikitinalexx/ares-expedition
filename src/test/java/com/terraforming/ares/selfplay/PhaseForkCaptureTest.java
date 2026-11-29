@@ -35,6 +35,9 @@ class PhaseForkCaptureTest extends EngineTestBase {
     @Autowired
     RelabelGreedy relabel;
 
+    @Autowired
+    RelabelQ relabelQ;
+
     private MarsGame game() {
         return gameService.createNewSimulation(GameParameters.builder()
                 .playerNames(new ArrayList<>(List.of("A", "B")))
@@ -107,6 +110,16 @@ class PhaseForkCaptureTest extends EngineTestBase {
                 List.of(new Candidate(41, new float[]{0f}), new Candidate(42, new float[]{0f})));
         force.afterChoice(build, game(), player("p"), 1);
         assertEquals(42, force.firstBuildId, "the conversion must be recorded, not guessed");
+    }
+
+    @Test
+    void theRelabelQPlayoutIsDeterministicAtAFixedSeed() {
+        MarsGame game = game();
+        String uuid = game.getPlayerUuidToPlayer().keySet().iterator().next();
+        double first = relabelQ.playOut(new MarsGame(game), uuid, 99L);
+        double second = relabelQ.playOut(new MarsGame(game), uuid, 99L);
+        assertEquals(first, second, 0.0,
+                "the paired Q labels need the same world and the same pinned continuation; a difference is unpaired noise");
     }
 
     @Test

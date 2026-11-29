@@ -6,6 +6,7 @@ import com.terraforming.ares.model.GameParameters;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.PlayerDifficulty;
 import com.terraforming.ares.services.GameService;
+import com.terraforming.ares.services.ScopedRandom;
 import com.terraforming.ares.services.SimulationProcessorService;
 import com.terraforming.ares.services.WinPointsService;
 import com.terraforming.ares.services.agent.Decision;
@@ -38,7 +39,7 @@ import java.util.Random;
 @RequiredArgsConstructor
 public class RelabelQ {
 
-    public record Row(String type, int candidate, float[] observation, double margin) {
+    public record Row(int state, String type, int candidate, float[] observation, double margin) {
     }
 
     public record Report(int positions, int rows, double meanMargin, String out) {
@@ -112,19 +113,22 @@ public class RelabelQ {
                 continue;
             }
             int candidates = Math.min(Math.max(1, maxCandidates), hook.decision.candidates().size());
+            // METHOD 26: every candidate of ONE state is played in the SAME world. The seed belongs to the state, not
+            // to the candidate index.
+            long stateSeed = 104729L * (captured + 1L);
             for (int index = 0; index < candidates; index++) {
                 MarsGame after = new MarsGame(hook.snapshot);
                 Player me = after.getPlayerByUuid(hook.playerUuid);
-                long seed = 104729L * (rows.size() + 1) + index;
+                long seed = stateSeed;
                 if (!search.applyOn(after, me, hook.decision.candidates().get(index).id(), type, seed)) {
                     continue;
                 }
                 float[] observation = observationBuilder.build(after, me);
                 double sum = 0;
                 for (int world = 0; world < k; world++) {
-                    sum += playOut(new MarsGame(after), hook.playerUuid, seed + world);
+                    sum += playOut(new MarsGame(after), hook.playerUuid, stateSeed + world);
                 }
-                rows.add(new Row(type.name(), hook.decision.candidates().get(index).id(), observation, sum / k));
+                rows.add(new Row(captured, type.name(), hook.decision.candidates().get(index).id(), observation, sum / k));
             }
             captured++;
         }
@@ -139,13 +143,17 @@ public class RelabelQ {
         return report;
     }
 
-    private double playOut(MarsGame sim, String uuid, long seed) {
+    private static final long PLAYOUT_SALT = 0x51EEDC0FFEEL;
+
+    double playOut(MarsGame sim, String uuid, long seed) {
         com.terraforming.ares.services.agent.Determinizer.shuffle(sim, uuid, seed);
+        java.util.Random rng = ScopedRandom.push(new java.util.Random(seed ^ PLAYOUT_SALT));
         DecisionProbe.Hook previous = DecisionProbe.set(null);
         try {
             simulation.processSimulation(sim);
         } finally {
             DecisionProbe.set(previous);
+            ScopedRandom.pop(rng);
         }
         Player me = sim.getPlayerByUuid(uuid);
         Player other = sim.getPlayerUuidToPlayer().values().stream()
