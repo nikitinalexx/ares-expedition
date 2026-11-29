@@ -52,7 +52,7 @@ public class RelabelQ {
      * The terminal margin is dominated by the game's variance; the component is the part the card itself accounts for.
      */
     public record Row(int state, String type, int candidate, float[] observation, double margin, double[] worlds,
-                      int[][] components) {
+                      int[][] components, int[] delta) {
     }
 
     /** One played-out world: the terminal margin and the arm's own card contribution. */
@@ -186,6 +186,8 @@ public class RelabelQ {
             Player me = after.getPlayerByUuid(state.playerUuid);
             int candidateId = state.decision.candidates().get(index).id();
             boolean applied;
+            // The engine-exact immediate effect, read before/after the application (no playout involved).
+            Player before = new MarsGame(state.game).getPlayerByUuid(state.playerUuid);
             // The menu's stop arm ("build/sell/discard nothing") is the CURRENT state played out, not an engine call: it
             // has no card, so applyOn throws on it. The live judge handles it the same way (OnePlySearch: the stop is
             // `applied = true`). Without this the stop arm of every BUILD_CARD menu had no label at all.
@@ -202,6 +204,7 @@ public class RelabelQ {
             if (!applied) {
                 continue;
             }
+            int[] delta = delta(before, me, candidateId, cardService);
             float[] observation = observationBuilder.build(after, me);
             // The worlds are kept, not only their mean: a difference between arms is a card only if it survives the
             // world's own noise, and that ceiling is measurable only from the individual worlds.
@@ -216,7 +219,7 @@ public class RelabelQ {
             for (double margin : perWorld) {
                 sum += margin;
             }
-            rows.add(new Row(state.index, type.name(), candidateId, observation, sum / k, perWorld, components));
+            rows.add(new Row(state.index, type.name(), candidateId, observation, sum / k, perWorld, components, delta));
         }
     }
 
@@ -254,6 +257,38 @@ public class RelabelQ {
         chosen.addAll(rest.subList(0, Math.min(cap - chosen.size(), rest.size())));
         java.util.Collections.sort(chosen);
         return chosen;
+    }
+
+    /**
+     * The engine-exact immediate effect of one card: what changed between the state and the afterstate. No playout, no
+     * noise - this is what the card DID, as opposed to what the game did afterwards. It is the honest content of a card
+     * (and the v4 feature source): TR, money, every production, cards, forests, and the resources the card starts with.
+     */
+    static int[] delta(Player before, Player after, int cardId,
+                       com.terraforming.ares.services.CardService cardService) {
+        int resources = 0;
+        if (cardId >= 0) {
+            com.terraforming.ares.model.Card card = cardService.getCard(cardId);
+            if (card != null) {
+                resources = after.getCardResourcesCount().getOrDefault(card.getClass(), 0);
+            }
+        }
+        return new int[]{
+                after.getTerraformingRating() - before.getTerraformingRating(),
+                after.getMc() - before.getMc(),
+                after.getMcIncome() - before.getMcIncome(),
+                after.getCardIncome() - before.getCardIncome(),
+                after.getHeat() - before.getHeat(),
+                after.getHeatIncome() - before.getHeatIncome(),
+                after.getPlants() - before.getPlants(),
+                after.getPlantsIncome() - before.getPlantsIncome(),
+                after.getSteelIncome() - before.getSteelIncome(),
+                after.getTitaniumIncome() - before.getTitaniumIncome(),
+                after.getForests() - before.getForests(),
+                after.getExtraPoints() - before.getExtraPoints(),
+                after.getHand().getCards().size() - before.getHand().getCards().size(),
+                resources
+        };
     }
 
     private static final long PLAYOUT_SALT = 0x51EEDC0FFEEL;
