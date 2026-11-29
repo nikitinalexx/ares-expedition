@@ -858,3 +858,14 @@ arms (`prior=uniform`, one-sweep) at game level. Missed -> **the PICK_PHASE dire
 **What may not be built on:** no attribution and no BUILD_CARD port may cite the leaf gap; the port needs its own
 V-leaf gap with `pairs` after the tree. Reusable assets: `ScopedRandom`, `PhaseGap`, the exact control, the
 seed-disjointness assertion.
+
+**Replication result (pinned code, pre-declared) - the rule's uncovered zone.** 2 000 + seat swap 2 000, `search.seed`
+off, product flags verbatim: tree seat 51.1 % (arm A) and 52.1 % (arm B); **pooled 51.62 % [50.08, 53.17]** over
+4 000; both blocks > 50; the CI excludes 50 by 0.08 pp. The pre-declared "met" bar was >= 52 %, and the "missed" clause
+was "<= 51 or the CI includes 50": 51.62 is in neither. L281 (pre-pin) was 53.37 % [51.19, 55.56]; the difference is
+-1.75 pp, z -1.28, and the pin changed the playout RNG implementation, so the pre-pin games do not describe the pinned
+player. Profile on the same config: phases 8/31/35/10/16 vs the product mirror 12/28/34/10/16; no collapse.
+
+The honest reading, pending the critic's verdict on the gap: the game-level effect, if any, is ~1.6 pp (CI barely
+excluding 50), not the +3.4 claimed; the leaf mechanism is already CLOSED. No attribution and no BUILD_CARD port may
+cite either; the port still needs its own V-leaf gap with `pairs`.
