@@ -1,0 +1,57 @@
+"""Generate a self-play corpus with the champion's own flags (the value line's data lever, L363-L366).
+
+The league's result: the deployed value's strength came from 20 000 games of ONE distribution (`rand20k`); 2 000 games of
+it lose 87 %, twice as many ROWS from other corpora lose 80-86 %, and 8 epochs overfit. So the only way up is MORE GAMES
+OF THE SAME KIND - this script produces them with the champion's models and flags, into a fresh chunk directory that
+`ml/pack_dataset.py` then packs.
+
+    py -3 ml/gen_corpus.py --out C:/ares/data/fresh2k --games 2000 --matchups AGENT:AGENT:1
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHAMPION = "D:/ares/bundles/2026-11-27_five_it1"
+
+
+def classpath():
+    with open(os.path.join(ROOT, "target", "cp.txt"), encoding="utf-8") as f:
+        extra = f.read().strip()
+    return "target/classes" + os.pathsep + extra
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--games", type=int, default=2000)
+    parser.add_argument("--games-per-chunk", type=int, default=500)
+    parser.add_argument("--matchups", default="AGENT:AGENT:1")
+    parser.add_argument("--threads", type=int, default=24)
+    parser.add_argument("--max-seconds", type=int, default=0)
+    parser.add_argument("--bundle", default=CHAMPION)
+    parser.add_argument("--max-rows-per-game-type", type=int, default=8)
+    args = parser.parse_args()
+
+    os.makedirs(args.out, exist_ok=True)
+    flags = json.load(open(os.path.join(args.bundle, "RUN.json"), encoding="utf-8"))["flags"]
+    command = ["java", "-Xmx12g"]
+    for key, value in flags.items():
+        command.append(f"-D{key}={value}")
+    command += [
+        "-cp", classpath(), "com.terraforming.ares.selfplay.SelfPlayMain",
+        "--mode", "play", "--out", args.out, "--games", str(args.games),
+        "--games-per-chunk", str(args.games_per_chunk), "--matchups", args.matchups,
+        "--threads", str(args.threads), "--max-rows-per-game-type", str(args.max_rows_per_game_type),
+    ]
+    if args.max_seconds:
+        command += ["--max-seconds", str(args.max_seconds)]
+    print("[GEN] " + " ".join(command[:6]) + " ... " + " ".join(command[-10:]), flush=True)
+    result = subprocess.run(command, cwd=ROOT, text=True, encoding="utf-8", errors="replace")
+    return 0 if result.returncode == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
