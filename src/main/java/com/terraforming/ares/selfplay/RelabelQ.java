@@ -46,7 +46,17 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RequiredArgsConstructor
 public class RelabelQ {
 
-    public record Row(int state, String type, int candidate, float[] observation, double margin, double[] worlds) {
+    /**
+     * One arm of one state. worlds keeps each world's margin (the reliability of the label is measurable only from
+     * them) and components keeps what THIS card produced in that world: its own win points and the resources left on it.
+     * The terminal margin is dominated by the game's variance; the component is the part the card itself accounts for.
+     */
+    public record Row(int state, String type, int candidate, float[] observation, double margin, double[] worlds,
+                      int[][] components) {
+    }
+
+    /** One played-out world: the terminal margin and the arm's own card contribution. */
+    private record Outcome(double margin, int winPoints, int resources) {
     }
 
     public record Report(int positions, int rows, double meanMargin, String out) {
@@ -57,6 +67,7 @@ public class RelabelQ {
     private final WinPointsService winPointsService;
     private final OnePlySearch search;
     private final ObservationBuilder observationBuilder;
+    private final com.terraforming.ares.services.CardService cardService;
 
     /** Captures one state at the first decision of the type at or after a random turn; the game is abandoned there. */
     static final class Capture implements DecisionProbe.Hook {
@@ -195,14 +206,17 @@ public class RelabelQ {
             // The worlds are kept, not only their mean: a difference between arms is a card only if it survives the
             // world's own noise, and that ceiling is measurable only from the individual worlds.
             double[] perWorld = new double[k];
+            int[][] components = new int[k][];
             for (int world = 0; world < k; world++) {
-                perWorld[world] = playOut(new MarsGame(after), state.playerUuid, stateSeed + world);
+                Outcome outcome = playOut(new MarsGame(after), state.playerUuid, stateSeed + world, candidateId);
+                perWorld[world] = outcome.margin();
+                components[world] = new int[]{outcome.winPoints(), outcome.resources()};
             }
             double sum = 0;
             for (double margin : perWorld) {
                 sum += margin;
             }
-            rows.add(new Row(state.index, type.name(), candidateId, observation, sum / k, perWorld));
+            rows.add(new Row(state.index, type.name(), candidateId, observation, sum / k, perWorld, components));
         }
     }
 
@@ -263,6 +277,10 @@ public class RelabelQ {
     }
 
     double playOut(MarsGame sim, String uuid, long seed) {
+        return playOut(sim, uuid, seed, -1).margin();
+    }
+
+    Outcome playOut(MarsGame sim, String uuid, long seed, int cardId) {
         com.terraforming.ares.services.agent.Determinizer.shuffle(sim, uuid, seed);
         java.util.Random rng = ScopedRandom.push(new java.util.Random(seed ^ PLAYOUT_SALT));
         DecisionProbe.Hook previous = DecisionProbe.set(null);
@@ -275,7 +293,17 @@ public class RelabelQ {
         Player me = sim.getPlayerByUuid(uuid);
         Player other = sim.getPlayerUuidToPlayer().values().stream()
                 .filter(p -> !p.getUuid().equals(uuid)).findFirst().orElseThrow();
-        return winPointsService.countWinPoints(me, sim) - winPointsService.countWinPoints(other, sim);
+        int winPoints = 0;
+        int resources = 0;
+        if (cardId >= 0) {
+            com.terraforming.ares.model.Card card = cardService.getCard(cardId);
+            if (card != null) {
+                winPoints = winPointsService.winPointsOfCard(me, sim, card);
+                resources = me.getCardResourcesCount().getOrDefault(card.getClass(), 0);
+            }
+        }
+        return new Outcome(winPointsService.countWinPoints(me, sim) - winPointsService.countWinPoints(other, sim),
+                winPoints, resources);
     }
 
     private static final class StopPlayout extends RuntimeException {

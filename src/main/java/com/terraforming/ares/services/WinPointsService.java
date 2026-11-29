@@ -246,5 +246,35 @@ public class WinPointsService {
         }
     }
 
+    /**
+     * The win points THIS card contributes in the final position (the same rule the total uses, one card at a time).
+     * <p>
+     * It exists for the paired-label work (29/11): the terminal margin is dominated by the game's own variance (one card
+     * moves it by less than the worlds disagree with each other), so a label that asks "what did THIS card actually
+     * produce" needs the card's own component - its points from its resource, its Jupiter/forest/earth multipliers -
+     * not the sum over everything.
+     */
+    public int winPointsOfCard(Player player, MarsGame game, Card card) {
+        WinPointsInfo winPointsInfo = card.getCardMetadata().getWinPointsInfo();
+        if (winPointsInfo == null || CARDS_TO_EXCLUDE_FROM_FLOAT_WIN_POINTS_CHECK.contains(card.getClass())) {
+            return 0;
+        }
+        int resources = winPointsInfo.getType() == card.getCollectableResource()
+                ? player.getCardResourcesCount().getOrDefault(card.getClass(), 0)
+                : 0;
+        if (winPointsInfo.getType() == CardCollectableResource.FOREST) {
+            resources = player.getForests();
+        } else if (winPointsInfo.getType() == CardCollectableResource.JUPITER) {
+            resources = cardService.countPlayedTags(player, Set.of(Tag.JUPITER));
+        } else if (winPointsInfo.getType() == CardCollectableResource.BLUE_CARD) {
+            resources = cardService.countPlayedCards(player, Set.of(CardColor.BLUE));
+        } else if (winPointsInfo.getType() == CardCollectableResource.ANY_CARD) {
+            resources = cardService.countPlayedCards(player, Set.of(CardColor.BLUE, CardColor.GREEN, CardColor.RED));
+        } else if (winPointsInfo.getType() == CardCollectableResource.EARTH) {
+            resources = cardService.countPlayedTags(player, Set.of(Tag.EARTH));
+        }
+        return getWinPoints(resources, winPointsInfo.getPoints(), winPointsInfo.getResources());
+    }
+
 
 }
