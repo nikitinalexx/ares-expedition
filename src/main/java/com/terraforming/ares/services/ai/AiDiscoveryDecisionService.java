@@ -10,6 +10,7 @@ import com.terraforming.ares.model.income.Gain;
 import com.terraforming.ares.model.income.GainType;
 import com.terraforming.ares.model.milestones.Milestone;
 import com.terraforming.ares.services.CardService;
+import com.terraforming.ares.services.PhaseUpgrades;
 import com.terraforming.ares.services.MarsContextProvider;
 import com.terraforming.ares.services.TerraformingService;
 import com.terraforming.ares.services.UpgradePhaseHelper;
@@ -40,7 +41,14 @@ public class AiDiscoveryDecisionService {
         switch (player.getDifficulty().PHASE_TAG_UPGRADE) {
             case RANDOM:
             case SMART:
-                chooseSecondUpgrade = ScopedRandom.nextBoolean();
+                int currentUpgrade = player.getPhaseCards().get(phaseToUpgrade - 1);
+                if (currentUpgrade != 0) {
+                    // The exact upgrade is already owned; choosing it again spends the card for nothing. The only
+                    // meaningful choice is the switch to the other upgrade of this phase.
+                    chooseSecondUpgrade = currentUpgrade == 1;
+                } else {
+                    chooseSecondUpgrade = ScopedRandom.nextBoolean();
+                }
                 break;
             case NETWORK:
                 List<Integer> phaseUpgrades = player.getPhaseCards();
@@ -60,16 +68,9 @@ public class AiDiscoveryDecisionService {
                         chooseSecondUpgrade = true;
                     }
                 } else {
-                    float initialState = deepNetwork.testState(game, player);
-
-                    int anotherUpdate = phaseUpgrade == 1 ? 2 : 1;
-
-                    phaseUpgrades.set(phaseToUpgrade - 1, anotherUpdate);
-                    float anotherUpgradeState = deepNetwork.testState(game, player);
-
-                    if (anotherUpgradeState > initialState) {
-                        chooseSecondUpgrade = (anotherUpdate == 2);
-                    }
+                    // The phase already owns an upgrade; the same one is a wasted card. The switch to the other
+                    // upgrade is the only meaningful choice, whatever the network thinks of it.
+                    chooseSecondUpgrade = phaseUpgrade == 1;
                 }
                 phaseUpgrades.set(phaseToUpgrade - 1, phaseUpgrade);
                 //TODO run in debug to test at least once
@@ -196,9 +197,12 @@ public class AiDiscoveryDecisionService {
                 }
                 return pickRandomSingleUpgrade(player, Set.of());
             case NETWORK:
-                List<PhaseUpgradeWithChance> bestUpgrades = findBestUpgrades(chooseBestUpdateForEachPhase(game, player, player.isFirstBot() ? 1 : 2), 1);
-
-                return bestUpgrades.get(0).getUpgradeAsNumber();
+                List<PhaseUpgradeWithChance> bestUpgrades = findBestUpgrades(
+                        chooseBestUpdateForEachPhase(game, player, player.isFirstBot() ? 1 : 2), 1);
+                bestUpgrades.removeIf(u -> !PhaseUpgrades.isAllowed(player, u.getUpgradeAsNumber()));
+                return bestUpgrades.isEmpty()
+                        ? pickRandomSingleUpgrade(player, Set.of())
+                        : bestUpgrades.get(0).getUpgradeAsNumber();
             default:
                 throw new IllegalStateException("Unable to choose phase upgrade for AI");
         }

@@ -12,6 +12,7 @@ import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.Tag;
 import com.terraforming.ares.model.income.GainType;
 import com.terraforming.ares.services.CardService;
+import com.terraforming.ares.services.PhaseUpgrades;
 import com.terraforming.ares.services.ai.AiConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -148,19 +149,19 @@ public class BuildInputDecisions {
         if (needsTwoPhases(action)) {
             List<Integer> upgrades = input.get(InputFlag.PHASE_UPGRADE_CARD.getId());
             if (upgrades == null || upgrades.isEmpty()) {
-                return Optional.of(new Slot(phaseChoices(null)));
+                return Optional.of(new Slot(legalPhases(player, phaseChoices(null))));
             }
             if (upgrades.size() == 1) {
-                return Optional.of(new Slot(phaseChoices(upgrades.getFirst() / 2)));
+                return Optional.of(new Slot(legalPhases(player, phaseChoices(upgrades.getFirst() / 2))));
             }
         } else if (needsSinglePhase(action) && !input.containsKey(InputFlag.PHASE_UPGRADE_CARD.getId())
                 && action != CardAction.BIOMEDICAL_IMPORTS) {
-            return Optional.of(new Slot(phaseChoicesFor(action)));
+            return Optional.of(new Slot(legalPhases(player, phaseChoicesFor(action))));
         }
         if (action == CardAction.BIOMEDICAL_IMPORTS
                 && !input.containsKey(InputFlag.BIOMEDICAL_IMPORTS_RAISE_OXYGEN.getId())
                 && !input.containsKey(InputFlag.BIOMEDICAL_IMPORTS_UPGRADE_PHASE.getId())) {
-            return Optional.of(new Slot(biomedicalChoices(game)));
+            return Optional.of(new Slot(legalPhases(player, biomedicalChoices(game))));
         }
         if (action == CardAction.CRYOGENIC_SHIPMENT
                 && !input.containsKey(InputFlag.CRYOGENIC_SHIPMENT_PUT_RESOURCE.getId())) {
@@ -342,6 +343,16 @@ public class BuildInputDecisions {
             }
             choices.add(new BuildInputChoice(i, KIND_PHASE, InputFlag.PHASE_UPGRADE_CARD.getId()));
         }
+        return choices;
+    }
+
+    /**
+     * The menu-level half of the owner's phase-upgrade rule: the exact upgrade a phase already owns is removed while
+     * another phase still has no upgrade. The engine guard in {@code UpgradePhaseHelper} is the hard check; this stops
+     * the agent from ever choosing the wasted option.
+     */
+    private List<BuildInputChoice> legalPhases(Player player, List<BuildInputChoice> choices) {
+        choices.removeIf(c -> c.kind() == KIND_PHASE && !PhaseUpgrades.isAllowed(player, c.id()));
         return choices;
     }
 

@@ -14,6 +14,7 @@ import com.terraforming.ares.model.Tag;
 import com.terraforming.ares.model.action.ActionInputData;
 import com.terraforming.ares.model.action.ActionInputDataType;
 import com.terraforming.ares.services.CardService;
+import com.terraforming.ares.services.PhaseUpgrades;
 import com.terraforming.ares.services.CardValidationService;
 import com.terraforming.ares.services.TerraformingService;
 import com.terraforming.ares.services.ai.AiConstants;
@@ -155,7 +156,7 @@ public class BlueInputDecisions {
 
         if (action == CardAction.EXPERIMENTAL_TECHNOLOGY || action == CardAction.VIRTUAL_EMPLOYEE_DEVELOPMENT) {
             if (!input.containsKey(InputFlag.PHASE_UPGRADE_CARD.getId())) {
-                return Optional.of(new Slot(phaseChoices()));
+                return Optional.of(new Slot(legalPhases(player, phaseChoices())));
             }
             return Optional.empty();
         }
@@ -183,7 +184,7 @@ public class BlueInputDecisions {
             }
             int amount = input.get(InputFlag.ADD_DISCARD_MICROBE.getId()).getFirst();
             if (amount == 3 && !input.containsKey(InputFlag.PHASE_UPGRADE_CARD.getId())) {
-                return Optional.of(new Slot(phaseChoices()));
+                return Optional.of(new Slot(legalPhases(player, phaseChoices())));
             }
             return Optional.empty();
         }
@@ -343,6 +344,12 @@ public class BlueInputDecisions {
         for (int i = 0; i < PHASE_UPGRADES; i++) {
             choices.add(new BlueInputChoice(i, KIND_PHASE, InputFlag.PHASE_UPGRADE_CARD.getId()));
         }
+        return choices;
+    }
+
+    /** The menu half of the phase-upgrade rule; the engine guard in {@code UpgradePhaseHelper} is the hard check. */
+    private List<BlueInputChoice> legalPhases(Player player, List<BlueInputChoice> choices) {
+        choices.removeIf(c -> c.kind() == KIND_PHASE && !PhaseUpgrades.isAllowed(player, c.id()));
         return choices;
     }
 
