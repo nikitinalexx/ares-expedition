@@ -166,6 +166,8 @@ public final class SelfPlayMain {
                     return relabel(context, arguments);
                 case "relabelq":
                     return relabelQ(context, arguments);
+                case "agreement":
+                    return agreement(context, arguments);
                 case "phasedist":
                     return phaseDist(context, arguments);
                 case "cardaudit":
@@ -297,6 +299,17 @@ public final class SelfPlayMain {
                 Integer.parseInt(a.getOrDefault("candidates", "4")),
                 Integer.parseInt(a.getOrDefault("worlds", "2")));
         return report.rows() == 0 ? 1 : 0;
+    }
+
+    private static int agreement(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        ChoiceAgreement.Report report = context.getBean(ChoiceAgreement.class).run(
+                Path.of(required(a, "out")),
+                Integer.parseInt(a.getOrDefault("decisions", "500")),
+                Integer.parseInt(a.getOrDefault("games", "200")),
+                com.terraforming.ares.services.agent.DecisionType.valueOf(a.getOrDefault("type", "BUILD_CARD")),
+                context.getBean(com.terraforming.ares.services.agent.AgentDecisionService.class));
+        System.out.println("[AGREEMENT] " + new ObjectMapper().writeValueAsString(report));
+        return report.captured() == 0 ? 1 : 0;
     }
 
     /**
