@@ -305,6 +305,19 @@ public class RelabelQ {
         };
     }
 
+    /** The continuation used in every playout (`-Dares.relabelq.difficulty`, default AGENT = the deployed search). */
+    private static final PlayerDifficulty CONTINUATION = continuation();
+
+    private static PlayerDifficulty continuation() {
+        String configured = System.getProperty("ares.relabelq.difficulty", "AGENT");
+        try {
+            return PlayerDifficulty.valueOf(configured);
+        } catch (IllegalArgumentException e) {
+            System.out.printf("[RELABELQ] unknown difficulty '%s', using AGENT%n", configured);
+            return PlayerDifficulty.AGENT;
+        }
+    }
+
     private static final long PLAYOUT_SALT = 0x51EEDC0FFEEL;
     private static final long ARM_SALT = 0x2AB1E5EEDL;
 
@@ -331,6 +344,13 @@ public class RelabelQ {
 
     Outcome playOut(MarsGame sim, String uuid, long seed, int cardId) {
         com.terraforming.ares.services.agent.Determinizer.shuffle(sim, uuid, seed);
+        if (CONTINUATION != PlayerDifficulty.AGENT) {
+            // A different, rule-based continuation: the same arms, another player at the wheel. Cheap, and it separates
+            // "the card is worth nothing" from "this policy cannot convert it" (the critic's alternative after L354).
+            for (Player seat : sim.getPlayerUuidToPlayer().values()) {
+                seat.setDifficulty(CONTINUATION);
+            }
+        }
         java.util.Random rng = ScopedRandom.push(new java.util.Random(seed ^ PLAYOUT_SALT));
         DecisionProbe.Hook previous = DecisionProbe.set(null);
         try {
@@ -362,6 +382,9 @@ public class RelabelQ {
     }
 
     private MarsGame newGame() {
+        // The CAPTURE always runs the deployed agent: the decision probe only sees AgentDecisionService decisions, so a
+        // SMART game would capture nothing. The CONTINUATION is switched in playOut (-Dares.relabelq.difficulty), which is
+        // the critic's open alternative: does a card choice matter under a player other than the deployed one?
         return gameService.createNewSimulation(GameParameters.builder()
                 .playerNames(new ArrayList<>(List.of("A", "B")))
                 .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT))
