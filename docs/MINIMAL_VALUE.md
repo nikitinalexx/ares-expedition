@@ -199,3 +199,5 @@ tree's DECISION - its chosen action (policy) or its candidate scores (Q-ranking)
 but neither makes the value competitive (V3' 58.8 %). The margin's extra signal is only useful when it measures
 dominance; when it is inflated by a long engine game it teaches the score level. The target is not a rescue for a
 confounded corpus, and the transfer that works here is the policy (the tree's decisions, +4.15 points as a prior).
+
+**The 2026-11-29 line champion (frozen).** The depth-2 line tree on BUILD_CARD+PICK_PHASE (breadth 4, 16 iterations, the policy_tree prior) over the V3' trio: **62.05 % [60.5, 63.5]** against the 1-ply at 4 000 (z -15.24), score 87.6 vs 58.9, 20.6 builds/game, phases 22/19/25/28/6. The bundle D:/ares/bundles/2026-11-29_line holds the models, classes, cp, RUN.json, play.ps1 and RECIPE.md; the recipe is the V3' value (self-play margin, batch 4096 / wd 1e-3 / dropout 0.2 / 4 epochs / mask), the policy trained on the flat tree decisions (tree10k), and the line search with the policy as the PUCT prior. No NETWORK anywhere.

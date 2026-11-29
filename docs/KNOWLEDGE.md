@@ -15,6 +15,8 @@ Last consolidated: **27/11/2026, 10:45**. Owner's benchmark is **always `NETWORK
 >
 > **The tree is +10.4 (L261/263)** on the same value and opponent; its OUTCOME corpus does not distil (39.7 %, L262/264 - a score without wins). Distil its DECISIONS, not its game outcomes.
 >
+> **The 2026-11-29 line champion is frozen at D:/ares/bundles/2026-11-29_line (play.ps1, RUN.json, RECIPE.md): 62.05 % vs the 1-ply at 4 000, score 87.6, 20.6 builds/game.**
+>
 > **RANDOM is a screen, never the verdict.**
 
 ---
