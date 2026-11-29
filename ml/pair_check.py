@@ -86,6 +86,7 @@ def variance_components(states):
     """
     num = den = 0.0
     dfb = dfw = 0
+    ks = []
     for arms in states.values():
         worlds = [a["worlds"] for a in arms if "worlds" in a]
         if len(worlds) < 2:
@@ -93,6 +94,7 @@ def variance_components(states):
         W = np.asarray(worlds, dtype=np.float64)
         means = W.mean(axis=1)
         k = W.shape[1]
+        ks.append(k)
         num += k * ((means - W.mean()) ** 2).sum()
         dfb += W.shape[0] - 1
         den += ((W - means[:, None]) ** 2).sum()
@@ -100,7 +102,7 @@ def variance_components(states):
     if dfb == 0 or dfw == 0 or den <= 0:
         return None
     msb, msw = num / dfb, den / dfw
-    k = np.mean([len(a["worlds"]) for a in states.values() if "worlds" in a and a])
+    k = float(np.mean(ks)) if ks else 1.0
     true_sd = max(0.0, (msb - msw) / max(k, 1.0)) ** 0.5
     return {"msb": msb, "msw": msw, "F": msb / msw, "dfb": dfb, "dfw": dfw, "trueSd": true_sd, "k": float(k)}
 
