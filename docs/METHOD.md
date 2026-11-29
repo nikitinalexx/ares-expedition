@@ -403,3 +403,14 @@ prefer the better action - use per-action `Q(s,a)` labels over the candidates, i
 
 
 
+
+## 27. Every change of the plan gets an independent critic (owner, 29/11)
+
+Any conclusion that changes the plan is followed by a review from an independent agent **before** the next experiment.
+The review is adversarial by instruction ("find the holes, do not approve"), it checks the owner's rules (no NETWORK as
+source or daily ruler; the corpus audit; the degeneracy profile; one variable at a time; a component measured with its
+value off), and its findings are recorded with the accepted/rejected points. A plan that has not been reviewed is a
+proposal, not the plan. If the review says the plan is not executable (a flag that does not exist, a confound, a
+missing controller), the instrument is fixed first: a long run on an unexecutable plan is the most expensive mistake we
+can make. This rule was paid for on 29/11: the first "the product beats the line" plan named a per-seat `rank` flag
+that did not exist and a C1 arm the ledger had already measured as worse.
