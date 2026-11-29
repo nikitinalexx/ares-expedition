@@ -1053,3 +1053,15 @@ hand-visible phase value and another opponent are **not tested**. v1's -2.98 is 
 per card on `rand20k` and the separate safety arm remain. Then E-A (3 unmasked + 3 masked, same pack; the sell-floor
 decay, the per-type spread, the 10 000-game player, `symmetric=false`). The phase-3 fork (`--require activatable`) comes
 after the hand-visible phase value; phase 5 after that, with our own expected-value-over-cards mechanism.
+
+**Stage 0 result: the card signal is in `cycle3`, not `rand20k`.** Per-card point-biserial vs the final margin, split by
+game: `rand20k` has 3/268 cards with |t| > 3 and a **train/test correlation of +0.07** (no stable card signal);
+`cycle3` has **31/268**, max |t| 5.45, **train/test +0.53**, with plausible signs (LightningHarvest/Windmills/Economic
+Growth positive; SyntheticCatastrophe/ExperimentalTechnology negative). The effect sizes are small (~0.02 r, ~0.4 margin
+points per card) but stable - enough to learn an ordering. Consequence: E-A trains on **`cycle3`** (or a weighted mix),
+not on `rand20k` alone; the V3' mix dilutes the card signal. This is a data finding (METHOD 4/14), not a mask finding.
+
+Next: E-A on `cycle3` (3 unmasked + 3 masked, same recipe), the sell-floor decay, the per-type spread, the 10 000-game
+player, and the pre-registered `symmetric=false` arm; the separate safety arm (blind menus policy-only vs on). Then the
+phase-3 fork (`--require activatable`), phase 5 after the hand-visible phase value. The phase-1 forced-pick gate is
+CLOSED (L301); the specialist and the hand-visible value are not.
