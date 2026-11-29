@@ -1,5 +1,6 @@
 package com.terraforming.ares.selfplay;
 
+import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.services.agent.Candidate;
 import com.terraforming.ares.services.agent.Decision;
@@ -11,6 +12,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -31,6 +33,14 @@ class RelabelHarnessTest {
             candidates.add(new Candidate(id, new float[]{0f}));
         }
         return new Decision(DecisionType.BUILD_CARD, "p", new float[0], candidates);
+    }
+
+    private static Decision phaseDecision(int... ids) {
+        List<Candidate> candidates = new ArrayList<>();
+        for (int id : ids) {
+            candidates.add(new Candidate(id, new float[]{0f}));
+        }
+        return new Decision(DecisionType.PICK_PHASE, "p", new float[0], candidates);
     }
 
     private static Player player(String uuid) {
@@ -80,7 +90,8 @@ class RelabelHarnessTest {
     @Test
     void theCaptureHooksDoNotCaptureInsideTheSearch() {
         RelabelGreedy.ExploreCapture greedy =
-                new RelabelGreedy.ExploreCapture(DecisionType.BUILD_CARD, 1.0, 1L, () -> true);
+                new RelabelGreedy.ExploreCapture(DecisionType.BUILD_CARD, 1.0, 1L, () -> true,
+                        0, (decision, game, player) -> true);
         assertEquals(-1, greedy.beforeChoice(decision(7, 11), null, player("p")));
         assertNull(greedy.snapshot);
 
@@ -88,4 +99,5 @@ class RelabelHarnessTest {
         assertEquals(-1, q.beforeChoice(decision(7, 11), null, player("p")));
         assertNull(q.snapshot);
     }
+
 }

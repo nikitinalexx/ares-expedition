@@ -2,12 +2,16 @@ package com.terraforming.ares.selfplay;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.terraforming.ares.mars.MarsGame;
+import com.terraforming.ares.model.Card;
+import com.terraforming.ares.model.CardColor;
 import com.terraforming.ares.model.GameParameters;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.PlayerDifficulty;
+import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.GameService;
 import com.terraforming.ares.services.SimulationProcessorService;
 import com.terraforming.ares.services.WinPointsService;
+import com.terraforming.ares.services.agent.BlueActionDecisions;
 import com.terraforming.ares.services.agent.Decision;
 import com.terraforming.ares.services.agent.DecisionProbe;
 import com.terraforming.ares.services.agent.DecisionType;
@@ -37,17 +41,25 @@ import java.util.Random;
 @RequiredArgsConstructor
 public class RelabelGreedy {
 
-    public record Row(String type, int chosen, float[] observation, double originalMargin, double greedyMargin) {
+    public record Row(int position, String type, int chosen, float[] observation, double originalMargin,
+                      double greedyMargin) {
     }
 
     public record Report(int positions, int attempts, double meanOriginal, double meanGreedy, double meanDifference,
                          String out) {
     }
 
+    /** What a fork may require of the captured state: the forced id is in the menu plus a cheap eligibility rule. */
+    interface Eligibility {
+        boolean eligible(Decision decision, MarsGame game, Player player);
+    }
+
     private final GameService gameService;
     private final SimulationProcessorService simulation;
     private final WinPointsService winPointsService;
     private final OnePlySearch search;
+    private final CardService cardService;
+    private final BlueActionDecisions blueActionDecisions;
 
     /**
      * At the first decision of the type, with probability {@code rate}, snapshot the state and answer a random
@@ -60,20 +72,31 @@ public class RelabelGreedy {
         final Random random;
         final int targetTurn;
         final java.util.function.BooleanSupplier inSearch;
+        final int forceId;
+        final Eligibility eligibility;
         MarsGame snapshot;
         Decision decision;
         String playerUuid;
         int chosenId = -1;
         boolean fired;
 
-        ExploreCapture(DecisionType type, double rate, long seed, java.util.function.BooleanSupplier inSearch) {
+        ExploreCapture(DecisionType type, double rate, long seed, java.util.function.BooleanSupplier inSearch,
+                       int forceId, Eligibility eligibility) {
+            this(type, rate, seed, inSearch, forceId, eligibility, 1 + new Random(seed).nextInt(20));
+        }
+
+        /** The explicit-turn variant: tests pin the turn so the eligibility and the force can be exercised. */
+        ExploreCapture(DecisionType type, double rate, long seed, java.util.function.BooleanSupplier inSearch,
+                       int forceId, Eligibility eligibility, int targetTurn) {
             this.type = type;
             this.rate = rate;
             this.random = new Random(seed);
             this.inSearch = inSearch;
+            this.forceId = forceId;
+            this.eligibility = eligibility;
             // Spread the captured states across the game: the first decision of a type is always the opening, and a
             // corpus of openings cannot teach the mid-game. Each game captures at or after a random turn.
-            this.targetTurn = 1 + random.nextInt(20);
+            this.targetTurn = targetTurn;
         }
 
         @Override
@@ -87,14 +110,19 @@ public class RelabelGreedy {
                     || decision.candidates().size() < 2) {
                 return -1;
             }
+            if (!eligibility.eligible(decision, game, player)) {
+                return -1;   // not a state this fork is about; a later one may be
+            }
             fired = true;
             if (random.nextDouble() >= rate) {
-                return -1;   // no exploration at this game: nothing to capture
+                return -1;   // no capture at this game
             }
             this.snapshot = new MarsGame(game);
             this.decision = decision;
             this.playerUuid = player.getUuid();
-            this.chosenId = decision.candidates().get(random.nextInt(decision.candidates().size())).id();
+            this.chosenId = forceId > 0
+                    ? forceId
+                    : decision.candidates().get(random.nextInt(decision.candidates().size())).id();
             return -1;   // the candidate is forced by id in the fork, not by an index here
         }
 
@@ -103,15 +131,16 @@ public class RelabelGreedy {
         }
     }
 
-    public Report run(Path out, int positions, DecisionType type, double rate, int worlds, int threads)
-            throws Exception {
+    public Report run(Path out, int positions, DecisionType type, double rate, int worlds, int threads,
+                      int forceId, String require) throws Exception {
         int k = Math.max(1, worlds);
         int n = Math.max(1, threads);
+        Eligibility eligibility = eligibility(forceId, require);
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(n);
         List<java.util.concurrent.Future<List<Row>>> futures = new ArrayList<>();
         for (int i = 0; i < positions; i++) {
             long seed = i + 1L;
-            futures.add(pool.submit(() -> captureWithRetry(type, rate, k, seed)));
+            futures.add(pool.submit(() -> captureWithRetry(type, rate, k, seed, forceId, eligibility)));
         }
         List<Row> rows = new ArrayList<>();
         for (java.util.concurrent.Future<List<Row>> future : futures) {
@@ -132,9 +161,11 @@ public class RelabelGreedy {
         return report;
     }
 
-    private List<Row> captureWithRetry(DecisionType type, double rate, int worlds, long seed) {
+    private List<Row> captureWithRetry(DecisionType type, double rate, int worlds, long seed, int forceId,
+                                       Eligibility eligibility) {
         for (int attempt = 0; attempt < 10; attempt++) {
-            ExploreCapture hook = new ExploreCapture(type, rate, seed * 31 + attempt, search::isBusy);
+            ExploreCapture hook = new ExploreCapture(type, rate, seed * 31 + attempt, search::isBusy,
+                    forceId, eligibility);
             MarsGame game = newGame();
             DecisionProbe.Hook previous = DecisionProbe.set(hook);
             try {
@@ -158,7 +189,7 @@ public class RelabelGreedy {
                         new Force(type, hook.chosenId, hook.playerUuid, search::isBusy), worldSeed, true);
                 greedySum += playOut(new MarsGame(hook.snapshot), hook.playerUuid, null, worldSeed, true);
             }
-            return List.of(new Row(type.name(), hook.chosenId, hook.decision.observation(),
+            return List.of(new Row((int) seed, type.name(), hook.chosenId, hook.decision.observation(),
                     originalSum / worlds, greedySum / worlds));
         }
         return List.of();
@@ -220,6 +251,52 @@ public class RelabelGreedy {
         @Override
         public void afterChoice(Decision decision, MarsGame game, Player player, int chosen) {
         }
+    }
+
+    /**
+     * The fork's eligibility. The forced id must be in the menu, and the named condition selects the states the
+     * question is about:
+     * <ul>
+     *   <li>{@code any} - no extra condition;</li>
+     *   <li>{@code green-6} - at least one green card in hand is affordable at the phase-1 discount of 6
+     *       ({@code mc >= price - 6}; other discounts and Helion heat are ignored, so this is a stratum, not a legality
+     *       test);</li>
+     *   <li>{@code activatable} - at least one blue action can be pressed, the analogue for phase 3.</li>
+     * </ul>
+     */
+    private Eligibility eligibility(int forceId, String require) {
+        String rule = require == null || require.isBlank() ? "any" : require.trim();
+        if (!rule.equals("any") && !rule.equals("green-6") && !rule.equals("activatable")) {
+            throw new IllegalArgumentException("unknown --require " + rule);
+        }
+        return (decision, game, player) -> {
+            if (forceId > 0 && decision.candidates().stream().noneMatch(c -> c.id() == forceId)) {
+                return false;
+            }
+            return switch (rule) {
+                case "green-6" -> greenAffordable(player);
+                case "activatable" -> activatable(game, player);
+                default -> true;
+            };
+        };
+    }
+
+    private boolean greenAffordable(Player player) {
+        for (Integer id : player.getHand().getCards()) {
+            Card card = cardService.getCard(id);
+            if (card == null || card.getColor() != CardColor.GREEN) {
+                continue;
+            }
+            if (player.getMc() >= card.getPrice() - 6) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean activatable(MarsGame game, Player player) {
+        return blueActionDecisions.build(game, player).candidates().stream()
+                .anyMatch(candidate -> candidate.id() != BlueActionDecisions.STOP);
     }
 
     private MarsGame newGame() {
