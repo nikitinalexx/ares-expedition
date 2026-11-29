@@ -34,6 +34,10 @@ import ares_data  # noqa: E402
 # exploration it injects is wasted. The reason is checked by the owner, the entry lives under version control.
 ALLOWLIST = os.path.join(HERE, "gap_allowlist.json")
 
+# The last columns of the observation are the generator's plan code (ObservationBuilder.names() ends with `plan:*`;
+# PlanCodeContainmentTest pins the position). The pack does not carry the names, so the audit reads them by position.
+PLAN_BITS = 4
+
 
 def chosen_distribution(pack, decision, manifest=None):
     """({candidate id: share}, mean menu size, mean ln menu size) of the choices made in one corpus."""
@@ -95,6 +99,34 @@ def thin_options(info, min_share=0.05, max_values=12, min_menu=2.0):
     return sorted(k for k, v in info["distribution"].items() if v < min_share)
 
 
+def plan_leak(pack, manifest=None):
+    """Rows whose last four columns (the generator's plan code) are nonzero, per decision type.
+
+    The 29/11 representation review: `plan:*` is a GENERATOR label - it selects which exploration profile wrote the game.
+    A corpus generated with `-Dares.agent.planRandom=true` carries the style in the state, so a per-card signal measured
+    on it is "the code caused the margin", and a value trained on it can be handed a code at play time that flatters
+    itself. Our packs must carry zeros; a nonzero here means the pack cannot be used for a card/target claim.
+    """
+    manifest = ares_data.open_pack(pack) if manifest is None else manifest
+    result = {}
+    for decision in sorted(manifest["types"]):
+        data = ares_data.open_packed_type(pack, decision, manifest)
+        obs = data["obs"]
+        total = len(obs)
+        hit = 0
+        for start in range(0, total, 65536):
+            block = np.asarray(obs[start:start + 65536], dtype=np.float32)
+            hit += plan_rows(block)
+        result[decision] = {"rows": total, "withCode": hit}
+    return result
+
+
+def plan_rows(block):
+    """How many rows of one observation block carry a nonzero plan code (the last PLAN_BITS columns)."""
+    block = np.asarray(block, dtype=np.float32)
+    return int((block[:, -PLAN_BITS:] != 0).any(axis=1).sum())
+
+
 def allowlisted():
     try:
         with open(ALLOWLIST, encoding="utf-8") as f:
@@ -147,7 +179,25 @@ def main():
     parser.add_argument("--out", default="")
     parser.add_argument("--top", type=int, default=6)
     parser.add_argument("--min-coverage", type=float, default=0.45)
+    parser.add_argument("--allow-plan-codes", action="store_true",
+                        help="accept a corpus generated with plan codes on (a style corpus, never a card/value claim)")
     args = parser.parse_args()
+
+    leak = plan_leak(args.pack)
+    coded = sum(item["withCode"] for item in leak.values())
+    if coded:
+        print("PLAN CODES IN THE STATE (the generator's style label, not a position feature):")
+        for decision, item in sorted(leak.items()):
+            if item["withCode"]:
+                print(f"  {decision:22s} {item['withCode']:8d}/{item['rows']} rows carry a code")
+        if not args.allow_plan_codes:
+            print("  REFUSED: a card/target claim on this pack measures the code. Regenerate without "
+                  "`-Dares.agent.planRandom`, or pass --allow-plan-codes for a style corpus and say so in the ledger.")
+            raise SystemExit(2)
+        print("  accepted as a STYLE corpus (--allow-plan-codes); do not pool it with a card claim")
+    else:
+        print(f"plan codes: zero in all {sum(item['rows'] for item in leak.values()):,} rows "
+              f"of {len(leak)} types (the state carries no generator label)")
 
     current = coverage(args.pack)
     previous = {}

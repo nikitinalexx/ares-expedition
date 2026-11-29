@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The phase fork (E1 of the phase-style line): the capture must force the NAMED phase, only in states the question is
@@ -112,6 +113,21 @@ class PhaseForkCaptureTest extends EngineTestBase {
         assertEquals(42, force.firstBuildId, "the conversion must be recorded, not guessed");
     }
 
+    @Test
+    void theStopArmIsTheStateItself() {
+        MarsGame game = game();
+        Player me = game.getPlayerUuidToPlayer().values().iterator().next();
+        MarsGame copy = new MarsGame(game);
+        Player mine = copy.getPlayerByUuid(me.getUuid());
+        int mc = mine.getMc();
+        int hand = mine.getHand().getCards().size();
+        // The BUILD_CARD menu can offer stop ("build nothing"), and it carries no card id - the reason applyOn throws on it.
+        assertTrue(relabelQ.applyCandidate(copy, mine, com.terraforming.ares.services.agent.CardFeatures.STOP_ID,
+                        DecisionType.BUILD_CARD, 7L),
+                "the stop arm must be a legal candidate; a thrown NPE here is an arm with no label");
+        assertEquals(mc, mine.getMc(), "build nothing must not move money");
+        assertEquals(hand, mine.getHand().getCards().size(), "build nothing must not move the hand");
+    }
     @Test
     void theRelabelQPlayoutIsDeterministicAtAFixedSeed() {
         MarsGame game = game();

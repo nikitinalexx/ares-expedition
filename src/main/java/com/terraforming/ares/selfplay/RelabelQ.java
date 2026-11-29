@@ -90,6 +90,7 @@ public class RelabelQ {
     public Report run(Path out, int positions, DecisionType type, int maxCandidates, int worlds) throws Exception {
         List<Row> rows = new ArrayList<>();
         int captured = 0;
+        int failures = 0;
         int attempts = 0;
         int guard = Math.max(1, positions) * 10;
         int k = Math.max(1, worlds);
@@ -120,7 +121,22 @@ public class RelabelQ {
                 MarsGame after = new MarsGame(hook.snapshot);
                 Player me = after.getPlayerByUuid(hook.playerUuid);
                 long seed = stateSeed;
-                if (!search.applyOn(after, me, hook.decision.candidates().get(index).id(), type, seed)) {
+                int candidateId = hook.decision.candidates().get(index).id();
+                boolean applied;
+                // The menu's stop arm ("build/sell/discard nothing") is the CURRENT state played out, not an engine call:
+                // it has no card, so applyOn throws on it. The live judge handles it the same way (OnePlySearch: the stop
+                // is `applied = true`). Without this the stop arm of every BUILD_CARD menu had no label at all.
+                try {
+                    applied = applyCandidate(after, me, candidateId, type, seed);
+                } catch (RuntimeException e) {
+                    // One inapplicable candidate must not kill the whole capture: report it, skip it, keep the rest of
+                    // the state's pair (METHOD 26 needs the remaining arms).
+                    if (failures++ < 5) {
+                        System.out.printf("[RELABELQ] skip %s id %d: %s%n", type, candidateId, e);
+                    }
+                    continue;
+                }
+                if (!applied) {
                     continue;
                 }
                 float[] observation = observationBuilder.build(after, me);
@@ -128,7 +144,7 @@ public class RelabelQ {
                 for (int world = 0; world < k; world++) {
                     sum += playOut(new MarsGame(after), hook.playerUuid, stateSeed + world);
                 }
-                rows.add(new Row(captured, type.name(), hook.decision.candidates().get(index).id(), observation, sum / k));
+                rows.add(new Row(captured, type.name(), candidateId, observation, sum / k));
             }
             captured++;
         }
@@ -144,6 +160,24 @@ public class RelabelQ {
     }
 
     private static final long PLAYOUT_SALT = 0x51EEDC0FFEEL;
+    private static final long ARM_SALT = 0x2AB1E5EEDL;
+
+    /**
+     * Applies ONE candidate to the state. The stop arm is the state itself (METHOD 26's "do nothing" arm); anything else
+     * goes through the search's own dispatcher, in a stream that starts identically for every candidate of the state so
+     * a phase choice's determinisation cannot un-pair the arms.
+     */
+    boolean applyCandidate(MarsGame after, Player me, int candidateId, DecisionType type, long seed) {
+        if (candidateId == com.terraforming.ares.services.agent.CardFeatures.STOP_ID) {
+            return true;
+        }
+        java.util.Random arm = ScopedRandom.push(new java.util.Random(seed ^ ARM_SALT));
+        try {
+            return search.applyOn(after, me, candidateId, type, seed);
+        } finally {
+            ScopedRandom.pop(arm);
+        }
+    }
 
     double playOut(MarsGame sim, String uuid, long seed) {
         com.terraforming.ares.services.agent.Determinizer.shuffle(sim, uuid, seed);
