@@ -96,3 +96,22 @@ When it finishes:
    with a different wording: generate, and generate long.
 
 Every acceptance from now on goes through `ml/league_accept.py` (mirror-corrected, pre-declared rule).
+
+## Update 30/11 ~01:55 — volume confirmed cleanly; the last test is running
+
+`rand2k` (2 000 games of rand20k, same recipe/epochs) vs value_1 (20 000): **8.7 % [6.0, 12.4]**. With the corpus held fixed,
+2 000 games cost 91 % of the matches - **volume dominates, the source is second order at this scale** (at 2 000 games fresh
+data still beat old data by 9 points, L369).
+
+Running: `fresh18k` (18 000 more games with the champion's flags, 8 threads, ~1 game/s, chunks of 500). When it finishes
+(~06:30-07:00):
+1. pack `fresh2k + fresh18k` -> `C:/ares/pack/fresh20k`
+2. train **three seeds** (`fresh20k_s1..s3`, the champion's recipe)
+3. cells:
+   - `fresh20k_s1` vs `value_1` (300 games) - the decisive equal-volume source test;
+   - if it is not a loss, the fresh **trio** vs the old trio (`value_1,value_2,value_3` as a comma ensemble) 400 games.
+4. If the fresh ensemble wins the mirror-corrected cell, it becomes the champion value: the bundle is five_it1's policy/phase/
+   mulligan with the fresh trio, and the league acceptance (`ml/league_accept.py`) is the rule that records it.
+
+If `fresh20k` loses: the replay corpus stays the anchor, fresh games are an addition (which we know dilutes when mixed, L364),
+and the honest recommendation is to keep generating and keep the replay corpus as a fixed share.
