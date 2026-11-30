@@ -36,7 +36,7 @@ def main():
     args = parser.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
-    flags = json.load(open(os.path.join(args.bundle, "RUN.json"), encoding="utf-8"))["flags"]
+    flags = json.load(open(os.path.join(args.bundle, "RUN.json"), encoding="utf-8-sig"))["flags"]
     command = ["java", "-Xmx12g"]
     for key, value in flags.items():
         command.append(f"-D{key}={value}")
