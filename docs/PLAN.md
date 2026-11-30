@@ -1194,3 +1194,22 @@ Why the gap: **identical recipe, 10x the games** (value_1: 20 000 games, val R2 
 so the gate null was not evidence against corpus work, and the lever is data volume. The 2 000-game subset of the same
 corpus is training now; the league will rank it against value_1. Acceptance for any new member is the mirror-corrected cell
 (`ml/league_accept.py`): replace the incumbent only if the corrected lower bound is above 50 %.
+
+**State at the end of the night (30/11, ledger 356-370).** The card line is **closed as a value lever**: the paired
+terminal-margin label has no power (F 0.958 at K=3, 0.881 early; true between-arm SD <= 4.0 points at 95 %), the other
+continuation (SMART) gives the same null (F 0.670), and the engine deltas are features, never labels. What the line did
+establish stays: the value is an **aggregate reader** (context R2 0.614, drop 0.205; the hand bits are read but small), it
+orders cards correctly at an empty table (AiCentral +0.44, ExperimentalTechnology -0.46), the empty-table region is the
+worst calibrated (R2 0.303, AUC 0.789) and its ceiling is 0.67 (deck variance 273 against 76 late).
+
+The ruler is now the league (`docs/LEAGUE.md`, results in `docs/LEAGUE_RESULTS.md`): the **value alone swings ~30 win-rate
+points**, the mirror gives a 3.5-point seat bias, the ensemble members are interchangeable, and a bundle cannot be played
+head-to-head across commits (its flags/classes differ; one process per bundle against a fixed reference).
+
+The corpus is a **narrow optimum**: 2 000 games of the same corpus score 8.7 % against the 20 000-game champion, two
+different added corpora cost 80-86 %, and 8 epochs cost 93 % - while the validation AUC/R2 never predicted the strength
+(five pairs). At 2 000 games the current player's own games beat the old replay corpus 59.3 % [53.7, 64.7].
+
+Open (running): a 20 000-game fresh corpus (the champion's own flags) trained as three seeds, then the equal-volume source
+cell (`fresh20k` vs value_1) and the trio-vs-trio cell. Acceptance: `ml/league_accept.py`'s mirror-corrected lower bound
+above 50 %.
