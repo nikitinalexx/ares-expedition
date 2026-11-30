@@ -79,3 +79,22 @@ Then (item 2): the style rotation at 3 000+ games, because its effect (~+2.5 poi
 1 500-game cell and the day's lesson is that a 500-game cell overstated it by half.
 
 Then (item 3): the bundle - a value trio that beats the deployed one by the rule, with the policy kept on five_it1.
+
+## The scale experiment (started 17:45)
+
+The style line's honest status (L395): a ~+2-3 point signal, comparable to the pair's own seat bias, so 1 500-game cells
+cannot decide it. The decision is therefore made at SCALE:
+
+- **`ml/rot_gen.py`**: ten disjoint sets of the least-practised project cards (258 cards split into 10 groups of ~26 by depth),
+  2 000 games each with `planRandom` and the arm's bit -> a **20 000-game style-rotated corpus**, the same volume as the
+  deployed value's corpus. Running with 6 threads (~6 h).
+- Then: pack the ten arms as one corpus, train a trio, and play the **deployed trio** (value_1..3) - 5 000 games, with the
+  pair's own mirrors. That is the only cell whose answer can matter: a value trained on a rotated 20k corpus against the
+  value trained on a plain 20k corpus.
+
+If it wins by the rule, the champion value becomes the rotated trio (policy/phase/mulligan stay five_it1's) and the loop
+"generate with styles -> train -> accept by the league" is closed. If it does not, the style mechanism is real but too small
+to move the deployed player, and the honest conclusion is that the corpus style is not where the remaining strength is.
+
+Also running: the composition cell (`kinds` = income + gap-card styles against `uni` = two gap-card styles, 3 000 games) -
+whether DIFFERENT KINDS of style compose.
