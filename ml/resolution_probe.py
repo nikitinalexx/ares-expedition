@@ -22,10 +22,14 @@ import ares_data  # noqa: E402
 import value_oracle  # noqa: E402
 
 # column -> (steps in raw units, the raw unit per one point of the column's internal scale)
+# The steps must stay INSIDE the training distribution: a probe at 40 heat when the corpus never exceeds 5 is measuring
+# extrapolation, not resolution (measured: heat max 5, plants max 6, mc p99 173 in rand20k). Ranges below are the observed
+# ranges of the reference corpus, so the slopes answer "can the value tell these states apart", not "what does it guess
+# outside its data".
 DIMENSIONS = {
-    "mc": (list(range(50, 550, 50)), 400.0),
-    "plants": (list(range(5, 45, 5)), 10.0),
-    "heat": (list(range(5, 45, 5)), 10.0),
+    "mc": (list(range(40, 440, 40)), 400.0),
+    "plants": (list(range(1, 7)), 10.0),
+    "heat": (list(range(1, 6)), 10.0),
     "score:my_winning_points": (list(range(10, 90, 10)), 1.0),
 }
 
