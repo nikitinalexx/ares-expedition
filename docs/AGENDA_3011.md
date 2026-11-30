@@ -37,3 +37,24 @@ Protocol on EVERY wake-up (a background timer resumes the session):
   and **median builds per card** for coverage; the quadrant only says WHICH cards are in the tail.
 - Measured: 266/300 cards are built at least once, no offered card is never built, so the loop's problem is DEPTH, not
   discovery. The rotation redistributes depth; the union-vs-control cell decides whether it costs strength.
+
+## Results so far today, and what they change
+
+- **Style arms are free**: forcing rarely-built cards costs nothing in margin (L378, -0.03) and a style-shifted corpus
+  trains a value that plays as well as the control at equal volume (L379, 49.9 %).
+- **Temperature is free too** and widens practice (L380, 52.2 % against the control).
+- **Coverage is not a breadth problem**: 266/300 cards are built at least once and no offered card is never built; the
+  problem is DEPTH, and my "gap quadrant" (a quartile) could not measure breadth (L381).
+- **Two styles in one corpus beat the same volume of plain games** (L382/L383): 56.5 % [52.1, 60.8] raw, the pair's own
+  mirror is ~-1 point, corrected ~57.3 % [52.9, 61.6] - the first ACCEPTED gain of the style line, on a 1 500-game
+  confirmation now.
+- **The seat bias must be measured per pair**: the +3.5 I had been subtracting everywhere was one mirror whose CI included
+  50; this pair's mirrors give -0.8 / -1.3.
+
+## Next after the confirmation
+
+1. If 1 500 games confirm: scale the rotation (4-6 disjoint style arms x 1 000 games), the same league cell; the gain
+   should grow with the number of styles if the mechanism is real.
+2. Then the real prize: a value trio on the rotated corpus against the DEPLOYED trio (`value_1..3`) - the acceptance that
+   would make it a new champion value, with the bundle kept on five_it1's policy/phase/mulligan.
+3. Keep `ml/league_accept.py` as the acceptance instrument and always run the pair's own mirror.
