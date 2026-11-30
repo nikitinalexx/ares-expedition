@@ -1871,7 +1871,15 @@ public class OnePlySearch {
     /** Applies one candidate to a copy and returns V(afterstate) as a logit, or null when the move is not applicable. */
     private Integer score(MarsGame game, Player player, int cardId, DecisionType type, long seed, boolean determinize) {
         try {
+            if (type == DecisionType.BUILD_CARD && CardPreference.configured()) {
+                CardPreference.SEARCH_SCORE.increment();
+                if (PREFERENCE_HITS.getAndIncrement() < 5) {
+                    System.out.printf("[PREF-DBG] search build cardId=%d plan=%d prefers=%b%n",
+                            cardId, PlanCodes.code(player), CardPreference.prefers(player, cardId));
+                }
+            }
             if (type == DecisionType.BUILD_CARD && CardPreference.prefers(player, cardId)) {
+                CardPreference.SEARCH_FORCED.increment();
                 if (PREFERENCE_HITS.getAndIncrement() < 5) {
                     System.out.printf("[PREF] forced card %d (plan %d)%n", cardId, PlanCodes.code(player));
                 }
@@ -2558,6 +2566,9 @@ public class OnePlySearch {
     /** Two builds on one copy: the afterstate of "A then B", which is what a synergy chain is worth. */
     private Integer scorePair(MarsGame game, Player player, int firstId, int secondId, long seed) {
         try {
+            if (CardPreference.configured()) {
+                CardPreference.SEARCH_PAIR.increment();
+            }
             if (CardPreference.prefers(player, firstId) || CardPreference.prefers(player, secondId)) {
                 // The pair path is what runs with `search.pairs=true` (the deployed flags), so the decision-gap arm has
                 // to force the card here too - the single-candidate `score` is not on this path.

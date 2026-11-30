@@ -50,4 +50,25 @@ public final class CardPreference {
     public static boolean configured() {
         return BIT > 0 && !CARDS.isEmpty();
     }
+
+    /** Diagnostics for the arm's wiring (L375): which path actually handles a BUILD_CARD decision. */
+    public static final java.util.concurrent.atomic.LongAdder DEBUG_HITS =
+            new java.util.concurrent.atomic.LongAdder();
+    public static final java.util.concurrent.atomic.LongAdder POLICY_MENU = new java.util.concurrent.atomic.LongAdder();
+    public static final java.util.concurrent.atomic.LongAdder SEARCH_SCORE = new java.util.concurrent.atomic.LongAdder();
+    public static final java.util.concurrent.atomic.LongAdder SEARCH_PAIR = new java.util.concurrent.atomic.LongAdder();
+    public static final java.util.concurrent.atomic.LongAdder POLICY_FORCED = new java.util.concurrent.atomic.LongAdder();
+    public static final java.util.concurrent.atomic.LongAdder SEARCH_FORCED = new java.util.concurrent.atomic.LongAdder();
+
+    static {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            if (!configured()) {
+                return;
+            }
+            System.out.printf("[PREF-SUMMARY] policyMenus %d, policyForced %d, searchScore %d, searchPair %d, "
+                            + "searchForced %d%n",
+                    POLICY_MENU.sum(), POLICY_FORCED.sum(), SEARCH_SCORE.sum(), SEARCH_PAIR.sum(),
+                    SEARCH_FORCED.sum());
+        }, "pref-summary"));
+    }
 }

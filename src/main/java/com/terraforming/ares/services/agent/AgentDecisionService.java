@@ -832,6 +832,9 @@ public class AgentDecisionService {
 
     public Optional<Integer> buildCard(MarsGame game, Player player) {
         Decision decision = buildCardDecisions.build(game, player);
+        if (CardPreference.configured()) {
+            CardPreference.POLICY_MENU.increment();
+        }
         if (BUILD_ALWAYS) {
             for (int i = 0; i < decision.candidates().size(); i++) {
                 if (decision.candidates().get(i).id() != BuildCardDecisions.STOP) {
@@ -847,6 +850,7 @@ public class AgentDecisionService {
             for (int i = 0; i < decision.candidates().size(); i++) {
                 int candidateId = decision.candidates().get(i).id();
                 if (CardPreference.prefers(player, candidateId)) {
+                    CardPreference.POLICY_FORCED.increment();
                     if (PREFERENCE_HITS.getAndIncrement() < 5) {
                         System.out.printf("[PREF] policy forced card %d (plan %d)%n", candidateId, PlanCodes.code(player));
                     }
