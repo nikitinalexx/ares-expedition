@@ -96,8 +96,21 @@ def main():
         top_share = sum(n for _, n in top) / max(1, total_built)
         print(f"  top-10 share of builds: {top_share:.2f}; "
               f"median builds per covered card: {np.median(counts):.0f}")
+        # The decision gap: cards OFFERED often and BUILT rarely. The exposure gap (offered rarely) is a draw/deck fact
+        # and cannot be nudged; the decision gap is a choice the generator makes, so it is the style-arm target.
+        conversions = {cid: built.get(cid, 0) / offered[cid] for cid in playable_ids if offered.get(cid, 0) >= 50}
+        if conversions:
+            values = np.asarray(list(conversions.values()))
+            lo = float(np.percentile(values, 25))
+            gap = sorted((cid for cid, c in conversions.items() if c <= lo),
+                         key=lambda cid: -offered[cid])
+            print(f"  decision gap (offered >= 50, conversion in the bottom quartile <= {lo:.2f}): {len(gap)} cards")
+            for cid in gap[:12]:
+                print(f"    {names.get(cid, cid):32s} offered {offered[cid]:6d}  built {built.get(cid, 0):5d}  "
+                      f"conversion {conversions[cid]:.3f}")
         result[pack] = {"covered": len(covered), "dead": [names.get(c, str(c)) for c in dead],
-                        "top10_share": top_share}
+                        "top10_share": top_share,
+                        "gap": [names.get(c, str(c)) for c in (gap if conversions else [])]}
     if args.out:
         json.dump(result, open(args.out, "w", encoding="utf-8"), indent=1)
 

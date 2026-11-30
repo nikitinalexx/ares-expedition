@@ -95,7 +95,7 @@ class RelabelHarnessTest {
         assertEquals(-1, greedy.beforeChoice(decision(7, 11), null, player("p")));
         assertNull(greedy.snapshot);
 
-        RelabelQ.Capture q = new RelabelQ.Capture(DecisionType.BUILD_CARD, 1L, () -> true);
+        RelabelQ.Capture q = new RelabelQ.Capture(DecisionType.BUILD_CARD, 1L, () -> true, 0);
         assertEquals(-1, q.beforeChoice(decision(7, 11), null, player("p")));
         assertNull(q.snapshot);
     }

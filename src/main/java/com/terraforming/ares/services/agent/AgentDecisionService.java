@@ -807,6 +807,42 @@ public class AgentDecisionService {
     private static final boolean BUILD_ALWAYS =
             Boolean.parseBoolean(System.getProperty("ares.agent.buildAlways", "false"));
 
+    /**
+     * The decision-gap arm (30/11, L374): cards that are OFFERED often and BUILT rarely (conversion in the bottom quartile)
+     * are a choice the generator can change, unlike cards offered rarely (a deck/draw fact). With {@code
+     * -Dares.agent.planRandom=true} and {@code -Dares.agent.preferCardBit=<bit>}, the games whose plan code carries the bit
+     * build those cards whenever they are offered - ONE coherent style per GAME (the code is fixed at game start), not per
+     * decision noise. Games without the bit are the control, in the same run and with the same opponents, because the
+     * runner has no game seed.
+     */
+    private static final int PREFER_CARD_BIT = Integer.getInteger("ares.agent.preferCardBit", 0);
+    private static final java.util.Set<Integer> PREFER_CARDS = preferCards();
+
+    private static java.util.Set<Integer> preferCards() {
+        String raw = System.getProperty("ares.agent.preferCards", "").trim();
+        if (raw.isEmpty()) {
+            return java.util.Set.of();
+        }
+        java.util.Set<Integer> ids = new java.util.HashSet<>();
+        for (String part : raw.split(",")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                ids.add(Integer.parseInt(trimmed));
+            }
+        }
+        return ids;
+    }
+
+    /** True when this game's plan carries the arm's bit and the arm is configured: a per-GAME style, not per-decision. */
+    private static boolean preferCardsInThisGame(Player player) {
+        return prefersCards(PlanCodes.code(player), PREFER_CARD_BIT, PREFER_CARDS);
+    }
+
+    /** The gate of the decision-gap arm, pure so a test can pin it without a game. */
+    static boolean prefersCards(int planCode, int bit, java.util.Set<Integer> cards) {
+        return bit > 0 && !cards.isEmpty() && (planCode & bit) != 0;
+    }
+
     public Optional<Integer> buildCard(MarsGame game, Player player) {
         Decision decision = buildCardDecisions.build(game, player);
         if (BUILD_ALWAYS) {
@@ -820,6 +856,15 @@ public class AgentDecisionService {
         boolean nudge = PlanCodes.rollNudge();
         boolean preferIncome = PREFER_INCOME || (nudge && PlanCodes.preferIncome(player));
         boolean preferNonGreen = nudge && PlanCodes.preferNonGreen(player);
+        if (preferCardsInThisGame(player)) {
+            for (int i = 0; i < decision.candidates().size(); i++) {
+                int candidateId = decision.candidates().get(i).id();
+                if (PREFER_CARDS.contains(candidateId)) {
+                    record(game, player, decision, i);
+                    return Optional.of(candidateId);
+                }
+            }
+        }
         for (int i = 0; i < decision.candidates().size(); i++) {
             int candidateId = decision.candidates().get(i).id();
             if (candidateId == BuildCardDecisions.STOP) {
