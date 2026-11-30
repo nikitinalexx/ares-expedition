@@ -42,3 +42,19 @@ against a fixed reference opponent**, never head-to-head across commits (docs/LE
 
 `ml/league_accept.py`: mirror cell (seat bias) + duel cell (candidate vs incumbent); accept only if the **corrected** score's
 lower 95 % bound is above 50 %. 400 games resolve ~+/-5 points; below that, more games, not more interpretation.
+
+## Addendum — the self-generated corpus (L369-L372)
+
+| cell | result |
+|---|---|
+| fresh2k (2 000 fresh games) vs vol2k (2 000 games of tree10k) | **59.3 %** [53.7, 64.7] |
+| 2 000 games of rand20k (rand2k) vs value_1 (20 000) | **8.7 %** [6.0, 12.4] |
+| fresh trio (3 seeds x 20 000 self-generated) vs the old trio | **52.9 %** [48.0, 57.7] (corrected ~49.4 %) |
+| fresh single vs value_1 single | **45.5 %** [40.0, 51.2] |
+
+- The self-play loop **reproduces** the champion's value at equal volume: parity, no acceptance.
+- At small volume the source matters (fresh 59 % over old), at the champion's volume it does not (parity) - volume is the
+  dominant factor.
+- The fresh trio's metrics are worse (R2 0.58 / AUC 0.926 against 0.656 / 0.930) and its play is equal: the sixth time the
+  metric and the play disagree.
+- A 30 000-game corpus (`fresh30k`) is generating to test whether the volume curve is still rising at 20 000.
