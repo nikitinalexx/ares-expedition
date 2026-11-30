@@ -33,6 +33,8 @@ def main():
     parser.add_argument("--max-seconds", type=int, default=0)
     parser.add_argument("--bundle", default=CHAMPION)
     parser.add_argument("--max-rows-per-game-type", type=int, default=8)
+    parser.add_argument("--prefer-cards", default="",
+                        help="card ids the arm forces when offered (with --plan; the style rotation calls this)")
     args = parser.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
@@ -40,6 +42,9 @@ def main():
     command = ["java", "-Xmx12g"]
     for key, value in flags.items():
         command.append(f"-D{key}={value}")
+    if args.prefer_cards:
+        command += ["-Dares.agent.planRandom=true", "-Dares.agent.preferCardBit=1",
+                    f"-Dares.agent.preferCards={args.prefer_cards}"]
     command += [
         "-cp", classpath(), "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "play", "--out", args.out, "--games", str(args.games),
