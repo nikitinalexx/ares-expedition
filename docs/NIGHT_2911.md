@@ -74,3 +74,25 @@ Next (in this order):
    the champion used: (a) the same corpus with the gate recipe, (b) the gate corpus with the champion recipe. The league
    ranks the four values; the winner answers which factor carries the 30 points.
 4. Every cell from now on reports the mirror-corrected score (subtract the seat bias measured in the mirror).
+
+## Update 30/11 ~02:00 — the narrow optimum, and the last clean factor
+
+L363-L367 pinned the corpus+recipe in three dimensions at once: **2 000 games of the champion's own corpus lose 87 %**
+(volume), **adding other corpora loses 80-86 %** (distribution), **8 epochs lose 93 %** (training amount). No knob improves
+value_1; the only lever left is **more games of the SAME generation**.
+
+Running now: `ml/gen_corpus.py --games 2000 --matchups AGENT:AGENT:1` with the champion's flags (chunks at
+`C:/ares/data/fresh2k`, ~1 000 games/hour with the full 13-type search, so ~2 h for 2 000).
+
+When it finishes:
+1. `py -3 ml/pack_dataset.py --data C:/ares/data/fresh2k --out C:/ares/pack/fresh2k`
+2. `py -3 ml/train_value.py --packed C:/ares/pack/fresh2k --out C:/ares/runs/value/fresh2k_s1 --target margin --epochs 4
+   --hidden 512,256 --batch 4096 --lr 1e-3 --weight-decay 1e-3 --seed 1`
+3. League cells (value axis, 300 games each, mirror-corrected):
+   - `fresh2k` vs `vol2k` - THE clean test: 2 000 fresh games from the champion vs 2 000 games of the old replay corpus;
+   - `fresh2k` vs `champion` (value_1) - how far a 2k fresh corpus is from the 20k one.
+4. If `fresh2k` > `vol2k` by a clear margin, the distribution of the current player is richer and the path is a long
+   generation (20k games, ~20 h over several nights). If they are equal, only volume matters and the same conclusion holds
+   with a different wording: generate, and generate long.
+
+Every acceptance from now on goes through `ml/league_accept.py` (mirror-corrected, pre-declared rule).
