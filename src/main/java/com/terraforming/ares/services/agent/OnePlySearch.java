@@ -590,6 +590,9 @@ public class OnePlySearch {
      * differ. Without it, "the same candidate in both arms gives 0" is not true and the noise floor is inflated (29/11
      * review, METHOD 26). Off by default: 0 keeps the old behaviour.
      */
+    private static final java.util.concurrent.atomic.AtomicLong PREFERENCE_HITS =
+            new java.util.concurrent.atomic.AtomicLong();
+
     private static final long SEARCH_SEED = Long.parseLong(System.getProperty("ares.agent.search.seed", "0"));
 
     /** Namespaces the decision seed: the search's allocation stream and a counterfactual tool's evaluation stream. */
@@ -1868,6 +1871,15 @@ public class OnePlySearch {
     /** Applies one candidate to a copy and returns V(afterstate) as a logit, or null when the move is not applicable. */
     private Integer score(MarsGame game, Player player, int cardId, DecisionType type, long seed, boolean determinize) {
         try {
+            if (type == DecisionType.BUILD_CARD && CardPreference.prefers(player, cardId)) {
+                if (PREFERENCE_HITS.getAndIncrement() < 5) {
+                    System.out.printf("[PREF] forced card %d (plan %d)%n", cardId, PlanCodes.code(player));
+                }
+                // The decision-gap arm (L374): the search owns BUILD_CARD in the deployed flags, so a preference wired only
+                // into the policy path never reaches the menu (the first arm produced identical build distributions in both
+                // halves). The forcing score is inside the integer range and above any real logit.
+                return Integer.MAX_VALUE / 4;
+            }
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(player.getUuid());
             if (determinize) {
@@ -2546,6 +2558,14 @@ public class OnePlySearch {
     /** Two builds on one copy: the afterstate of "A then B", which is what a synergy chain is worth. */
     private Integer scorePair(MarsGame game, Player player, int firstId, int secondId, long seed) {
         try {
+            if (CardPreference.prefers(player, firstId) || CardPreference.prefers(player, secondId)) {
+                // The pair path is what runs with `search.pairs=true` (the deployed flags), so the decision-gap arm has
+                // to force the card here too - the single-candidate `score` is not on this path.
+                if (PREFERENCE_HITS.getAndIncrement() < 5) {
+                    System.out.printf("[PREF] forced pair %d/%d (plan %d)%n", firstId, secondId, PlanCodes.code(player));
+                }
+                return Integer.MAX_VALUE / 4;
+            }
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(player.getUuid());
             applyBuild(copy, me, firstId);

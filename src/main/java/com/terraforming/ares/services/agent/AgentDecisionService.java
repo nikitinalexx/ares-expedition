@@ -815,27 +815,14 @@ public class AgentDecisionService {
      * decision noise. Games without the bit are the control, in the same run and with the same opponents, because the
      * runner has no game seed.
      */
-    private static final int PREFER_CARD_BIT = Integer.getInteger("ares.agent.preferCardBit", 0);
-    private static final java.util.Set<Integer> PREFER_CARDS = preferCards();
+    private static final java.util.concurrent.atomic.AtomicLong PREFERENCE_HITS =
+            new java.util.concurrent.atomic.AtomicLong();
 
-    private static java.util.Set<Integer> preferCards() {
-        String raw = System.getProperty("ares.agent.preferCards", "").trim();
-        if (raw.isEmpty()) {
-            return java.util.Set.of();
-        }
-        java.util.Set<Integer> ids = new java.util.HashSet<>();
-        for (String part : raw.split(",")) {
-            String trimmed = part.trim();
-            if (!trimmed.isEmpty()) {
-                ids.add(Integer.parseInt(trimmed));
-            }
-        }
-        return ids;
-    }
+    private static final int PREFER_CARD_BIT = CardPreference.configured() ? 1 : 0;
 
-    /** True when this game's plan carries the arm's bit and the arm is configured: a per-GAME style, not per-decision. */
+    /** True when this game's plan carries the arm's bit and the arm is configured: a per-GAME style. */
     private static boolean preferCardsInThisGame(Player player) {
-        return prefersCards(PlanCodes.code(player), PREFER_CARD_BIT, PREFER_CARDS);
+        return CardPreference.active(PlanCodes.code(player));
     }
 
     /** The gate of the decision-gap arm, pure so a test can pin it without a game. */
@@ -859,7 +846,10 @@ public class AgentDecisionService {
         if (preferCardsInThisGame(player)) {
             for (int i = 0; i < decision.candidates().size(); i++) {
                 int candidateId = decision.candidates().get(i).id();
-                if (PREFER_CARDS.contains(candidateId)) {
+                if (CardPreference.prefers(player, candidateId)) {
+                    if (PREFERENCE_HITS.getAndIncrement() < 5) {
+                        System.out.printf("[PREF] policy forced card %d (plan %d)%n", candidateId, PlanCodes.code(player));
+                    }
                     record(game, player, decision, i);
                     return Optional.of(candidateId);
                 }
