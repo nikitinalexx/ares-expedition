@@ -98,3 +98,23 @@ to move the deployed player, and the honest conclusion is that the corpus style 
 
 Also running: the composition cell (`kinds` = income + gap-card styles against `uni` = two gap-card styles, 3 000 games) -
 whether DIFFERENT KINDS of style compose.
+
+## Night 30/11-01/12 — the closure test and the policy axis
+
+**Running:** the 20 000-game style rotation (ten disjoint arms x 2 000 games; eight arms packed by 00:05, the last two in
+flight). When all ten exist:
+1. train a trio on the ten packs (`--packed rot0,...,rot9`), the champion's recipe;
+2. the closure cell: the rotated trio against the DEPLOYED trio (value_1..3), 3 000 games, with the pair's own mirrors;
+3. pre-declared (L401): mirror-corrected lower bound <= 50 % => the style line is CLOSED as a lever, and no fifth arm.
+
+**Done tonight, do not redo:** the phase fork (forced phase 4 is the BEST, +8.47; no pair reaches 2 sigma - the association
+was selection, L405); the policy smoke (a 75-second policy on 12.6k games loses 98.5 % - the axis is live but the policy
+needs the champion's volume before a comparison means anything, L407); the frozen-scale loss (pipeline exact, training-time
+effect, L401); the draft correction (43.1 % of kept cards are built, L400); the recalibration tool (written, DEFERRED by the
+owner: "we will fix the absolute scale some day", L406).
+
+**Next after the closure:**
+1. a REAL policy training run (>= 20 000 games, more epochs) and `ml/bundle_accept.py` - the only untested axis left;
+2. the nightly acceptance step: call `bundle_accept`/`league_accept` at the end of the night so it ends in a verdict, not a
+   metric;
+3. the value's absolute scale when the owner wants it (the tool exists: `ml/recalibrate_value.py`).
