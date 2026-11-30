@@ -115,3 +115,23 @@ Running: `fresh18k` (18 000 more games with the champion's flags, 8 threads, ~1 
 
 If `fresh20k` loses: the replay corpus stays the anchor, fresh games are an addition (which we know dilutes when mixed, L364),
 and the honest recommendation is to keep generating and keep the replay corpus as a fixed share.
+
+## Final results of the night (05:30)
+
+**L371-L372 — the self-generated corpus at the champion's scale:**
+- fresh trio (3 seeds x 20 000 self-generated games) vs the old trio: **52.9 % [48.0, 57.7]**, mirror-corrected ~49.4 % - **parity**.
+- fresh single vs value_1 single: **45.5 % [40.0, 51.2]**.
+- The two cells bracket 50: the loop **reproduces** the champion's value but does not beat it. No acceptance; the champion stands.
+- Sixth metric disagreement: the fresh trio's R2 0.58 / AUC 0.926 is worse than the old trio's 0.656 / 0.930, and its play is equal.
+
+**Running:** a **30 000-game fresh corpus** (`fresh30k`, the champion's flags, 10 threads, ~6 h). The question it answers: is
+the volume curve still rising at 20 000 games or has it plateaued? L370 says volume dominates and L372 says the loop can
+produce that volume itself - so the next acceptance test is the trio trained on 50 000 fresh games against the old trio.
+
+**What the morning should do (in order):**
+1. Read the 30k result: pack (`C:/ares/pack/fresh50k` = fresh20k + fresh30k), train three seeds, the trio cell against the
+   old trio via `ml/league_accept.py`'s rule.
+2. If it is a gain: the champion value becomes the fresh trio and the bundle is five_it1's policy/phase/mulligan with it;
+   then the loop is closed (generate -> train -> accept) and every night adds games.
+3. If it is flat: the volume curve has plateaued at ~20 000 for this generator; the next lever is not more of the same games
+   but a different GAME (stronger opponent in the matchups, or the exploration temperature) - one variable at a time.
