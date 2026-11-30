@@ -26,10 +26,13 @@ import value_oracle  # noqa: E402
 # extrapolation, not resolution (measured: heat max 5, plants max 6, mc p99 173 in rand20k). Ranges below are the observed
 # ranges of the reference corpus, so the slopes answer "can the value tell these states apart", not "what does it guess
 # outside its data".
+# The divisor of each column is the encoder's own scale (ObservationBuilder divides the raw value by
+# AiConstants.NORMALIZATION_VECTOR[column]): mc / 400, plants / 100, heat / 100. The probe must use these, not a guess -
+# guessing 10 for heat made "5 heat" out of a corpus that actually holds up to 50 (the third scale error of the day).
 DIMENSIONS = {
     "mc": (list(range(40, 440, 40)), 400.0),
-    "plants": (list(range(1, 7)), 10.0),
-    "heat": (list(range(1, 6)), 10.0),
+    "plants": (list(range(10, 70, 10)), 100.0),
+    "heat": (list(range(10, 60, 10)), 100.0),
     "score:my_winning_points": (list(range(10, 90, 10)), 1.0),
 }
 
@@ -52,6 +55,7 @@ def main():
     obs = np.asarray(data["obs"][take], dtype=np.float64)
     print(f"{args.model} on {args.pack}: {len(obs)} states, self-check {model.check()}")
     print(f"{'dimension':26s} {'step':>6s} {'input':>8s} {'dV':>9s} {'slope':>9s}")
+    print("(step is the RAW game quantity: mc coins, plants, heat, printed points)")
     for name, (steps, unit) in DIMENSIONS.items():
         if name not in index:
             print(f"{name:26s} (no column)")
