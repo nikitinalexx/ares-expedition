@@ -30,3 +30,10 @@ Protocol on EVERY wake-up (a background timer resumes the session):
 - A mechanism counts as wired only when a counter or a per-card census says so (two silent no-ops already: L375, L376).
 - Tests green: `PhaseForkCaptureTest`, `PlanCodeContainmentTest`, `TableResourceCoverageTest`, `RelabelQArmSelectionTest`,
   `PreferCardNudgeTest`. Owner's uncommitted files untouched.
+
+## Correction to the instruments (L381)
+
+- The "gap quadrant" is the BOTTOM QUARTILE by construction - it can never measure breadth. Use **distinct cards built**
+  and **median builds per card** for coverage; the quadrant only says WHICH cards are in the tail.
+- Measured: 266/300 cards are built at least once, no offered card is never built, so the loop's problem is DEPTH, not
+  discovery. The rotation redistributes depth; the union-vs-control cell decides whether it costs strength.
