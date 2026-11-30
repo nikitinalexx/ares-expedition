@@ -198,7 +198,7 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
               train_idx=None, val_idx=None, target=None, target_kind="outcome", stats_idx=None,
               clip=40.0, scale="mean", optimizer="adam", momentum=0.9, game=None, batch_probe=0,
               shuffle=True, train_eval_rows=0, train_eval_games=200,
-              dropout_first=0.0, dropout_second=0.0):
+              dropout_first=0.0, dropout_second=0.0, fixed_scale=None, fixed_clip=1e6):
     """Trains V on (obs f16/f32 [n, obsSize], outcome f32 [n]). Returns the best epoch as numpy parameters.
 
     The split is by game (`train_idx` / `val_idx` from the caller, or a hash of the row's game id), so the same game
@@ -214,7 +214,15 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
     rng = np.random.default_rng(seed)
     device = torch.device(device)
     target = outcome if target is None else target
-    if scale == "max":
+    if scale == "fixed":
+        # A FROZEN scale vector (ml/frozen_scale.py): the same column is divided by the same number in every corpus, so a
+        # cross-corpus comparison no longer re-scales the representation (L388). mean 0, and the clip is the caller's.
+        if not fixed_scale:
+            raise SystemExit("scale=fixed needs --scale-vector")
+        mean = np.zeros(len(fixed_scale), dtype=np.float32)
+        std = np.asarray(fixed_scale, dtype=np.float32)
+        clip = fixed_clip
+    elif scale == "max":
         mean, std = scale_by_max(obs, stats_idx)
         # Effectively no clamp. It cannot be 0: the Java model computes min(v, clip), so a zero would flatten every input
         # to 0 and the exported net would answer a constant. 1e6 is out of reach of any encoded value.
@@ -338,6 +346,7 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
 
 def fit_stream(data_dirs, rows_per_game, hidden, epochs, lr, weight_decay, batch, seed, device,
                target_kind="outcome", margin_scale=20.0, val_every=10, stats_per_type=2, verbose=True,
+         fixed_scale=None, fixed_clip=1e6,
                optimizer="adam", momentum=0.9, train_eval_chunks=1,
                dropout_first=0.0, dropout_second=0.0):
     """Trains V by streaming the chunk files: read one file, take its rows, update, throw it away.
@@ -871,7 +880,9 @@ def main():
                              "(the only option for a night of games: 30 000 games with every decision is ~58 GB)")
     parser.add_argument("--val-every", type=int, default=10,
                         help="every N-th chunk file per type is held out for validation (whole games, no leakage)")
-    parser.add_argument("--scale", choices=("mean", "max", "max99"), default="max99",
+    parser.add_argument("--scale-vector", default="",
+                        help="a JSON list of per-column scales; with --scale fixed the representation is frozen")
+    parser.add_argument("--scale", choices=("mean", "max", "max99", "fixed"), default="max99",
                         help="how the observation is scaled before the first layer: `mean` = standardise and clamp at "
                              "--clip sigmas; `max` = divide by the observed maximum, no clamp (the owner's scheme); "
                              "`max99` = the same with the 99.9th percentile as the divisor, so one freak maximum cannot "
@@ -916,6 +927,8 @@ def main():
         fitted = fit_stream(args.data, args.rows_per_game, hidden, epochs=args.epochs, lr=args.lr,
                             weight_decay=args.weight_decay, batch=args.batch, seed=args.seed, device=device,
                             target_kind=args.target, margin_scale=args.margin_scale, val_every=args.val_every,
+        fixed_scale=(json.load(open(args.scale_vector)) if args.scale_vector else None),
+        fixed_clip=args.clip,
                             optimizer=args.optimizer, momentum=args.momentum,
                             dropout_first=args.dropout_first, dropout_second=args.dropout_second)
         # one validation file supplies the export reference (the Java loader replays it against the exported weights)
@@ -1084,6 +1097,8 @@ def main():
     fitted = fit_value(pool["obs"], pool["outcome"], hidden=hidden, epochs=args.epochs, lr=args.lr,
                        weight_decay=args.weight_decay, batch=args.batch, seed=args.seed, device=device,
                        train_idx=train_idx, val_idx=np.flatnonzero(split),
+                       fixed_scale=(json.load(open(args.scale_vector)) if args.scale_vector else None),
+                       fixed_clip=args.clip,
                        label_mean=None if args.target != "outcome" else float(pool["outcome"][train_mask].mean()),
                        target=target, target_kind=args.target, stats_idx=stats_idx, clip=args.clip,
                        train_eval_rows=args.train_eval_rows, train_eval_games=args.train_eval_games,
