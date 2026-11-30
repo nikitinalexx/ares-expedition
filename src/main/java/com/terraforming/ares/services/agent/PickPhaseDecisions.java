@@ -52,6 +52,15 @@ public class PickPhaseDecisions {
      */
     private static final int PHASE3_MIN_ACTIVE = Integer.getInteger("ares.agent.phase3MinActive", 0);
 
+    /**
+     * The owner's observation, testable (30/11, L399/L401): the deployed player picks phase 4 in ~12 % of rounds against a
+     * -19.19 mean-margin association, and he has repeatedly watched a player that is FORBIDDEN phase 4 beat the same player
+     * that is not. This removes the phase from the MENU ({@code -Dares.agent.forbidPhase=4}, 0 = off), which is the same
+     * shape as the phase-3 gate: a behaviour-only arm, so it must pass the league with the pair's own mirror before it is
+     * called an improvement (METHOD 4).
+     */
+    private static final int FORBID_PHASE = Integer.getInteger("ares.agent.forbidPhase", 0);
+
     public Decision build(MarsGame game, Player player) {
         float[] observation = observationBuilder.build(game, player);
 
@@ -59,6 +68,7 @@ public class PickPhaseDecisions {
         if (PHASE3_MIN_ACTIVE > 0 && phases.contains(3) && activatableCount(game, player) < PHASE3_MIN_ACTIVE) {
             phases.remove(Integer.valueOf(3));
         }
+        phases = withoutForbidden(phases, FORBID_PHASE);
         List<Candidate> candidates = new ArrayList<>();
         for (int phase : phases) {
             float[] features = new float[CANDIDATE_FEATURES];
@@ -74,6 +84,16 @@ public class PickPhaseDecisions {
         return (int) blueActionDecisions.build(game, player).candidates().stream()
                 .filter(c -> c.id() != BlueActionDecisions.STOP)
                 .count();
+    }
+
+    /** Drops the forbidden phase, never the last remaining one (a menu must have a choice). */
+    static List<Integer> withoutForbidden(List<Integer> phases, int forbidden) {
+        if (forbidden < 1 || forbidden > PHASES || phases.size() <= 1) {
+            return phases;
+        }
+        List<Integer> kept = new ArrayList<>(phases);
+        kept.remove(Integer.valueOf(forbidden));
+        return kept.isEmpty() ? phases : kept;
     }
 
     /**
