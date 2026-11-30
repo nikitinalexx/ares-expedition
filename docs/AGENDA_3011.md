@@ -58,3 +58,24 @@ Protocol on EVERY wake-up (a background timer resumes the session):
 2. Then the real prize: a value trio on the rotated corpus against the DEPLOYED trio (`value_1..3`) - the acceptance that
    would make it a new champion value, with the bundle kept on five_it1's policy/phase/mulligan.
 3. Keep `ml/league_accept.py` as the acceptance instrument and always run the pair's own mirror.
+
+## Queue after the 16:00 findings (L388-L392)
+
+Closed today: the frozen-scale experiment (a CLEAR LOSS: 17.4 % against value_1 while its money resolution looked better,
+L391); the "23 sigma" and "5 heat" anomalies (both my unit errors - heat is /100 and the corpus holds 53 heat, plants 63,
+and the value resolves them linearly, L392); "events ~1 per game" (a capped-corpus artifact: 10.46 events per game on 200
+uncapped games, L387).
+
+Live question: the corpus's rich TAIL is thin (heat >= 30 is 0.0 % of states, p99 is 10). The value extrapolates linearly
+there, so the tail is a guess rather than a blank - worth a corpus that puts more games in it.
+
+Running (item 1): the **income-style corpus** - 2 000 games with `planRandom=true, planNudges=true, planNudgeRate=0.5`,
+whose income bit makes half the games build income cards (the existing plan-code nudge, no new code). Then:
+  - census: does the tail get richer (share of states with heat/plants >= 30, mc >= 200)?
+  - a trio on it vs the plain 2 000-game control (`fresh2k` trio), 1 500 games, the pair's own mirror.
+  Acceptance: the mirror-corrected league lower bound > 50 %; the census is a gate, not the acceptance.
+
+Then (item 2): the style rotation at 3 000+ games, because its effect (~+2.5 points, L389) is below the resolution of a
+1 500-game cell and the day's lesson is that a 500-game cell overstated it by half.
+
+Then (item 3): the bundle - a value trio that beats the deployed one by the rule, with the policy kept on five_it1.
