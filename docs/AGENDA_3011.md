@@ -231,3 +231,24 @@ rows 84/105 (the rule version was neutral against NETWORK).
 Consequences taken now: the plan trio/policy training is SKIPPED (its corpus is a mixture the screen says is weaker); the
 1/2/5 corpus is cut to 10 000 games (the direction is predicted, it confirms the sign in the learning form); the freed
 hours go to the multi-iteration policy chain that L414 left open (the champion is a five-link chain, we tested one link).
+
+### The critic's review (11:30) - docs/CRITIC_3011.md
+
+An independent critic agent reviewed the day with METHOD 27/28. Verdicts: **L408 OPEN (implementation)** - the style closure
+is confounded not only by masking but by the four plan-code columns in the rotation packs (all 16 codes in the observation,
+the deployed player runs code 0), and one-directional; **L412 STANDS on the arithmetic, OPEN on the instrument** (stale
+outputs, unchecked exit codes, no family-wise accounting); **L414 REPEAT** - a +/-2-point design cannot see a 1-1.5-point
+per-link gain, so "closed" was too strong; **L410/L415/L416 OPEN** - `train_policy_ce` warm-started in silence, the phase
+critic was never given the L416 treatment, and the tests asserted flags rather than effects; **L417 withdrawal STANDS** (and
+extends to `plan_strength.py`, a screen only); **world pipeline OPEN** with six holes.
+
+Acted on immediately: (1) `train_policy_ce` counts its warm starts and exits if none loaded (1 test); (2) every cell runner
+deletes its stale output and fails on a non-zero exit; (3) the world's phase critic is trained as the DEPLOYED one (margin
+target + masked hand) instead of BCE-on-win unmasked; (4) `world_run` refuses to judge a plan with the champion's phase
+critic; (5) league cells can be forced after a retrain and `style_recheck` does; (6) the plan is now a DISTRIBUTION
+(`-Dares.agent.phaseProfile=5:0.4,1:0.25,2:0.2,4:0.15`, 3 tests), because `preferPhase=5,1,2` is a priority list that cycles
+5-1-2 and starves the economy (the critic's section 3.1).
+
+Still open from the critic's list: the 20k world corpus is NOT launched - the feasibility probe (E2, 2 000 games at
+`phase-profile` rate 1.0) runs first; E1 (paired single-member swap on the style closure with the plan-code columns zeroed)
+and E3 (phase critic, two recipes) are queued behind it.
