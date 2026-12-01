@@ -6,6 +6,7 @@ import com.terraforming.ares.factories.StateFactory;
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.GameParameters;
 import com.terraforming.ares.model.Player;
+import com.terraforming.ares.model.PlayerDifficulty;
 import com.terraforming.ares.model.turn.TurnType;
 import com.terraforming.ares.repositories.caching.CachingGameRepository;
 import com.terraforming.ares.states.State;
@@ -46,13 +47,20 @@ public class GameService {
             }
         } else {
             // A fixed code for every computer seat: how a candidate style is measured against another (same model, one
-            // bit pattern) and how a chosen style is deployed in a real game.
+            // bit pattern) and how a chosen style is deployed in a real game. The SECOND model set can carry its own code
+            // (`ares.agent.planCode2`), so a plan cell does not force our plan onto the opponent as well - without this,
+            // "our code 5 against the champion's code 0" is impossible and every plan comparison is confounded.
             int fixed = com.terraforming.ares.services.agent.PlanCodes.fixed();
-            if (fixed != com.terraforming.ares.services.agent.PlanCodes.NO_FIXED_CODE) {
-                for (Player player : game.getPlayerUuidToPlayer().values()) {
-                    if (player.isComputer()) {
-                        player.setPlanCode(fixed);
-                    }
+            int second = com.terraforming.ares.services.agent.PlanCodes.fixedSecond();
+            for (Player player : game.getPlayerUuidToPlayer().values()) {
+                if (!player.isComputer()) {
+                    continue;
+                }
+                int code = second != com.terraforming.ares.services.agent.PlanCodes.NO_FIXED_CODE
+                        && player.getDifficulty() == PlayerDifficulty.AGENT_V2
+                        ? second : fixed;
+                if (code != com.terraforming.ares.services.agent.PlanCodes.NO_FIXED_CODE) {
+                    player.setPlanCode(code);
                 }
             }
         }

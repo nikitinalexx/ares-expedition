@@ -81,6 +81,58 @@ class PlanCodeContainmentTest extends EngineTestBase {
         }
     }
 
+    @Test
+    void theSecondModelSetCanCarryItsOwnCode() {
+        // The plan rotation measures "our code c against the champion's code 0". `planCode` alone applies to EVERY
+        // computer seat, so the champion would be forced to play our plan and the comparison would be confounded.
+        System.setProperty("ares.agent.planCode", "5");
+        System.setProperty("ares.agent.planCode2", "9");
+        try {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE)
+                    .dummyHand(true)
+                    .build());
+            int first = -1;
+            int second = -1;
+            for (Player player : game.getPlayerUuidToPlayer().values()) {
+                if (player.getDifficulty() == PlayerDifficulty.AGENT_V2) {
+                    second = player.getPlanCode();
+                } else if (player.isComputer()) {
+                    first = player.getPlanCode();
+                }
+            }
+            assertEquals(5, first, "the ordinary seat keeps planCode");
+            assertEquals(9, second, "the second model set plays its own plan, not ours");
+        } finally {
+            System.clearProperty("ares.agent.planCode");
+            System.clearProperty("ares.agent.planCode2");
+        }
+    }
+
+    @Test
+    void withoutASecondCodeBothSeatsShareOne() {
+        System.setProperty("ares.agent.planCode", "3");
+        try {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE)
+                    .dummyHand(true)
+                    .build());
+            for (Player player : game.getPlayerUuidToPlayer().values()) {
+                if (player.isComputer()) {
+                    assertEquals(3, player.getPlanCode(), "an unset planCode2 must not silently change the old contract");
+                }
+            }
+        } finally {
+            System.clearProperty("ares.agent.planCode");
+        }
+    }
+
     private MarsGame game() {
         List<String> names = new ArrayList<>(List.of("A", "B"));
         return gameService.createNewSimulation(GameParameters.builder()

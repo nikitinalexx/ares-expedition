@@ -125,7 +125,7 @@ def main():
         low, high = row["ci"]
         mark = "  <-" if row["excludes_half"] else ""
         print(f"{code:>4} {row['games']:>6} {row['rate'] * 100:6.1f}%  [{low * 100:4.1f}, {high * 100:4.1f}]{mark}  "
-              f"{mix.get(code, {})}")
+              f"{mix.get(int(code), {})}")
 
 
 if __name__ == "__main__":

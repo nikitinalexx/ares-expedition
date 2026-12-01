@@ -50,6 +50,17 @@ public final class PlanCodes {
         return ScopedRandom.nextInt(CODES);
     }
 
+    /**
+     * The SECOND model set's fixed code ({@code -Dares.agent.planCode2}): the per-seat knob a plan measurement needs.
+     * {@link #fixed()} applies to every computer seat, so a cell that measures "our code c against the champion's code 0"
+     * would otherwise force the champion to play our plan too - every plan comparison would be confounded (found 01/12
+     * while designing the plan rotation, L411).
+     */
+    public static int fixedSecond() {
+        int code = Integer.getInteger("ares.agent.planCode2", NO_FIXED_CODE);
+        return code >= 0 && code < CODES ? code : NO_FIXED_CODE;
+    }
+
     /** Let the code switch the generator's nudges. Only meaningful while generating training data. */
     public static boolean nudges() {
         return Boolean.parseBoolean(System.getProperty("ares.agent.planNudges", "false"));
