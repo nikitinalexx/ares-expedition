@@ -52,17 +52,24 @@ def keeps_plan(player_mix, world_mix, champion_mix):
     return distance(player_mix, world_mix) < distance(player_mix, champion_mix)
 
 
-def guard(policy, value, champion_phase, out, games):
-    path = os.path.join(out, "guard.json")
+def guard(policy, value, champion_phase, out, games, label="guard"):
+    path = os.path.join(out, f"{label}.json")
     command = [sys.executable, os.path.join(HERE, "check_player.py"), "--model", policy,
                "--games", str(games), "--opponent", "SMART", "--no-references", "--search",
                "--phase-search", "--value-model", value, "--phase-value-model", champion_phase,
                "--out", path]
-    print("[WORLD] guard: playing " + str(games) + " games without any flag", flush=True)
+    print(f"[WORLD] {label}: playing {games} games without any flag", flush=True)
     subprocess.run(command, cwd=ROOT)
     if not os.path.exists(path):
-        raise SystemExit("the guard produced no report")
+        return None
     return json.load(open(path, encoding="utf-8"))
+
+
+def phases_of(report):
+    if not report:
+        return {}
+    phases = {str(key).split()[0]: value for key, value in (report.get("phases") or {}).items()}
+    return {key: float(value) for key, value in phases.items() if key.isdigit()}
 
 
 def main():
@@ -72,6 +79,9 @@ def main():
     parser.add_argument("--pack", required=True, help="the merged world pack, to read what the world looks like")
     parser.add_argument("--games", type=int, default=2500, help="per direction of the swap")
     parser.add_argument("--guard-games", type=int, default=100)
+    parser.add_argument("--no-champion-guard", action="store_true",
+                        help="skip measuring the champion on the same protocol and fall back to row 373; a borrowed null "
+                             "is the defect the critic named, so this is for a plumbing-only run")
     parser.add_argument("--phase", default="",
                         help="the candidate's phase critic (trained on the world corpus). REQUIRED: an empty value would "
                              "judge the candidate's plan with the champion's phase critic")
@@ -89,18 +99,27 @@ def main():
                          "(critic 01/12, section 5 item 4). Pass --allow-champion-phase for a plumbing-only run.")
     world = corpus_mix(args.pack)
     report = guard(args.policy, args.value, args.phase or os.path.join(args.champion, "phase"), args.out, args.guard_games)
-    phases = {str(key).split()[0]: value for key, value in (report.get("phases") or {}).items()}
-    phases = {key: float(value) for key, value in phases.items() if key.isdigit()}
-    to_world, to_champion = distance(phases, world), distance(phases, CHAMPION_PHASES)
-    keeps = keeps_plan(phases, world, CHAMPION_PHASES)
+    if report is None:
+        raise SystemExit("the guard produced no report")
+    phases = phases_of(report)
+
+    # The null must be MEASURED on the same protocol, not borrowed from a row (critic 01/12, section 3.2): the champion
+    # plays the same 100 games against the same opponent with its own critics, and its mix is the reference.
+    champion_policy = os.path.join(args.champion, "policy")
+    champion_values = ",".join(os.path.join(args.champion, f"value_{index}") for index in (1, 2, 3))
+    champion_report = guard(champion_policy, champion_values, os.path.join(args.champion, "phase"), args.out,
+                            args.guard_games, label="champion_guard") if not args.no_champion_guard else None
+    champion_mix = phases_of(champion_report) or CHAMPION_PHASES
+    print(f"[WORLD] champion mix (measured) {champion_mix}", flush=True)
+
+    to_world, to_champion = distance(phases, world), distance(phases, champion_mix)
+    keeps = keeps_plan(phases, world, champion_mix)
     print(f"[WORLD] corpus mix {world}", flush=True)
     print(f"[WORLD] player mix {phases}", flush=True)
     print(f"[WORLD] distance to the world {to_world:.3f} vs to the champion {to_champion:.3f} -> "
           f"{'KEEPS the plan' if keeps else 'STILL THE PHASE-3 PLAYER'}", flush=True)
     print(f"[WORLD] builds/game {report.get('builds_per_game')}, cards built {report.get('cards')}", flush=True)
 
-    champion_policy = os.path.join(args.champion, "policy")
-    champion_values = ",".join(os.path.join(args.champion, f"value_{index}") for index in (1, 2, 3))
     forward = plan_accept.cell(args.policy, args.value, 0, champion_policy, champion_values, 0,
                                args.games, args.concurrency, os.path.join(args.out, "forward.json"), args.champion,
                                phase_a=args.phase or "", phase_b=os.path.join(args.champion, "phase"))
