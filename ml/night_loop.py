@@ -38,6 +38,9 @@ RAW_ROOT = "C:/ares/data"
 POLICY_ROOT = "D:/ares/runs/policy"
 VALUE_ROOT = "D:/ares/runs/value"
 LEDGER = "D:/ares/tmp/night_ledger.json"
+# The frozen champion the night is judged against. A night used to end in a metric (win rate vs SMART/NETWORK); the ruler
+# is a league of past selves (docs/LEAGUE.md), so the last step is a mirror-corrected cell against this bundle.
+CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
 
 SEARCH = ["-Dares.agent.search=oneply", "-Dares.agent.search.symmetric=true",
           "-Dares.agent.search.types=BUILD_CARD,DRAFT_CARDS", "-Dares.agent.search.pairs=true"]
@@ -516,6 +519,78 @@ def measure(policy, critic, games, out_dir, pack, types, phase_critic=""):
             "cards": cards_built, "opponent_cards": opponent_cards}
 
 
+def champion_parts(root):
+    """The deployed bundle's pieces: policy heads, the value trio, the phase and mulligan critics."""
+    policy = os.path.join(root, "policy")
+    values = ",".join(path for path in (os.path.join(root, f"value_{index}") for index in (1, 2, 3))
+                      if os.path.isdir(path))
+    return policy, values, os.path.join(root, "phase"), os.path.join(root, "mulligan")
+
+
+def corrected_verdict(mirror, duel):
+    """The pair's own mirror subtracted from its own duel: the only reading the league accepts (METHOD 28).
+
+    A borrowed bias flipped three verdicts on 30/11, so the bias is measured for THIS pair, in the same run, and the
+    verdict reads the corrected LOWER bound: above 50 % is an accept, at or below it the night produced no evidence.
+    """
+    bias = float(mirror["aScore"]) - 0.5
+    corrected = float(duel["aScore"]) - bias
+    low = float(duel["aScoreCi95Low"]) - bias
+    high = float(duel["aScoreCi95High"]) - bias
+    return {"bias": bias, "corrected": corrected, "correctedCi": [low, high],
+            "verdict": "ACCEPT" if low > 0.5 else "REJECT (or more games)"}
+
+
+def league_verdict(policy, critic, out_dir, types, games, mirror_games, champion=CHAMPION, phase_critic=""):
+    """The night's last step: the best bundle against the frozen champion, with this pair's own mirror.
+
+    Both seats run the same search and the same PHASE/mulligan critics (those two are global properties, not per-seat), so
+    the cell isolates the policy + value pair - what the night actually changed.
+    """
+    champ_policy, champ_values, champ_phase, champ_mulligan = champion_parts(champion)
+    if not (os.path.isdir(champ_policy) and champ_values):
+        log(f"league verdict skipped: no champion bundle at {champion}")
+        return None
+    os.makedirs(out_dir, exist_ok=True)
+
+    def cell(a_policy, a_value, b_policy, b_value, count, label):
+        path = os.path.join(out_dir, f"league_{label}.json")
+        flags = [f for f in search_args(types, a_value, phase_critic) if not f.startswith("-Dares.agent.valueModel.phase=")]
+        if os.path.isdir(champ_phase):
+            flags.append(f"-Dares.agent.valueModel.phase={champ_phase}")
+        if os.path.isdir(champ_mulligan):
+            flags.append(f"-Dares.agent.valueModel.mulligan={champ_mulligan}")
+        flags.append(f"-Dares.agent.valueModel2={b_value}")
+        command = [JAVA, "-Xmx10g"] + flags + [
+            "-cp", classpath(), "com.terraforming.ares.selfplay.SelfPlayMain", "--mode", "compare",
+            "--a", "AGENT", "--b", "AGENT_V2", "--games", str(count), "--concurrency", "14",
+            "--out", path, "--models", a_policy]
+        log(f"league {label}: {count} games, {os.path.basename(a_policy)} vs {os.path.basename(b_policy)}")
+        with open(os.path.join(out_dir, f"league_{label}.log"), "w", encoding="utf-8") as sink:
+            subprocess.run(command, stdout=sink, stderr=subprocess.STDOUT, timeout=14400)
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return json.load(handle)
+        except (OSError, ValueError):
+            log(f"league {label}: no result (see {os.path.join(out_dir, f'league_{label}.log')})")
+            return None
+
+    mirror = cell(policy, critic, policy, critic, mirror_games, "mirror")
+    if mirror is None:
+        return None
+    duel = cell(policy, critic, champ_policy, champ_values, games, "duel")
+    if duel is None:
+        return None
+    reading = corrected_verdict(mirror, duel)
+    verdict = {"champion": champion, "policy": policy, "critic": critic, "types": types,
+               "mirror": mirror, "duel": duel, **reading, "time": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    json.dump(verdict, open(os.path.join(out_dir, "verdict.json"), "w", encoding="utf-8"), indent=1)
+    log(f"league verdict: mirror {mirror['aScore'] * 100:.1f}% -> seat bias {reading['bias'] * 100:+.1f}, "
+        f"duel {duel['aScore'] * 100:.1f}%, corrected {reading['corrected'] * 100:.1f}% "
+        f"[{reading['correctedCi'][0] * 100:.1f}, {reading['correctedCi'][1] * 100:.1f}] -> {reading['verdict']}")
+    return verdict
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--minutes", type=int, default=480)
@@ -610,6 +685,15 @@ def main():
                              "itself: 10.89%% vs SMART but only 53%% vs RANDOM (measured 2026-11-17)")
     parser.add_argument("--seed-policy", default="D:/ares/runs/policy/boot3")
     parser.add_argument("--seed-critic", default="D:/ares/runs/value/v_boot3_mask")
+    parser.add_argument("--champion", default=CHAMPION,
+                        help="the frozen bundle the night is judged against (mirror-corrected cell, the league's ruler)")
+    parser.add_argument("--league-games", type=int, default=2000,
+                        help="games of the verdict duel. 1 000 resolves ~2.5 points, 2 000 ~1.7 - a 3-point lever needs the "
+                             "larger cell (measured 30/11: three verdicts flipped on 1 500-game cells)")
+    parser.add_argument("--league-mirror", type=int, default=500,
+                        help="games of this pair's own mirror, which measures the seat bias the duel is corrected by")
+    parser.add_argument("--no-league-verdict", action="store_true",
+                        help="skip the final cell (for a night that is stopped early by hand)")
     parser.add_argument("--smoke", action="store_true", help="one tiny iteration, to check the plumbing")
     args = parser.parse_args()
     if args.phase_playout:
@@ -969,11 +1053,23 @@ def main():
             break
 
     plateau = os.path.join("D:/ares/tmp", f"plateau_{run_tag}.md")
+    verdict = None
+    if ledger and not args.no_league_verdict and not args.smoke:
+        # A night ends in a verdict, not a metric: the best bundle against the frozen champion, mirror-corrected.
+        verdict = league_verdict(best_policy, best_critic, os.path.join("D:/ares/tmp", f"verdict_{run_tag}"),
+                                 args.types, args.league_games, args.league_mirror, args.champion)
     try:
         with open(plateau, "w", encoding="utf-8") as f:
             f.write(f"# run {run_tag}: {len(ledger)} iterations, best {best * 100:.2f}% "
                     f"(iteration {best_iteration})\n\n")
             f.write(f"levers tried: {tried or 'none'}\n\n")
+            if verdict:
+                low, high = verdict["correctedCi"]
+                f.write(f"## verdict against the champion ({verdict['champion']})\n\n"
+                        f"mirror {verdict['mirror']['aScore'] * 100:.1f}% -> seat bias {verdict['bias'] * 100:+.1f}; "
+                        f"duel {verdict['duel']['aScore'] * 100:.1f}% over {verdict['duel']['games']} games; "
+                        f"corrected {verdict['corrected'] * 100:.1f}% [{low * 100:.1f}, {high * 100:.1f}] -> "
+                        f"**{verdict['verdict']}**\n\n")
             f.write("| it | SMART | 95% CI | RANDOM | cards | printed card points | phases | collapse flags |\n")
             f.write("|---|---|---|---|---|---|---|---|\n")
             for row in ledger:
