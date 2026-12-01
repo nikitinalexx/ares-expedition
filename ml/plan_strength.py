@@ -10,6 +10,11 @@ the corpus is therefore an experiment on plan strength by construction, and it n
 Reads the last four observation columns (the bits `train_policy_ce --anchor-code` uses), collapses them to (game, seat),
 and reports per code: games, wins, Wilson interval, and the phase mix the code actually produced. A code is interesting
 only when its interval excludes 50 % - anything else is the same player with a different label.
+
+Caveat, stated rather than hidden: the interval treats seat-games as independent. Both seats of a game are one draw of
+the deck and 1/16 of games give both seats the same code, so the true interval is a little wider than Wilson says. This
+is a SCREEN (which code deserves a cell); the verdict comes from `ml/plan_accept.py`, where the code plays real games
+against the champion.
 """
 import argparse
 import json
