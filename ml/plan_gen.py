@@ -1,0 +1,58 @@
+"""The plan rotation: a corpus that practises DIFFERENT PLANS, not different cards (L411).
+
+The card rotation (30/11) ran `planRandom=true` with `planNudges` OFF: the plan code sat in the observation as a label
+and no arm played a different plan, so it closed "practise different cards" and nothing else. This generator switches the
+nudges on, so the code actually selects an exploration profile - prefer income cards, prefer non-green builds, press
+every blue action, prefer the build phases - and the corpus contains games played under all sixteen codes.
+
+Design (and why it is cheaper than 16 x 2 000 arms): the code is assigned PER SEAT at game creation, so a single 20 000
+game corpus gives every code ~2 500 seat-games of depth - the same depth the arm design would buy, at one corpus. The
+nudge rate is partial (default 0.5): a rate of 1 turns the code into a compulsion (an unconditional "call phase 1"
+starves the economy, and imitating it damages the base style - PlanCodes.nudgeRate).
+
+    py -3 ml/plan_gen.py --games 5000 --arms 4 --threads 8 --nudge-rate 0.5
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--games", type=int, default=5000, help="games per arm")
+    parser.add_argument("--arms", type=int, default=4, help="arms; the corpus is arms x games")
+    parser.add_argument("--threads", type=int, default=8)
+    parser.add_argument("--nudge-rate", type=float, default=0.5)
+    parser.add_argument("--data-root", default="C:/ares/data")
+    parser.add_argument("--pack-root", default="C:/ares/pack")
+    parser.add_argument("--tag", default="plan")
+    args = parser.parse_args()
+
+    for index in range(args.arms):
+        out = os.path.join(args.data_root, f"{args.tag}{index}")
+        pack = os.path.join(args.pack_root, f"{args.tag}{index}")
+        if os.path.exists(os.path.join(pack, "manifest.json")):
+            print(f"[PLAN] {index}: already packed, skip", flush=True)
+            continue
+        print(f"[PLAN] {index}: {args.games} games, plan nudges {args.nudge_rate} -> {out}", flush=True)
+        command = [sys.executable, os.path.join(HERE, "gen_corpus.py"),
+                   "--out", out, "--games", str(args.games), "--games-per-chunk", "500",
+                   "--matchups", "AGENT:AGENT:1", "--threads", str(args.threads),
+                   "--max-rows-per-game-type", "8", "--plan-nudges", str(args.nudge_rate)]
+        result = subprocess.run(command, cwd=ROOT)
+        if result.returncode != 0:
+            print(f"[PLAN] {index}: generation failed", flush=True)
+            return 1
+        subprocess.run([sys.executable, os.path.join(HERE, "pack_dataset.py"),
+                        "--data", out, "--out", pack, "--candidates"], cwd=ROOT, check=True)
+    print("[PLAN] all arms done", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

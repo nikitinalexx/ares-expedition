@@ -23,6 +23,34 @@ def classpath():
     return "target/classes" + os.pathsep + extra
 
 
+def build_command(args, flags, cp):
+    """The JVM command for one generation arm. A pure function so a test can prove the PLAN flags reach the JVM.
+
+    The plan code is the engine's latent style variable (four bits: prefer income, prefer non-green, press blue actions,
+    prefer the build phases). `planRandom` assigns a code per seat and `planNudges` lets it switch the generator's
+    exploration; without `planNudges` the code is a label in the observation and NO arm practises a different plan - which
+    is exactly what the 30/11 card rotation did (L411).
+    """
+    command = ["java", "-Xmx12g"]
+    for key, value in flags.items():
+        command.append(f"-D{key}={value}")
+    if args.plan_nudges >= 0:
+        command += ["-Dares.agent.planRandom=true", "-Dares.agent.planNudges=true",
+                    f"-Dares.agent.planNudgeRate={args.plan_nudges}"]
+    if args.prefer_cards:
+        command += ["-Dares.agent.planRandom=true", "-Dares.agent.preferCardBit=1",
+                    f"-Dares.agent.preferCards={args.prefer_cards}"]
+    command += [
+        "-cp", cp, "com.terraforming.ares.selfplay.SelfPlayMain",
+        "--mode", "play", "--out", args.out, "--games", str(args.games),
+        "--games-per-chunk", str(args.games_per_chunk), "--matchups", args.matchups,
+        "--threads", str(args.threads), "--max-rows-per-game-type", str(args.max_rows_per_game_type),
+    ]
+    if args.max_seconds:
+        command += ["--max-seconds", str(args.max_seconds)]
+    return command
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
@@ -35,24 +63,15 @@ def main():
     parser.add_argument("--max-rows-per-game-type", type=int, default=8)
     parser.add_argument("--prefer-cards", default="",
                         help="card ids the arm forces when offered (with --plan; the style rotation calls this)")
+    parser.add_argument("--plan-nudges", type=float, default=-1.0,
+                        help="planRandom + planNudges with this rate (0..1); -1 = off. A rate of 1 turns the code into a "
+                             "compulsion (an unconditional 'call phase 1' starves the economy), so the plan rotation uses "
+                             "a partial rate and the code stays a preference")
     args = parser.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
     flags = json.load(open(os.path.join(args.bundle, "RUN.json"), encoding="utf-8-sig"))["flags"]
-    command = ["java", "-Xmx12g"]
-    for key, value in flags.items():
-        command.append(f"-D{key}={value}")
-    if args.prefer_cards:
-        command += ["-Dares.agent.planRandom=true", "-Dares.agent.preferCardBit=1",
-                    f"-Dares.agent.preferCards={args.prefer_cards}"]
-    command += [
-        "-cp", classpath(), "com.terraforming.ares.selfplay.SelfPlayMain",
-        "--mode", "play", "--out", args.out, "--games", str(args.games),
-        "--games-per-chunk", str(args.games_per_chunk), "--matchups", args.matchups,
-        "--threads", str(args.threads), "--max-rows-per-game-type", str(args.max_rows_per_game_type),
-    ]
-    if args.max_seconds:
-        command += ["--max-seconds", str(args.max_seconds)]
+    command = build_command(args, flags, classpath())
     print("[GEN] " + " ".join(command[:6]) + " ... " + " ".join(command[-10:]), flush=True)
     result = subprocess.run(command, cwd=ROOT, text=True, encoding="utf-8", errors="replace")
     return 0 if result.returncode == 0 else 1
