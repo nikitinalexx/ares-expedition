@@ -198,6 +198,13 @@ player's behaviour:
 3. trio (3 seeds, the champion's recipe) + policy (`train_policy_ce --prev <champion>`, the fine-tuning chain, L415);
 4. the cell: the candidate BUNDLE against the champion bundle, A/B swap, 2 500 games per direction (METHOD 29).
 
+**Prior, so the reading is informed (rows 84, 105, 158):** the RULE version of this idea was already tested twice and did not
+transfer - 
+oEmptyPhase3 was neutral on the champion against NETWORK (41.0 vs 40.51 baseline, 1 000 games) and the
+owner's two phase rules turned +4.5/+8.0 in self-play into +0.8/+1.7 against NETWORK, all intervals overlapping. And row
+158 reached parity with NETWORK (50.9 % [48.7, 53.1]) with a completely different mix (8.6/31.2/40.2/5.9/14.2), i.e. two
+different profiles can be equally strong. So the corpus version is a fair last test of the axis, not a likely win.
+
 **Pre-declared rule:** swapped lower bound > 50 % -> the phase profile is a real lever and becomes a candidate; <= 50 % ->
 this profile is not better for our player at 20 000 games, and the plan axis is closed at the profile level too (the plan
 rotation's code screen is the other half of that question and runs first).
