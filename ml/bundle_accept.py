@@ -1,28 +1,27 @@
-"""Acceptance for a candidate BUNDLE (policy + value), mirror-corrected.
+"""Acceptance for a candidate BUNDLE (policy + value): the A/B SWAP, not a borrowed bias.
 
-The value axis has `ml/league_accept.py`; the policy axis needs its own cell because the two seats differ in the POLICY now:
-AGENT plays the candidate policy, AGENT_V2 the incumbent one, both with the same value unless the bundles differ there too.
+Two lessons are baked in here.
 
-The rule is the same one the value axis uses (and the day's lesson): run the pair's OWN mirror first, subtract its bias, and
-accept only if the corrected lower bound is above 50 %. A borrowed bias flipped three verdicts on 30/11.
+1. A borrowed seat bias flipped three verdicts on 30/11, so the bias must come from the exact pair being compared.
+2. Subtracting a *measured* bias has a cost that a 500-game mirror hides: the correction inherits the mirror's own
+   uncertainty. On 01/12 the first CE fine-tune read "49.7 % raw, mirror -3.1, corrected 52.8 % [50.6, 55.0] -> ACCEPT" -
+   but the mirror's standard error is 2.2 points on 500 games, and propagating it gives [47.9, 57.7], i.e. no evidence.
+   A verdict that hinges on a noisy correction is not a verdict.
 
-    py -3 ml/bundle_accept.py --candidate C:/ares/runs/policy/today1 --incumbent D:/ares/bundles/2026-11-27_five_it1/models/policy --games 1500
+So the candidate now plays BOTH seats: forward (candidate as A, incumbent as B) and backward (incumbent as A, candidate
+as B). The seat effect cancels in the average without being estimated, and the interval is half as wide as the mirror
+method's for the same games.
+
+    py -3 ml/bundle_accept.py --candidate DIR --incumbent DIR --value DIR1,DIR2,DIR3 --games 2500
 """
 import argparse
 import json
+import math
 import os
 import subprocess
-import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-
-
-def classpath():
-    with open(os.path.join(ROOT, "target", "cp.txt"), encoding="utf-8") as f:
-        extra = f.read().strip()
-    return "target/classes" + os.pathsep + extra
-
 
 FLAGS = [
     "-Dares.agent.search=oneply", "-Dares.agent.search.symmetric=true", "-Dares.agent.search.pairs=true",
@@ -34,20 +33,45 @@ FLAGS = [
 ]
 
 
-def cell(policy_a, policy_b, value_a, value_b, out, games, concurrency, phase, mulligan):
+def classpath():
+    with open(os.path.join(ROOT, "target", "cp.txt"), encoding="utf-8") as handle:
+        extra = handle.read().strip()
+    return "target/classes" + os.pathsep + extra
+
+
+def standard_error(blob):
+    """Half-width / 1.96 from the cell's own interval: the only variance estimate we have without re-deriving it."""
+    return (blob["aScoreCi95High"] - blob["aScoreCi95Low"]) / (2 * 1.96)
+
+
+def swapped(forward, backward):
+    """The candidate's score averaged over both seats; the seat effect cancels instead of being estimated.
+
+    `backward` is the cell with the INCUMBENT in seat A, so the candidate's score there is 1 - aScore.
+    """
+    as_a = float(forward["aScore"])
+    as_b = 1.0 - float(backward["aScore"])
+    score = (as_a + as_b) / 2
+    error = math.hypot(standard_error(forward), standard_error(backward)) / 2
+    low, high = score - 1.96 * error, score + 1.96 * error
+    return {"score": score, "ci": [low, high], "se": error, "as_a": as_a, "as_b": as_b,
+            "verdict": "ACCEPT" if low > 0.5 else "REJECT (or more games)"}
+
+
+def cell(policy_a, policy_b, value, out, games, concurrency, phase, mulligan):
     command = ["java", "-Xmx12g"] + FLAGS + [
-        f"-Dares.agent.models={policy_a}", f"-Dares.agent.valueModel={value_a}",
-        f"-Dares.agent.models2={policy_b}", f"-Dares.agent.valueModel2={value_b}",
+        f"-Dares.agent.models={policy_a}", f"-Dares.agent.valueModel={value}",
+        f"-Dares.agent.models2={policy_b}", f"-Dares.agent.valueModel2={value}",
         f"-Dares.agent.valueModel.phase={phase}", f"-Dares.agent.valueModel.mulligan={mulligan}",
         "-cp", classpath(), "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "compare", "--a", "AGENT", "--b", "AGENT_V2",
         "--games", str(games), "--concurrency", str(concurrency), "--out", out,
     ]
-    print(f"[BUNDLE] {os.path.basename(policy_a)} vs {os.path.basename(policy_b)}, {games} games", flush=True)
+    print(f"[BUNDLE] {os.path.basename(policy_a)} (A) vs {os.path.basename(policy_b)} (B), {games} games", flush=True)
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     for line in result.stdout.splitlines():
         if "RESULT" in line or "CRASH" in line:
-            print("  " + line[:260])
+            print("  " + line[:220], flush=True)
     if not os.path.exists(out):
         raise SystemExit(f"the cell produced no result: {result.stderr[-500:]}")
     return json.load(open(out, encoding="utf-8"))
@@ -58,9 +82,11 @@ def main():
     parser.add_argument("--candidate", required=True, help="candidate policy dir")
     parser.add_argument("--incumbent", required=True, help="incumbent policy dir")
     parser.add_argument("--value", required=True, help="the value used by BOTH seats (comma-separated trio allowed)")
-    parser.add_argument("--games", type=int, default=1500)
-    parser.add_argument("--mirror-games", type=int, default=500)
-    parser.add_argument("--concurrency", type=int, default=10)
+    parser.add_argument("--games", type=int, default=2500, help="per direction; the swap averages the two")
+    parser.add_argument("--mirror-games", type=int, default=0,
+                        help="optional diagnostic: candidate against itself, to report the seat bias. Not used in the "
+                             "verdict - that is what the swap is for")
+    parser.add_argument("--concurrency", type=int, default=14)
     parser.add_argument("--out", default="C:/ares/tmp/bundle_accept")
     parser.add_argument("--phase", default="D:/ares/bundles/2026-11-27_five_it1/models/phase")
     parser.add_argument("--mulligan", default="D:/ares/bundles/2026-11-27_five_it1/models/mulligan")
@@ -71,23 +97,25 @@ def main():
             raise SystemExit(f"{name} {path} is not a directory: an acceptance run with a missing bundle measures "
                              f"nothing (the JVM dies inside NeuralPolicy.loadInto and the cell returns no result)")
     os.makedirs(args.out, exist_ok=True)
-    print("[BUNDLE] mirror (the candidate against itself) ...", flush=True)
-    mirror = cell(args.candidate, args.candidate, args.value, args.value,
-                  os.path.join(args.out, "mirror.json"), args.mirror_games, args.concurrency,
-                  args.phase, args.mulligan)
-    bias = mirror["aScore"] - 0.5
-    print("[BUNDLE] duel ...", flush=True)
-    duel = cell(args.candidate, args.incumbent, args.value, args.value,
-                os.path.join(args.out, "duel.json"), args.games, args.concurrency, args.phase, args.mulligan)
-    raw, low, high = duel["aScore"], duel["aScoreCi95Low"], duel["aScoreCi95High"]
-    corrected, clow, chigh = raw - bias, low - bias, high - bias
-    verdict = "ACCEPT" if clow > 0.5 else "REJECT (or more games)"
-    print(f"\nmirror: candidate {mirror['aScore'] * 100:.1f}% -> seat bias {bias * 100:+.1f}")
-    print(f"duel:   candidate {raw * 100:.1f}% [{low * 100:.1f}, {high * 100:.1f}] over {duel['games']} games")
-    print(f"corrected: {corrected * 100:.1f}% [{clow * 100:.1f}, {chigh * 100:.1f}]")
-    print(f"verdict: {verdict}")
-    json.dump({"mirror": mirror, "duel": duel, "bias": bias, "corrected": corrected,
-               "correctedCi": [clow, chigh], "verdict": verdict},
+
+    forward = cell(args.candidate, args.incumbent, args.value, os.path.join(args.out, "forward.json"),
+                   args.games, args.concurrency, args.phase, args.mulligan)
+    backward = cell(args.incumbent, args.candidate, args.value, os.path.join(args.out, "backward.json"),
+                    args.games, args.concurrency, args.phase, args.mulligan)
+    reading = swapped(forward, backward)
+    mirror = None
+    if args.mirror_games:
+        mirror = cell(args.candidate, args.candidate, args.value, os.path.join(args.out, "mirror.json"),
+                      args.mirror_games, args.concurrency, args.phase, args.mulligan)
+        print(f"mirror (diagnostic): candidate {mirror['aScore'] * 100:.1f}% -> seat bias "
+              f"{(mirror['aScore'] - 0.5) * 100:+.1f}", flush=True)
+
+    low, high = reading["ci"]
+    print(f"\ncandidate as A: {reading['as_a'] * 100:.1f}% | as B: {reading['as_b'] * 100:.1f}%")
+    print(f"swapped: {reading['score'] * 100:.1f}% [{low * 100:.1f}, {high * 100:.1f}] over "
+          f"{2 * args.games} games -> {reading['verdict']}")
+    json.dump({"candidate": args.candidate, "incumbent": args.incumbent, "value": args.value,
+               "forward": forward, "backward": backward, "mirror": mirror, **reading},
               open(os.path.join(args.out, "acceptance.json"), "w", encoding="utf-8"), indent=1)
 
 

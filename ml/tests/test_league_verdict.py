@@ -1,8 +1,9 @@
-"""The league verdict's arithmetic: the pair's own mirror, subtracted, and the LOWER bound decides.
+"""The night's verdict must use the SAME arithmetic as the acceptance instruments, and the champion layout must be read.
 
-Why: on 30/11 a borrowed seat bias flipped three verdicts, so acceptance now measures the bias for the exact pair being
-compared and reads the corrected lower bound. This test pins the arithmetic (bias, corrected score, corrected interval,
-accept/reject at the boundary) and the champion layout, so a change in the night loop cannot quietly loosen the ruler.
+Why: on 01/12 the night loop's first version subtracted a measured seat bias - the same defect that made a 500-game
+mirror turn "no evidence" into an "ACCEPT" in bundle_accept (the mirror's own 2.2-point error was hidden). The verdict is
+now the A/B swap, imported from bundle_accept, so a fix in one place lands in both. This test fails if the night grows its
+own copy again.
 """
 import os
 import sys
@@ -10,7 +11,9 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(HERE))
+ML = os.path.dirname(HERE)
+sys.path.insert(0, ML)
+import bundle_accept  # noqa: E402
 import night_loop  # noqa: E402
 
 
@@ -18,28 +21,17 @@ def cell(score, low, high, games=2000):
     return {"aScore": score, "aScoreCi95Low": low, "aScoreCi95High": high, "games": games}
 
 
-class CorrectedVerdictTest(unittest.TestCase):
+class SharedArithmeticTest(unittest.TestCase):
 
-    def test_the_bias_is_the_mirrors_distance_from_one_half(self):
-        reading = night_loop.corrected_verdict(cell(0.53, 0.51, 0.55, 500), cell(0.56, 0.54, 0.58))
-        self.assertAlmostEqual(reading["bias"], 0.03, places=9)
-        self.assertAlmostEqual(reading["corrected"], 0.53, places=9)
+    def test_the_night_uses_the_same_swap_as_the_instruments(self):
+        self.assertIs(night_loop.bundle_accept.swapped, bundle_accept.swapped,
+                      "a second copy of the verdict arithmetic is how the mirror defect came back once already")
 
-    def test_the_lower_bound_decides_not_the_point_estimate(self):
-        # 53.5 % raw looks like a win, but the seat is worth +3 and the interval is +-2: the corrected lower bound is 48.5
-        reading = night_loop.corrected_verdict(cell(0.53, 0.51, 0.55, 500), cell(0.535, 0.515, 0.555))
-        self.assertAlmostEqual(reading["correctedCi"][0], 0.485, places=9)
+    def test_a_seat_effect_cancels_in_the_nights_reading_too(self):
+        # candidate as A 48 %, as B 53 % -> 50.5 %, inside the interval: no evidence
+        reading = night_loop.bundle_accept.swapped(cell(0.48, 0.46, 0.50), cell(0.47, 0.45, 0.49))
+        self.assertAlmostEqual(reading["score"], 0.505, places=9)
         self.assertIn("REJECT", reading["verdict"])
-
-    def test_a_clear_corrected_gain_is_accepted(self):
-        reading = night_loop.corrected_verdict(cell(0.52, 0.50, 0.54, 500), cell(0.57, 0.55, 0.59))
-        self.assertAlmostEqual(reading["correctedCi"][0], 0.53, places=9)
-        self.assertEqual(reading["verdict"], "ACCEPT")
-
-    def test_exactly_fifty_is_not_evidence(self):
-        reading = night_loop.corrected_verdict(cell(0.53, 0.51, 0.55, 500), cell(0.55, 0.53, 0.57))
-        self.assertAlmostEqual(reading["correctedCi"][0], 0.50, places=9)
-        self.assertIn("REJECT", reading["verdict"], "a lower bound AT 50 % is not above it")
 
 
 class ChampionPartsTest(unittest.TestCase):

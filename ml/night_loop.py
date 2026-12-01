@@ -29,6 +29,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import action_coverage  # noqa: E402
+import bundle_accept  # noqa: E402
 ROOT = os.path.dirname(HERE)
 CP_FILE = os.path.join(ROOT, "target", "cp.txt")
 JAVA = r"C:\Program Files\Java\jdk-25.0.5.0.2\bin\java.exe"
@@ -527,22 +528,12 @@ def champion_parts(root):
     return policy, values, os.path.join(root, "phase"), os.path.join(root, "mulligan")
 
 
-def corrected_verdict(mirror, duel):
-    """The pair's own mirror subtracted from its own duel: the only reading the league accepts (METHOD 28).
+def league_verdict(policy, critic, out_dir, types, games, mirror_games=0, champion=CHAMPION, phase_critic=""):
+    """The night's last step: the best bundle against the frozen champion, by the A/B SWAP.
 
-    A borrowed bias flipped three verdicts on 30/11, so the bias is measured for THIS pair, in the same run, and the
-    verdict reads the corrected LOWER bound: above 50 % is an accept, at or below it the night produced no evidence.
-    """
-    bias = float(mirror["aScore"]) - 0.5
-    corrected = float(duel["aScore"]) - bias
-    low = float(duel["aScoreCi95Low"]) - bias
-    high = float(duel["aScoreCi95High"]) - bias
-    return {"bias": bias, "corrected": corrected, "correctedCi": [low, high],
-            "verdict": "ACCEPT" if low > 0.5 else "REJECT (or more games)"}
-
-
-def league_verdict(policy, critic, out_dir, types, games, mirror_games, champion=CHAMPION, phase_critic=""):
-    """The night's last step: the best bundle against the frozen champion, with this pair's own mirror.
+    The candidate plays BOTH seats (forward and backward), so the seat effect cancels instead of being estimated. A
+    measured mirror is only a diagnostic: on 01/12 subtracting a 500-game mirror's point estimate turned "no evidence"
+    into "ACCEPT" by hiding the mirror's own 2.2-point standard error (bundle_accept.swapped).
 
     Both seats run the same search and the same PHASE/mulligan critics (those two are global properties, not per-seat), so
     the cell isolates the policy + value pair - what the night actually changed.
@@ -575,19 +566,23 @@ def league_verdict(policy, critic, out_dir, types, games, mirror_games, champion
             log(f"league {label}: no result (see {os.path.join(out_dir, f'league_{label}.log')})")
             return None
 
-    mirror = cell(policy, critic, policy, critic, mirror_games, "mirror")
-    if mirror is None:
+    forward = cell(policy, critic, champ_policy, champ_values, games, "forward")
+    if forward is None:
         return None
-    duel = cell(policy, critic, champ_policy, champ_values, games, "duel")
-    if duel is None:
+    backward = cell(champ_policy, champ_values, policy, critic, games, "backward")
+    if backward is None:
         return None
-    reading = corrected_verdict(mirror, duel)
+    reading = bundle_accept.swapped(forward, backward)
+    mirror = None
+    if mirror_games:
+        mirror = cell(policy, critic, policy, critic, mirror_games, "mirror")
     verdict = {"champion": champion, "policy": policy, "critic": critic, "types": types,
-               "mirror": mirror, "duel": duel, **reading, "time": time.strftime("%Y-%m-%dT%H:%M:%S")}
+               "forward": forward, "backward": backward, "mirror": mirror, **reading,
+               "time": time.strftime("%Y-%m-%dT%H:%M:%S")}
     json.dump(verdict, open(os.path.join(out_dir, "verdict.json"), "w", encoding="utf-8"), indent=1)
-    log(f"league verdict: mirror {mirror['aScore'] * 100:.1f}% -> seat bias {reading['bias'] * 100:+.1f}, "
-        f"duel {duel['aScore'] * 100:.1f}%, corrected {reading['corrected'] * 100:.1f}% "
-        f"[{reading['correctedCi'][0] * 100:.1f}, {reading['correctedCi'][1] * 100:.1f}] -> {reading['verdict']}")
+    low, high = reading["ci"]
+    log(f"league verdict: as A {reading['as_a'] * 100:.1f}%, as B {reading['as_b'] * 100:.1f}% -> swapped "
+        f"{reading['score'] * 100:.1f}% [{low * 100:.1f}, {high * 100:.1f}] -> {reading['verdict']}")
     return verdict
 
 
@@ -688,10 +683,12 @@ def main():
     parser.add_argument("--champion", default=CHAMPION,
                         help="the frozen bundle the night is judged against (mirror-corrected cell, the league's ruler)")
     parser.add_argument("--league-games", type=int, default=2000,
-                        help="games of the verdict duel. 1 000 resolves ~2.5 points, 2 000 ~1.7 - a 3-point lever needs the "
-                             "larger cell (measured 30/11: three verdicts flipped on 1 500-game cells)")
-    parser.add_argument("--league-mirror", type=int, default=500,
-                        help="games of this pair's own mirror, which measures the seat bias the duel is corrected by")
+                        help="games PER DIRECTION of the A/B swap, i.e. 4 000 played. The candidate plays both seats, so "
+                             "the seat effect cancels and the interval is half as wide as a mirror-corrected cell's for "
+                             "the same games (measured 01/12: a 500-game mirror hid its own 2.2-point error and turned "
+                             "no evidence into an ACCEPT)")
+    parser.add_argument("--league-mirror", type=int, default=0,
+                        help="optional diagnostic mirror (games); it does NOT enter the verdict, the swap does")
     parser.add_argument("--no-league-verdict", action="store_true",
                         help="skip the final cell (for a night that is stopped early by hand)")
     parser.add_argument("--smoke", action="store_true", help="one tiny iteration, to check the plumbing")
@@ -1054,21 +1051,24 @@ def main():
 
     plateau = os.path.join("D:/ares/tmp", f"plateau_{run_tag}.md")
     verdict = None
-    if ledger and not args.no_league_verdict and not args.smoke:
-        # A night ends in a verdict, not a metric: the best bundle against the frozen champion, mirror-corrected.
+    if ledger and not args.no_league_verdict:
+        # A night ends in a verdict, not a metric: the best bundle against the frozen champion, mirror-corrected. A smoke
+        # night runs the same two cells at 40/20 games, so the plumbing is exercised without waiting for 2 500 games.
+        league_games = args.league_games if not args.smoke else min(args.league_games, 40)
+        league_mirror = args.league_mirror if not args.smoke else min(args.league_mirror, 20)
         verdict = league_verdict(best_policy, best_critic, os.path.join("D:/ares/tmp", f"verdict_{run_tag}"),
-                                 args.types, args.league_games, args.league_mirror, args.champion)
+                                 args.types, league_games, league_mirror, args.champion)
     try:
         with open(plateau, "w", encoding="utf-8") as f:
             f.write(f"# run {run_tag}: {len(ledger)} iterations, best {best * 100:.2f}% "
                     f"(iteration {best_iteration})\n\n")
             f.write(f"levers tried: {tried or 'none'}\n\n")
             if verdict:
-                low, high = verdict["correctedCi"]
+                low, high = verdict["ci"]
                 f.write(f"## verdict against the champion ({verdict['champion']})\n\n"
-                        f"mirror {verdict['mirror']['aScore'] * 100:.1f}% -> seat bias {verdict['bias'] * 100:+.1f}; "
-                        f"duel {verdict['duel']['aScore'] * 100:.1f}% over {verdict['duel']['games']} games; "
-                        f"corrected {verdict['corrected'] * 100:.1f}% [{low * 100:.1f}, {high * 100:.1f}] -> "
+                        f"A/B swap over {2 * verdict['forward']['games']} games: as A "
+                        f"{verdict['as_a'] * 100:.1f}%, as B {verdict['as_b'] * 100:.1f}% -> "
+                        f"{verdict['score'] * 100:.1f}% [{low * 100:.1f}, {high * 100:.1f}] -> "
                         f"**{verdict['verdict']}**\n\n")
             f.write("| it | SMART | 95% CI | RANDOM | cards | printed card points | phases | collapse flags |\n")
             f.write("|---|---|---|---|---|---|---|---|\n")
