@@ -72,6 +72,9 @@ def main():
     parser.add_argument("--pack", required=True, help="the merged world pack, to read what the world looks like")
     parser.add_argument("--games", type=int, default=2500, help="per direction of the swap")
     parser.add_argument("--guard-games", type=int, default=100)
+    parser.add_argument("--phase", default="",
+                        help="the candidate's phase critic (trained on the world corpus). Empty = the champion's phase "
+                             "critic for both seats, which is the incoherent configuration this flag exists to remove")
     parser.add_argument("--concurrency", type=int, default=14)
     parser.add_argument("--champion", default=CHAMPION)
     parser.add_argument("--out", default="C:/ares/tmp/world")
@@ -79,7 +82,7 @@ def main():
 
     os.makedirs(args.out, exist_ok=True)
     world = corpus_mix(args.pack)
-    report = guard(args.policy, args.value, os.path.join(args.champion, "phase"), args.out, args.guard_games)
+    report = guard(args.policy, args.value, args.phase or os.path.join(args.champion, "phase"), args.out, args.guard_games)
     phases = {str(key).split()[0]: value for key, value in (report.get("phases") or {}).items()}
     phases = {key: float(value) for key, value in phases.items() if key.isdigit()}
     to_world, to_champion = distance(phases, world), distance(phases, CHAMPION_PHASES)
@@ -93,9 +96,11 @@ def main():
     champion_policy = os.path.join(args.champion, "policy")
     champion_values = ",".join(os.path.join(args.champion, f"value_{index}") for index in (1, 2, 3))
     forward = plan_accept.cell(args.policy, args.value, 0, champion_policy, champion_values, 0,
-                               args.games, args.concurrency, os.path.join(args.out, "forward.json"), args.champion)
+                               args.games, args.concurrency, os.path.join(args.out, "forward.json"), args.champion,
+                               phase_a=args.phase or "", phase_b=os.path.join(args.champion, "phase"))
     backward = plan_accept.cell(champion_policy, champion_values, 0, args.policy, args.value, 0,
-                                args.games, args.concurrency, os.path.join(args.out, "backward.json"), args.champion)
+                                args.games, args.concurrency, os.path.join(args.out, "backward.json"), args.champion,
+                                phase_a=os.path.join(args.champion, "phase"), phase_b=args.phase or "")
     reading = bundle_accept.swapped(forward, backward)
     low, high = reading["ci"]
     verdict = {"world_mix": world, "player_mix": phases, "keeps_plan": keeps,

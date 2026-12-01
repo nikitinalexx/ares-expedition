@@ -100,6 +100,13 @@ public class OnePlySearch {
      */
     private final List<MlpValueModel> phaseModels;
     /**
+     * {@code -Dares.agent.valueModel.phase2=DIR}: the phase critic of the STRONG seat, the per-seat twin of
+     * {@link #phaseModels}. A plan is a PHASE policy, so a bundle-versus-bundle cell that leaves both seats on one phase
+     * critic judges the candidate's plan with the champion's critic - the incoherence the owner named on 01/12 ("по итогу
+     * нужен также критик"). Empty = both seats use {@link #phaseModels}, the old behaviour.
+     */
+    private final List<MlpValueModel> phaseModels2;
+    /**
      * {@code -Dares.agent.valueModel.mulligan=DIR,...}: a critic for the mulligan only.
      * <p>
      * Why it is a separate set: the mulligan is the one menu whose judgement needs the HAND IDENTITIES (which card is useless
@@ -446,6 +453,7 @@ public class OnePlySearch {
             this.models = List.of();
             this.models2 = List.of();
             this.phaseModels = List.of();
+            this.phaseModels2 = List.of();
             this.mulliganModels = List.of();
             this.typeModels = java.util.Map.of();
             this.debug = 0;
@@ -518,6 +526,8 @@ public class OnePlySearch {
         this.models2 = spec2.isEmpty() ? List.of() : loadNets(spec2);
         String phaseSpec = System.getProperty("ares.agent.valueModel.phase", "").trim();
         this.phaseModels = phaseSpec.isEmpty() ? List.of() : loadNets(phaseSpec);
+        String phaseSpec2 = System.getProperty("ares.agent.valueModel.phase2", "").trim();
+        this.phaseModels2 = phaseSpec2.isEmpty() ? List.of() : loadNets(phaseSpec2);
         String mulliganSpec = System.getProperty("ares.agent.valueModel.mulligan", "").trim();
         this.mulliganModels = mulliganSpec.isEmpty() ? List.of() : loadNets(mulliganSpec);
         /**
@@ -653,6 +663,12 @@ public class OnePlySearch {
             return models;
         }
         return models2;
+    }
+
+    /** The phase critic of THIS seat: a plan is a phase policy, so the strong seat may have its own (phase2). */
+    private List<MlpValueModel> phaseNetsFor(Player player) {
+        boolean strong = player != null && player.getDifficulty() != null && player.getDifficulty().isStrongAgent();
+        return SeatCritics.pick(phaseModels, phaseModels2, strong);
     }
 
     private boolean treeAllowed(Player player) {
@@ -1104,8 +1120,11 @@ public class OnePlySearch {
         ANY_BUSY.set(true);
         strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
         List<MlpValueModel> netsForThis = netsFor(player);
-        if (decision.type() == DecisionType.PICK_PHASE && !phaseModels.isEmpty()) {
-            netsForThis = phaseModels;
+        if (decision.type() == DecisionType.PICK_PHASE) {
+            List<MlpValueModel> phase = phaseNetsFor(player);
+            if (!phase.isEmpty()) {
+                netsForThis = phase;
+            }
         } else if (decision.type() == DecisionType.MULLIGAN && !mulliganModels.isEmpty()) {
             netsForThis = mulliganModels;
         } else {
@@ -1190,8 +1209,11 @@ public class OnePlySearch {
      */
     public double evaluateCandidate(MarsGame game, Player player, int candidateId, DecisionType type, long seed) {
         List<MlpValueModel> netsForThis = netsFor(player);
-        if (type == DecisionType.PICK_PHASE && !phaseModels.isEmpty()) {
-            netsForThis = phaseModels;
+        if (type == DecisionType.PICK_PHASE) {
+            List<MlpValueModel> phase = phaseNetsFor(player);
+            if (!phase.isEmpty()) {
+                netsForThis = phase;
+            }
         } else if (type == DecisionType.MULLIGAN && !mulliganModels.isEmpty()) {
             netsForThis = mulliganModels;
         } else {

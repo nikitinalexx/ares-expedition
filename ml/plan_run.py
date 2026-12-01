@@ -88,6 +88,12 @@ def main():
         run([sys.executable, os.path.join(HERE, "train_policy_ce.py"), "--packed", merged, "--out", policy_out,
              "--prev", os.path.join(args.champion, "policy"), "--epochs", "2", "--rows-per-game", "8"],
             os.path.join(args.out_root, args.tag + "_policy.log"))
+    # The PHASE critic of the world: a plan is a phase policy, so the phase must be priced by a critic that saw this
+    # world. Without it the search judges the candidate's plan with the champion's phase critic (owner, 01/12).
+    phase_out = os.path.join(args.value_root, args.tag + "_phase")
+    if not os.path.isdir(phase_out):
+        run([sys.executable, os.path.join(HERE, "train_phase_value.py"), "--packed", merged, "--out", phase_out],
+            os.path.join(args.out_root, args.tag + "_phase.log"))
     print("[PLAN-RUN] done: trio at", os.path.join(args.value_root, args.tag + "_s1..s3"),
           "policy at", policy_out, flush=True)
     print("[PLAN-RUN] next: ml/plan_accept.py --candidate-policy", policy_out,

@@ -41,11 +41,15 @@ def classpath():
     return "target/classes" + os.pathsep + extra
 
 
-def cell(policy_a, value_a, code_a, policy_b, value_b, code_b, games, concurrency, out, champion=CHAMPION):
+def cell(policy_a, value_a, code_a, policy_b, value_b, code_b, games, concurrency, out, champion=CHAMPION,
+         phase_a="", phase_b=""):
+    """One compare. `phase_a`/`phase_b` are the seats' own PHASE critics (METHOD: a plan is a phase policy, so the
+    candidate must not be judged by the champion's phase critic - owner, 01/12)."""
     command = ["java", "-Xmx12g"] + FLAGS + [
         f"-Dares.agent.models={policy_a}", f"-Dares.agent.valueModel={value_a}",
         f"-Dares.agent.models2={policy_b}", f"-Dares.agent.valueModel2={value_b}",
-        f"-Dares.agent.valueModel.phase={os.path.join(champion, 'phase')}",
+        f"-Dares.agent.valueModel.phase={phase_a or os.path.join(champion, 'phase')}",
+        f"-Dares.agent.valueModel.phase2={phase_b or os.path.join(champion, 'phase')}",
         f"-Dares.agent.valueModel.mulligan={os.path.join(champion, 'mulligan')}",
         f"-Dares.agent.planCode={code_a}", f"-Dares.agent.planCode2={code_b}",
         "-cp", classpath(), "com.terraforming.ares.selfplay.SelfPlayMain",

@@ -44,7 +44,8 @@ class Net(nn.Module):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True)
+    ap.add_argument("--data", default="")
+    ap.add_argument("--packed", default="", help="a pack made by ml/pack_dataset.py: the dataset, no raw chunks needed")
     ap.add_argument("--out", required=True)
     ap.add_argument("--type", default="PICK_PHASE")
     ap.add_argument("--epochs", type=int, default=6)
@@ -60,7 +61,28 @@ def main():
     args = ap.parse_args()
 
     torch.manual_seed(args.seed)
-    paths = ares_data.chunk_paths(args.data, args.type)
+    if args.packed:
+        # The pack is the dataset (AGENTS.md): one sequential read, no padded candidate block, and the world pipeline
+        # deletes the raw chunks as soon as the pack exists.
+        manifest = ares_data.open_pack(args.packed)
+        if args.type not in manifest.get("types", {}):
+            raise SystemExit(f"no {args.type} rows in {args.packed}")
+        data = ares_data.open_packed_type(args.packed, args.type, manifest)
+        obs = np.asarray(data["obs"], dtype=np.float32)
+        outcome = np.asarray(data["outcome"], dtype=np.float32)
+        game = np.asarray(data["game"])
+        rows = len(obs)
+        if rows == 0:
+            raise SystemExit(f"no {args.type} rows in {args.packed}")
+        y = (outcome > 0.5).astype(np.float32)
+        print(f"{args.type}: {rows} rows, win rate {y.mean():.3f}, games {len(np.unique(game))}", flush=True)
+        return train(obs, outcome, game, args)
+
+    # comma-separated directories, so a corpus split over arms trains one critic (the world pipeline keeps its arms
+    # separate on disk and needs one phase critic for the whole world)
+    paths = []
+    for directory in [part.strip() for part in args.data.split(",") if part.strip()]:
+        paths.extend(ares_data.chunk_paths(directory, args.type))
     if not paths:
         raise SystemExit(f"no {args.type} chunks in {args.data}")
     obs, outcome, game = [], [], []
@@ -72,8 +94,12 @@ def main():
     obs = np.concatenate(obs).astype(np.float32)
     outcome = np.concatenate(outcome).astype(np.float32)
     game = np.concatenate(game)
+    return train(obs, outcome, game, args)
+
+
+def train(obs, outcome, game, args):
     y = (outcome > 0.5).astype(np.float32)
-    print(f"{args.type}: {len(obs)} rows, win rate {y.mean():.3f}, games {len(np.unique(game))}")
+    print(f"{args.type}: {len(obs)} rows, win rate {y.mean():.3f}, games {len(np.unique(game))}", flush=True)
 
     games = np.unique(game)
     rng = np.random.default_rng(args.seed)
