@@ -37,6 +37,8 @@ def main():
     parser.add_argument("--data-root", default="C:/ares/data")
     parser.add_argument("--pack-root", default="C:/ares/pack")
     parser.add_argument("--tag", default="plan")
+    parser.add_argument("--keep-raw", action="store_true",
+                        help="keep the raw chunks after the pack (deleted by default: the pack is the dataset)")
     args = parser.parse_args()
 
     for index in range(args.arms):
@@ -56,6 +58,10 @@ def main():
             return 1
         subprocess.run([sys.executable, os.path.join(HERE, "pack_dataset.py"),
                         "--data", out, "--out", pack, "--candidates"], cwd=ROOT, check=True)
+        if not args.keep_raw:
+            # the pack IS the dataset (AGENTS.md): the raw chunks are 2-3x the pack and no trainer reads them again
+            shutil.rmtree(out, ignore_errors=True)
+            print(f"[PLAN] {index}: raw deleted after the pack", flush=True)
     print("[PLAN] all arms done", flush=True)
     return 0
 
