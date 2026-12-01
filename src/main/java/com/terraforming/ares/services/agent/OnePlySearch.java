@@ -114,6 +114,13 @@ public class OnePlySearch {
      * trained without the mask can say "this card adds nothing", and it is only asked here.
      */
     private final List<MlpValueModel> mulliganModels;
+    /**
+     * {@code -Dares.agent.valueModel.mulligan2=DIR}: the mulligan critic of the STRONG seat, the per-seat twin of
+     * {@link #mulliganModels}. The mulligan decides which cards the player keeps, i.e. what a plan has to build with, so a
+     * bundle-versus-bundle cell that leaves both seats on the champion's mulligan measures the champion's hand, not the
+     * candidate's (critic 01/12, B-10). Empty = both seats use {@link #mulliganModels}.
+     */
+    private final List<MlpValueModel> mulliganModels2;
     /** The nets of the decision currently being scored; empty = the ordinary {@link #models} (see {@link #nets()}). */
     private final ThreadLocal<List<MlpValueModel>> currentNets = new ThreadLocal<>();
     private final Set<DecisionType> types;
@@ -455,6 +462,7 @@ public class OnePlySearch {
             this.phaseModels = List.of();
             this.phaseModels2 = List.of();
             this.mulliganModels = List.of();
+            this.mulliganModels2 = List.of();
             this.typeModels = java.util.Map.of();
             this.debug = 0;
             this.rankOnly = true;
@@ -530,6 +538,8 @@ public class OnePlySearch {
         this.phaseModels2 = phaseSpec2.isEmpty() ? List.of() : loadNets(phaseSpec2);
         String mulliganSpec = System.getProperty("ares.agent.valueModel.mulligan", "").trim();
         this.mulliganModels = mulliganSpec.isEmpty() ? List.of() : loadNets(mulliganSpec);
+        String mulliganSpec2 = System.getProperty("ares.agent.valueModel.mulligan2", "").trim();
+        this.mulliganModels2 = mulliganSpec2.isEmpty() ? List.of() : loadNets(mulliganSpec2);
         /**
          * {@code -Dares.agent.valueModel.types=STANDARD_ACTION:DIR|DIR,BLUE_INPUT:DIR}: a critic per decision type, the
          * generalisation of the phase and mulligan properties.
@@ -580,6 +590,11 @@ public class OnePlySearch {
                 + " x" + horizonTurns + ", junk margin " + junkMargin);
         System.out.println("[SEARCH] junk gate " + junkGateTypes + ", policy choice " + policyChoiceTypes
                 + ", stop margins " + stopMargins + ", symmetric " + symmetric + ", rankOnly " + rankOnly);
+        // The per-seat critics are the ones a bundle cell must give each side its own: say what is loaded, so a cell's log
+        // answers "whose phase/mulligan judged this" without reading the command (critic 01/12, B-10).
+        System.out.println("[SEARCH] critics: value2=" + (models2.isEmpty() ? "-" : spec2)
+                + " phase2=" + (phaseModels2.isEmpty() ? "-" : System.getProperty("ares.agent.valueModel.phase2", "").trim())
+                + " mulligan2=" + (mulliganModels2.isEmpty() ? "-" : System.getProperty("ares.agent.valueModel.mulligan2", "").trim()));
         System.out.println("[SEARCH] one-ply on " + types + ", value model " + spec
                 + (phaseModels.isEmpty() ? "" : " (phase pick: "
                    + System.getProperty("ares.agent.valueModel.phase", "").trim() + ")")
@@ -667,8 +682,11 @@ public class OnePlySearch {
 
     /** The phase critic of THIS seat: a plan is a phase policy, so the strong seat may have its own (phase2). */
     private List<MlpValueModel> phaseNetsFor(Player player) {
-        boolean strong = player != null && player.getDifficulty() != null && player.getDifficulty().isStrongAgent();
-        return SeatCritics.pick(phaseModels, phaseModels2, strong);
+        return SeatCritics.pick(phaseModels, phaseModels2, strongSeat(player));
+    }
+
+    private static boolean strongSeat(Player player) {
+        return player != null && player.getDifficulty() != null && player.getDifficulty().isStrongAgent();
     }
 
     private boolean treeAllowed(Player player) {
@@ -1125,8 +1143,11 @@ public class OnePlySearch {
             if (!phase.isEmpty()) {
                 netsForThis = phase;
             }
-        } else if (decision.type() == DecisionType.MULLIGAN && !mulliganModels.isEmpty()) {
-            netsForThis = mulliganModels;
+        } else if (decision.type() == DecisionType.MULLIGAN) {
+            List<MlpValueModel> mulligan = SeatCritics.pick(mulliganModels, mulliganModels2, strongSeat(player));
+            if (!mulligan.isEmpty()) {
+                netsForThis = mulligan;
+            }
         } else {
             List<MlpValueModel> dedicated = typeModels.get(decision.type());
             if (dedicated != null && !dedicated.isEmpty()) {
@@ -1214,8 +1235,11 @@ public class OnePlySearch {
             if (!phase.isEmpty()) {
                 netsForThis = phase;
             }
-        } else if (type == DecisionType.MULLIGAN && !mulliganModels.isEmpty()) {
-            netsForThis = mulliganModels;
+        } else if (type == DecisionType.MULLIGAN) {
+            List<MlpValueModel> mulligan = SeatCritics.pick(mulliganModels, mulliganModels2, strongSeat(player));
+            if (!mulligan.isEmpty()) {
+                netsForThis = mulligan;
+            }
         } else {
             List<MlpValueModel> dedicated = typeModels.get(type);
             if (dedicated != null && !dedicated.isEmpty()) {

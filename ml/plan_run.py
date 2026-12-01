@@ -104,11 +104,20 @@ def main():
              "--batch", "4096", "--lr", "1e-3", "--weight-decay", "1e-3", "--seed", "1",
              "--names", NAMES, "--drop-prefix", "cards:in_my_hand_"],
             os.path.join(args.out_root, args.tag + "_phase.log"))
+    # The mulligan is a brick the champion must not lend: it decides which cards the plan has to build with, and the
+    # deployed mulligan is unmasked (dropped_columns 0), so the candidate's is trained the same way (critic 01/12, B-10).
+    mulligan_out = os.path.join(args.value_root, args.tag + "_mulligan")
+    if not os.path.isdir(mulligan_out):
+        run([sys.executable, os.path.join(HERE, "train_value.py"), "--packed", merged, "--out", mulligan_out,
+             "--types", "MULLIGAN", "--target", "margin", "--epochs", "4", "--hidden", "512,256",
+             "--batch", "4096", "--lr", "1e-3", "--weight-decay", "1e-3", "--seed", "1"],
+            os.path.join(args.out_root, args.tag + "_mulligan.log"))
     print("[PLAN-RUN] done: trio at", os.path.join(args.value_root, args.tag + "_s1..s3"),
           "policy at", policy_out, flush=True)
     print("[PLAN-RUN] next: ml/plan_accept.py --candidate-policy", policy_out,
           f"--candidate-value {args.value_root}/{args.tag}_s1,{args.value_root}/{args.tag}_s2,"
-          f"{args.value_root}/{args.tag}_s3", flush=True)
+          f"{args.value_root}/{args.tag}_s3 --candidate-phase {phase_out} "
+          f"--candidate-mulligan {mulligan_out}", flush=True)
     return 0
 
 

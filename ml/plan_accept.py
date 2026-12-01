@@ -42,7 +42,7 @@ def classpath():
 
 
 def cell(policy_a, value_a, code_a, policy_b, value_b, code_b, games, concurrency, out, champion=CHAMPION,
-         phase_a="", phase_b=""):
+         phase_a="", phase_b="", mulligan_a="", mulligan_b=""):
     """One compare. `phase_a`/`phase_b` are the seats' own PHASE critics (METHOD: a plan is a phase policy, so the
     candidate must not be judged by the champion's phase critic - owner, 01/12)."""
     command = ["java", "-Xmx12g"] + FLAGS + [
@@ -50,7 +50,8 @@ def cell(policy_a, value_a, code_a, policy_b, value_b, code_b, games, concurrenc
         f"-Dares.agent.models2={policy_b}", f"-Dares.agent.valueModel2={value_b}",
         f"-Dares.agent.valueModel.phase={phase_a or os.path.join(champion, 'phase')}",
         f"-Dares.agent.valueModel.phase2={phase_b or os.path.join(champion, 'phase')}",
-        f"-Dares.agent.valueModel.mulligan={os.path.join(champion, 'mulligan')}",
+        f"-Dares.agent.valueModel.mulligan={mulligan_a or os.path.join(champion, 'mulligan')}",
+        f"-Dares.agent.valueModel.mulligan2={mulligan_b or os.path.join(champion, 'mulligan')}",
         f"-Dares.agent.planCode={code_a}", f"-Dares.agent.planCode2={code_b}",
         "-cp", classpath(), "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "compare", "--a", "AGENT", "--b", "AGENT_V2",
@@ -78,6 +79,12 @@ def main():
     parser.add_argument("--final-games", type=int, default=1500, help="the best code, the duel")
     parser.add_argument("--concurrency", type=int, default=14)
     parser.add_argument("--champion", default=CHAMPION)
+    parser.add_argument("--candidate-phase", default="",
+                        help="the candidate's OWN phase critic. Without it every cell judges the plan with "
+                             "the champion's phase critic - the incoherence the per-seat phase2 property exists "
+                             "to remove (critic 01/12, B-11)")
+    parser.add_argument("--candidate-mulligan", default="",
+                        help="the candidate's own mulligan critic (valueModel.mulligan2)")
     parser.add_argument("--out", default="C:/ares/tmp/plan_sweep")
     args = parser.parse_args()
 
@@ -93,7 +100,9 @@ def main():
         path = os.path.join(args.out, f"screen_code{code}.json")
         print(f"[PLAN] screen: our code {code} against the champion's code 0, {args.games} games", flush=True)
         blob = cell(args.candidate_policy, args.candidate_value, code, champion_policy, champion_values, 0,
-                    args.games, args.concurrency, path, args.champion)
+                    args.games, args.concurrency, path, args.champion,
+                    phase_a=args.candidate_phase, phase_b=os.path.join(args.champion, 'phase'),
+                    mulligan_a=args.candidate_mulligan, mulligan_b='')
         screen[code] = {"score": blob["aScore"], "low": blob["aScoreCi95Low"], "high": blob["aScoreCi95High"],
                         "games": blob["games"]}
         print(f"  code {code}: {blob['aScore'] * 100:.1f}% [{blob['aScoreCi95Low'] * 100:.1f}, "
@@ -105,9 +114,13 @@ def main():
     # METHOD 29: the final reading is the A/B swap, not a measured mirror. The candidate plays the best code from BOTH
     # seats and the champion always plays its own code 0, so the seat effect cancels in the average.
     forward = cell(args.candidate_policy, args.candidate_value, best, champion_policy, champion_values, 0,
-                   args.final_games, args.concurrency, os.path.join(args.out, "duel_forward.json"), args.champion)
+                   args.final_games, args.concurrency, os.path.join(args.out, "duel_forward.json"), args.champion,
+                   phase_a=args.candidate_phase, phase_b=os.path.join(args.champion, 'phase'),
+                   mulligan_a=args.candidate_mulligan, mulligan_b='')
     backward = cell(champion_policy, champion_values, 0, args.candidate_policy, args.candidate_value, best,
-                    args.final_games, args.concurrency, os.path.join(args.out, "duel_backward.json"), args.champion)
+                    args.final_games, args.concurrency, os.path.join(args.out, "duel_backward.json"), args.champion,
+                    phase_a=os.path.join(args.champion, 'phase'), phase_b=args.candidate_phase,
+                    mulligan_a='', mulligan_b=args.candidate_mulligan)
     reading = bundle_accept.swapped(forward, backward)
     verdict = reading["verdict"]
     low, high = reading["ci"]
