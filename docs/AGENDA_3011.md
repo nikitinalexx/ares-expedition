@@ -118,3 +118,22 @@ owner: "we will fix the absolute scale some day", L406).
 2. the nightly acceptance step: call `bundle_accept`/`league_accept` at the end of the night so it ends in a verdict, not a
    metric;
 3. the value's absolute scale when the owner wants it (the tool exists: `ml/recalibrate_value.py`).
+
+### Update 05:30 — the policy axis was being measured with the wrong instrument
+
+The style line is closed (L408: 48.0 % [46.2, 49.8] at 20 000 games, the CI excludes 50). Then two silent defects
+(L410) invalidated both policy cells: `train_all.py --prev` warm-started NOTHING from an exported bundle (no
+`model.pt`), and `train_all.py` is a BCE-on-outcome Q trainer while the deployed policy is `train_policy_ce`
+(candidate-CE imitation). Fixed: the guard fails loudly (exit 2), `ml/tests/test_train_all_prev.py` (4 tests) fails CI
+if the guard is removed.
+
+**Running now (the corrected, pre-declared policy test):**
+1. `rot20k_cand` = the ten rotation arms packed WITH candidates (one pass, 41 s);
+2. `train_policy_ce --packed rot20k_cand --prev <champion>/policy --epochs 2 --rows-per-game 8` -> `ft20k_ce`
+   (one more distillation iteration on the incumbent, the champion's own recipe);
+3. `ml/bundle_accept.py`: mirror (500 games) + duel (2 000 games) against the deployed policy with the same value
+   (fresh50k trio); accept iff the mirror-corrected lower bound > 50 %.
+
+**Rule for reading it:** ~50 % closes the policy axis for this corpus and recipe (one more loop iteration adds nothing);
+a positive corrected bound is the first candidate bundle in two days that moves the player through something other than
+the value. Do not read a from-scratch policy result again - the trainer that matters is the one that made the champion.
