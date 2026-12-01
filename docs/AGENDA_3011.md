@@ -137,3 +137,15 @@ if the guard is removed.
 **Rule for reading it:** ~50 % closes the policy axis for this corpus and recipe (one more loop iteration adds nothing);
 a positive corrected bound is the first candidate bundle in two days that moves the player through something other than
 the value. Do not read a from-scratch policy result again - the trainer that matters is the one that made the champion.
+
+### Correction 05:40 — what "the style line is closed" actually covered
+
+The 20 000-game rotation ran `planRandom=true` (codes in the observation) with **`planNudges` off**, so the arms differed
+only in WHICH CARDS were forced. L408 therefore closes *card identity* as a corpus lever; it says nothing about the PLAN
+distribution, which is the axis NETWORK's mix (1/2/5, no phase 3) points at (L411).
+
+**Next corpus arm, pre-declared (after the policy verdict):** a PLAN rotation - `planRandom=true` + `planNudges=true`,
+arms that differ in the plan profile the games are GENERATED with (16 codes, 2 000 games each, the champion's trio
+recipe), then the same closure cell. Rule unchanged: mirror-corrected lower bound <= 50 % closes the plan lever at that
+volume. Cost: ~7 h of generation on 6 threads + ~1 h trio/cell. NOT the test: forcing 1/2/5 on the current player (that
+measures an untrained plan, METHOD 1, and is the copying the owner forbade).
