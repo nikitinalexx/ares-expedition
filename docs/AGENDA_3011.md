@@ -164,3 +164,22 @@ own standard error is 2.2 points, and propagating it gives [47.9, 57.7] - no evi
 (se ~0.7). ACCEPT iff the swapped lower bound > 50 %; ~50 % closes the policy axis for this corpus and recipe.
 **Next:** the plan rotation corpus (4 x 5 000 games, `planNudges` 0.5, 8 threads, ~5 h), then `plan_strength.py`,
 then trio + policy, then `plan_accept.py` (per-seat codes via `planCode2`).
+
+### Verdict 07:05 — the policy axis at one iteration is CLOSED (L414)
+
+`ft20k_ce` vs the deployed policy, same value, A/B swap over 5 000 games: as A 50.84 %, as B 50.62 % -> **50.7 %
+[49.3, 52.1] -> REJECT**. The interval excludes any gain above +2.1 points, so one more distillation iteration on 20 000
+games of the champion's own play does not make the player better. It is NOT "the policy cannot improve": the fine-tune
+changes 20 % of the phase picks and 59 % of the draft picks (L413), and it is one iteration against a champion that had
+five. The next policy question is a SEQUENCE (3-5 iterations, regenerating the corpus each time) - a night, and the
+night loop now ends in exactly this verdict. Side finding: the swap's two directions imply a seat bias of +0.2 points for
+this pair, so the 500-game mirror's -3.1 was noise, as the propagation in L412 said.
+
+**Running:** the plan rotation corpus (4 x 5 000 games, `planNudges` 0.35, 8 threads, ~5 h), then:
+1. `ml/plan_strength.py` on the corpus: which plan code wins when both seats are the same model (screen, +-2 points);
+2. a trio + policy trained on the corpus (the champion's recipe);
+3. `ml/plan_accept.py`: the best code played per seat (`planCode2`) against the champion, swap-corrected.
+
+**Pre-declared:** if no code's screen interval excludes 50 %, the plan axis is closed at this volume; if a code wins the
+screen but the trained bundle does not, the reading is "the plan is real but a nudged corpus is a weaker teacher"
+(L168) - then the next step is a clean corpus with that code fixed, not a fifth arm.
