@@ -46,6 +46,13 @@ def main():
                         help="a DISTRIBUTION over legal phases, e.g. '5:0.4,1:0.25,2:0.2,4:0.15' - the form that can "
                              "express a plan (prefer-phase is a priority list that cycles and starves the economy)")
     parser.add_argument("--phase-profile-rate", type=float, default=1.0)
+    parser.add_argument("--rows-per-type", type=int, default=8,
+                        help="rows recorded per decision type per game. The phase brick needs more than the four "
+                             "card menus: the critic measured the deployed phase critic on 18 000 games at a "
+                             "deeper cap, while a cap of 8 gives ~6.7 PICK_PHASE rows per game (critic 01/12, B-2)")
+    parser.add_argument("--explore", default="",
+                        help="generator exploration, e.g. BUILD_CARD:0.1 (a deterministic teacher makes the "
+                             "imitation fixed point by construction; the critic 01/12, B-7)")
     parser.add_argument("--keep-raw", action="store_true",
                         help="keep the raw chunks after the pack (deleted by default: the pack is the dataset)")
     args = parser.parse_args()
@@ -60,7 +67,9 @@ def main():
         command = [sys.executable, os.path.join(HERE, "gen_corpus.py"),
                    "--out", out, "--games", str(args.games), "--games-per-chunk", "500",
                    "--matchups", "AGENT:AGENT:1", "--threads", str(args.threads),
-                   "--max-rows-per-game-type", "8"]
+                   "--max-rows-per-game-type", str(args.rows_per_type)]
+        if args.explore:
+            command += ["--explore", args.explore]
         if args.phase_profile:
             # A DISTRIBUTION over legal phases: the form that can express a plan (the critic's section 3.1).
             command += ["--phase-profile", args.phase_profile,
