@@ -89,10 +89,15 @@ def main():
              "--prev", os.path.join(args.champion, "policy"), "--epochs", "2", "--rows-per-game", "8"],
             os.path.join(args.out_root, args.tag + "_policy.log"))
     # The PHASE critic of the world: a plan is a phase policy, so the phase must be priced by a critic that saw this
-    # world. Without it the search judges the candidate's plan with the champion's phase critic (owner, 01/12).
+    # world. It must also be the SAME INSTRUMENT as the deployed one: `margin` target with the hand masked (the deployed
+    # phase critic records target=margin, dropped_columns=268). train_phase_value.py is BCE-on-win and unmasked, which is
+    # exactly the L416 confound in the component the plan lives in (critic 01/12, section 5 item 5).
     phase_out = os.path.join(args.value_root, args.tag + "_phase")
     if not os.path.isdir(phase_out):
-        run([sys.executable, os.path.join(HERE, "train_phase_value.py"), "--packed", merged, "--out", phase_out],
+        run([sys.executable, os.path.join(HERE, "train_value.py"), "--packed", merged, "--out", phase_out,
+             "--types", "PICK_PHASE", "--target", "margin", "--epochs", "4", "--hidden", "512,256",
+             "--batch", "4096", "--lr", "1e-3", "--weight-decay", "1e-3", "--seed", "1",
+             "--names", NAMES, "--drop-prefix", "cards:in_my_hand_"],
             os.path.join(args.out_root, args.tag + "_phase.log"))
     print("[PLAN-RUN] done: trio at", os.path.join(args.value_root, args.tag + "_s1..s3"),
           "policy at", policy_out, flush=True)

@@ -58,7 +58,8 @@ def main():
     league_run.VALUE_MEMBERS["rot20k_masked"] = train_trio(args.value_root, args.seeds)
     league_run.VALUE_MEMBERS["oldtrio"] = ",".join(os.path.join(league_run.CHAMPION, f"value_{index}")
                                                    for index in (1, 2, 3))
-    league_run.run_cell("value", "rot20k_masked", "oldtrio", args.out, args.games, args.concurrency, swap=True)
+    league_run.run_cell("value", "rot20k_masked", "oldtrio", args.out, args.games, args.concurrency, swap=True,
+                        force=True)  # a retrained trio makes the old cell useless (critic 01/12, item 3)
     forward = json.load(open(os.path.join(args.out, "rot20k_masked-vs-oldtrio.json"), encoding="utf-8"))
     backward = json.load(open(os.path.join(args.out, "oldtrio-vs-rot20k_masked.json"), encoding="utf-8"))
     reading = bundle_accept.swapped(forward, backward)

@@ -85,11 +85,14 @@ def member_models(axis, name):
     return os.path.join(root, "policy"), bundle_value(root)
 
 
-def run_cell(axis, a, b, out, games, concurrency, swap=False):
+def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False):
     path = os.path.join(out, f"{a}-vs-{b}.json")
-    if os.path.exists(path):
+    if os.path.exists(path) and not force:
         print(f"[LEAGUE] skip (done) {a} vs {b}")
         return path
+    if os.path.exists(path):
+        # force: after retraining a member, the old cell is not evidence about the new one (critic 01/12, item 3).
+        os.remove(path)
     models_a, value_a = member_models(axis, a)
     models_b, value_b = member_models(axis, b)
     command = ["java", "-Xmx12g"] + PROPERTIES + [
@@ -118,7 +121,7 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False):
     if swap:
         # METHOD 29: the seat effect is cancelled by playing the pair both ways, not estimated from a mirror. The two
         # cells are both written, and league.py fits them together.
-        run_cell(axis, b, a, out, games, concurrency, swap=False)
+        run_cell(axis, b, a, out, games, concurrency, swap=False, force=force)
     return path
 
 

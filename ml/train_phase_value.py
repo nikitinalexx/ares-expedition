@@ -155,8 +155,15 @@ def train(obs, outcome, game, args):
         for arr in (mean, std, w1, b1, w2, b2, w3, b3):
             np.asarray(arr, dtype="<f4").tofile(f)
     ref = json.load(open(args.reference, encoding="utf-8"))
+    # The encoder hash must describe the ROWS this critic was trained on. A hardcoded reference hash loads and misreads
+    # every feature if the encoder is re-ordered at the same width (critic 01/12, section 5 item 6).
+    observation_hash = ref["observationHash"]
+    if args.packed:
+        packed_hash = ares_data.open_pack(args.packed).get("observationHash")
+        if packed_hash:
+            observation_hash = packed_hash
     meta = {"kind": ref.get("kind", "value_mlp"), "version": ref.get("version", 1),
-            "observationHash": ref["observationHash"], "obsSize": int(obs.shape[1]),
+            "observationHash": observation_hash, "obsSize": int(obs.shape[1]),
             "hidden": list(hidden), "clip": float(args.clip)}
     import hashlib
     raw = open(weights_path, "rb").read()
