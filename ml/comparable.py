@@ -79,9 +79,11 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         rows.append(("value[%d]" % index, f"masked {found['dropped']}", str(CHAMPION_BRICKS["value"]["dropped"]), ok_mask))
         rows.append(("value[%d]" % index, f"games {found['games']}",
                      f">= {int(CHAMPION_BRICKS['value']['games'] * VOLUME_SHARE)}", ok_games))
-        if not ok_r2:
+        if not ok_r2 and not common_pack:
+            # With a common pack the same-rows dR2 is the bar (critic 01/12, finding 1): a model trained on a different
+            # corpus reads lower on ITS own rows without being worse, so the absolute number is information, not a gate.
             failures.append(f"value[{index}]: R2 {found['r2']} is below {bar:.4f} (the champion reads "
-                            f"{CHAMPION_BRICKS['value']['r2']})")
+                            f"{CHAMPION_BRICKS['value']['r2']}); pass --common-pack for the fair comparison")
         if not ok_mask:
             failures.append(f"value[{index}]: {found['dropped']} dropped columns, the champion drops "
                             f"{CHAMPION_BRICKS['value']['dropped']} (the hand mask)")
