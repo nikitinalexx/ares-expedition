@@ -18,7 +18,8 @@ import gen_corpus  # noqa: E402
 def arm(**overrides):
     values = {"out": "C:/ares/data/arm", "games": 5000, "games_per_chunk": 500,
               "matchups": "AGENT:AGENT:1", "threads": 8, "max_seconds": 0,
-              "max_rows_per_game_type": 8, "prefer_cards": "", "plan_nudges": -1.0}
+              "max_rows_per_game_type": 8, "prefer_cards": "", "plan_nudges": -1.0,
+              "prefer_phase": "", "prefer_phase_rate": 0.35}
     values.update(overrides)
     return argparse.Namespace(**values)
 
@@ -49,6 +50,17 @@ class PlanFlagsTest(unittest.TestCase):
         command = gen_corpus.build_command(arm(), FLAGS, "cp")
         self.assertIn("-Dares.agent.search=oneply", command)
         self.assertIn("-Dares.agent.valueModel=C:/critic", command)
+
+    def test_a_phase_profile_corpus_leans_to_the_listed_phases(self):
+        command = gen_corpus.build_command(arm(prefer_phase="1,2,5"), FLAGS, "cp")
+        self.assertIn("-Dares.agent.preferPhase=1,2,5", command)
+        self.assertIn("-Dares.agent.preferPhaseRate=0.35", command,
+                      "a rate of 1 is a compulsion that starves the economy; the profile must stay a preference")
+
+    def test_a_default_arm_has_no_phase_preference(self):
+        command = gen_corpus.build_command(arm(), FLAGS, "cp")
+        self.assertFalse([part for part in command if "preferPhase" in part],
+                         "the deployed recipe must keep picking its own phases unless the arm asks otherwise")
 
 
 if __name__ == "__main__":

@@ -40,6 +40,12 @@ def build_command(args, flags, cp):
     if args.prefer_cards:
         command += ["-Dares.agent.planRandom=true", "-Dares.agent.preferCardBit=1",
                     f"-Dares.agent.preferCards={args.prefer_cards}"]
+    if args.prefer_phase:
+        # A PHASE PROFILE corpus: the generator leans to the listed phases at a rate, so the games practise that plan and
+        # the policy learns it from the choices. Generation only - nothing here is in the observation, so at play the
+        # player must have learned the profile, which is what makes the cell a test of the plan and not of the flag.
+        command += [f"-Dares.agent.preferPhase={args.prefer_phase}",
+                    f"-Dares.agent.preferPhaseRate={args.prefer_phase_rate}"]
     command += [
         "-cp", cp, "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "play", "--out", args.out, "--games", str(args.games),
@@ -67,6 +73,11 @@ def main():
                         help="planRandom + planNudges with this rate (0..1); -1 = off. A rate of 1 turns the code into a "
                              "compulsion (an unconditional 'call phase 1' starves the economy), so the plan rotation uses "
                              "a partial rate and the code stays a preference")
+    parser.add_argument("--prefer-phase", default="",
+                        help="phase ids the GENERATOR leans to, e.g. '1,2,5' (a plan-profile corpus; nothing is added to "
+                             "the observation, so at play the player must have learned the profile)")
+    parser.add_argument("--prefer-phase-rate", type=float, default=0.35,
+                        help="how often the phase preference fires (1 = compulsion, which starves the economy)")
     args = parser.parse_args()
 
     os.makedirs(args.out, exist_ok=True)

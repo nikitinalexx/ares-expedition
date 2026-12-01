@@ -37,6 +37,10 @@ def main():
     parser.add_argument("--data-root", default="C:/ares/data")
     parser.add_argument("--pack-root", default="C:/ares/pack")
     parser.add_argument("--tag", default="plan")
+    parser.add_argument("--prefer-phase", default="",
+                        help="a PHASE PROFILE corpus instead of a plan rotation, e.g. '1,2,5': the generator leans to "
+                             "those phases at --prefer-phase-rate and the player has to learn the profile")
+    parser.add_argument("--prefer-phase-rate", type=float, default=0.35)
     parser.add_argument("--keep-raw", action="store_true",
                         help="keep the raw chunks after the pack (deleted by default: the pack is the dataset)")
     args = parser.parse_args()
@@ -51,7 +55,13 @@ def main():
         command = [sys.executable, os.path.join(HERE, "gen_corpus.py"),
                    "--out", out, "--games", str(args.games), "--games-per-chunk", "500",
                    "--matchups", "AGENT:AGENT:1", "--threads", str(args.threads),
-                   "--max-rows-per-game-type", "8", "--plan-nudges", str(args.nudge_rate)]
+                   "--max-rows-per-game-type", "8"]
+        if args.prefer_phase:
+            # A PHASE PROFILE corpus (e.g. "1,2,5" - the profile NETWORK's play points at): the generator leans to those
+            # phases and the player must LEARN the profile, because nothing about it is in the observation.
+            command += ["--prefer-phase", args.prefer_phase, "--prefer-phase-rate", str(args.prefer_phase_rate)]
+        else:
+            command += ["--plan-nudges", str(args.nudge_rate)]
         result = subprocess.run(command, cwd=ROOT)
         if result.returncode != 0:
             print(f"[PLAN] {index}: generation failed", flush=True)
