@@ -19,7 +19,8 @@ def arm(**overrides):
     values = {"out": "C:/ares/data/arm", "games": 5000, "games_per_chunk": 500,
               "matchups": "AGENT:AGENT:1", "threads": 8, "max_seconds": 0,
               "max_rows_per_game_type": 8, "prefer_cards": "", "plan_nudges": -1.0,
-              "prefer_phase": "", "prefer_phase_rate": 0.35}
+              "prefer_phase": "", "prefer_phase_rate": 0.35,
+              "phase_profile": "", "phase_profile_rate": 1.0}
     values.update(overrides)
     return argparse.Namespace(**values)
 

@@ -46,6 +46,11 @@ def build_command(args, flags, cp):
         # player must have learned the profile, which is what makes the cell a test of the plan and not of the flag.
         command += [f"-Dares.agent.preferPhase={args.prefer_phase}",
                     f"-Dares.agent.preferPhaseRate={args.prefer_phase_rate}"]
+    if args.phase_profile:
+        # A DISTRIBUTION, not a priority list: `5:0.4,1:0.25,2:0.2,4:0.15` plays that mix of the legal phases, so the
+        # economy keeps its income phase and the plan is the one the owner described (critic 01/12, section 3.1).
+        command += [f"-Dares.agent.phaseProfile={args.phase_profile}",
+                    f"-Dares.agent.phaseProfileRate={args.phase_profile_rate}"]
     command += [
         "-cp", cp, "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "play", "--out", args.out, "--games", str(args.games),
@@ -78,6 +83,10 @@ def main():
                              "the observation, so at play the player must have learned the profile)")
     parser.add_argument("--prefer-phase-rate", type=float, default=0.35,
                         help="how often the phase preference fires (1 = compulsion, which starves the economy)")
+    parser.add_argument("--phase-profile", default="",
+                        help="a DISTRIBUTION over legal phases for the generator, e.g. '5:0.4,1:0.25,2:0.2,4:0.15'. This "
+                             "is the form that can express a plan; prefer-phase is a priority list and cannot")
+    parser.add_argument("--phase-profile-rate", type=float, default=1.0)
     args = parser.parse_args()
 
     os.makedirs(args.out, exist_ok=True)

@@ -341,6 +341,13 @@ public class AgentDecisionService {
             forced = -1;
         }
         int index = forced >= 0 ? forced : -1;
+        if (index < 0 && !PHASE_PROFILE.isEmpty() && ScopedRandom.nextDouble() < PHASE_PROFILE_RATE) {
+            // A PHASE PROFILE is a distribution, not a priority list: "5:0.4,1:0.25,2:0.2,4:0.15" plays that mix of the
+            // legal phases. The priority list above (`preferPhase=5,1,2`) can only say "first legal", which at rate 1
+            // cycles 5->1->2 and never touches phase 4 - the economy starves and the corpus is not the plan the owner
+            // described (critic, 01/12, section 3.1). Generation only: nothing about the profile is in the observation.
+            index = profilePhase(decision);
+        }
         if (index < 0 && PlanCodes.rollNudge() && PlanCodes.preferBuildPhases(player)) {
             // Coverage nudge of the generator (bit 8), not a rule of the player: without it no recorded game of the policy
             // ever picks phases 1/2, so the outcome can never say whether a build-phase style pays. Conditional on holding
@@ -424,6 +431,71 @@ public class AgentDecisionService {
             }
         }
         return phases.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    /**
+     * {@code -Dares.agent.phaseProfile=5:0.4,1:0.25,2:0.2,4:0.15}: the GENERATOR plays that distribution over the legal
+     * phases (rate {@code -Dares.agent.phaseProfileRate}). A priority list cannot express a plan - at rate 1 it cycles
+     * the listed phases in order and the economy starves (critic, 01/12). Nothing about the profile enters the
+     * observation, so at play the player must have learned it.
+     */
+    private static final Map<Integer, Double> PHASE_PROFILE =
+            parseProfile(System.getProperty("ares.agent.phaseProfile", ""));
+    private static final double PHASE_PROFILE_RATE = Math.max(0.0, Math.min(1.0,
+            Double.parseDouble(System.getProperty("ares.agent.phaseProfileRate", "1"))));
+
+    private static Map<Integer, Double> parseProfile(String spec) {
+        if (spec == null || spec.isBlank()) {
+            return Map.of();
+        }
+        Map<Integer, Double> result = new java.util.LinkedHashMap<>();
+        for (String part : spec.split(",")) {
+            if (part.isBlank()) {
+                continue;
+            }
+            String[] pair = part.split(":");
+            if (pair.length != 2) {
+                throw new IllegalArgumentException("phaseProfile needs phase:weight pairs, got '" + part + "'");
+            }
+            int phase = Integer.parseInt(pair[0].trim());
+            double weight = Double.parseDouble(pair[1].trim());
+            if (phase < 1 || phase > 5 || weight < 0) {
+                throw new IllegalArgumentException("phaseProfile: bad phase/weight in '" + part + "'");
+            }
+            result.put(phase, weight);
+        }
+        return Map.copyOf(result);
+    }
+
+    /** The candidate index the profile picks for this menu, or -1 when no legal phase has weight. */
+    private static int profilePhase(Decision decision) {
+        List<Double> weights = new ArrayList<>(decision.candidates().size());
+        double total = 0.0;
+        for (Candidate candidate : decision.candidates()) {
+            double weight = PHASE_PROFILE.getOrDefault(candidate.id(), 0.0);
+            weights.add(weight);
+            total += weight;
+        }
+        if (total <= 0.0) {
+            return -1;
+        }
+        return weightedIndex(weights, ScopedRandom.nextDouble() * total);
+    }
+
+    /** Package-private and pure so the weighting is pinned by a test rather than only by a 2 000-game probe. */
+    static int weightedIndex(List<Double> weights, double roll) {
+        double remaining = roll;
+        for (int index = 0; index < weights.size(); index++) {
+            double weight = weights.get(index);
+            if (weight <= 0.0) {
+                continue;
+            }
+            remaining -= weight;
+            if (remaining < 0.0) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     /** {@code TYPE:probability,...} - see {@link #EXPLORE}. Unknown types and bad numbers are a hard error. */
