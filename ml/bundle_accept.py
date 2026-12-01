@@ -71,6 +71,9 @@ def cell(policy_a, policy_b, value, out, games, concurrency, phase, mulligan):
     if os.path.exists(out):
         # A crashed re-run must not report the PREVIOUS run's number (critic 01/12, section 5 item 2).
         os.remove(out)
+    # A number without its command is a memory (METHOD 20).
+    with open(out + ".command.txt", "w", encoding="utf-8") as sidecar:
+        sidecar.write(" ".join(command) + "\n")
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     for line in result.stdout.splitlines():
         if "RESULT" in line or "CRASH" in line:

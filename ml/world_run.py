@@ -60,6 +60,8 @@ def guard(policy, value, champion_phase, out, games, label="guard"):
                "--phase-search", "--value-model", value, "--phase-value-model", champion_phase,
                "--out", path]
     print(f"[WORLD] {label}: playing {games} games without any flag", flush=True)
+    with open(path + ".command.txt", "w", encoding="utf-8") as sidecar:
+        sidecar.write(" ".join(command) + "\n")  # a number without its command is a memory (METHOD 20)
     subprocess.run(command, cwd=ROOT)
     if not os.path.exists(path):
         return None

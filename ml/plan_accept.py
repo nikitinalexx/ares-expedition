@@ -13,6 +13,7 @@ reading is the best code played from BOTH seats at --final-games per direction (
 mirror), with the champion always on its own code 0.
 """
 import argparse
+import io
 import json
 import os
 import subprocess
@@ -59,6 +60,11 @@ def cell(policy_a, value_a, code_a, policy_b, value_b, code_b, games, concurrenc
     ]
     if os.path.exists(out):
         os.remove(out)  # a crashed re-run must not report the previous number (critic 01/12, section 5 item 2)
+    # A number without its command is a memory (METHOD 20). The sidecar also records WHOSE critics judged it,
+    # which is the question a bundle cell must be able to answer afterwards (critic 01/12, B-9).
+    io_h = open(out + ".command.txt", "w", encoding="utf-8")
+    io_h.write(" ".join(command) + "\n")
+    io_h.close()
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     for line in result.stdout.splitlines():
         if "RESULT" in line or "CRASH" in line:
