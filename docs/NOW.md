@@ -7,11 +7,20 @@ Updated 01/12, 15:10. Older day-notes are in `docs/archive/`.
 **Can a plan be learned and is it stronger?** A plan is a phase distribution. Testing it means training a player IN a
 world that plays it (L418), not nudging the current player. The loop and its rules are in `DESIGN.md` §3.
 
-## Running
+## Running (01/12, night)
 
-- **Lap 1 of the plan world** (`w1`): 4 arms x 5 000 games = **20 000**, profile
-  `5:0.35, 1:0.25, 2:0.20, 4:0.10, 3:0.10` at rate 1.0, then trio + phase critic + mulligan + policy (`--prev` champion).
-  The profile keeps **every** phase (3 at 10 %) because a world without a phase cannot teach a critic to price it (L421).
+| lap | who writes the corpus | profile rate | state |
+|---|---|---|---|
+| 1 | the champion | 1.0 | **done**: trio + phase reach parity on common rows, the mulligan broken by the cap-8 corpus (L422); the one-link isolate is a null (L423) |
+| 2 | `w1_ce` (the lap-1 player) | 0.5 | running: 20 000 games, rows-per-type 16, `explore BUILD_CARD:0.1` |
+| 3 | `w2_ce` | 0.3 | queued (`ml/world_lap.py`) |
+| 4 | `w3_ce` | 0.1 | queued |
+| 5 | `w4_ce` | 0.0, no exploration | queued: the "runner" - the plan must be carried with no flag at all |
+
+After each lap `ml/make_bundle.py` assembles the player into `D:/ares/bundles/2026-12-01_<tag>`, so the next corpus is
+written by the player rather than by the champion (the loop in `DESIGN.md` section 3). A lap ends at the guard; the brick
+gate (`ml/comparable.py --common-pack fresh20k`) decides whether the player is comparable at all, and only then is there a
+cell.
 
 ## The queue after lap 1
 
