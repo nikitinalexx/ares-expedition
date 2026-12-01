@@ -212,3 +212,22 @@ worse - the corpus version is the remaining form of the question, and it matters
 **Pre-declared rule:** swapped lower bound > 50 % -> the phase profile is a real lever and becomes a candidate; <= 50 % ->
 this profile is not better for our player at 20 000 games, and the plan axis is closed at the profile level too (the plan
 rotation's code screen is the other half of that question and runs first).
+
+### Verdict 10:05 — the plan axis is CLOSED, and the build-phase plan is its worst family (L417)
+
+The rotation's first three arms (15 000 games) read per plan code, both seats one model with independently drawn codes:
+
+| codes | what they nudge | win rate |
+|---|---|---|
+| **0** | nothing (the champion's own plan) | **59.7 % [57.4, 61.8]** |
+| 1-7 | prefer income / non-green / press blue | 51.0-57.8 % |
+| 8-15 | all carry "prefer the build phases" | **40.5-50.5 %** |
+
+The games-weighted mean is 50.1 %, as it must be. The build-phase codes shift the mix to ~29/23/27/9/12 (phase 1 up,
+phase 5 down) and lose 10-19 points. So: **no plan profile in our space beats the one the champion already plays**, and
+the family closest to NETWORK's 1/2/5 is the worst one - consistent with the phase fork (phase 2 worst, 4 best) and with
+rows 84/105 (the rule version was neutral against NETWORK).
+
+Consequences taken now: the plan trio/policy training is SKIPPED (its corpus is a mixture the screen says is weaker); the
+1/2/5 corpus is cut to 10 000 games (the direction is predicted, it confirms the sign in the learning form); the freed
+hours go to the multi-iteration policy chain that L414 left open (the champion is a five-link chain, we tested one link).
