@@ -15,6 +15,10 @@ import os
 import subprocess
 import sys
 
+HERE0 = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE0)
+from world_run import corpus_mix, distance  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PROFILE = "5:0.35,1:0.25,2:0.2,4:0.1,3:0.1"
@@ -40,6 +44,11 @@ def main():
     parser.add_argument("--rows-per-type", type=int, default=16)
     parser.add_argument("--explore", default="BUILD_CARD:0.1")
     parser.add_argument("--guard-games", type=int, default=100)
+    parser.add_argument("--min-phase-share", type=float, default=0.05,
+                        help="a phase below this share in the CORPUS stops the loop: the next lap could not "
+                             "learn it (action-coverage decay, AGENTS.md)")
+    parser.add_argument("--max-final-drift", type=float, default=0.30,
+                        help="at rate 0 the player must sit within this L1 of its world, or the plan is not carried")
     parser.add_argument("--out-root", default="C:/ares/tmp/plan_exp")
     parser.add_argument("--value-root", default="C:/ares/runs/value")
     parser.add_argument("--policy-root", default="C:/ares/runs/policy")
@@ -77,8 +86,28 @@ def main():
     report = os.path.join(args.out_root, f"{args.tag}_guard.json")
     if os.path.exists(report):
         blob = json.load(open(report, encoding="utf-8"))
+        phases = {str(key).split()[0]: value for key, value in (blob.get("phases") or {}).items()}
+        phases = {key: float(value) for key, value in phases.items() if key.isdigit()}
         print(f"[LAP] lap {args.lap}: phase mix {blob.get('phases')}, builds/game {blob.get('builds_per_game')}",
               flush=True)
+
+        # THE SANITY GATE (owner, 01/12): a degenerated world makes the next lap meaningless, so stop before spending it.
+        # Two independent questions are asked, because the generic profile check cannot see either:
+        #   (a) does the CORPUS still contain every phase? A narrowed corpus can never teach the phases it dropped
+        #       (AGENTS.md: self-training decays silently); (b) does the player still reproduce the world?
+        merged = os.path.join("C:/ares/pack", f"{args.tag}_merged")
+        if os.path.isdir(merged):
+            world = corpus_mix(merged)
+            low = {phase: share for phase, share in world.items() if share < args.min_phase_share}
+            drift = distance(phases, world)
+            print(f"[LAP] corpus mix {world}", flush=True)
+            print(f"[LAP] drift L1(player, world) {drift:.3f}", flush=True)
+            if low:
+                raise SystemExit(f"[LAP] STOP: the corpus has collapsed on {low} (floor {args.min_phase_share}). A next "
+                                 f"lap trained on it cannot learn those phases - fix the profile/rate first.")
+            if args.rate <= 0.0 and drift > args.max_final_drift:
+                raise SystemExit(f"[LAP] STOP: the final lap (rate 0) drifts {drift:.3f} from its world (bar "
+                                 f"{args.max_final_drift}): the plan is not carried without the flag.")
     print(f"[LAP] lap {args.lap} done: bundle {bundle}; next lap uses it as --bundle", flush=True)
     return 0
 
