@@ -442,3 +442,21 @@ The verdict is one of: **CLOSED** (the measurement is valid and the effect is ab
 instrument or the pipeline is suspect, fix it first), **REPEAT** (a different design is required). A silent "we move on"
 is not a verdict. The ledger may not say "closed" before it. A positive result that changes the plan is still governed
 by METHOD 27; this law covers the negative, the retirement and the "dead" claim.
+
+## 29. A correction carries its own uncertainty; prefer the design that cancels the bias (01/12)
+
+Two cells the same day taught the same lesson from both sides. On 30/11 a **borrowed** seat bias flipped three verdicts,
+so the rule became "measure the mirror for the exact pair". On 01/12 the measured mirror was 500 games: its point
+estimate was -3.1 points with a standard error of 2.2, and subtracting it turned 49.7 % [47.5, 51.9] into
+"52.8 % [50.6, 55.0] ACCEPT". The correction's own error (4.9 points, once propagated) was larger than the effect.
+
+So:
+1. **Subtracting an estimate adds its variance.** A corrected interval is `estimate - correction +- 1.96 * sqrt(se_est^2
+   + se_corr^2)`, never `estimate - correction` with the estimate's interval. If the correction is noisier than the
+   effect, the cell cannot see the effect and must say so.
+2. **Prefer the design that cancels the bias to the one that estimates it.** The A/B swap (the candidate plays both
+   seats, the two readings are averaged) removes the seat effect by construction, costs the same games as a duel plus a
+   mirror of comparable size, and halves the interval. The measured mirror survives only as a diagnostic.
+3. **The same arithmetic is imported, never copied.** `bundle_accept.swapped` is used by `bundle_accept.py` and by
+   `night_loop.py`; a second copy is how the defect returns (a test asserts the identity).
+
