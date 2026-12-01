@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import bundle_accept  # noqa: E402
+import comparable  # noqa: E402
 import plan_accept  # noqa: E402
 
 CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
@@ -79,6 +80,11 @@ def main():
     parser.add_argument("--pack", required=True, help="the merged world pack, to read what the world looks like")
     parser.add_argument("--games", type=int, default=2500, help="per direction of the swap")
     parser.add_argument("--guard-games", type=int, default=100)
+    parser.add_argument("--mulligan", default="", help="the candidate mulligan critic; the champion has its own")
+    parser.add_argument("--laps", type=int, default=1, help="how many --prev links the candidate policy has")
+    parser.add_argument("--ignore-bricks", action="store_true",
+                        help="plumbing only: run the cells even when the brick gate fails, and do not read the number "
+                             "as a claim about the plan")
     parser.add_argument("--no-champion-guard", action="store_true",
                         help="skip measuring the champion on the same protocol and fall back to row 373; a borrowed null "
                              "is the defect the critic named, so this is for a plumbing-only run")
@@ -98,6 +104,14 @@ def main():
                          "plan with the CHAMPION's critic, which is the incoherence this experiment exists to remove "
                          "(critic 01/12, section 5 item 4). Pass --allow-champion-phase for a plumbing-only run.")
     world = corpus_mix(args.pack)
+    # THE BRICK GATE (owner, 01/12): prose did not stop a cell on a half-built player, so the gate is a non-zero exit.
+    rows, failures = comparable.check(args.policy, args.value, args.phase, args.mulligan, args.laps, None,
+                                      args.champion)
+    for name, value, bar, ok in rows:
+        print(f"[BRICKS] {name:12s} {value:>22s} {bar:>10s}  {'yes' if ok else 'NO'}", flush=True)
+    if failures and not args.ignore_bricks:
+        raise SystemExit("NOT COMPARABLE - no cell may be run (ml/comparable.py):\n  - " + "\n  - ".join(failures))
+
     report = guard(args.policy, args.value, args.phase or os.path.join(args.champion, "phase"), args.out, args.guard_games)
     if report is None:
         raise SystemExit("the guard produced no report")
@@ -119,6 +133,12 @@ def main():
     print(f"[WORLD] distance to the world {to_world:.3f} vs to the champion {to_champion:.3f} -> "
           f"{'KEEPS the plan' if keeps else 'STILL THE PHASE-3 PLAYER'}", flush=True)
     print(f"[WORLD] builds/game {report.get('builds_per_game')}, cards built {report.get('cards')}", flush=True)
+
+    # The guard's own bar: the player must be CLOSE to its world (L1 <= 0.30), not merely closer than to the champion.
+    if to_world > comparable.MAX_GUARD_L1 and not args.ignore_bricks:
+        raise SystemExit(f"NOT COMPARABLE - the player is a hybrid: L1 {to_world:.3f} to its own world, the bar is "
+                         f"{comparable.MAX_GUARD_L1}. The plan is only partly learned, so a cell would measure the hybrid "
+                         f"(L421). Iterate the world instead (docs/WORLD_PIPELINE.md).")
 
     forward = plan_accept.cell(args.policy, args.value, 0, champion_policy, champion_values, 0,
                                args.games, args.concurrency, os.path.join(args.out, "forward.json"), args.champion,

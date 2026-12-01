@@ -1,0 +1,160 @@
+"""The gate the day needed at 14:10: a candidate may not be compared with the champion until its BRICKS are its own
+and at the champion's level.
+
+Why this file exists (owner, 01/12: "как вышло, что утром мы запустили именно такой анализ... а в итоге ты повторяешь эту
+ошибку ровно спустя пол дня?"). The plan WAS written - docs/WORLD_PIPELINE.md says "iterate", docs/BRICKS.md lists the
+bricks - but both are PROSE. Nothing in the pipeline refused to run a 5 000-game cell on a player whose value reads
+R2 0.38 against the champion's 0.66, whose mulligan is the champion's own, and which has one link against five. Prose
+does not stop a command; a non-zero exit does.
+
+    py -3 ml/comparable.py --policy DIR --value DIR1,DIR2,DIR3 --phase DIR --mulligan DIR --laps 3 --guard-l1 0.664
+
+Exit 0 = the bricks are comparable; exit 1 = the list of failing bricks, and no cell may be run.
+"""
+import argparse
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
+
+# The champion's own numbers, read from its bundle on 01/12 (D:/ares/bundles/2026-11-27_five_it1/models).
+CHAMPION_BRICKS = {
+    "value": {"r2": 0.6557, "auc": 0.9297, "dropped": 268, "games": 20000},
+    "phase": {"auc": 0.913, "dropped": 268, "games": 18000},
+    "mulligan": {"auc": 0.9132, "dropped": 0, "games": 10000},
+}
+# Tolerances: a brick is "at the champion's level" when it is not more than this far below on the SAME measure. They are
+# declared here, in one place, so a cell cannot quietly use a looser bar.
+TOLERANCE_R2 = 0.05
+TOLERANCE_AUC = 0.05
+VOLUME_SHARE = 0.9          # at least 90 % of the champion's corpus volume per brick
+MIN_LAPS = 3                # the champion is a five-link chain; one link is not a runner
+MAX_GUARD_L1 = 0.30         # the player's phase mix must be CLOSE to its world, not merely closer than the champion's
+
+
+def metrics(directory, kind):
+    path = os.path.join(directory, "train_metrics.json")
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as handle:
+        blob = json.load(handle)
+    if kind == "value":
+        return {"r2": blob.get("val_r2"), "auc": blob.get("auc"), "dropped": blob.get("dropped_columns"),
+                "games": blob.get("games"), "target": blob.get("target")}
+    return {"auc": blob.get("auc"), "dropped": blob.get("dropped_columns"), "games": blob.get("games"),
+            "target": blob.get("target")}
+
+
+def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION):
+    """The list of failures. Empty means the candidate is comparable; anything else forbids the cell."""
+    failures = []
+    rows = []
+
+    value_dirs = [part.strip() for part in values.split(",") if part.strip()]
+    if len(value_dirs) != 3:
+        failures.append(f"value: the champion deploys a TRIO, the candidate has {len(value_dirs)} member(s)")
+    for index, directory in enumerate(value_dirs, start=1):
+        found = metrics(directory, "value")
+        if found is None:
+            failures.append(f"value[{index}]: no train_metrics.json in {directory}")
+            continue
+        bar = CHAMPION_BRICKS["value"]["r2"] - TOLERANCE_R2
+        ok_r2 = found["r2"] is not None and found["r2"] >= bar
+        ok_mask = found["dropped"] == CHAMPION_BRICKS["value"]["dropped"]
+        ok_games = (found["games"] or 0) >= CHAMPION_BRICKS["value"]["games"] * VOLUME_SHARE
+        rows.append(("value[%d]" % index, f"R2 {found['r2']}", f">= {bar:.4f}", ok_r2))
+        rows.append(("value[%d]" % index, f"masked {found['dropped']}", str(CHAMPION_BRICKS["value"]["dropped"]), ok_mask))
+        rows.append(("value[%d]" % index, f"games {found['games']}",
+                     f">= {int(CHAMPION_BRICKS['value']['games'] * VOLUME_SHARE)}", ok_games))
+        if not ok_r2:
+            failures.append(f"value[{index}]: R2 {found['r2']} is below {bar:.4f} (the champion reads "
+                            f"{CHAMPION_BRICKS['value']['r2']})")
+        if not ok_mask:
+            failures.append(f"value[{index}]: {found['dropped']} dropped columns, the champion drops "
+                            f"{CHAMPION_BRICKS['value']['dropped']} (the hand mask)")
+        if not ok_games:
+            failures.append(f"value[{index}]: {found['games']} games, the champion's brick used "
+                            f"{CHAMPION_BRICKS['value']['games']}")
+
+    found = metrics(phase, "phase") if phase else None
+    if found is None:
+        failures.append(f"phase: no train_metrics.json in {phase or '(none)'} - the champion has its own phase critic")
+    else:
+        bar = CHAMPION_BRICKS["phase"]["auc"] - TOLERANCE_AUC
+        ok = found["auc"] is not None and found["auc"] >= bar
+        ok_mask = found["dropped"] == CHAMPION_BRICKS["phase"]["dropped"]
+        rows.append(("phase", f"AUC {found['auc']}", f">= {bar:.4f}", ok))
+        rows.append(("phase", f"masked {found['dropped']}", str(CHAMPION_BRICKS["phase"]["dropped"]), ok_mask))
+        if not ok:
+            failures.append(f"phase: AUC {found['auc']} is below {bar:.4f} (the champion reads "
+                            f"{CHAMPION_BRICKS['phase']['auc']})")
+        if not ok_mask:
+            failures.append(f"phase: {found['dropped']} dropped columns, the champion drops "
+                            f"{CHAMPION_BRICKS['phase']['dropped']}")
+
+    found = metrics(mulligan, "mulligan") if mulligan else None
+    if found is None:
+        failures.append("mulligan: the candidate has no mulligan critic - the champion's is NOT a candidate brick")
+    else:
+        bar = CHAMPION_BRICKS["mulligan"]["auc"] - TOLERANCE_AUC
+        ok = found["auc"] is not None and found["auc"] >= bar
+        ok_mask = found["dropped"] == CHAMPION_BRICKS["mulligan"]["dropped"]
+        rows.append(("mulligan", f"AUC {found['auc']}", f">= {bar:.4f}", ok))
+        rows.append(("mulligan", f"masked {found['dropped']}", str(CHAMPION_BRICKS["mulligan"]["dropped"]), ok_mask))
+        if not ok:
+            failures.append(f"mulligan: AUC {found['auc']} is below {bar:.4f}")
+        if not ok_mask:
+            failures.append(f"mulligan: {found['dropped']} dropped columns, the champion's mulligan drops "
+                            f"{CHAMPION_BRICKS['mulligan']['dropped']}")
+
+    if not policy or not os.path.isdir(policy):
+        failures.append(f"policy: {policy or '(none)'} is not a directory")
+    else:
+        heads = [name for name in os.listdir(policy) if os.path.isdir(os.path.join(policy, name))]
+        rows.append(("policy", f"{len(heads)} heads", ">= 14", len(heads) >= 14))
+        if len(heads) < 14:
+            failures.append(f"policy: {len(heads)} heads, the champion has 14")
+
+    ok_laps = laps >= MIN_LAPS
+    rows.append(("chain", f"{laps} lap(s)", f">= {MIN_LAPS}", ok_laps))
+    if not ok_laps:
+        failures.append(f"chain: {laps} lap(s); the champion is a five-link chain and this gate requires at least "
+                        f"{MIN_LAPS} - one lap is a swimmer told to run")
+
+    if guard_l1 is not None:
+        ok_guard = guard_l1 <= MAX_GUARD_L1
+        rows.append(("guard", f"L1 {guard_l1:.3f}", f"<= {MAX_GUARD_L1}", ok_guard))
+        if not ok_guard:
+            failures.append(f"guard: L1 {guard_l1:.3f} to its own world, the bar is {MAX_GUARD_L1} - the player is "
+                            f"closer to the world than to the champion but not CLOSE, i.e. a hybrid")
+    return rows, failures
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--policy", required=True)
+    parser.add_argument("--value", required=True, help="comma-separated trio")
+    parser.add_argument("--phase", default="")
+    parser.add_argument("--mulligan", default="")
+    parser.add_argument("--laps", type=int, default=1)
+    parser.add_argument("--guard-l1", type=float, default=None)
+    parser.add_argument("--champion", default=CHAMPION)
+    args = parser.parse_args()
+
+    rows, failures = check(args.policy, args.value, args.phase, args.mulligan, args.laps, args.guard_l1, args.champion)
+    print(f"{'brick':12s} {'candidate':>22s} {'bar':>10s}  ok")
+    for name, value, bar, ok in rows:
+        print(f"{name:12s} {value:>22s} {bar:>10s}  {'yes' if ok else 'NO'}")
+    if failures:
+        print("\nNOT COMPARABLE - no cell may be run:")
+        for failure in failures:
+            print("  - " + failure)
+        return 1
+    print("\nCOMPARABLE: every brick is the candidate's own and at the champion's level.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
