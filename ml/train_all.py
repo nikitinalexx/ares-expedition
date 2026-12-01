@@ -11,11 +11,11 @@ Layout written to MODEL_DIR (Java loads it with -Dares.agent.models=MODEL_DIR):
 Shared trunk (default): one mean/std and W_obs for every type; each type keeps its own candidate head.
 Data: ONE sequential buffered read of every chunk file builds the in-RAM train AND validation pool together (at most
 --rows-per-game rows of a game per type); every batch is then drawn at random from the whole pool, so it mixes thousands
-of games (hypothesis H-D1 in docs/EXPERIMENTS.md: the rows of one game in a row are memorised; --feed sequential is the
+of games (hypothesis H-D1 in docs/archive/EXPERIMENTS.md: the rows of one game in a row are memorised; --feed sequential is the
 ablation that tests it). The read uses a single `file.read()` per chunk (ares_data.read_decisions), not `np.memmap`: for a
 once-through sequential scan — which this is — a plain buffered read lets the OS do normal read-ahead, while `np.memmap`
 services the same scan as a stream of small page faults; on a spinning disk the difference is the gap between a few
-seconds and several minutes (see docs/EXPERIMENTS.md, "I/O"). Building train and val in the same pass (not two separate
+seconds and several minutes (see docs/archive/EXPERIMENTS.md, "I/O"). Building train and val in the same pass (not two separate
 passes) also halves the bytes read.
 Independent mode: each type is a full separate network (same as repeated train_phase.py).
 """
@@ -231,7 +231,7 @@ def train_shared(args, type_files):
                  "train_rows_by_type": {d: s[0] for d, s in sizes.items()}}
     print(json.dumps(pool_info), flush=True)
 
-    # Advantage weighting (night 8's lesson, docs/EXPERIMENTS.md): a binary outcome applied to the single chosen
+    # Advantage weighting (night 8's lesson, docs/archive/EXPERIMENTS.md): a binary outcome applied to the single chosen
     # candidate is the same label for every decision of a game, so training on games the agent loses mostly teaches
     # "this game was lost" -- which is a statement about the state, not about the move, and it blurs an already good
     # candidate ranking. V(s) is fitted on a held-out quarter of the *same* games (no extra data, no leakage) and every

@@ -1,6 +1,6 @@
 """The brick gate must refuse a half-built candidate, and name the brick.
 
-Why: on 01/12 the agent wrote the plan (docs/WORLD_PIPELINE.md: "iterate"; docs/BRICKS.md: the brick list) and then, half a
+Why: on 01/12 the agent wrote the plan (docs/archive/WORLD_PIPELINE.md: "iterate"; docs/archive/BRICKS.md: the brick list) and then, half a
 day later, was one command away from comparing a one-lap candidate with a value R2 of 0.38 against a five-link champion
 reading 0.66. The lesson was prose and prose does not stop a command. This test pins the gate: a comparable set passes, and
 each missing or weak brick is named.

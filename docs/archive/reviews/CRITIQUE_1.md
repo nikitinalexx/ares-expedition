@@ -5,8 +5,8 @@ the owner should weigh**: the author of LETTER_1 is an assistant from the same m
 but not in its training. Where my argument rests on my own reasoning rather than on a file or a published result, I say so. A second
 review from a model of a different family would be a real control.*
 
-*What I read in full: `docs/PLAN.md`, `docs/LEDGER.md`, `docs/METHOD.md`, `docs/GAME_RULES.md`, `docs/reviews/README.md`, and these
-sections of `docs/RESULTS.md`: header, bootstrap and night loops (lines 1-320), phasePlayout (1194-1252), specialist B / the forced plan /
+*What I read in full: `docs/archive/PLAN.md`, `docs/LEDGER.md`, `docs/METHOD.md`, `docs/GAME_RULES.md`, `docs/reviews/README.md`, and these
+sections of `docs/archive/RESULTS.md`: header, bootstrap and night loops (lines 1-320), phasePlayout (1194-1252), specialist B / the forced plan /
 "a corpus inherits..." (1396-1540), V blind / plan probe (1638-1760), and everything from 1864 to the end. In the code I checked two facts:
 `services/agent/AgentDecisionService.pickPhase` (how a nudged pick is recorded) and `PlanCodes` / `ObservationBuilder` (whether the plan
 code enters the observation).*
@@ -137,7 +137,7 @@ Under those conditions the specialists' own critics *are* the gate's values. A s
 the reason in (a).
 
 The owner's NETWORK_V2 precedent is not evidence of strength. I found no measured win rate for it against SMART in the files I read. It is no
-longer offered (RESULTS ~834), and `docs/HANDOFF.md:13` names it as a player to beat. "Produced dynamic switching" is qualitative.
+longer offered (RESULTS ~834), and `docs/archive/HANDOFF.md:13` names it as a player to beat. "Produced dynamic switching" is qualitative.
 
 Evidence: LEDGER 17 (the random corpus's price); PLAN "The target question"; RESULTS ~834.
 

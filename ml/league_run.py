@@ -1,4 +1,4 @@
-"""Run league cells (docs/LEAGUE.md) and fit Bradley-Terry.
+"""Run league cells (docs/archive/LEAGUE.md) and fit Bradley-Terry.
 
 Two axes, one runner:
   * `--axis value`  - same policy (the champion bundle), two VALUE models (the card line's axis). The seat is AGENT with

@@ -5,13 +5,13 @@
 #
 # Why this exists: with the candidate widths changed, no policy bundle from before the change can be loaded, so the agent
 # has to grow from its own games again. Each iteration is the same five steps, and the whole loop is minutes now that the
-# corpora are packed (docs/PIPELINE_IO.md):
+# corpora are packed (docs/archive/PIPELINE_IO.md):
 #
 #   1. self-play with the CURRENT policy and critic, search on BUILD_CARD/DRAFT_CARDS (the search decides build-vs-pass,
 #      the policy ranks inside the menu - measured: the policy alone stops on 91.5% of cards and builds 0.0 per game);
 #   2. one sequential pass into an observation-only pack (ml/pack_dataset.py --candidates) and its bit-exact check;
 #   3. the critic on that corpus with the hand identity block masked - it costs the critic 0.002 loss on two corpora
-#      (docs/RESULTS.md), and the export gate proves the deployed model ignores the block;
+#      (docs/archive/RESULTS.md), and the export gate proves the deployed model ignores the block;
 #   4. the policy by cross-entropy on the search's own choices: expert iteration, self-play with our own critic, no
 #      benchmark model anywhere;
 #   5. the acceptance instruments BEFORE any win rate: the argmax-fires-no-stop diagnostic, check_player.py (cards per

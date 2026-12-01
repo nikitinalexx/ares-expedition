@@ -2,7 +2,7 @@
 and at the champion's level.
 
 Why this file exists (owner, 01/12: "как вышло, что утром мы запустили именно такой анализ... а в итоге ты повторяешь эту
-ошибку ровно спустя пол дня?"). The plan WAS written - docs/WORLD_PIPELINE.md says "iterate", docs/BRICKS.md lists the
+ошибку ровно спустя пол дня?"). The plan WAS written - docs/archive/WORLD_PIPELINE.md says "iterate", docs/archive/BRICKS.md lists the
 bricks - but both are PROSE. Nothing in the pipeline refused to run a 5 000-game cell on a player whose value reads
 R2 0.38 against the champion's 0.66, whose mulligan is the champion's own, and which has one link against five. Prose
 does not stop a command; a non-zero exit does.

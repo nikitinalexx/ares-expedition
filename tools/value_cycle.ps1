@@ -9,7 +9,12 @@ param(
 )
 # One loop iteration: pack the corpus, merge with replay, train the critic, and measure the OLD and the NEW critic on
 # the SAME code at the same anchor. The verdict is the difference between the two lines, never one number alone.
-$ErrorActionPreference = "Stop"
+# Python prints benign warnings (tensor conversion) on stderr; Stop made those abort the run. Failures are caught by
+# the exit code checks below instead.
+$ErrorActionPreference = "Continue"
+function Assert-Ok([string]$what) {
+    if ($LASTEXITCODE -ne 0) { throw "[cycle] $what failed with exit $LASTEXITCODE" }
+}
 $pack = "C:/ares/pack/$Tag"
 $merged = "C:/ares/pack/${Tag}_replay"
 $model = "C:/ares/runs/value/v_$Tag"

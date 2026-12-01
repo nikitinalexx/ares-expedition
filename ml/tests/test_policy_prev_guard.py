@@ -1,6 +1,6 @@
 """A `--prev` that warm-starts nothing must fail, not train from scratch with the parent's name in the metrics.
 
-Why: the critic of 01/12 (docs/CRITIC_3011.md, section 5 item 1) found that `train_policy_ce.py` - the trainer that made
+Why: the critic of 01/12 (docs/archive/CRITIC_3011.md, section 5 item 1) found that `train_policy_ce.py` - the trainer that made
 the champion and every policy cell of the day - returns False from `warm_start` in silence while `metrics["prev"]` still
 records the parent. That is L410's defect in the trainer the day's results came from, unguarded until now.
 

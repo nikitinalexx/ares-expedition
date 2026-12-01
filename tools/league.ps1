@@ -1,4 +1,4 @@
-# League v0 - a value-variant ring (the first step of docs/LEAGUE.md)
+# League v0 - a value-variant ring (the first step of docs/archive/LEAGUE.md)
 #
 # What it can do TODAY: the compare runner seats two AGENT players with different VALUE models
 # (`-Dares.agent.valueModel` vs `-Dares.agent.valueModel2`, AGENT vs AGENT_V2). The policy, phase and mulligan models

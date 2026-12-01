@@ -1,7 +1,7 @@
 # METHOD — the errors we paid for, and the rules that prevent them
 
 This file exists because of one specific mistake, made repeatedly over weeks, that made a whole ledger of results say the opposite of
-what it measured. Read it before designing an experiment. Every rule below is tied to a measurement in `docs/RESULTS.md`.
+what it measured. Read it before designing an experiment. Every rule below is tied to a measurement in `docs/archive/RESULTS.md`.
 
 ## 1. The error, named precisely
 
@@ -55,7 +55,7 @@ ESTIMATOR on the same trained player, so each is a clean statement about that pl
 ## 5. Background facts these rules rest on (all measured)
 
 - **The fixed point.** `V` estimates the futures of the current policy; the search ranks by `V`; the corpus contains only its states. So
-  resolution, depth, volume and capacity amplify the same value (`RESULTS.md`, many rows); they do not change plans.
+  resolution, depth, volume and capacity amplify the same value (`docs/archive/RESULTS.md`, many rows); they do not change plans.
 - **The value is policy-conditional.** My 200 MC -> +2.92 logits, the opponent's -> -2.20; the same +1 income is priced 6.5 / 9.0 / 12.1
   MC by three different corpora against the rules' ~15. There is no strategy-independent position value in this game, and no analytic
   valuation can replace one (microbe chains cannot be priced; the owner's steel example).

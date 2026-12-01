@@ -84,6 +84,14 @@ def main():
                             "differences": [{"a": int(k[0]), "b": int(k[1]), "count": v} for k, v in top]}
         print(f"{decision:22s} {len(rows):>6} {agree * 100:6.2f}%  "
               + ", ".join(f"{k[0]}/{k[1]}:{v}" for k, v in top))
+        if decision == "PICK_PHASE":
+            # The prior's own phase preference, before any search: the plan lives here if it lives anywhere, and a
+            # distribution shift is visible at 5 715 rows without a single game (the guard then confirms it in play).
+            for label, values in (("a", a), ("b", b)):
+                ids_seen, counts = np.unique(values, return_counts=True)
+                mix = {int(i): round(float(c) / len(values), 3) for i, c in zip(ids_seen, counts)}
+                report[decision][f"prior_mix_{label}"] = mix
+                print(f"  prior mix ({label}): {mix}")
     if args.out:
         json.dump(report, open(args.out, "w", encoding="utf-8"), indent=1)
     print("\nreading: agreement ~1.0 means the cell measures sharpness, not a new policy; below ~0.9 the choices differ")

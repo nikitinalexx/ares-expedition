@@ -1,4 +1,4 @@
-# One league step, end to end, with the pre-registered instruments of docs/LEAGUE.md.
+# One league step, end to end, with the pre-registered instruments of docs/archive/LEAGUE.md.
 #
 # Order (each piece exists for a reason that a night taught us):
 #   1. pack the step's corpus and keep it          - corpora are evidence (owner 25/11)

@@ -1,4 +1,4 @@
-"""Trainer of the PICK_PHASE model for the night pipeline (follows the trainer contract of docs/NIGHTLY.md).
+"""Trainer of the PICK_PHASE model for the night pipeline (follows the trainer contract of docs/archive/NIGHTLY.md).
 
     python ml/train_phase.py --data DIR1,DIR2 --out MODEL_DIR [--decision PICK_PHASE] [--prev PREVIOUS_MODEL_DIR] [--epochs 3] [--hidden 256,128]
 
@@ -10,7 +10,7 @@ row is a training example. Every chunk file is read ONCE, sequentially, with a s
 further disk access. This is deliberate: on a hard disk, `np.memmap`-based re-reading (the previous design, and still how
 `train_all.py`'s multi-type pools used to work before the same fix) services a sequential scan as many small page faults
 instead of one buffered read with normal OS read-ahead, and re-reading per epoch (as this file used to) turns one disk
-pass into `epochs` of them. See docs/EXPERIMENTS.md, "I/O", for the numbers that motivated this.
+pass into `epochs` of them. See docs/archive/EXPERIMENTS.md, "I/O", for the numbers that motivated this.
 
 Safety:
   * the validation split is by GAME (a hash of the game id), never by row: rows of one game must not be on both sides;

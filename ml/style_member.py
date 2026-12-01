@@ -1,7 +1,7 @@
 """E1: does the rotation's corpus carry strength, with the ENSEMBLE COMPOSITION held fixed?
 
 The whole-trio swap of `style_recheck.py` has a composition term the cell's interval does not contain: three fresh seeds
-against the deployed three. The critic (docs/CRITIC_3011.md, E1) prescribes the paired design - swap ONE member into the
+against the deployed three. The critic (docs/archive/CRITIC_3011.md, E1) prescribes the paired design - swap ONE member into the
 deployed trio, keep the other two, and play both ways:
 
     A = <member>, value_2, value_3      B = value_1, value_2, value_3

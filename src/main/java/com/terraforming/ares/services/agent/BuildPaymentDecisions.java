@@ -33,7 +33,7 @@ import java.util.Map;
  * Helion may split the remaining price between MC and heat; every split is a separate candidate, so the menu grows with the
  * player's heat stock. A measured 48 was not enough: a heat-rich player hit 67 options and 140 of 20 000 games died on the
  * guard (2026-11-16). The cap is therefore the old generous one; the raw corpus pays for it in padding, the pack does not
- * (it stores the real candidates only, docs/PIPELINE_IO.md).
+ * (it stores the real candidates only, docs/archive/PIPELINE_IO.md).
  */
 @Service
 @RequiredArgsConstructor

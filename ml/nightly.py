@@ -7,7 +7,7 @@
     python ml/nightly.py stop   --name n1                                  # graceful stop (Ctrl+C in the console does the same)
     python ml/nightly.py pack   --name n1                                  # (re)build the folder to hand over; done automatically on stop/end
 
-Design (see docs/NIGHTLY.md):
+Design (see docs/archive/NIGHTLY.md):
   * The unit of work is a stage of an iteration: selfplay (Java process, finished CHUNK files), train, eval. A stage that has a
     ".done" marker is never repeated; a half finished selfplay stage continues after the chunks that exist.
   * Several experiments ("theories") share the night: short probes, then the worse ones are dropped (successive halving).
@@ -1099,7 +1099,7 @@ class Pipeline:
         removed = self.prune_old_data(protect_exp, protect_it)
         while self.short_of_space():
             # WHY, specifically: a named volume below its reserve, or our own data budget — never just "300 GB" with
-            # no indication that 300 GB is OUR cap, not how much free space triggered this (see docs/NIGHTLY.md).
+            # no indication that 300 GB is OUR cap, not how much free space triggered this (see docs/archive/NIGHTLY.md).
             violations = self.storage.violations()
             reason = "; ".join(violations) if violations else f"data budget {self.storage.budget_gb} GB exceeded ({self.storage.data_gb():.1f} GB used)"
             exps = self.state.get("experiments") or {}
@@ -1574,7 +1574,7 @@ def journal_entry(run_dir, state, cfg):
 
 
 def data_quality_lines(journal, cfg):
-    """Point 1 of the basics (docs/EXPERIMENTS.md): what the best model of every experiment was trained on.
+    """Point 1 of the basics (docs/archive/EXPERIMENTS.md): what the best model of every experiment was trained on.
     Only facts and plain defects are flagged here; how many games are "enough" is a hypothesis that the per-iteration table tests."""
     lines = ["## Data quality (training pool of the best model)", "",
              "| experiment | matchups | train games | val games | rows/game (cap) | label win share | pool GB | warnings |",
@@ -1686,7 +1686,7 @@ def pack(run_dir, handoff_root=None, update_journal=True):
             loss += f" ({tr['constant_val_loss']:.4f}{', WORSE than constant' if tr['best_val_loss'] >= tr['constant_val_loss'] else ''})"
         lines.append(f"| {r['name']} | {r['hypothesis'] or '**no hypothesis written**'} | {' '.join(r['train_args']) or '-'} | "
                      f"{r['best_score']} | {loss} |")
-    lines += ["", "Conclusions go to `docs/EXPERIMENTS.md` (what was ruled out, what to try next); the raw record is `journal.json`.", ""]
+    lines += ["", "Conclusions go to `docs/archive/EXPERIMENTS.md` (what was ruled out, what to try next); the raw record is `journal.json`.", ""]
     lines += data_quality_lines(journal, cfg)
     if journal["benchmark"]:
         lines += ["## Benchmark (slow opponents, best model only)", ""]
@@ -1946,7 +1946,7 @@ def preflight(cfg, run_dir, data_root, temp_root, smoke=True):
                 check.add(f"start model of '{e['name']}'", False, str(ex))
     missing = [e["name"] for e in cfg["experiments"] if not str(e.get("hypothesis", "")).strip()]
     check.add("every experiment states its hypothesis", not missing,
-              f"no hypothesis: {missing} (a night must confirm or rule out something, see docs/EXPERIMENTS.md)" if missing
+              f"no hypothesis: {missing} (a night must confirm or rule out something, see docs/archive/EXPERIMENTS.md)" if missing
               else f"{len(cfg['experiments'])} experiments", fatal=False)
 
     # A new rule predicate the encoder does not carry is a silent blind spot of the observation (that is how

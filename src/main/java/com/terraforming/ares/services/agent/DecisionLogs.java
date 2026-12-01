@@ -106,7 +106,7 @@ public class DecisionLogs {
 
     /**
      * The decisions of one game share one label and are often near-duplicates; whether more than a few dozen per type add
-     * information is hypothesis H-D3 (docs/EXPERIMENTS.md). Rows above the cap are not even encoded, which saves disk and CPU.
+     * information is hypothesis H-D3 (docs/archive/EXPERIMENTS.md). Rows above the cap are not even encoded, which saves disk and CPU.
      */
     public void setMaxRowsPerGameType(int max) {
         this.maxRowsPerGameType = Math.max(0, max);

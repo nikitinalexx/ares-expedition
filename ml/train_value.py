@@ -1,6 +1,6 @@
 """Value model V(s): how likely is the decision maker to win from this observation?
 
-Why a separate model (docs/SEARCH.md, docs/EXPERIMENTS.md): night 8 trained the *policy* on games against SMART for
+Why a separate model (docs/archive/SEARCH.md, docs/archive/EXPERIMENTS.md): night 8 trained the *policy* on games against SMART for
 8.7 h and every one of its 62 iterations came out weaker than the parent (86.7% -> ~78% vs RANDOM, 23.8% -> ~18% vs
 SMART) while the value loss kept improving. The loss is informative about the *state*, but a binary outcome applied to
 the single chosen candidate of ~500 decisions per game cannot give the candidate ranking a direction -- it only blurs

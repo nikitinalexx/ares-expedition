@@ -1,14 +1,22 @@
-# Play the champion in the browser (the owner's request, 30/11).
+# Play TODAY's player in the browser (owner, 30/11: "not the week-old champion").
 #
-# The UI's "Test (learned + search)" option is the old "Ares" radio: it sends AGENT_V2 to the backend, which is the allowed
-# difficulty that plays through the SECOND model set. So the properties below point the second set at the bundle - change
-# `$Bundle` to meet another one.
+# Today's work changed the VALUE, not the policy: the policy/phase/mulligan are still `five_it1`'s (no policy training ran
+# today), and the value is today's best trio by the league. The defaults below are exactly that pair:
+#   * policy/phase/mulligan: D:/ares/bundles/2026-11-27_five_it1/models
+#   * value:                 today's 50 000-game self-generated trio (fresh50k_s1..3), which played
+#                            51.6 % [46.7, 56.5] against the old trio - parity, not a gain.
+#
+# Other values from today, if you want to meet a different one:
+#   * style-rotated trio:  C:/ares/runs/value/uni_s1,C:/ares/runs/value/uni_s2,C:/ares/runs/value/uni_s3
+#   * income-style trio:   C:/ares/runs/value/inc_s1,C:/ares/runs/value/inc_s2,C:/ares/runs/value/inc_s3
+#   * the old champion:    2026-11-27_five_it1 (for comparison)
 #
 #   powershell -ExecutionPolicy Bypass -File tools/play_web.ps1
-#
-# The frontend is separate: `cd frontend && ng serve`, then http://localhost:4200.
 param(
-    [string]$Bundle = "D:/ares/bundles/2026-11-27_five_it1/models",
+    [string]$Policy = "D:/ares/bundles/2026-11-27_five_it1/models/policy",
+    [string]$Phase = "D:/ares/bundles/2026-11-27_five_it1/models/phase",
+    [string]$Mulligan = "D:/ares/bundles/2026-11-27_five_it1/models/mulligan",
+    [string]$Value = "C:/ares/runs/value/fresh50k_s1,C:/ares/runs/value/fresh50k_s2,C:/ares/runs/value/fresh50k_s3",
     [string]$Profile = "local"
 )
 
@@ -18,15 +26,14 @@ Push-Location $root
 try {
     $jvm = @(
         "-Xmx12g",
-        # AGENT_V2 (the "Test" option): the second model set.
-        "-Dares.agent.models2=$Bundle/policy",
-        "-Dares.agent.valueModel2=$Bundle/value_1,$Bundle/value_2,$Bundle/value_3",
-        # The first set too, so an AGENT opponent (the normal computer) also works in the same server.
-        "-Dares.agent.models=$Bundle/policy",
-        "-Dares.agent.valueModel=$Bundle/value_1,$Bundle/value_2,$Bundle/value_3",
-        "-Dares.agent.valueModel.phase=$Bundle/phase",
-        "-Dares.agent.valueModel.mulligan=$Bundle/mulligan",
-        # The search: the same flags the bundle's play.ps1 uses (the line bundle's own tree flags are NOT used here).
+        # The "Test" option in the UI is AGENT_V2, which plays the SECOND model set.
+        "-Dares.agent.models2=$Policy",
+        "-Dares.agent.valueModel2=$Value",
+        # The first set too, so a normal computer works in the same server.
+        "-Dares.agent.models=$Policy",
+        "-Dares.agent.valueModel=$Value",
+        "-Dares.agent.valueModel.phase=$Phase",
+        "-Dares.agent.valueModel.mulligan=$Mulligan",
         "-Dares.agent.search=oneply",
         "-Dares.agent.search.symmetric=true",
         "-Dares.agent.search.pairs=true",
@@ -38,9 +45,9 @@ try {
         "-Dares.agent.search.determinizeSamples=1",
         "-Dares.agent.search.types=BUILD_CARD,DRAFT_CARDS,PICK_PHASE,STANDARD_ACTION,PERFORM_BLUE_ACTION,DISCARD_CARDS,SELL_CARDS,SELL_CARDS_LAST_ROUND,BUILD_PAYMENT,PICK_CORPORATION,BLUE_INPUT,BUILD_INPUT,MULLIGAN"
     )
-    "Bundle: $Bundle"
+    "Policy:  $Policy"
+    "Value:   $Value"
     "Profile: $Profile   (frontend: cd frontend; ng serve)"
-    # The value list contains commas: spring-boot.run.jvmArguments takes one string, so join with spaces.
     & mvn spring-boot:run -s .mvn/settings.xml "-Dspring-boot.run.profiles=$Profile" "-Dspring-boot.run.jvmArguments=$($jvm -join ' ')"
 } finally {
     Pop-Location

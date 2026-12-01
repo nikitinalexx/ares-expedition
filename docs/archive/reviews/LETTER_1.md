@@ -27,12 +27,12 @@ self-generated games. The goal is to beat two existing bots: SMART (currently 73
 
 Read in this order (this is the intended reading order for any new agent):
 
-1. `docs/PLAN.md` - the current plan, ~2 pages. **This is what you are reviewing.**
+1. `docs/archive/PLAN.md` - the current plan, ~2 pages. **This is what you are reviewing.**
 2. `docs/LEDGER.md` - 39 experiments in one table: what was run, the result, the conclusion, and the **status** of that conclusion
    (STANDS / CORRECTED / OPEN / no result). Read this before proposing anything: a large part of our history is closed *with numbers*.
 3. `docs/METHOD.md` - the rules we extracted from our own mistakes (the most important: an experiment that changes behaviour without changing the
    data says nothing about the thing being tested).
-4. `docs/RESULTS.md` - the detailed record (dates, raw numbers, caveats). 2 000+ lines; use the ledger's pointers.
+4. `docs/archive/RESULTS.md` - the detailed record (dates, raw numbers, caveats). 2 000+ lines; use the ledger's pointers.
 5. `docs/GAME_RULES.md` - the game's mechanics as the engine implements them, including the phase table.
 6. `docs/archive/` - older plans, **not current** (kept only as history).
 

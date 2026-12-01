@@ -1,6 +1,6 @@
 """Teacher agreement: how often does a policy pick what the SEARCH picked, on a FIXED set of positions?
 
-Pre-registered instrument B of `docs/LEAGUE.md`. Two bundles are compared on the same packed corpus: no games are played,
+Pre-registered instrument B of `docs/archive/LEAGUE.md`. Two bundles are compared on the same packed corpus: no games are played,
 so the noise is fractions of a percent instead of the ±2 points a 2 000-game win rate carries. That is what lets a
 20 000-game update be judged *before* the win rate could possibly see it.
 
@@ -63,7 +63,7 @@ def agree_for_type(pack, decision, manifest, bundle, limit):
         return None
     stats = {"rows": len(ranks), "top1": round(top1 / len(ranks), 4), "mean_rank": round(float(np.mean(ranks)), 3)}
     # The noise of the instrument itself: the two halves of the battery are independent samples of positions, so their
-    # difference estimates how much of a top1 move is just sampling. Used by docs/LEAGUE.md to read a 20k update.
+    # difference estimates how much of a top1 move is just sampling. Used by docs/archive/LEAGUE.md to read a 20k update.
     if all(h.get("n", 0) > 20 for h in halves):
         a = halves[0]["hit"] / halves[0]["n"]
         b = halves[1]["hit"] / halves[1]["n"]

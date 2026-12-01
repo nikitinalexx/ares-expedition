@@ -138,7 +138,7 @@ def main():
     if to_world > comparable.MAX_GUARD_L1 and not args.ignore_bricks:
         raise SystemExit(f"NOT COMPARABLE - the player is a hybrid: L1 {to_world:.3f} to its own world, the bar is "
                          f"{comparable.MAX_GUARD_L1}. The plan is only partly learned, so a cell would measure the hybrid "
-                         f"(L421). Iterate the world instead (docs/WORLD_PIPELINE.md).")
+                         f"(L421). Iterate the world instead (docs/archive/WORLD_PIPELINE.md).")
 
     forward = plan_accept.cell(args.policy, args.value, 0, champion_policy, champion_values, 0,
                                args.games, args.concurrency, os.path.join(args.out, "forward.json"), args.champion,

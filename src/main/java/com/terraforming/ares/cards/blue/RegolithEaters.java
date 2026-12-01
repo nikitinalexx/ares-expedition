@@ -26,7 +26,7 @@ public class RegolithEaters implements BlueCard {
         this.id = id;
         this.cardMetadata = CardMetadata.builder()
                 .name("Regolith Eaters")
-                .actionDescription("Action: Add 1 microbe to this card, or remove 2 microbes from this card to raise oxygen 1 step.")
+                .actionDescription("Action: Add 1 microbe to this card, or remove 2 microbes from this card to raise oxygen.")
                 .description("Add 2 microbes to this card.")
                 .bonuses(List.of(Gain.of(GainType.MICROBE, 2)))
                 .cardAction(CardAction.REGOLITH_EATERS)

@@ -174,7 +174,7 @@ public class OnePlySearch {
     private final Set<DecisionType> treeTypes;
     /** {@code -Dares.agent.search.tree.budget=N}: samples per decision for the flat tree (default 32). */
     private final int treeBudget;
-    /** {@code -Dares.agent.search.tree.turn=true}: the TREE OVER A LINE (docs/TREE_SEARCH.md) instead of the flat allocation. */
+    /** {@code -Dares.agent.search.tree.turn=true}: the TREE OVER A LINE (docs/archive/TREE_SEARCH.md) instead of the flat allocation. */
     private final boolean treeTurn;
     /** {@code -Dares.agent.search.tree.depth=N}: how many of OUR decisions the line spans (default 4). */
     private final int treeTurnDepth;
@@ -932,7 +932,7 @@ public class OnePlySearch {
      * <p>
      * Deliberately first-cut: one level (the menu), the leaf is the existing {@link #score} (afterstate or playout, per the other
      * flags), each sample with its own determinisation seed so the mean is over worlds. Deeper trees need the throughput work
-     * described in docs/TREE_SEARCH.md.
+     * described in docs/archive/TREE_SEARCH.md.
      */
     private int treeChoice(Decision decision, MarsGame game, Player player, int budget) {
         List<Candidate> options = decision.candidates();
@@ -998,7 +998,7 @@ public class OnePlySearch {
     }
 
     /**
-     * A tree over a LINE of our decisions (see docs/TREE_SEARCH.md): every iteration copies the game, determinises the hidden part,
+     * A tree over a LINE of our decisions (see docs/archive/TREE_SEARCH.md): every iteration copies the game, determinises the hidden part,
      * and lets {@link com.terraforming.ares.services.agent.tree.TreeDriver} answer our decisions while the policy answers the
      * opponent's and the dummy's. The leaf value is V, backed up along the line. The returned index is the root's best candidate.
      * <p>

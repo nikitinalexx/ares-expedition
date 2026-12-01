@@ -1,6 +1,6 @@
 """Read a plan-world corpus: what the profile actually produced, and whether that world is playable.
 
-The critic (docs/CRITIC_3011.md, E2) asked for exactly these numbers before any 20 000-game corpus is spent:
+The critic (docs/archive/CRITIC_3011.md, E2) asked for exactly these numbers before any 20 000-game corpus is spent:
 (i) the phase mix the profile produces, (ii) the cards kept -> built conversion and builds/game (the L417 mechanism),
 (iii) whether phase 4 (income) survives at all, and (iv) L1 to the champion's mix, which is the signal the world guard
 would have to resolve.

@@ -211,7 +211,8 @@ def main():
     if binary_corpus:
         # The binary corpus is already a compact float16 array of the record layout: reading it is one sequential pass, so
         # an npz copy would only double the disk (15 GB at 8M rows) and the start time.
-        label, x, ids = read_dataset(args.csv, dtype=np.float16, in_ram=args.in_ram)
+        label, x, ids = read_dataset(args.csv, dtype=np.float16, in_ram=args.in_ram,
+                                     margin=args.target == "margin")
         print(f"read {args.csv} (binary, no cache)", flush=True)
     elif os.path.exists(cache):
         z = np.load(cache)

@@ -1,6 +1,6 @@
 """Review of the observation features: which of them are noise?
 
-    python ml/audit_features.py --data DIR --names DIR/feature_names.json [--out docs/ENCODER_REVIEW.md]
+    python ml/audit_features.py --data DIR --names DIR/feature_names.json [--out docs/archive/ENCODER_REVIEW.md]
 
 Per feature: constant? nearly constant? an exact copy of another feature? outside [0, 1] after the static normalisation? using only a tiny part of
 its range (a static maximum that is far too large)? never active (a dead card slot)? any linear relation to the result of the game?

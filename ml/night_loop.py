@@ -40,7 +40,7 @@ POLICY_ROOT = "D:/ares/runs/policy"
 VALUE_ROOT = "D:/ares/runs/value"
 LEDGER = "D:/ares/tmp/night_ledger.json"
 # The frozen champion the night is judged against. A night used to end in a metric (win rate vs SMART/NETWORK); the ruler
-# is a league of past selves (docs/LEAGUE.md), so the last step is a mirror-corrected cell against this bundle.
+# is a league of past selves (docs/archive/LEAGUE.md), so the last step is a mirror-corrected cell against this bundle.
 CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
 
 SEARCH = ["-Dares.agent.search=oneply", "-Dares.agent.search.symmetric=true",
@@ -670,7 +670,7 @@ def main():
                              "chosen share against best-by-rollout share, i.e. over- and under-use measured by the engine")
     parser.add_argument("--regret-positions", type=int, default=40)
     parser.add_argument("--auto-levers", action="store_true", default=True,
-                        help="on a plateau, climb the lever list (docs/AUDIT.md) instead of only enlarging the corpus")
+                        help="on a plateau, climb the lever list (docs/archive/AUDIT.md) instead of only enlarging the corpus")
     parser.add_argument("--value-scale", choices=("mean", "max", "max99"), default="max99",
                         help="how the critic scales the observation (ml/train_value.py --scale). Recorded in every ledger "
                              "row, because changing it mid-run silently confounds the comparison")
@@ -1059,7 +1059,7 @@ def main():
                 f"declines in the data (the other types keep their rates)")
             base_explore["BUILD_CARD"] = max(base_explore.get("BUILD_CARD", 0.0), 0.30)
         if flat >= args.patience:
-            # A plateau is not an answer. Climb the lever list one step at a time (docs/AUDIT.md), and say which step was
+            # A plateau is not an answer. Climb the lever list one step at a time (docs/archive/AUDIT.md), and say which step was
             # taken, so the night produces either a better player or a precise negative result.
             step = choose_lever(ledger[-1], ladder)
             if step is None:

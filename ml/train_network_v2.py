@@ -29,7 +29,7 @@ MAGIC = b"ND2BIN01"
 RECORD = np.dtype([("game", "<i4"), ("label", "<f2"), ("x", "<f2", (TABLE + HAND,))])
 
 
-def read_binary(path, limit=0, dtype=np.float32, in_ram=False):
+def read_binary(path, limit=0, dtype=np.float32, in_ram=False, margin=False):
     """Read `netdata.bin`. By default it is a MEMMAP (a 40 000-game corpus is 30 GB, never copied); with `in_ram=True` the
     rows are read in chunks into one preallocated float16 array, so the peak is the corpus itself and not twice it.
 
@@ -63,22 +63,29 @@ def read_binary(path, limit=0, dtype=np.float32, in_ram=False):
                 labels[start:start + take] = buffer["label"]
                 ids[start:start + take] = buffer["game"]
                 features[start:start + take] = buffer["x"]
-        if labels.size and (labels.min() < 0.0 or labels.max() > 1.0):
+        if not margin and labels.size and (labels.min() < 0.0 or labels.max() > 1.0):
             raise ValueError(f"{path}: labels outside [0,1] ({labels.min()}..{labels.max()})")
+        if margin and labels.size and (labels.min() < -10.0 or labels.max() > 10.0):
+            raise ValueError(f"{path}: margin labels outside [-10,10] ({labels.min()}..{labels.max()})")
         return labels, features, ids
     records = np.memmap(path, dtype=RECORD, mode="r", offset=len(MAGIC) + 2, shape=(count,))
     labels = records["label"].astype(dtype)
-    if labels.size and (labels.min() < 0.0 or labels.max() > 1.0):
+    if not margin and labels.size and (labels.min() < 0.0 or labels.max() > 1.0):
         raise ValueError(f"{path}: labels outside [0,1] ({labels.min()}..{labels.max()}) - the file layout is wrong")
+    if margin and labels.size and (labels.min() < -10.0 or labels.max() > 10.0):
+        raise ValueError(f"{path}: margin labels outside [-10,10] ({labels.min()}..{labels.max()})")
     return labels, records["x"], records["game"].astype(np.int64)
 
 
-def read_dataset(path, limit=0, dtype=np.float32, in_ram=False):
-    """CSV or binary by content, so a mixed directory of old and new corpora still trains."""
+def read_dataset(path, limit=0, dtype=np.float32, in_ram=False, margin=False):
+    """CSV or binary by content, so a mixed directory of old and new corpora still trains.
+
+    `margin` accepts the owner's margin/20 labels (-Dares.netdata.label=margin, ledger 123) instead of the 0/1 outcome.
+    """
     with open(path, "rb") as f:
         head = f.read(len(MAGIC))
     if head == MAGIC:
-        return read_binary(path, limit=limit, dtype=dtype, in_ram=in_ram)
+        return read_binary(path, limit=limit, dtype=dtype, in_ram=in_ram, margin=margin)
     return read_csv(path, limit=limit, dtype=dtype)
 
 

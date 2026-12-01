@@ -1,6 +1,6 @@
 """The behavioural census of a deployed bundle: what does the player actually do?
 
-One command, before any tuning (docs/AUDIT.md). It plays games with the EXACT deployment configuration against SMART, packs
+One command, before any tuning (docs/archive/AUDIT.md). It plays games with the EXACT deployment configuration against SMART, packs
 the recorded rows, and prints the scorecard, the phase mix and the action census of every decision type. The point is to
 look at the player, not at the metrics I chose last time: the phase 5 share once fell 20% -> 2.2% and no instrument in the
 loop would have shown it.
@@ -84,7 +84,7 @@ def main():
             print(f"  the scorecard did not produce a readable report ({score_path})")
 
         print("\n=== 5. hold on: the flags above are the tuning backlog")
-        print("  docs/AUDIT.md: fix a flag or record why it is benign in ml/gap_allowlist.json before tuning anything.")
+        print("  docs/archive/AUDIT.md: fix a flag or record why it is benign in ml/gap_allowlist.json before tuning anything.")
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

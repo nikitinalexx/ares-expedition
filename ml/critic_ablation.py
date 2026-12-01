@@ -1,7 +1,7 @@
 """Which blocks of the observation does the critic actually use? One paired ablation per block.
 
 The owner's permission (2026-11-16): "change the critic as you see fit, based on this". The measured starting point is that
-the 268 hand identity bits cost the critic 0.002 loss on playable hands (docs/RESULTS.md). The same question can be asked of
+the 268 hand identity bits cost the critic 0.002 loss on playable hands (docs/archive/RESULTS.md). The same question can be asked of
 every sparse identity block - the opponent table (178), the new blue table (166), milestones (58), the context switches - and
 the pack makes each arm a ~40 s experiment instead of a 40 min one.
 

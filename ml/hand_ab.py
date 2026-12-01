@@ -9,7 +9,7 @@ show up where the hand is playable.
 FALSIFIER, written before the run. If the hand identity carries information about future material, then on the rows where
 at least one hand card is affordable (`hand:affordable_cards/10 >= 0.1`) the critic WITH the identity bits must have a
 lower mean squared error on the held-out games than the critic WITHOUT them, by more than the run-to-run band of the same
-recipe (about +/- 0.001 in loss, +/- 0.001 in AUC, docs/RESULTS.md). The comparison is paired: the same rows, the same
+recipe (about +/- 0.001 in loss, +/- 0.001 in AUC, docs/archive/RESULTS.md). The comparison is paired: the same rows, the same
 seed, the same validation split; the error bar is a game-level bootstrap of the per-row squared-error difference, because
 rows of one game are not independent.
 

@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * A plan is a DISTRIBUTION over phases, and the generator must be able to say one.
  * <p>
- * Why: the critic of 01/12 (docs/CRITIC_3011.md, section 3.1) showed that `preferPhase=5,1,2` is a priority list - at rate
+ * Why: the critic of 01/12 (docs/archive/CRITIC_3011.md, section 3.1) showed that `preferPhase=5,1,2` is a priority list - at rate
  * 1 it cycles 5-&gt;1-&gt;2, never touches phase 4 (income) and starves the economy, so the corpus is not the plan the owner
  * described. `phaseProfile=5:0.4,1:0.25,2:0.2,4:0.15` is the distribution form. The pick is pure and testable; a weighted
  * nudge that silently returns -1 would be the defect class of L410/L412/L416 all over again.

@@ -3,6 +3,15 @@
 Statuses: **FIXED** (with test), **OPEN**, **BENIGN** (fragile but harmless now).
 Reproduce: `mvn test`; more games: `-Dinvariants.games=200`.
 
+## Python test suite (ml/tests) - 7 red, all stale fixtures (01/12)
+
+`py -3 -m unittest discover -s ml/tests` gives 298 tests, 7 errors: 6 in `test_corpus_audit` and 1 in `test_pipeline.PhaseMix`.
+Cause: the synthetic fixture writes an **8-column** observation (`test_pipeline.OBS = 8`) while `phase_mix.mix_from_pack` reads
+its phase columns **by name** (index 994 of the real encoder), so it indexes past the fixture's width. Not caused by any
+change of 01/12; the fix is to widen the fixture to the encoder's width and write the one-hot into the named columns (or to
+make `phase_mix` fall back to the last five columns for a pack narrower than the names).
+
+
 ## FIXED
 
 ### 1. Biased shuffle (`ShuffleService.shuffle`)
