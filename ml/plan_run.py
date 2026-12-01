@@ -36,7 +36,11 @@ def run(command, log_path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--pack-root", default="C:/ares/pack")
-    parser.add_argument("--packs", default="plan0,plan1,plan2,plan3")
+    parser.add_argument("--packs", default="",
+                        help="comma-separated pack names; default = the tag's arms (e.g. --tag w0 --arms 2 -> w00,w01), "
+                             "which is how plan_gen names them - writing the names by hand is how a chain ends in "
+                             "'missing pack'")
+    parser.add_argument("--arms", type=int, default=2, help="arms to expect when --packs is empty")
     parser.add_argument("--out-root", default="C:/ares/tmp/plan_exp")
     parser.add_argument("--value-root", default="C:/ares/runs/value")
     parser.add_argument("--policy-root", default="C:/ares/runs/policy")
@@ -48,7 +52,8 @@ def main():
                              "phase-profile corpus too (--tag phase)")
     args = parser.parse_args()
 
-    packs = [os.path.join(args.pack_root, name) for name in args.packs.split(",") if name.strip()]
+    packs = [os.path.join(args.pack_root, name) for name in args.packs.split(",") if name.strip()] if args.packs \
+        else [os.path.join(args.pack_root, f"{args.tag}{index}") for index in range(args.arms)]
     for pack in packs:
         if not os.path.isdir(pack):
             raise SystemExit(f"missing pack {pack}")
