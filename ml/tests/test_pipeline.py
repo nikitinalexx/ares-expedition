@@ -33,16 +33,20 @@ OBS = 8
 FEATURES = 3
 
 
-def write_chunk(path, decision, ids_by_row, chosen_by_row, obs_seed=1):
-    """One synthetic chunk: the ids each row was offered and the index it chose."""
+def write_chunk(path, decision, ids_by_row, chosen_by_row, obs_seed=1, obs_size=OBS, phase_columns=None):
+    """One synthetic chunk: the ids each row was offered and the index it chose.
+
+    `phase_columns` writes the phase one-hot into the encoder's named columns: `phase_mix` reads them BY NAME, so a pack
+    narrower than the encoder (the old OBS=8 fixture) is unreadable to it - the fixture must carry the real width.
+    """
     candidate_count = max(len(row) for row in ids_by_row)
-    schema = {"type": decision, "obsSize": OBS, "maxCandidates": candidate_count,
+    schema = {"type": decision, "obsSize": obs_size, "maxCandidates": candidate_count,
               "candidateFeatures": FEATURES, "obsDtype": "f2", "candDtype": "f2", "hash": "synthetic",
               "observationLayout": "synthetic"}
     dtype = ares_data.record_dtype(schema, 4)
     rows = np.zeros(len(ids_by_row), dtype=dtype)
     rng = np.random.default_rng(obs_seed)
-    rows["obs"] = rng.random((len(ids_by_row), OBS)).astype(np.float16)
+    rows["obs"] = rng.random((len(ids_by_row), obs_size)).astype(np.float16)
     for i, (ids, chosen) in enumerate(zip(ids_by_row, chosen_by_row)):
         rows["count"][i] = len(ids)
         rows["ids"][i, :len(ids)] = ids
@@ -50,6 +54,13 @@ def write_chunk(path, decision, ids_by_row, chosen_by_row, obs_seed=1):
         rows["game"][i] = i
         rows["outcome"][i] = 1.0
         rows["margin"][i] = 4.0
+        if "round" in rows.dtype.names:
+            rows["round"][i] = 2      # phase_mix ignores the first round: no pick is revealed before it
+        if "keep" in rows.dtype.names:
+            rows["keep"][i] = 1
+        if phase_columns:
+            rows["obs"][i, :] = 0.0
+            rows["obs"][i, phase_columns[chosen]] = 1.0
     header = json.dumps(schema).encode()
     with open(path, "wb") as f:
         f.write(b"ARES" + struct.pack("<HI", 4, len(header)) + header + rows.tobytes())
@@ -65,15 +76,23 @@ class PhaseMix(unittest.TestCase):
     def test_ids_are_read_from_the_data_not_assumed_to_start_at_zero(self):
         # The bug this pins: the first version looped over range(5) while the ids are 1..5, so phase 5 was never counted
         # and every column was shifted by one - it reported 0% on phase 5 when the truth was 20%.
+        names_path = "D:/ares/tmp/names_now.json"
+        if not os.path.exists(names_path):
+            self.skipTest("no encoder names file: phase_mix reads its columns by name")
+        names = json.load(open(names_path, encoding="utf-8"))
+        mine, _ = phase_mix.columns(names)
         rows, chosen = [], []
         for phase in (1, 2, 3, 4, 5):
             for _ in range(20):
                 rows.append([1, 2, 3, 4, 5])
                 chosen.append(phase - 1)
         with temp_dir() as tmp:
-            root = corpus(Path(tmp) / "raw", "PICK_PHASE", rows, chosen)
+            root = Path(tmp) / "raw"
+            root.mkdir(parents=True)
+            write_chunk(root / "PICK_PHASE.000001.ares", "PICK_PHASE", rows, chosen,
+                        obs_size=len(names), phase_columns=mine)
             pack_dataset.pack(str(root), str(Path(tmp) / "pack"), candidates=True, verbose=False)
-            mix = phase_mix.mix_from_pack(str(Path(tmp) / "pack"))
+            mix = phase_mix.mix_from_pack(str(Path(tmp) / "pack"), names_path=names_path)
         values, counts = np.unique(mix, return_counts=True)
         self.assertEqual([1, 2, 3, 4, 5], values.tolist())
         self.assertEqual([20, 20, 20, 20, 20], counts.tolist())
