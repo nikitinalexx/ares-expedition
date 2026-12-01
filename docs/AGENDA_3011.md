@@ -201,9 +201,13 @@ player's behaviour:
 **Prior, so the reading is informed (rows 84, 105, 158):** the RULE version of this idea was already tested twice and did not
 transfer - 
 oEmptyPhase3 was neutral on the champion against NETWORK (41.0 vs 40.51 baseline, 1 000 games) and the
-owner's two phase rules turned +4.5/+8.0 in self-play into +0.8/+1.7 against NETWORK, all intervals overlapping. And row
-158 reached parity with NETWORK (50.9 % [48.7, 53.1]) with a completely different mix (8.6/31.2/40.2/5.9/14.2), i.e. two
-different profiles can be equally strong. So the corpus version is a fair last test of the axis, not a likely win.
+owner's two phase rules turned +4.5/+8.0 in self-play into +0.8/+1.7 against NETWORK, all intervals overlapping. And the
+parity that row 158 seemed to show (50.9 %) is SUPERSEDED: the frozen 25/11 bundle measures 47.05 % [44.9, 49.2] at 2 000
+games (row 189, still peeking at oceans) and the later five_it1 48.8 % [47.3, 50.4] at 4 000 (row 201) - the best honest
+player is ~48-49 %, a coin flip, and NOBODY has reached parity. Our honest mix is 13.5/27.0/22.3/11.9/25.4 (row 373)
+against NETWORK's 1/2/5: a different plan, and we are the weaker player, so a different plan is neither proven better nor
+worse - the corpus version is the remaining form of the question, and it matters more than it looked when the ledger said
+50.9.
 
 **Pre-declared rule:** swapped lower bound > 50 % -> the phase profile is a real lever and becomes a candidate; <= 50 % ->
 this profile is not better for our player at 20 000 games, and the plan axis is closed at the profile level too (the plan
