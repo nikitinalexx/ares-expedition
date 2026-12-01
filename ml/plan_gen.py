@@ -42,6 +42,10 @@ def main():
                         help="a PHASE PROFILE corpus instead of a plan rotation, e.g. '1,2,5': the generator leans to "
                              "those phases at --prefer-phase-rate and the player has to learn the profile")
     parser.add_argument("--prefer-phase-rate", type=float, default=0.35)
+    parser.add_argument("--phase-profile", default="",
+                        help="a DISTRIBUTION over legal phases, e.g. '5:0.4,1:0.25,2:0.2,4:0.15' - the form that can "
+                             "express a plan (prefer-phase is a priority list that cycles and starves the economy)")
+    parser.add_argument("--phase-profile-rate", type=float, default=1.0)
     parser.add_argument("--keep-raw", action="store_true",
                         help="keep the raw chunks after the pack (deleted by default: the pack is the dataset)")
     args = parser.parse_args()
@@ -57,7 +61,11 @@ def main():
                    "--out", out, "--games", str(args.games), "--games-per-chunk", "500",
                    "--matchups", "AGENT:AGENT:1", "--threads", str(args.threads),
                    "--max-rows-per-game-type", "8"]
-        if args.prefer_phase:
+        if args.phase_profile:
+            # A DISTRIBUTION over legal phases: the form that can express a plan (the critic's section 3.1).
+            command += ["--phase-profile", args.phase_profile,
+                        "--phase-profile-rate", str(args.phase_profile_rate)]
+        elif args.prefer_phase:
             # A PHASE PROFILE corpus (e.g. "1,2,5" - the profile NETWORK's play points at): the generator leans to those
             # phases and the player must LEARN the profile, because nothing about it is in the observation.
             command += ["--prefer-phase", args.prefer_phase, "--prefer-phase-rate", str(args.prefer_phase_rate)]
