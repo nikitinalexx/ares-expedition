@@ -59,6 +59,19 @@ def classpath():
     return "target/classes" + os.pathsep + extra
 
 
+def bundle_value(root):
+    """The bundle's critic: the TRIO when it exists (the champion deploys value_1..3 as one ensemble), else value_1.
+
+    Using value_1 alone is not the deployed player - the ensemble is worth 10.28 % against 8.63 % for one member
+    (ensemble_check.py), so a league cell that silently used one member would compare a bundle against a weaker champion.
+    """
+    trio = [os.path.join(root, f"value_{index}") for index in (1, 2, 3)]
+    present = [path for path in trio if os.path.isdir(path)]
+    if len(present) > 1:
+        return ",".join(present)
+    return present[0] if present else os.path.join(root, "value_1")
+
+
 def member_models(axis, name):
     """(models dir for the seat, value dir for its critic)."""
     if axis == "value":
@@ -69,10 +82,10 @@ def member_models(axis, name):
         raise SystemExit(f"unknown bundle member '{name}'")
     root = BUNDLE_MEMBERS[name]
     # the model root is the POLICY folder (its children are the per-decision-type models), not the bundle root
-    return os.path.join(root, "policy"), os.path.join(root, "value_1")
+    return os.path.join(root, "policy"), bundle_value(root)
 
 
-def run_cell(axis, a, b, out, games, concurrency):
+def run_cell(axis, a, b, out, games, concurrency, swap=False):
     path = os.path.join(out, f"{a}-vs-{b}.json")
     if os.path.exists(path):
         print(f"[LEAGUE] skip (done) {a} vs {b}")
@@ -102,6 +115,10 @@ def run_cell(axis, a, b, out, games, concurrency):
         if "Exception" in line or "Error" in line:
             print("  stderr: " + line[:200])
     print(f"[LEAGUE] done in {time.time() - started:.0f} s", flush=True)
+    if swap:
+        # METHOD 29: the seat effect is cancelled by playing the pair both ways, not estimated from a mirror. The two
+        # cells are both written, and league.py fits them together.
+        run_cell(axis, b, a, out, games, concurrency, swap=False)
     return path
 
 
@@ -112,14 +129,22 @@ def main():
     parser.add_argument("--games", type=int, default=400)
     parser.add_argument("--concurrency", type=int, default=10)
     parser.add_argument("--pairs", default="")
+    parser.add_argument("--swap", action="store_true",
+                        help="play every pair BOTH ways (METHOD 29): the seat effect cancels in the fit instead of being "
+                             "estimated from a mirror")
+    parser.add_argument("--members", default="", help="comma-separated extra bundle members: name=path")
     args = parser.parse_args()
 
+    for item in (args.members or "").split(","):
+        if "=" in item:
+            name, path = item.split("=", 1)
+            BUNDLE_MEMBERS[name.strip()] = path.strip()
     os.makedirs(args.out, exist_ok=True)
     pairs = VALUE_PAIRS if args.axis == "value" else [("champion", "line")]
     if args.pairs:
         pairs = [(p.split(":")[0], p.split(":")[1]) for p in args.pairs.split(",")]
     for a, b in pairs:
-        run_cell(args.axis, a, b, args.out, args.games, args.concurrency)
+        run_cell(args.axis, a, b, args.out, args.games, args.concurrency, args.swap)
     subprocess.run([sys.executable, os.path.join(ROOT, "ml", "league.py"), "--dir", args.out], cwd=ROOT)
 
 
