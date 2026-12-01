@@ -429,10 +429,15 @@ def main():
     obs_size = next(iter(pools.values()))["obsSize"]
     models = {}
     parents = {}
+    warm_started = []
+    warm_skipped = []
     for decision, data in pools.items():
         model = Head(obs_size, data["candFeatures"], hidden).to(device)
         if args.prev and warm_start(model, args.prev, decision):
             print(f"  {decision:22s} warm start from the parent")
+            warm_started.append(decision)
+        else:
+            warm_skipped.append(decision)
         models[decision] = model
         if args.objective in ("pg", "pg-uniform", "ppo"):
             parent = Head(obs_size, data["candFeatures"], hidden).to(device)
@@ -442,6 +447,15 @@ def main():
             for parameter in parent.parameters():
                 parameter.requires_grad = False
             parents[decision] = parent
+    if args.prev:
+        # A flag that does nothing must not be accepted in silence (L410/L412/L416): the metrics record `prev` whether or
+        # not a single head was warm-started, so a "fine-tune" could be a from-scratch model with the parent's name on it.
+        print(f"warm start: {len(warm_started)} of {len(pools)} heads from {args.prev}"
+              + (f", NOT from the parent: {sorted(warm_skipped)}" if warm_skipped else ""), flush=True)
+        if not warm_started:
+            raise SystemExit(f"--prev {args.prev} warm-started NOTHING (no matching <type>/model.json, or the candidate "
+                             f"shape differs). Training from scratch while the log says --prev is the defect this check "
+                             f"removes; fix the path or drop the flag.")
 
     anchors = {}
     if args.anchor_weight > 0:

@@ -56,10 +56,14 @@ def cell(policy_a, value_a, code_a, policy_b, value_b, code_b, games, concurrenc
         "--mode", "compare", "--a", "AGENT", "--b", "AGENT_V2",
         "--games", str(games), "--concurrency", str(concurrency), "--out", out,
     ]
+    if os.path.exists(out):
+        os.remove(out)  # a crashed re-run must not report the previous number (critic 01/12, section 5 item 2)
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     for line in result.stdout.splitlines():
         if "RESULT" in line or "CRASH" in line:
             print("  " + line[:200], flush=True)
+    if result.returncode != 0:
+        raise SystemExit(f"the cell exited {result.returncode}: {result.stderr[-400:]}")
     if not os.path.exists(out):
         raise SystemExit(f"the cell produced no result: {result.stderr[-400:]}")
     return json.load(open(out, encoding="utf-8"))

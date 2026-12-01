@@ -68,10 +68,15 @@ def cell(policy_a, policy_b, value, out, games, concurrency, phase, mulligan):
         "--games", str(games), "--concurrency", str(concurrency), "--out", out,
     ]
     print(f"[BUNDLE] {os.path.basename(policy_a)} (A) vs {os.path.basename(policy_b)} (B), {games} games", flush=True)
+    if os.path.exists(out):
+        # A crashed re-run must not report the PREVIOUS run's number (critic 01/12, section 5 item 2).
+        os.remove(out)
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     for line in result.stdout.splitlines():
         if "RESULT" in line or "CRASH" in line:
             print("  " + line[:220], flush=True)
+    if result.returncode != 0:
+        raise SystemExit(f"the cell exited {result.returncode}: {result.stderr[-500:]}")
     if not os.path.exists(out):
         raise SystemExit(f"the cell produced no result: {result.stderr[-500:]}")
     return json.load(open(out, encoding="utf-8"))

@@ -73,14 +73,20 @@ def main():
     parser.add_argument("--games", type=int, default=2500, help="per direction of the swap")
     parser.add_argument("--guard-games", type=int, default=100)
     parser.add_argument("--phase", default="",
-                        help="the candidate's phase critic (trained on the world corpus). Empty = the champion's phase "
-                             "critic for both seats, which is the incoherent configuration this flag exists to remove")
+                        help="the candidate's phase critic (trained on the world corpus). REQUIRED: an empty value would "
+                             "judge the candidate's plan with the champion's phase critic")
+    parser.add_argument("--allow-champion-phase", action="store_true",
+                        help="explicitly accept the champion's phase critic for both seats (only for a plumbing check)")
     parser.add_argument("--concurrency", type=int, default=14)
     parser.add_argument("--champion", default=CHAMPION)
     parser.add_argument("--out", default="C:/ares/tmp/world")
     args = parser.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
+    if not args.phase and not args.allow_champion_phase:
+        raise SystemExit("--phase is required: without the candidate's own phase critic the guard and the cell judge its "
+                         "plan with the CHAMPION's critic, which is the incoherence this experiment exists to remove "
+                         "(critic 01/12, section 5 item 4). Pass --allow-champion-phase for a plumbing-only run.")
     world = corpus_mix(args.pack)
     report = guard(args.policy, args.value, args.phase or os.path.join(args.champion, "phase"), args.out, args.guard_games)
     phases = {str(key).split()[0]: value for key, value in (report.get("phases") or {}).items()}
