@@ -31,7 +31,11 @@ result. Corollaries paid for: never compare a single critic with an ensemble; ne
 
 ## 3. A plan is tested by training a player IN a world (L418)
 
-A plan (e.g. "draft in 5, build in 1 with the upgrade, 2 for blues, income 4") is a phase distribution. Nudging the
+A plan (a hypothesis such as "draft in 5, build in 1 with the upgrade, 2 for blues, income 4") is a phase
+distribution. **The weights below are the AGENT's, not the owner's** (L425): the owner gave a hypothesis and the
+observation that NETWORK plays 1/2/5, never a distribution. Any style test from here treats the weights as an ARM
+against the champion's own corpus as the control, and the UNIFORM profile is a mandatory arm (the null: maybe a
+strong player has 0.2 for every phase). Nudging the
 current player's phase pick measures the current player, not the plan (METHOD 1). The test is a loop:
 
 ```

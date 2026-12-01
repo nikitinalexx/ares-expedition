@@ -346,7 +346,7 @@ public class AgentDecisionService {
             // legal phases. The priority list above (`preferPhase=5,1,2`) can only say "first legal", which at rate 1
             // cycles 5->1->2 and never touches phase 4 - the economy starves and the corpus is not the plan the owner
             // described (critic, 01/12, section 3.1). Generation only: nothing about the profile is in the observation.
-            index = profilePhase(decision);
+            index = profilePhase(decision, game, player);
         }
         if (index < 0 && PlanCodes.rollNudge() && PlanCodes.preferBuildPhases(player)) {
             // Coverage nudge of the generator (bit 8), not a rule of the player: without it no recorded game of the policy
@@ -467,19 +467,56 @@ public class AgentDecisionService {
         return Map.copyOf(result);
     }
 
-    /** The candidate index the profile picks for this menu, or -1 when no legal phase has weight. */
-    private static int profilePhase(Decision decision) {
+    /**
+     * The candidate index the profile picks for this menu, or -1 when no legal phase has weight.
+     * <p>
+     * CONDITIONAL, and that is the whole point (owner, 01/12): a build phase with nothing to build is a wasted turn. The
+     * first version distributed phases unconditionally, so the generator picked phase 2 (blue/red builds) whether or not a
+     * blue or red card was in hand - the games with those phases were wasted turns, their outcomes were bad, the world's
+     * value learned "phase 2 is bad" and the player stopped building red and passive blue cards altogether (1.9 % and
+     * 0.7 % of picks, L424). The existing bit-8 nudge already did it right ("conditional on holding a card the phase could
+     * build"); the profile now does the same.
+     */
+    private int profilePhase(Decision decision, MarsGame game, Player player) {
         List<Double> weights = new ArrayList<>(decision.candidates().size());
+        List<Boolean> viable = new ArrayList<>(decision.candidates().size());
         double total = 0.0;
         for (Candidate candidate : decision.candidates()) {
-            double weight = PHASE_PROFILE.getOrDefault(candidate.id(), 0.0);
+            int phase = candidate.id();
+            boolean useful = switch (phase) {
+                case 1 -> holdsBuildable(player, true);
+                case 2 -> holdsBuildable(player, false);
+                case 3 -> hasActivatableCard(game, player);
+                default -> true;   // income and draft always do something
+            };
+            double weight = useful ? PHASE_PROFILE.getOrDefault(phase, 0.0) : 0.0;
             weights.add(weight);
+            viable.add(useful);
             total += weight;
         }
         if (total <= 0.0) {
             return -1;
         }
         return weightedIndex(weights, ScopedRandom.nextDouble() * total);
+    }
+
+    /**
+     * A green card for phase 1, a blue/red one for phase 2 - the colour test the bit-8 nudge already uses, minus the
+     * ACTIVE blue cards: those are played in phase 3 (activate), not built in phase 2, and counting them there would keep
+     * the wasted-turn problem the conditional profile exists to remove.
+     */
+    private boolean holdsBuildable(Player player, boolean green) {
+        for (Integer id : player.getHand().getCards()) {
+            Card card = cardService.getCard(id);
+            if (card == null || card.isActiveCard()) {
+                continue;
+            }
+            CardColor color = card.getColor();
+            if (green ? color == CardColor.GREEN : (color == CardColor.BLUE || color == CardColor.RED)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Package-private and pure so the weighting is pinned by a test rather than only by a 2 000-game probe. */

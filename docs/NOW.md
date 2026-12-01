@@ -7,20 +7,19 @@ Updated 01/12, 15:10. Older day-notes are in `docs/archive/`.
 **Can a plan be learned and is it stronger?** A plan is a phase distribution. Testing it means training a player IN a
 world that plays it (L418), not nudging the current player. The loop and its rules are in `DESIGN.md` §3.
 
-## Running (01/12, night)
+## Stopped (01/12, night): the multi-lap plan world
 
-| lap | who writes the corpus | profile rate | state |
-|---|---|---|---|
-| 1 | the champion | 1.0 | **done**: trio + phase reach parity on common rows, the mulligan broken by the cap-8 corpus (L422); the one-link isolate is a null (L423) |
-| 2 | `w1_ce` (the lap-1 player) | 0.5 | running: 20 000 games, rows-per-type 16, `explore BUILD_CARD:0.1` |
-| 3 | `w2_ce` | 0.3 | queued (`ml/world_lap.py`) |
-| 4 | `w3_ce` | 0.1 | queued |
-| 5 | `w4_ce` | 0.0, no exploration | queued: the "runner" - the plan must be carried with no flag at all |
+The lap loop is **dropped** (L425). Its phase weights were the agent's own prior, never the owner's, and at 4-5 h per lap it
+was two days for a belief that can fail. What the day established and keeps: a plan cannot be bolted on (L418), a
+corpus that forces phases without work teaches a value that those phases are bad (L424), and the coarse profile check
+cannot see a plan collapse (L424).
 
-After each lap `ml/make_bundle.py` assembles the player into `D:/ares/bundles/2026-12-01_<tag>`, so the next corpus is
-written by the player rather than by the champion (the loop in `DESIGN.md` section 3). A lap ends at the guard; the brick
-gate (`ml/comparable.py --common-pack fresh20k`) decides whether the player is comparable at all, and only then is there a
-cell.
+## Running instead: measurements that do not require inventing a player
+
+| test | what it settles | cost |
+|---|---|---|
+| **E1** `ml/style_member.py --member rot_nocode_s1` | the style closure (L408) with the hand mask AND the plan-code shortcut held fixed - one member swapped into the deployed trio, both ways | ~1.5 h |
+| **the search-budget curve** (0 / 3 / 13 search types, 2 000 games each) | how much of the search's +14.9 over the policy is COMPUTE rather than knowledge - i.e. whether "a policy as strong as the search" is even a coherent target (the owner's question) | ~1.5 h |
 
 ## The queue after lap 1
 
