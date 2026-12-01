@@ -17,6 +17,10 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import value_rows  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
 CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
 
 # The champion's own numbers, read from its bundle on 01/12 (D:/ares/bundles/2026-11-27_five_it1/models).
@@ -47,7 +51,14 @@ def metrics(directory, kind):
             "target": blob.get("target")}
 
 
-def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION):
+def same_rows(candidate_values, common_pack, max_rows=0, champion=CHAMPION):
+    """(champion_mean_r2, [candidate_mean_r2...]) on ONE pack: the only fair quality number (critic 01/12, finding 1)."""
+    champion_report = value_rows.score(common_pack, os.path.join(champion, "value_1"), max_rows=max_rows)
+    candidate = [value_rows.score(common_pack, directory, max_rows=max_rows) for directory in candidate_values]
+    return champion_report["mean_r2"], [report["mean_r2"] for report in candidate]
+
+
+def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0):
     """The list of failures. Empty means the candidate is comparable; anything else forbids the cell."""
     failures = []
     rows = []
@@ -77,6 +88,20 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         if not ok_games:
             failures.append(f"value[{index}]: {found['games']} games, the champion's brick used "
                             f"{CHAMPION_BRICKS['value']['games']}")
+
+    if common_pack:
+        value_dirs = [part.strip() for part in values.split(",") if part.strip()]
+        try:
+            champion_r2, candidate_r2 = same_rows(value_dirs, common_pack, max_rows, champion)
+        except Exception as error:  # noqa: BLE001 - a missing pack or model must fail the gate, not crash it
+            failures.append(f"value: the same-rows check failed on {common_pack}: {error}")
+        else:
+            worst = min(candidate_r2) if candidate_r2 else float("nan")
+            ok = (worst - champion_r2) >= -0.03
+            rows.append(("value(rows)", f"dR2 {worst - champion_r2:+.3f}", ">= -0.030", ok))
+            if not ok:
+                failures.append(f"value: on {common_pack} the worst member reads {worst:.3f} against the champion's "
+                                f"{champion_r2:.3f} - a same-rows gap of {worst - champion_r2:+.3f} is beyond -0.03")
 
     found = metrics(phase, "phase") if phase else None
     if found is None:
@@ -141,9 +166,13 @@ def main():
     parser.add_argument("--laps", type=int, default=1)
     parser.add_argument("--guard-l1", type=float, default=None)
     parser.add_argument("--champion", default=CHAMPION)
+    parser.add_argument("--common-pack", default="", help="score every member on THIS pack; without it the gate "
+                        "falls back to each model's own R2, which is a distribution statement, not quality")
+    parser.add_argument("--max-rows", type=int, default=0)
     args = parser.parse_args()
 
-    rows, failures = check(args.policy, args.value, args.phase, args.mulligan, args.laps, args.guard_l1, args.champion)
+    rows, failures = check(args.policy, args.value, args.phase, args.mulligan, args.laps, args.guard_l1,
+                           args.champion, args.common_pack, args.max_rows)
     print(f"{'brick':12s} {'candidate':>22s} {'bar':>10s}  ok")
     for name, value, bar, ok in rows:
         print(f"{name:12s} {value:>22s} {bar:>10s}  {'yes' if ok else 'NO'}")
