@@ -149,3 +149,18 @@ arms that differ in the plan profile the games are GENERATED with (16 codes, 2 0
 recipe), then the same closure cell. Rule unchanged: mirror-corrected lower bound <= 50 % closes the plan lever at that
 volume. Cost: ~7 h of generation on 6 threads + ~1 h trio/cell. NOT the test: forcing 1/2/5 on the current player (that
 measures an untrained plan, METHOD 1, and is the copying the owner forbade).
+
+### Correction 06:35 — the acceptance rule is now the A/B swap (METHOD 29)
+
+The first CE fine-tune read "52.8 % [50.6, 55.0] ACCEPT" by subtracting a 500-game mirror's point estimate; the mirror's
+own standard error is 2.2 points, and propagating it gives [47.9, 57.7] - no evidence (L412). From now on:
+
+* the candidate plays BOTH seats (forward and backward) and the two readings are averaged, so the seat effect cancels
+  instead of being estimated; the interval is half as wide for the same games;
+* a measured mirror is a diagnostic only, and if one is subtracted its error is propagated (METHOD 29);
+* `bundle_accept.swapped` is the single implementation, imported by `night_loop.py` (a test asserts the identity).
+
+**Running:** the swap cell `ft20k_ce` vs the deployed policy, same value (fresh50k trio), 2 500 games per direction
+(se ~0.7). ACCEPT iff the swapped lower bound > 50 %; ~50 % closes the policy axis for this corpus and recipe.
+**Next:** the plan rotation corpus (4 x 5 000 games, `planNudges` 0.5, 8 threads, ~5 h), then `plan_strength.py`,
+then trio + policy, then `plan_accept.py` (per-seat codes via `planCode2`).
