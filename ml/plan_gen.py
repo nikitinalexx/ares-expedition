@@ -7,10 +7,16 @@ every blue action, prefer the build phases - and the corpus contains games playe
 
 Design (and why it is cheaper than 16 x 2 000 arms): the code is assigned PER SEAT at game creation, so a single 20 000
 game corpus gives every code ~2 500 seat-games of depth - the same depth the arm design would buy, at one corpus. The
-nudge rate is partial (default 0.5): a rate of 1 turns the code into a compulsion (an unconditional "call phase 1"
+nudge rate is partial (default 0.35): a rate of 1 turns the code into a compulsion (an unconditional "call phase 1"
 starves the economy, and imitating it damages the base style - PlanCodes.nudgeRate).
 
-    py -3 ml/plan_gen.py --games 5000 --arms 4 --threads 8 --nudge-rate 0.5
+    py -3 ml/plan_gen.py --games 5000 --arms 4 --threads 8 --nudge-rate 0.35
+
+Why 0.35 and not 0.5 (the figure pre-declared in L411): a nudged corpus is a DELIBERATE WEAKENING of the teacher
+(KNOWLEDGE 3.2: exploration in the corpus measured 43.7, by construction). The plan rotation has two jobs - discover which
+plan profile wins (`ml/plan_strength.py`) and train on it - and 0.35 keeps the games close enough to the champion's own
+play that the second job is not sabotaged, while the first still gets a clear signal. Recorded before a single game of
+the rotation was played.
 """
 import argparse
 import json
@@ -27,7 +33,7 @@ def main():
     parser.add_argument("--games", type=int, default=5000, help="games per arm")
     parser.add_argument("--arms", type=int, default=4, help="arms; the corpus is arms x games")
     parser.add_argument("--threads", type=int, default=8)
-    parser.add_argument("--nudge-rate", type=float, default=0.5)
+    parser.add_argument("--nudge-rate", type=float, default=0.35)
     parser.add_argument("--data-root", default="C:/ares/data")
     parser.add_argument("--pack-root", default="C:/ares/pack")
     parser.add_argument("--tag", default="plan")
