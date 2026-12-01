@@ -1,0 +1,114 @@
+"""The world experiment's two steps: does the player KEEP the plan, and is it stronger?
+
+The plan-world corpus is generated with a coordinated phase profile (draft in 5 -> build in 1 with the upgrade -> 2 for
+blues -> 4 income). The candidate is then played WITHOUT the flag: the plan must live in the learned behaviour, not in a
+switch. So before any cell, the guard asks whether the trained player reproduces the world it was trained in.
+
+The guard is a distance test, not a vibe: the candidate's phase mix must be closer (L1) to the CORPUS's mix than to the
+champion's. If it is not, the player is still the phase-3 player and a cell would measure nothing (the swimmer, L418).
+
+    py -3 ml/world_run.py --policy C:/ares/runs/policy/world_ce \
+        --value C:/ares/runs/value/world_s1,C:/ares/runs/value/world_s2,C:/ares/runs/value/world_s3 \
+        --pack C:/ares/pack/world_merged
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import bundle_accept  # noqa: E402
+import plan_accept  # noqa: E402
+
+CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
+CHAMPION_PHASES = {"1": 0.135, "2": 0.270, "3": 0.223, "4": 0.119, "5": 0.254}  # row 373, deployed flags
+NAMES = "D:/ares/tmp/names_now.json"
+
+
+def corpus_mix(pack):
+    """The phase distribution of the corpus itself: what the world looks like from the inside."""
+    import numpy as np
+    import ares_data
+    manifest = ares_data.open_pack(pack)
+    data = ares_data.open_packed_type(pack, "PICK_PHASE", manifest)
+    chosen = np.asarray(data["chosen"], dtype=np.int64)
+    ids = np.asarray(data["ids"][np.arange(len(chosen))])
+    picked = ids[np.arange(len(chosen)), chosen]
+    values, counts = np.unique(picked, return_counts=True)
+    total = counts.sum()
+    return {str(int(value)): float(count) / total for value, count in zip(values, counts)}
+
+
+def distance(a, b):
+    keys = set(a) | set(b)
+    return sum(abs(a.get(key, 0.0) - b.get(key, 0.0)) for key in keys)
+
+
+def keeps_plan(player_mix, world_mix, champion_mix):
+    """The guard: a player that reproduces the world it was trained in is closer to it than to the champion's mix."""
+    return distance(player_mix, world_mix) < distance(player_mix, champion_mix)
+
+
+def guard(policy, value, champion_phase, out, games):
+    path = os.path.join(out, "guard.json")
+    command = [sys.executable, os.path.join(HERE, "check_player.py"), "--model", policy,
+               "--games", str(games), "--opponent", "SMART", "--no-references", "--search",
+               "--phase-search", "--value-model", value, "--phase-value-model", champion_phase,
+               "--out", path]
+    print("[WORLD] guard: playing " + str(games) + " games without any flag", flush=True)
+    subprocess.run(command, cwd=ROOT)
+    if not os.path.exists(path):
+        raise SystemExit("the guard produced no report")
+    return json.load(open(path, encoding="utf-8"))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--policy", required=True)
+    parser.add_argument("--value", required=True)
+    parser.add_argument("--pack", required=True, help="the merged world pack, to read what the world looks like")
+    parser.add_argument("--games", type=int, default=2500, help="per direction of the swap")
+    parser.add_argument("--guard-games", type=int, default=100)
+    parser.add_argument("--concurrency", type=int, default=14)
+    parser.add_argument("--champion", default=CHAMPION)
+    parser.add_argument("--out", default="C:/ares/tmp/world")
+    args = parser.parse_args()
+
+    os.makedirs(args.out, exist_ok=True)
+    world = corpus_mix(args.pack)
+    report = guard(args.policy, args.value, os.path.join(args.champion, "phase"), args.out, args.guard_games)
+    phases = {str(key).split()[0]: value for key, value in (report.get("phases") or {}).items()}
+    phases = {key: float(value) for key, value in phases.items() if key.isdigit()}
+    to_world, to_champion = distance(phases, world), distance(phases, CHAMPION_PHASES)
+    keeps = keeps_plan(phases, world, CHAMPION_PHASES)
+    print(f"[WORLD] corpus mix {world}", flush=True)
+    print(f"[WORLD] player mix {phases}", flush=True)
+    print(f"[WORLD] distance to the world {to_world:.3f} vs to the champion {to_champion:.3f} -> "
+          f"{'KEEPS the plan' if keeps else 'STILL THE PHASE-3 PLAYER'}", flush=True)
+    print(f"[WORLD] builds/game {report.get('builds_per_game')}, cards built {report.get('cards')}", flush=True)
+
+    champion_policy = os.path.join(args.champion, "policy")
+    champion_values = ",".join(os.path.join(args.champion, f"value_{index}") for index in (1, 2, 3))
+    forward = plan_accept.cell(args.policy, args.value, 0, champion_policy, champion_values, 0,
+                               args.games, args.concurrency, os.path.join(args.out, "forward.json"), args.champion)
+    backward = plan_accept.cell(champion_policy, champion_values, 0, args.policy, args.value, 0,
+                                args.games, args.concurrency, os.path.join(args.out, "backward.json"), args.champion)
+    reading = bundle_accept.swapped(forward, backward)
+    low, high = reading["ci"]
+    verdict = {"world_mix": world, "player_mix": phases, "keeps_plan": keeps,
+               "distance_to_world": to_world, "distance_to_champion": to_champion,
+               "builds_per_game": report.get("builds_per_game"), "cards": report.get("cards"),
+               "forward": forward, "backward": backward, **reading}
+    json.dump(verdict, open(os.path.join(args.out, "world_verdict.json"), "w", encoding="utf-8"), indent=1)
+    print(f"\n[WORLD] swapped {reading['score'] * 100:.1f}% [{low * 100:.1f}, {high * 100:.1f}] over "
+          f"{2 * args.games} games -> {reading['verdict']}", flush=True)
+    if not keeps:
+        print("[WORLD] the plan did not survive training: the cell above measures the phase-3 player again, so treat it "
+              "as a learnability result, not a verdict on the plan (L418)", flush=True)
+
+
+if __name__ == "__main__":
+    main()
