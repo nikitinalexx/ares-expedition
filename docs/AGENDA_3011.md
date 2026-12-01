@@ -183,3 +183,21 @@ this pair, so the 500-game mirror's -3.1 was noise, as the propagation in L412 s
 **Pre-declared:** if no code's screen interval excludes 50 %, the plan axis is closed at this volume; if a code wins the
 screen but the trained bundle does not, the reading is "the plan is real but a nudged corpus is a weaker teacher"
 (L168) - then the next step is a clean corpus with that code fixed, not a fifth arm.
+
+### Pre-declared 07:50 — the 1/2/5 profile corpus (the plan question NETWORK's play raises)
+
+NETWORK wins with a different plan profile (phases 1/2/5, no phase 3) and that is a reason to TEST the plan, not evidence
+that the plan is the cause (L411). The test, METHOD-1 compliant because it changes the TRAINING DATA and not the current
+player's behaviour:
+
+1. corpus: 20 000 games (4 arms x 5 000), the generator leans to phases **1,2,5** at rate **0.35**
+   (`ml/plan_gen.py --prefer-phase 1,2,5 --prefer-phase-rate 0.35`); nothing about the profile is in the observation, so
+   the player must LEARN it;
+2. a guard before any cell: `check_player.py` must show the trained player actually picks 1/2/5 - if the search overrides
+   the learned prior, the experiment would measure nothing and says so;
+3. trio (3 seeds, the champion's recipe) + policy (`train_policy_ce --prev <champion>`, the fine-tuning chain, L415);
+4. the cell: the candidate BUNDLE against the champion bundle, A/B swap, 2 500 games per direction (METHOD 29).
+
+**Pre-declared rule:** swapped lower bound > 50 % -> the phase profile is a real lever and becomes a candidate; <= 50 % ->
+this profile is not better for our player at 20 000 games, and the plan axis is closed at the profile level too (the plan
+rotation's code screen is the other half of that question and runs first).
