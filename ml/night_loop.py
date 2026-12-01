@@ -520,6 +520,23 @@ def measure(policy, critic, games, out_dir, pack, types, phase_critic=""):
             "cards": cards_built, "opponent_cards": opponent_cards}
 
 
+def policy_training_args(pack, out, previous, args):
+    """The policy command of one iteration: fine-tuning the CURRENT policy on the new corpus, not a from-scratch model.
+
+    The deployed champion is a chain: its `ce_metrics.json` records `prev: 1120_clean5000`, i.e. every iteration warm-starts
+    from its predecessor, and HANDOFF ("the ladder is fine-tuning, not from-scratch training") says the same. This loop
+    used to drop `--prev`, so each iteration threw the previous policy away and trained a fresh one on one 20k corpus -
+    which is exactly the recipe that measured 47.0 against a base of 49.9 (L200, "expert iteration does not transfer the
+    search"). `--no-policy-prev` keeps the old behaviour as an ablation, and the flag is in every log.
+    """
+    command = [sys.executable, os.path.join(HERE, "train_policy_ce.py"), "--packed", pack, "--out", out,
+               "--epochs", str(args.epochs_policy), "--entropy", str(args.entropy),
+               "--adv-weight-clip", args.adv_weight_clip]
+    if previous and not getattr(args, "no_policy_prev", False):
+        command += ["--prev", previous]
+    return command
+
+
 def champion_parts(root):
     """The deployed bundle's pieces: policy heads, the value trio, the phase and mulligan critics."""
     policy = os.path.join(root, "policy")
@@ -679,6 +696,10 @@ def main():
                         help="opponents of the training games. 85%% mirror matches taught a player that beats a copy of "
                              "itself: 10.89%% vs SMART but only 53%% vs RANDOM (measured 2026-11-17)")
     parser.add_argument("--seed-policy", default="D:/ares/runs/policy/boot3")
+    parser.add_argument("--no-policy-prev", action="store_true",
+                        help="ablation: train each iteration's policy FROM SCRATCH instead of warm-starting the current "
+                             "one. The deployed champion is a fine-tuning chain (its ce_metrics records prev=...), and the "
+                             "from-scratch recipe is the one that measured 47.0 against a base of 49.9 (L200)")
     parser.add_argument("--seed-critic", default="D:/ares/runs/value/v_boot3_mask")
     parser.add_argument("--champion", default=CHAMPION,
                         help="the frozen bundle the night is judged against (mirror-corrected cell, the league's ruler)")
@@ -938,10 +959,7 @@ def main():
                 log(f"policy replay: merged {len(training_data.split(','))} packs for the policy")
             else:
                 log("policy replay: the merge failed, the policy trains on the newest corpus alone")
-        policy_args = [sys.executable, os.path.join(HERE, "train_policy_ce.py"), "--packed", policy_pack,
-                       "--out", new_policy,
-                       "--epochs", str(args.epochs_policy), "--entropy", str(args.entropy),
-                       "--adv-weight-clip", args.adv_weight_clip]
+        policy_args = policy_training_args(policy_pack, new_policy, policy, args)
         if args.policy_adv and new_critics:
             policy_args += ["--adv-value-model", new_critics[0]]
         code = run(policy_args, os.path.join(out_dir, "policy.log"))
