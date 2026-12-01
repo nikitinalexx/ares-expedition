@@ -43,6 +43,9 @@ def main():
     parser.add_argument("--seeds", type=int, default=3)
     parser.add_argument("--champion", default=CHAMPION)
     parser.add_argument("--skip-train", action="store_true", help="only merge and read the codes")
+    parser.add_argument("--tag", default="plan",
+                        help="name prefix for the merged pack, the trio and the policy, so the same driver serves the "
+                             "phase-profile corpus too (--tag phase)")
     args = parser.parse_args()
 
     packs = [os.path.join(args.pack_root, name) for name in args.packs.split(",") if name.strip()]
@@ -50,14 +53,14 @@ def main():
         if not os.path.isdir(pack):
             raise SystemExit(f"missing pack {pack}")
     os.makedirs(args.out_root, exist_ok=True)
-    merged = os.path.join(args.pack_root, "plan_merged")
+    merged = os.path.join(args.pack_root, args.tag + "_merged")
     if not os.path.exists(os.path.join(merged, "manifest.json")):
         run([sys.executable, os.path.join(HERE, "pack_merge.py"), "--packs", ",".join(packs), "--out", merged],
-            os.path.join(args.out_root, "merge.log"))
+            os.path.join(args.out_root, args.tag + "_merge.log"))
 
-    strength = os.path.join(args.out_root, "plan_strength.json")
+    strength = os.path.join(args.out_root, args.tag + "_strength.json")
     run([sys.executable, os.path.join(HERE, "plan_strength.py"), "--pack", merged, "--out", strength],
-        os.path.join(args.out_root, "plan_strength.log"))
+        os.path.join(args.out_root, args.tag + "_strength.log"))
     table = json.load(open(strength, encoding="utf-8"))
     best = max(table["codes"].items(), key=lambda item: item[1]["rate"])
     print(f"[PLAN-RUN] strongest code {best[0]}: {best[1]['rate'] * 100:.1f}% "
@@ -67,7 +70,7 @@ def main():
 
     joined = ",".join(packs)
     for seed in range(1, args.seeds + 1):
-        out = os.path.join(args.value_root, f"plan_s{seed}")
+        out = os.path.join(args.value_root, f"{args.tag}_s{seed}")
         if os.path.exists(os.path.join(out, "weights.bin")):
             print(f"[PLAN-RUN] trio member {seed} exists, skip", flush=True)
             continue
@@ -80,15 +83,16 @@ def main():
              "--names", NAMES, "--drop-prefix", "cards:in_my_hand_"],
             os.path.join(args.out_root, f"value_s{seed}.log"))
 
-    policy_out = os.path.join(args.policy_root, "plan_ce")
+    policy_out = os.path.join(args.policy_root, args.tag + "_ce")
     if not os.path.isdir(policy_out):
         run([sys.executable, os.path.join(HERE, "train_policy_ce.py"), "--packed", merged, "--out", policy_out,
              "--prev", os.path.join(args.champion, "policy"), "--epochs", "2", "--rows-per-game", "8"],
-            os.path.join(args.out_root, "policy.log"))
-    print("[PLAN-RUN] done: trio at", os.path.join(args.value_root, "plan_s1..s3"),
+            os.path.join(args.out_root, args.tag + "_policy.log"))
+    print("[PLAN-RUN] done: trio at", os.path.join(args.value_root, args.tag + "_s1..s3"),
           "policy at", policy_out, flush=True)
     print("[PLAN-RUN] next: ml/plan_accept.py --candidate-policy", policy_out,
-          f"--candidate-value {args.value_root}/plan_s1,{args.value_root}/plan_s2,{args.value_root}/plan_s3", flush=True)
+          f"--candidate-value {args.value_root}/{args.tag}_s1,{args.value_root}/{args.tag}_s2,"
+          f"{args.value_root}/{args.tag}_s3", flush=True)
     return 0
 
 
