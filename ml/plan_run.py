@@ -21,6 +21,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
+NAMES = "D:/ares/tmp/names_now.json"
 
 
 def run(command, log_path):
@@ -72,7 +73,11 @@ def main():
             continue
         run([sys.executable, os.path.join(HERE, "train_value.py"), "--packed", joined, "--out", out,
              "--target", "margin", "--epochs", "4", "--hidden", "512,256", "--batch", "4096",
-             "--lr", "1e-3", "--weight-decay", "1e-3", "--seed", str(seed)],
+             "--lr", "1e-3", "--weight-decay", "1e-3", "--seed", str(seed),
+             # The DEPLOYED trio masks the hand identity (268 `cards:in_my_hand_` columns dropped, masked_gain measured
+             # at +1.6 honestly). A candidate trained without it is a different recipe and loses ~1.6 points for a reason
+             # that has nothing to do with the corpus - the confound found in the style closure (L416).
+             "--names", NAMES, "--drop-prefix", "cards:in_my_hand_"],
             os.path.join(args.out_root, f"value_s{seed}.log"))
 
     policy_out = os.path.join(args.policy_root, "plan_ce")
