@@ -9,14 +9,17 @@ exactly this (GameService, 01/12): the second model set carries its own code.
         --codes 0,1,2,3,4,8,12,15 --games 400 --out C:/ares/tmp/plan_sweep
 
 The screen is a screen: 8 codes x 400 games cannot resolve 2 points, and the best of eight is biased upward. The final
-reading is the best code at --final-games with the pair's OWN mirror (both seats at that code), corrected - the same rule
-as every other acceptance in this project.
+reading is the best code played from BOTH seats at --final-games per direction (METHOD 29: the A/B swap, not a measured
+mirror), with the champion always on its own code 0.
 """
 import argparse
 import json
 import os
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bundle_accept  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -65,7 +68,6 @@ def main():
     parser.add_argument("--codes", default="0,1,2,3,4,5,8,12,15")
     parser.add_argument("--games", type=int, default=400, help="per code in the screen")
     parser.add_argument("--final-games", type=int, default=1500, help="the best code, the duel")
-    parser.add_argument("--mirror-games", type=int, default=400)
     parser.add_argument("--concurrency", type=int, default=14)
     parser.add_argument("--champion", default=CHAMPION)
     parser.add_argument("--out", default="C:/ares/tmp/plan_sweep")
@@ -92,21 +94,22 @@ def main():
     print(f"[PLAN] screen best: code {best} at {screen[best]['score'] * 100:.1f}% - a screen of "
           f"{len(screen)} codes cannot resolve 2 points, so this is only the candidate for the final cell", flush=True)
 
-    mirror = cell(args.candidate_policy, args.candidate_value, best, args.candidate_policy, args.candidate_value, best,
-                  args.mirror_games, args.concurrency, os.path.join(args.out, "mirror.json"), args.champion)
-    duel = cell(args.candidate_policy, args.candidate_value, best, champion_policy, champion_values, 0,
-                args.final_games, args.concurrency, os.path.join(args.out, "duel.json"), args.champion)
-    bias = mirror["aScore"] - 0.5
-    corrected, low, high = duel["aScore"] - bias, duel["aScoreCi95Low"] - bias, duel["aScoreCi95High"] - bias
-    verdict = "ACCEPT" if low > 0.5 else "REJECT (or more games)"
+    # METHOD 29: the final reading is the A/B swap, not a measured mirror. The candidate plays the best code from BOTH
+    # seats and the champion always plays its own code 0, so the seat effect cancels in the average.
+    forward = cell(args.candidate_policy, args.candidate_value, best, champion_policy, champion_values, 0,
+                   args.final_games, args.concurrency, os.path.join(args.out, "duel_forward.json"), args.champion)
+    backward = cell(champion_policy, champion_values, 0, args.candidate_policy, args.candidate_value, best,
+                    args.final_games, args.concurrency, os.path.join(args.out, "duel_backward.json"), args.champion)
+    reading = bundle_accept.swapped(forward, backward)
+    verdict = reading["verdict"]
+    low, high = reading["ci"]
     report = {"champion": args.champion, "candidate_policy": args.candidate_policy,
               "candidate_value": args.candidate_value, "screen": screen, "best_code": best,
-              "mirror": mirror, "duel": duel, "bias": bias, "corrected": corrected,
-              "correctedCi": [low, high], "verdict": verdict}
+              "forward": forward, "backward": backward, **reading}
     json.dump(report, open(os.path.join(args.out, "plan_acceptance.json"), "w", encoding="utf-8"), indent=1)
-    print(f"\nbest code {best}: mirror {mirror['aScore'] * 100:.1f}% -> seat bias {bias * 100:+.1f}; "
-          f"duel {duel['aScore'] * 100:.1f}% over {duel['games']} games; corrected {corrected * 100:.1f}% "
-          f"[{low * 100:.1f}, {high * 100:.1f}] -> {verdict}")
+    print(f"\nbest code {best}: as A {reading['as_a'] * 100:.1f}%, as B {reading['as_b'] * 100:.1f}% -> swapped "
+          f"{reading['score'] * 100:.1f}% [{low * 100:.1f}, {high * 100:.1f}] over {2 * args.final_games} games "
+          f"-> {verdict}")
 
 
 if __name__ == "__main__":
