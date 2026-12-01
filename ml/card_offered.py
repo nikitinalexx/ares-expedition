@@ -71,11 +71,36 @@ def main():
     parser.add_argument("--pack", action="append", required=True)
     parser.add_argument("--min-offers", type=int, default=20)
     parser.add_argument("--out", default="")
+    parser.add_argument("--combine", action="store_true", help="merge all packs into one census")
     args = parser.parse_args()
 
     names = id_to_name()
     pool = playable_names()
     playable_ids = {cid for cid, name in names.items() if name in pool}
+    if getattr(args, "combine", False):
+        merged_offered, merged_built = {}, {}
+        for pack in args.pack:
+            offered, built = census(pack)
+            for cid, count in offered.items():
+                merged_offered[cid] = merged_offered.get(cid, 0) + count
+            for cid, count in built.items():
+                merged_built[cid] = merged_built.get(cid, 0) + count
+        covered = [cid for cid in playable_ids if merged_built.get(cid, 0) > 0]
+        dead = sorted((cid for cid in playable_ids
+                       if merged_offered.get(cid, 0) >= args.min_offers and merged_built.get(cid, 0) == 0),
+                      key=lambda cid: -merged_offered.get(cid, 0))
+        print(f"\nCOMBINED {len(args.pack)} packs")
+        print(f"  playable {len(playable_ids)}, built at least once {len(covered)}, never built with >= "
+              f"{args.min_offers} offers: {len(dead)}")
+        conversions = {cid: merged_built.get(cid, 0) / merged_offered[cid]
+                       for cid in playable_ids if merged_offered.get(cid, 0) >= 50}
+        if conversions:
+            values = np.asarray(list(conversions.values()))
+            lo = float(np.percentile(values, 25))
+            gap = sorted((cid for cid, c in conversions.items() if c <= lo), key=lambda cid: -merged_offered[cid])
+            print(f"  gap quadrant (bottom quartile <= {lo:.2f}): {len(gap)} cards")
+        return
+
     result = {}
     for pack in args.pack:
         offered, built = census(pack)

@@ -39,6 +39,10 @@ public final class CardPreference {
         return BIT > 0 && !CARDS.isEmpty() && (planCode & BIT) != 0;
     }
 
+    public static boolean isArmCard(int cardId) {
+        return CARDS.contains(cardId);
+    }
+
     public static boolean prefers(int planCode, int cardId) {
         return active(planCode) && CARDS.contains(cardId);
     }
