@@ -15,10 +15,20 @@ world that plays it (L418), not nudging the current player. The loop and its rul
 
 ## The queue after lap 1
 
-1. `ml/comparable.py --laps 1 ...` - the brick gate. At lap 1 it will still fail on the chain (>= 3 laps) unless the
-   comparison is declared as the **k=1 isolate**: A = champion + 1 link on the PLAN corpus vs B = champion + 1 link on
-   CHAMPION corpora (`ft20k_ce`, L414), same volume, same recipe. That isolate is legitimate at k=1 and answers "does the
-   plan corpus teach more than the champion corpus".
+0. **The k=1 isolate** (the critic's fair comparison, `CRITIQUES.md` §Review 2 item 4): both policies have ONE link from
+   the SAME ancestor (the champion), the same value/phase/mulligan, and differ only in **which corpus the link was trained
+   on** - the plan world (`w1_ce`) versus the champion's own play (`ft20k_ce`, L414). That is a pure policy-corpus cell:
+
+   ```
+   py -3 ml/bundle_accept.py --candidate C:/ares/runs/policy/w1_ce \
+       --incumbent C:/ares/runs/policy/ft20k_ce \
+       --value D:/ares/bundles/2026-11-27_five_it1/models/value_1,.../value_2,.../value_3 --games 2500
+   ```
+
+   It answers "does the plan corpus teach more than the champion corpus at equal chain length and equal volume", and
+   nothing about the full candidate - which is the point.
+1. `ml/comparable.py` - the brick gate, with `--common-pack fresh20k` (same-rows dR2 >= -0.03). At lap 1 it will still
+   fail on the chain (>= 3 laps) for a FULL bundle comparison; the k=1 isolate above is legitimate at k=1 and says so.
 2. Guard + per-phase distance against the world player **under the cell's config** (not the 3-type profile).
 3. A/B swap, 2 500 per direction, each side with its own critics (`valueModel.phase2`), 3 trios if the point is within
    2 points.
