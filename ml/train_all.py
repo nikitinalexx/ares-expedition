@@ -109,6 +109,20 @@ def build_pools(files, fraction, rng, rows_per_game):
     return finish(collected[False]), finish(collected[True])
 
 
+def warm_start_possible(prev):
+    """Whether `--prev` can actually warm-start anything: this trainer reads <type>/model.pt, its own layout.
+
+    The exported bundle (what the Java engine loads, and what a champion is kept as) has model.json + weights.bin per
+    type and no model.pt, so the warm-start loop skipped every type in silence. On 01/12 a "fine-tune from the
+    champion" produced losses bit-identical to the from-scratch run, i.e. two policy cells measured a from-scratch model
+    while the command line said `--prev`. A flag that silently does nothing is the defect this check removes.
+    """
+    if not os.path.isdir(prev):
+        return False
+    return any(os.path.exists(os.path.join(prev, name, "model.pt"))
+               for name in os.listdir(prev) if os.path.isdir(os.path.join(prev, name)))
+
+
 def build_packed_pools(packed_dir, decision, fraction, rng, rows_per_game, manifest):
     """The same pools as build_pools, from a pack: obs + the candidate each row took, never the padded block.
 
@@ -585,6 +599,14 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     if not args.data and not args.packed:
         print("--data or --packed is required", file=sys.stderr)
+        return 2
+    if args.prev and not warm_start_possible(args.prev):
+        # Fail here, not silently later: this trainer reads <type>/model.pt (its own layout). An EXPORTED bundle keeps
+        # model.json + weights.bin only, so `--prev` used to warm-start nothing while the log still said `--prev` - a
+        # fine-tune was bit-identical to the from-scratch run (01/12) and the cell measured the wrong thing twice.
+        print(f"--prev {args.prev} cannot be read by this trainer: it needs <type>/model.pt, which an exported bundle "
+              f"does not keep. Use ml/train_policy_ce.py --prev (it reads model.json/weights.bin), or a model dir this "
+              f"trainer wrote itself.", file=sys.stderr)
         return 2
     if args.packed:
         import ares_data
