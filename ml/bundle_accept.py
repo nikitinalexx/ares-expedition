@@ -66,6 +66,10 @@ def main():
     parser.add_argument("--mulligan", default="D:/ares/bundles/2026-11-27_five_it1/models/mulligan")
     args = parser.parse_args()
 
+    for name, path in (("candidate", args.candidate), ("incumbent", args.incumbent)):
+        if not os.path.isdir(path):
+            raise SystemExit(f"{name} {path} is not a directory: an acceptance run with a missing bundle measures "
+                             f"nothing (the JVM dies inside NeuralPolicy.loadInto and the cell returns no result)")
     os.makedirs(args.out, exist_ok=True)
     print("[BUNDLE] mirror (the candidate against itself) ...", flush=True)
     mirror = cell(args.candidate, args.candidate, args.value, args.value,
