@@ -53,6 +53,9 @@ def main():
     parser.add_argument("--explore", default="",
                         help="generator exploration, e.g. BUILD_CARD:0.1 (a deterministic teacher makes the "
                              "imitation fixed point by construction; the critic 01/12, B-7)")
+    parser.add_argument("--bundle", default="",
+                        help="the player whose flags write the corpus. Empty = the champion; for lap 2+ pass the previous "
+                             "lap's bundle, or the loop never leaves the champion (docs/DESIGN.md section 3)")
     parser.add_argument("--keep-raw", action="store_true",
                         help="keep the raw chunks after the pack (deleted by default: the pack is the dataset)")
     args = parser.parse_args()
@@ -68,6 +71,8 @@ def main():
                    "--out", out, "--games", str(args.games), "--games-per-chunk", "500",
                    "--matchups", "AGENT:AGENT:1", "--threads", str(args.threads),
                    "--max-rows-per-game-type", str(args.rows_per_type)]
+        if args.bundle:
+            command += ["--bundle", args.bundle]
         if args.explore:
             command += ["--explore", args.explore]
         if args.phase_profile:

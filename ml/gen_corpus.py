@@ -34,6 +34,10 @@ def build_command(args, flags, cp):
     command = ["java", "-Xmx12g"]
     for key, value in flags.items():
         command.append(f"-D{key}={value}")
+    if args.explore:
+        # Generator exploration (e.g. BUILD_CARD:0.1): a deterministic teacher makes the imitation a fixed
+        # point by construction (critic 01/12, B-7), so a corpus meant to teach a NEW habit needs some.
+        command.append(f"-Dares.agent.explore={args.explore}")
     if args.plan_nudges >= 0:
         command += ["-Dares.agent.planRandom=true", "-Dares.agent.planNudges=true",
                     f"-Dares.agent.planNudgeRate={args.plan_nudges}"]
@@ -78,6 +82,8 @@ def main():
                         help="planRandom + planNudges with this rate (0..1); -1 = off. A rate of 1 turns the code into a "
                              "compulsion (an unconditional 'call phase 1' starves the economy), so the plan rotation uses "
                              "a partial rate and the code stays a preference")
+    parser.add_argument("--explore", default="",
+                        help="generator exploration, e.g. BUILD_CARD:0.1 (a property, not a corpus flag)")
     parser.add_argument("--prefer-phase", default="",
                         help="phase ids the GENERATOR leans to, e.g. '1,2,5' (a plan-profile corpus; nothing is added to "
                              "the observation, so at play the player must have learned the profile)")
