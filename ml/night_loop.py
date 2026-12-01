@@ -269,7 +269,7 @@ def should_restart(code, done, wanted):
 
 
 def play(out, games, policy, critic, threads, explore, matchups, types, rows_per_type=8, phase_critic="", timeout=0,
-         generation_symmetric=False, afterstates=False):
+         generation_symmetric=False, afterstates=False, prefer_phase="", prefer_phase_rate=0.5):
     """Generates one corpus. The wall-clock limit scales with the games: the fixed 7200 s was measured on three ranked
     menus, and eight menus (standard projects, blue actions, the sell menus) generate at 2.6 games/s instead of ~5, so a
     20 000-game corpus needs ~2 h 10 m - the night of 18/11 lost two hours to exactly that timeout, with the corpus at
@@ -284,6 +284,12 @@ def play(out, games, policy, critic, threads, explore, matchups, types, rows_per
         args.append("-Dares.agent.afterstates=true")
     if explore:
         args.append(f"-Dares.agent.explore={explore}")
+    if prefer_phase:
+        # A PLAN-WORLD corpus (owner, 01/12): the generator leans to the profile at a rate, so the games contain that
+        # world and the policy can learn it. Nothing about the profile is in the observation, so at play the player must
+        # have learned it - that is what makes the cell a test of the plan and not of the flag (L418).
+        args.append(f"-Dares.agent.preferPhase={prefer_phase}")
+        args.append(f"-Dares.agent.preferPhaseRate={prefer_phase_rate}")
     chunk = min(250, games)
     args += ["-cp", classpath(), "com.terraforming.ares.selfplay.SelfPlayMain", "--mode", "play",
              "--out", out, "--threads", str(threads), "--games-per-chunk", str(chunk),
@@ -700,6 +706,12 @@ def main():
                         help="ablation: train each iteration's policy FROM SCRATCH instead of warm-starting the current "
                              "one. The deployed champion is a fine-tuning chain (its ce_metrics records prev=...), and the "
                              "from-scratch recipe is the one that measured 47.0 against a base of 49.9 (L200)")
+    parser.add_argument("--prefer-phase", default="",
+                        help="a PLAN WORLD: the generator leans to this phase profile (e.g. '5,1,2' = draft, then build, "
+                             "then blue) at --prefer-phase-rate. The plan then has to be learned - nothing about it is in "
+                             "the observation (L418)")
+    parser.add_argument("--prefer-phase-rate", type=float, default=0.5,
+                        help="how often the profile fires in generation (1 = compulsion, which starves the economy)")
     parser.add_argument("--seed-critic", default="D:/ares/runs/value/v_boot3_mask")
     parser.add_argument("--champion", default=CHAMPION,
                         help="the frozen bundle the night is judged against (mirror-corrected cell, the league's ruler)")
@@ -825,7 +837,8 @@ def main():
                                       args.types, phase_critic=phase_critic,
                                       generation_symmetric=args.generation_symmetric,
                                       afterstates=args.record_afterstates,
-                                      rows_per_type=args.rows_per_type)
+                                      rows_per_type=args.rows_per_type,
+                                      prefer_phase=args.prefer_phase, prefer_phase_rate=args.prefer_phase_rate)
         played = summary.get("gamesPlayed", 0)
         failed = summary.get("gamesFailed", 0)
         # The engine throws loudly when a menu exceeds MAX_CANDIDATES ("menu has N candidates; the decision is sized for M").
