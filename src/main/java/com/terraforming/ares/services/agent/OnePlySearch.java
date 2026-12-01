@@ -1165,7 +1165,9 @@ public class OnePlySearch {
             mulliganQueued.set(List.of());
             mulliganDraws.set(List.of());
             currentNets.remove();
-            nanos.addAndGet(System.nanoTime() - started);
+            long slice = System.nanoTime() - started;
+            nanos.addAndGet(slice);
+            AgentPerfStats.recordSearch(slice);
         }
     }
 
@@ -1217,7 +1219,9 @@ public class OnePlySearch {
             strongAnswer.set(Boolean.FALSE);
             busy.set(Boolean.FALSE);
             currentNets.remove();
-            nanos.addAndGet(System.nanoTime() - started);
+            long slice = System.nanoTime() - started;
+            nanos.addAndGet(slice);
+            AgentPerfStats.recordSearch(slice);
         }
     }
 
@@ -1358,7 +1362,9 @@ public class OnePlySearch {
             strongAnswer.set(Boolean.FALSE);
             busy.set(Boolean.FALSE);
             currentNets.remove();
-            nanos.addAndGet(System.nanoTime() - started);
+            long slice = System.nanoTime() - started;
+            nanos.addAndGet(slice);
+            AgentPerfStats.recordSearch(slice);
         }
     }
 
@@ -1434,7 +1440,9 @@ public class OnePlySearch {
             strongAnswer.set(Boolean.FALSE);
             busy.set(Boolean.FALSE);
             currentNets.remove();
-            nanos.addAndGet(System.nanoTime() - started);
+            long slice = System.nanoTime() - started;
+            nanos.addAndGet(slice);
+            AgentPerfStats.recordSearch(slice);
         }
     }
 
@@ -1484,7 +1492,9 @@ public class OnePlySearch {
             strongAnswer.set(Boolean.FALSE);
             busy.set(Boolean.FALSE);
             currentNets.remove();
-            nanos.addAndGet(System.nanoTime() - started);
+            long slice = System.nanoTime() - started;
+            nanos.addAndGet(slice);
+            AgentPerfStats.recordSearch(slice);
         }
     }
 
