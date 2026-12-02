@@ -22,7 +22,9 @@ def read_cells(directory):
     for path in sorted(glob.glob(os.path.join(directory, "*-vs-*.json"))):
         name = os.path.basename(path)[:-5]
         a, b = name.split("-vs-")
-        result = json.load(open(path, encoding="utf-8"))
+        result = None
+        with open(path, encoding="utf-8") as handle:
+            result = json.load(handle)
         if result.get("failedGames", 0) > max(5, result["games"] // 20):
             print(f"  skip {name}: {result['failedGames']} failed of {result['games']}")
             continue
@@ -74,9 +76,20 @@ def fit(cells):
     z = np.clip(theta[:, None] - theta[None, :], -30, 30)
     p = 1.0 / (1.0 + np.exp(-z))
     weight = played * p * (1 - p)
-    info = weight.copy()
+    # The Fisher information is the NEGATIVE of the off-diagonal weights (the Hessian of the negative log-likelihood is a
+    # Laplacian). Building it from `weight` with positive off-diagonals - the sign this code had until 02/12 - makes it
+    # invertible for the wrong reason and reports +-3171 on every member, i.e. "we know nothing" about cells that are
+    # actually tight (a 5 000-game pair resolves +-2.5).
+    info = -weight.copy()
     np.fill_diagonal(info, weight.sum(axis=1) + ridge)
     cov = np.linalg.pinv(info)
+    # Only DIFFERENCES of strengths are identified: the fit subtracts the mean every step, so the all-ones direction is the
+    # null space of the information and the ridge put 1/ridge of variance into it. Without this projection the script
+    # reported +/- 3171 on every member (the ridge's null-space variance, ~sqrt(1/1e-3) logits), which reads as "we know
+    # nothing" even when the cells are tight. Project the covariance onto the subspace orthogonal to the constant.
+    n_members = len(members)
+    projector = np.eye(n_members) - np.ones((n_members, n_members)) / n_members
+    cov = projector @ cov @ projector
     se = np.sqrt(np.maximum(np.diag(cov), 0))
     return members, theta, se
 
