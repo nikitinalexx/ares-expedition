@@ -23,12 +23,20 @@ def main():
     parser.add_argument("--concurrency", type=int, default=14)
     parser.add_argument("--opponent", default="NETWORK")
     parser.add_argument("--out", default="")
+    parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                        help="override or add one -D property for THIS cell (e.g. "
+                             "ares.agent.search.phaseBias=4:0.5); the bundle's own flags stay the baseline")
     args = parser.parse_args()
 
     run_json = os.path.join(args.bundle, "RUN.json")
     if not os.path.exists(run_json):
         raise SystemExit(f"{run_json} is missing: a bundle carries its flags")
-    flags = json.load(open(run_json, encoding="utf-8-sig"))["flags"]
+    flags = dict(json.load(open(run_json, encoding="utf-8-sig"))["flags"])
+    for override in args.set:
+        if "=" not in override:
+            raise SystemExit(f"--set needs KEY=VALUE, got {override!r}")
+        key, value = override.split("=", 1)
+        flags[key.strip()] = value.strip()
     out = args.out or os.path.join("C:/ares/tmp", "bundle_vs_network_" + os.path.basename(args.bundle.rstrip("/\\")) + ".json")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(os.path.join(ROOT, "target", "cp.txt"), encoding="utf-8") as handle:
@@ -40,6 +48,8 @@ def main():
                 "--mode", "compare", "--a", "AGENT", "--b", args.opponent,
                 "--games", str(args.games), "--concurrency", str(args.concurrency), "--out", out]
     print("[NET] " + os.path.basename(args.bundle.rstrip("/\\")) + f" vs {args.opponent}, {args.games} games", flush=True)
+    if args.set:
+        print("[NET] overrides: " + " ".join(args.set), flush=True)
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     for line in result.stdout.splitlines():
         if "RESULT" in line or "CRASH" in line:

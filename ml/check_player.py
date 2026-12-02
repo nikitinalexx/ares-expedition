@@ -72,6 +72,9 @@ def main():
     parser.add_argument("--samples", type=int, default=1, help="determinized playouts per candidate")
     parser.add_argument("--keep", default="", help="directory to keep the recorded games in")
     parser.add_argument("--out", default="", help="write the JSON report here as well")
+    parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                        help="add one -D property (e.g. ares.agent.search.phaseBias=4:0.5); used to CALIBRATE a "
+                             "treatment before it is put into a cell")
     args = parser.parse_args()
 
     directory = args.keep or tempfile.mkdtemp(prefix="check_player_")
@@ -94,6 +97,11 @@ def main():
                 cmd += ["-Dares.agent.search.mustBuild=true"]
             if args.phase_search:
                 cmd += PHASE_SEARCH_FLAGS
+            for override in args.set:
+                if "=" not in override:
+                    raise SystemExit(f"--set needs KEY=VALUE, got {override!r}")
+                key, value = override.split("=", 1)
+                cmd += [f"-D{key.strip()}={value.strip()}"]
         cmd += ["-cp", classpath, "com.terraforming.ares.selfplay.SelfPlayMain", "--mode", "play",
                 "--out", out_dir, "--games", str(args.games), "--threads", str(min(16, os.cpu_count() or 4)),
                 "--games-per-chunk", str(max(50, args.games)), "--matchups", matchups,
