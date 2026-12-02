@@ -87,8 +87,14 @@ same +4-5, so what pays is ensemble DIVERSITY, not the corpus's content.
 | 2 | `it2`: a fresh 20 000-game corpus by `it1` -> member -> gate -> cell vs `it1` | it REMOVES the strongest member (`fresh20k_ctrl_s1`, 0.6662) and adds the new one, so a WIN is evidence for diversity (quality went DOWN) while a loss is ambiguous - the asymmetry is deliberate after review 3 | running (corpus ~21:20) |
 | 3 | phase **treatments** vs NETWORK: `phaseBias=4:0.1` (income 6.1 -> 12.5 %) and `2:0.05` (phase 2 36.2 -> 48.3 %) | L445's association has an endogeneity caveat; a bias on the player's phase choice is a treatment, and a global property can only be measured against a fixed anchor | queued after (2) |
 | 4 | paired corpus `it1` vs `five_it1`, **1 000 games** | 5x the sample of L440/L443/L445 with both seats recorded | queued after (3) |
-| 5 | **the quality-matched swap** (`2026-12-03_qmatch`): `w1_s1` replaced by a member trained on a DIFFERENT sample with a recipe calibrated to the SAME same-rows R2 (0.6071) | the decisive test of L451: if it pays, a new sample pays at equal quality; if it does not, the `it1` gain was quality | queued after (2) |
-| 6 | `determinizeSamples=2` vs NETWORK | is the search's COMPUTE the next lever (it is worth +14.9 over the policy)? | deferred behind (5) |
+| 5 | **the quality-matched swap** (`2026-12-03_qmatch`): `w1_s1` replaced by a member trained on a DIFFERENT sample with a recipe calibrated to the SAME same-rows R2 (0.6071) | the decisive test of L451: if it pays, something beyond quality pays; if it does not, the `it1` gain was quality | queued after (2) |
+| 6 | **the fair saturation test** (`2026-12-03_four`): a FOURTH member of average quality from a fourth corpus | the 02/12 fourth-member cell was dilution (L452); this one is not | queued after (5) |
+| 7 | `determinizeSamples=2` vs NETWORK | is the search's COMPUTE the next lever (it is worth +14.9 over the policy)? | deferred behind (5)/(6) |
+
+**The night runs SERIALLY, one cell at a time** (no two cells compete for the 16 cores): `it2` -> `qmatch` -> `four` ->
+the phase treatments + the 1 000-game paired corpus. If `qmatch` pays, the next question is **on-policy or just a different
+sample**: the same matched-quality swap with `w1_merged` (a 20 000-game corpus from the plan world, neither the champion's
+play nor a corpus already in the trio) separates the two.
 
 **Review 3 of the day** (docs/CRITIQUES.md, L450-L456) found that three of the day's explanations were overstated while the
 champion itself stands: the "seat asymmetry" is the AGENT/AGENT_V2 side (the cells balance seats inside every run); the
