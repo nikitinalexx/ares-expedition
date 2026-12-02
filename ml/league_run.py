@@ -135,8 +135,13 @@ def shared_critics(axis, a, b):
     found = [brick_gate.parts(BUNDLE_MEMBERS[name]) for name in (a, b)]
     for key in ("phase", "mulligan"):
         # same WEIGHTS, not the same path: `2026-12-02_diverse` re-uses the 27/11 phase critic verbatim, so its RUN.json
-        # names the older directory and a path comparison would refuse a perfectly fair pair.
-        if brick_gate.fingerprint(found[0][key]) != brick_gate.fingerprint(found[1][key]):
+        # names the older directory and a path comparison would refuse a perfectly fair pair. An EMPTY fingerprint (no
+        # known weight file) is not evidence of equality and refuses the pair.
+        first, second = brick_gate.fingerprint(found[0][key]), brick_gate.fingerprint(found[1][key])
+        if not first or not second:
+            raise SystemExit(f"[LEAGUE] cannot fingerprint the {key} critics ({found[0][key]} -> {first!r}, "
+                             f"{found[1][key]} -> {second!r}); refusing to call this pair a fair mirror")
+        if first != second:
             raise SystemExit(f"[LEAGUE] {a} and {b} deploy different {key} critics ({found[0][key]} vs "
                              f"{found[1][key]}); the JVM has one of each, so this pair cannot be a fair mirror")
     return found[0]["phase"], found[0]["mulligan"]
@@ -172,6 +177,12 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False):
         "--mode", "compare", "--a", "AGENT", "--b", "AGENT_V2",
         "--games", str(games), "--concurrency", str(concurrency), "--out", path,
     ]
+    # A cell's file name is a member NAME, and names drift (`champion` still means the 27/11 bundle while the champion is
+    # `2026-12-02_it1`). Write the name -> path map next to the cells so a later reader cannot misread who played (METHOD 20).
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "members.json"), "w", encoding="utf-8") as handle:
+        json.dump({a: {"models": models_a, "value": value_a, "phase": phase, "mulligan": mulligan},
+                   b: {"models": models_b, "value": value_b, "phase": phase, "mulligan": mulligan}}, handle, indent=1)
     print(f"[LEAGUE] {a} vs {b}, {games} games", flush=True)
     started = time.time()
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")

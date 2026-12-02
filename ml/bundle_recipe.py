@@ -127,7 +127,8 @@ def main():
         forward, backward = read_json(args.cell), read_json(args.cell_reverse)
         result = swapped(forward, backward)
         measurement = {"against": os.path.basename(args.against.rstrip("/\\")) if args.against else "?",
-                       "design": f"A/B swap, {forward.get('games')} games per direction, both seats with their own critics",
+                       "design": f"A/B swap of the two model-set assignments, {forward.get('games')} games each, own VALUE "
+                         f"critics per seat, shared phase/mulligan (the JVM has one of each)",
                        "as_a": round(result["as_a"], 4), "as_b": round(result["as_b"], 4),
                        "swapped": round(result["score"], 4), "swapped_ci": [round(result["ci"][0], 4),
                                                                             round(result["ci"][1], 4)],

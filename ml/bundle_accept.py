@@ -100,6 +100,16 @@ def main():
     parser.add_argument("--mulligan", default="D:/ares/bundles/2026-11-27_five_it1/models/mulligan")
     args = parser.parse_args()
 
+    # Phase and mulligan are GLOBAL properties in the JVM (one -D each), so this runner CANNOT give each seat its own: it
+    # plays one phase critic and one mulligan critic for both seats, and one VALUE trio for both (`--value ... used by BOTH
+    # seats`). A cell that needs each side's own critics must use `ml/league_run.py --axis bundle`, which assigns the value
+    # trio per seat and refuses a pair whose phase/mulligan weights differ (L454).
+    print("[ACCEPT] note: ONE value/model set for both seats here; use league_run --axis bundle for per-side critics",
+          flush=True)
+    if "five_it1" in args.phase or "five_it1" in args.mulligan:
+        print("[ACCEPT] note: phase/mulligan default to the 27/11 champion; pass the candidate's own to be honest about "
+              "whose plan judged the games", flush=True)
+
     for name, path in (("candidate", args.candidate), ("incumbent", args.incumbent)):
         if not os.path.isdir(path):
             raise SystemExit(f"{name} {path} is not a directory: an acceptance run with a missing bundle measures "

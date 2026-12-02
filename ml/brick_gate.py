@@ -64,14 +64,18 @@ def fingerprint(directory):
     """Content hash of a critic's weights. Two bundles can name the SAME brick by different paths (a bundle that
     re-uses the champion's phase critic records the champion's path), so agreement is a fact about the bytes."""
     digest = hashlib.sha256()
+    found = False
     for name in ("model.json", "weights.bin", "models.pt", "model.pt"):
         path = os.path.join(directory, name)
         if os.path.exists(path):
+            found = True
             digest.update(name.encode())
             with open(path, "rb") as handle:
                 for block in iter(lambda: handle.read(1 << 20), b""):
                     digest.update(block)
-    return digest.hexdigest()[:16]
+    # No known weight file means NO evidence: two such directories would hash equal (the digest of nothing) and two
+    # different critics would look identical - the failure mode the fingerprint exists to prevent.
+    return digest.hexdigest()[:16] if found else ""
 
 
 def laps(policy):
