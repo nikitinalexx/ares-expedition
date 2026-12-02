@@ -1,21 +1,23 @@
 # Play TODAY's player in the browser (owner, 30/11: "not the week-old champion").
 #
-# Default: `2026-12-02_diverse` - the first bundle in two days that beat the champion in the league.
-#   * policy/phase/mulligan: unchanged from `2026-11-27_five_it1`
-#   * value: a trio whose members come from THREE DIFFERENT CORPORA (`rot_nocode`, `fresh20k`, `w1`), not three seeds of
-#     one corpus. As a bundle, each side with its own critics, A/B swap over 5 000 games: 53.3 % [51.9, 54.7] (L432).
-#   * why it works: the deployed trio's members were interchangeable (L360); a member from a different corpus
-#     decorrelates the ensemble by ~3-5 points, and the style content of that corpus does not matter (L427/L429/L431).
+# Default: `2026-12-02_it1` - one self-play iteration ON TOP of `2026-12-02_diverse`.
+#   * policy/phase/mulligan: unchanged from `2026-12-02_diverse` (which uses the 27/11 policy and critics)
+#   * value: a trio whose members come from THREE DISTINCT CORPORA - `it1` (20 000 games written by the champion
+#     itself), `fresh20k`, `rot_nocode`. As a bundle, each side with its own critics, A/B swap over 5 000 games:
+#     as A 50.8 %, as B 54.9 % -> swapped 52.8 % [51.4, 54.2] (L444).
+#   * why it works: a member from a DISTINCT sample decorrelates the ensemble; a fourth SEED of a corpus already in the
+#     trio adds nothing (L438), while a whole new 20 000-game sample paid +2.8.
 #
-# The champion, for comparison:
-#   #   powershell -ExecutionPolicy Bypass -File tools/play_web.ps1 -Value <2026-11-27_five_it1/models/value_1,...>
+# The previous champion, for comparison:
+#   #   powershell -ExecutionPolicy Bypass -File tools/play_web.ps1 `
+#   #       -Value D:/ares/bundles/2026-12-02_diverse/models/value_1,D:/ares/bundles/2026-12-02_diverse/models/value_2,D:/ares/bundles/2026-12-02_diverse/models/value_3
 #
 #   powershell -ExecutionPolicy Bypass -File tools/play_web.ps1
 param(
     [string]$Policy = "D:/ares/bundles/2026-11-27_five_it1/models/policy",
     [string]$Phase = "D:/ares/bundles/2026-11-27_five_it1/models/phase",
     [string]$Mulligan = "D:/ares/bundles/2026-11-27_five_it1/models/mulligan",
-    [string]$Value = "D:/ares/bundles/2026-12-02_diverse/models/value_1,D:/ares/bundles/2026-12-02_diverse/models/value_2,D:/ares/bundles/2026-12-02_diverse/models/value_3",
+    [string]$Value = "D:/ares/bundles/2026-12-02_it1/models/value_1,D:/ares/bundles/2026-12-02_it1/models/value_2,D:/ares/bundles/2026-12-02_it1/models/value_3",
     [string]$Profile = "local"
 )
 
