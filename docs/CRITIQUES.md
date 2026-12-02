@@ -51,6 +51,37 @@ its quality instrument was wrong.
    guard's protocol offset. And the one the critic would bet on: **chasing the R2 bar** - adding laps until a
    distribution artefact moves.
 
+## Review 3 - 02/12, 18:40 (adversarial review of the day's evidence, L432-L448)
+
+Verdict: **the champion stands, three explanations do not**. The review attacked the arithmetic, the estimators, the
+statistics and the instruments of the day. What it changed is recorded in L450-L456; the summary:
+
+1. **"Seat asymmetry" is not a seat** (L450). `SelfPlayRunner` swaps the first seat every game (`gamesAFirst =
+   gamesASecond` in every cell file), so 50.8 vs 54.9 is the **AGENT vs AGENT_V2** assignment. The true within-cell seat
+   effects have opposite signs (+1.5, +3.7) and are not stable across the day's cells. The acceptance (the average) is
+   still the right design; the LABEL was wrong, and the deployable numbers are the two sides.
+2. **The `it1` gain is confounded with a critic-quality upgrade** (L451). The swap removed the trio's weakest member
+   (`w1_s1`, same-rows R2 0.6071) and installed a better one (`it1_s1`, 0.6234). The gate's dR2 moved from -0.010 to
+   +0.007 - exactly that +0.016. The first gain (L432) has the opposite signature (its worst member was BELOW the
+   champion), so the two gains are not the same lever. **The diversity claim for `it1` is withdrawn**; the deciding test is
+   a quality-matched swap.
+3. **"A fourth member adds nothing" was dilution** (L452). The added member was the worst of every member on both packs
+   (0.5949 / 0.5929), and the two cells differ in size, operation and quality at once. The general rule is unsupported.
+4. **Headline corrections** (L453): direction A **includes 50** (51.43 [49.88, 52.97], z = 1.80); pooling is legitimate but
+   the "above parity" is a property of the pool; **+1.4 over `diverse` is not resolvable** (z = 1.49); the league gap is
+   **42.4 +- 7.0**, not a member's +-3.7; the "~57 %" arithmetic was wrong (ratio 55.2, logit 59.6).
+5. **Card and phase numbers corrected** (L455/L456): every shape difference is a **null** at 200 games once games are the
+   resampling unit; the diversity contrast is **59.0/41.0**, not 54.1/34.7; the `it1` corpus is an **8-rows-per-game
+   sample** and 35 of 179 green ids were never observed; the phase result is **one compositional axis** (corr(2,4) = -0.75)
+   that swings **4.2x inside the same player** between its wins and losses.
+6. **Two instrument claims were false** (L454): `cell_log` was wired into `bundle_vs_network` only (the patch that claimed
+   `league_run` never wrote the file), and the gate did **not** enforce distinct corpora while `DESIGN.md` said it did.
+   Both are now wired and tested by mocking the failure and asserting the JVM is never launched.
+
+**Standing consequences**: quote the two sides, not a "seat"; a same-rows R2 gain in a swapped member is a quality claim
+until a quality-matched swap says otherwise; a cell's claim must name the sample it was measured on (capped or not); and a
+single game-level bootstrap is worth more than a table of point estimates.
+
 ## Standing rules that came out of the critiques
 
 - A lesson that is not an executable check will be repeated: prose did not stop a one-lap cell, `ml/comparable.py` does.
