@@ -77,6 +77,16 @@ same +4-5, so what pays is ensemble DIVERSITY, not the corpus's content.
 **Running**: `it1`, 20 000 games written by the new champion itself (~15:05), then one member on it -> bundle
 `2026-12-02_it1` (that member + `fresh20k_ctrl_s1` + `rot_nocode_s1`) vs the champion, swap, 2 500 per direction.
 
+**The night of 02/12, in order** (each step gates itself):
+
+| # | what | why | state |
+|---|---|---|---|
+| 1 | `it1` vs NETWORK, 4 000 games, **both directions** | the champion's absolute level; the seat asymmetry in the league cell (50.8 vs 54.9) is too large to trust one direction | first direction **51.4 % [49.9, 53.0]**, second running |
+| 2 | `it2`: a fresh 20 000-game corpus by `it1` -> member -> gate -> cell vs `it1` | does the corpus lever keep paying? (L438: a fourth SEED pays nothing; L444: a fourth SAMPLE paid +2.8) | queued, starts when (1) ends |
+| 3 | phase **treatments** vs NETWORK: `phaseBias=4:0.1` (income 6.1 -> 12.5 %) and `2:0.05` (phase 2 36.2 -> 48.3 %) | L445's association has an endogeneity caveat; a bias on the player's phase choice is a treatment, and a global property can only be measured against a fixed anchor | queued after (2) |
+| 4 | paired corpus `it1` vs `five_it1`, **1 000 games** | 5x the sample of L440/L443/L445 with both seats recorded | queued after (3) |
+| 5 | `determinizeSamples=2` vs NETWORK | is the search's COMPUTE the next lever (it is worth +14.9 over the policy)? | queued after (4) |
+
 **Note**: the new champion costs ~2.4x the CPU per game (1 151 decision rows/game), so a 20 000-game iteration is ~5 h.
 
 **The instruments that came out of the owner's questions** (02/12):
