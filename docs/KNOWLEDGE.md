@@ -88,12 +88,21 @@ old), 49.9 % (2 000 games only). A number without a bundle and a `[CONFIG]` is a
 - Determinize the deck, the opponent's hand, the corporations, **and the oceans** (`1dd52ea`). The search must never read
   a face-down reward.
 
+### 3.6 The value trio (NEW, 02/12)
+
+- **Members from different CORPORA beat three seeds of one corpus by ~5 points on the value axis and ~3.3 as a bundle**
+  (L427-L432). The content of the extra corpus does not matter (the ten-style rotation and a fresh champion corpus are
+  equivalent, L429); the effect saturates at about five points (L430/L431). The deployed trio's members were
+  interchangeable (L360), which is why it was under-diverse.
+- **This is not the style line**: L408's closure stands. A corpus that looked "stylish" was useful only because it was a
+  DIFFERENT sample.
+
 ## 4. OPEN lines
 
 | line | state | next step |
 |---|---|---|
 | **the plan world** (L418, L421) | the world is generatable and coherent (L419); one lap learns the plan in the policy prior (phase 5: 67 % vs the champion's 5.8 %) but a rate-1.0 world has no phase-3 games, so the critic extrapolated and the player hammered 3 (27.6 %) and lost 30.6 % (L421) | lap 1 at 20 000 games with **every** phase in the profile (3 at 10 %), then the k=1 isolate against `ft20k_ce` (`NOW.md`) |
-| **the card-style line** (L408) | **CLOSED by a control** (L427/L429): with the mask fixed and the plan-code shortcut removed a rotation member reads 54.8 %, but a member trained on the champion's OWN corpus reads 54.2 % - the gain is ensemble DIVERSITY, not styles. The lever it exposed: the deployed trio is three seeds of one corpus (L360), and a member from a different corpus decorrelates it by ~4-5 points | test a trio whose three members come from three different corpora (`C:/ares/tmp/diverse_trio`) |
+| **the card-style line** (L408; see also the trio recipe below) | **CLOSED by a control** (L427/L429): with the mask fixed and the plan-code shortcut removed a rotation member reads 54.8 %, but a member trained on the champion's OWN corpus reads 54.2 % - the gain is ensemble DIVERSITY, not styles. The lever it exposed: the deployed trio is three seeds of one corpus (L360), and a member from a different corpus decorrelates it by ~4-5 points | test a trio whose three members come from three different corpora (`C:/ares/tmp/diverse_trio`) |
 | **the league** | instruments exist and are used (`league.py`, `league_run.py`, `league_accept.py`, `bundle_accept.py`); the night ends in a verdict | keep the champion frozen; a candidate enters only through its own A/B swap |
 | **draw pricing** | the peek is 5.4; N worlds 1.2, masking 1.6, together 0 | a critic on the *distribution* (hand summary + deck composition) - an encoder decision |
 | **depth (two-ply)** | designed, never measured on the honest baseline | the afterstate at the player's next decision, averaged over worlds |

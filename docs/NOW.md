@@ -7,24 +7,26 @@ Updated 01/12, 15:10. Older day-notes are in `docs/archive/`.
 **Can a plan be learned and is it stronger?** A plan is a phase distribution. Testing it means training a player IN a
 world that plays it (L418), not nudging the current player. The loop and its rules are in `DESIGN.md` §3.
 
-## Night 01/12 -> 02/12: what came out of it
-
-**The multi-lap plan world is dropped** (L425: the phase weights were the agent's prior, never the owner's; 4-5 h per lap
-was two days for a belief). The night went to measurements instead, and two of them landed:
+## Night 01/12 -> 02/12: the style line closed, a real lever found
 
 | test | result |
 |---|---|
-| **E1** - one rotation member (mask fixed, plan-code shortcut removed) swapped into the deployed trio | **54.8 % [53.4, 56.1]** over 5 000 games: L408's 48.0 % was the two confounds (L427) |
-| **the control** - the same swap with a member trained on the champion's OWN corpus (`fresh20k`) | **54.2 % [52.8, 55.6]**: the gain is **ensemble diversity**, not styles (L429) |
-| **the phase forks** on the world player (phase 2 / phase 3, 300 states) | +0.79 [−1.39, +2.99] / +0.47 [−1.56, +2.54]: bounded, not settled (L428) |
+| **E1** - one rotation member (mask fixed, plan-code shortcut removed) swapped into the deployed trio | **54.8 % [53.4, 56.1]** (L427) |
+| **the control** - the same swap with a member trained on the champion's OWN corpus | **54.2 % [52.8, 55.6]** -> the gain is **diversity**, not styles (L429) |
+| **a trio from two corpora**, then **three corpora**, then all three foreign | 55.1 %, 54.8 % (L430, L431): the effect doesn't grow past ~5 points |
+| **the bundle** - champion policy/phase/mulligan + the three-corpus trio, against the champion, each side with its own critics | **53.3 % [51.9, 54.7] over 5 000** (L432) |
+| **the phase forks** on the world player | +0.79 [−1.39, +2.99] / +0.47 [−1.56, +2.54]: bounded, not settled (L428) |
 
-So: the style line is **CLOSED** again, this time by a control, and the lever that showed up instead is **members from
-different corpora** - the deployed trio is three seeds of one corpus (its members are interchangeable, L360), and any
-fourth draw from a different 20 000-game corpus decorrelates it by ~4-5 points.
+**The recipe that came out of it**: one value member per CORPUS, at least two corpora - not three seeds of one sample. The
+deployed trio's members were interchangeable (L360) and any member from a different 20 000-game corpus decorrelates the
+ensemble by 3-5 points. The corpus's content does not matter (styles and a fresh champion corpus are equivalent), so
+this is not the style line coming back: it is an ensemble property.
 
-**Running:** the direct test of that lever - a trio whose three members come from three different corpora against the
-deployed trio (2 x 2 500, swap). If it holds or grows, the trio recipe changes; if it reads ~50 %, the +4-5 was a
-one-member effect.
+**Deployed for the browser**: `D:/ares/bundles/2026-12-02_diverse`, and `tools/play_web.ps1` now serves it by default.
+Its level against NETWORK is **not measured** - the +3.3 is against the champion bundle, which is itself 48.8 % vs NETWORK.
+
+**Dropped**: the multi-lap plan world (L425). Its forks are bounded (L428) and its phase collapse is unexplained; it is not
+worth another night.
 
 ## The queue after lap 1
 
