@@ -41,7 +41,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, help="bundle root (models/ and RUN.json are written here)")
     parser.add_argument("--policy", required=True)
-    parser.add_argument("--value", required=True, help="comma-separated trio")
+    parser.add_argument("--value", required=True, help="comma-separated value critics (three by default)")
+    parser.add_argument("--members", type=int, default=3,
+                        help="how many value critics this bundle deploys; the default is the trio the recipe uses, and "
+                             "any other number has to be asked for out loud so it cannot happen by accident")
     parser.add_argument("--phase", required=True)
     parser.add_argument("--mulligan", required=True)
     parser.add_argument("--flags-from", default=os.path.join(CHAMPION, "RUN.json"),
@@ -49,8 +52,9 @@ def main():
     args = parser.parse_args()
 
     values = [part.strip() for part in args.value.split(",") if part.strip()]
-    if len(values) != 3:
-        raise SystemExit(f"the deployed player carries a TRIO; got {len(values)} value director(ies)")
+    if len(values) != args.members:
+        raise SystemExit(f"the recipe deploys {args.members} value critics; got {len(values)} value director(ies). "
+                         f"Pass --members {len(values)} if this is deliberate.")
     for name, path in (("policy", args.policy), ("phase", args.phase), ("mulligan", args.mulligan)):
         if not os.path.isdir(path):
             raise SystemExit(f"--{name} {path} is not a directory")
@@ -70,7 +74,8 @@ def main():
         source = json.load(handle)
     flags = dict(source["flags"])
     flags["ares.agent.models"] = os.path.join(models, "policy").replace("\\", "/")
-    flags["ares.agent.valueModel"] = ",".join(os.path.join(models, f"value_{index}") for index in (1, 2, 3)).replace("\\", "/")
+    flags["ares.agent.valueModel"] = ",".join(
+        os.path.join(models, f"value_{index}") for index in range(1, len(values) + 1)).replace("\\", "/")
     flags["ares.agent.valueModel.phase"] = os.path.join(models, "phase").replace("\\", "/")
     flags["ares.agent.valueModel.mulligan"] = os.path.join(models, "mulligan").replace("\\", "/")
     for key in ("ares.agent.models2", "ares.agent.valueModel2", "ares.agent.valueModel.phase2",
@@ -81,7 +86,8 @@ def main():
               "flags_from": args.flags_from}
     with open(os.path.join(args.out, "RUN.json"), "w", encoding="utf-8") as handle:
         json.dump(bundle, handle, indent=1)
-    print(f"[BUNDLE] {args.out}: policy + trio + phase + mulligan, {len(flags)} flags, commit {bundle['commit']}")
+    print(f"[BUNDLE] {args.out}: policy + {len(values)} value critics + phase + mulligan, {len(flags)} flags, "
+          f"commit {bundle['commit']}")
 
 
 if __name__ == "__main__":
