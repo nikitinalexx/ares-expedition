@@ -7,19 +7,24 @@ Updated 01/12, 15:10. Older day-notes are in `docs/archive/`.
 **Can a plan be learned and is it stronger?** A plan is a phase distribution. Testing it means training a player IN a
 world that plays it (L418), not nudging the current player. The loop and its rules are in `DESIGN.md` §3.
 
-## Stopped (01/12, night): the multi-lap plan world
+## Night 01/12 -> 02/12: what came out of it
 
-The lap loop is **dropped** (L425). Its phase weights were the agent's own prior, never the owner's, and at 4-5 h per lap it
-was two days for a belief that can fail. What the day established and keeps: a plan cannot be bolted on (L418), a
-corpus that forces phases without work teaches a value that those phases are bad (L424), and the coarse profile check
-cannot see a plan collapse (L424).
+**The multi-lap plan world is dropped** (L425: the phase weights were the agent's prior, never the owner's; 4-5 h per lap
+was two days for a belief). The night went to measurements instead, and two of them landed:
 
-## Running instead: measurements that do not require inventing a player
+| test | result |
+|---|---|
+| **E1** - one rotation member (mask fixed, plan-code shortcut removed) swapped into the deployed trio | **54.8 % [53.4, 56.1]** over 5 000 games: L408's 48.0 % was the two confounds (L427) |
+| **the control** - the same swap with a member trained on the champion's OWN corpus (`fresh20k`) | **54.2 % [52.8, 55.6]**: the gain is **ensemble diversity**, not styles (L429) |
+| **the phase forks** on the world player (phase 2 / phase 3, 300 states) | +0.79 [−1.39, +2.99] / +0.47 [−1.56, +2.54]: bounded, not settled (L428) |
 
-| test | what it settles | cost |
-|---|---|---|
-| **E1** `ml/style_member.py --member rot_nocode_s1` | the style closure (L408) with the hand mask AND the plan-code shortcut held fixed - one member swapped into the deployed trio, both ways | ~1.5 h |
-| **the search-budget curve** (0 / 3 / 13 search types, 2 000 games each) | how much of the search's +14.9 over the policy is COMPUTE rather than knowledge - i.e. whether "a policy as strong as the search" is even a coherent target (the owner's question) | ~1.5 h |
+So: the style line is **CLOSED** again, this time by a control, and the lever that showed up instead is **members from
+different corpora** - the deployed trio is three seeds of one corpus (its members are interchangeable, L360), and any
+fourth draw from a different 20 000-game corpus decorrelates it by ~4-5 points.
+
+**Running:** the direct test of that lever - a trio whose three members come from three different corpora against the
+deployed trio (2 x 2 500, swap). If it holds or grows, the trio recipe changes; if it reads ~50 %, the +4-5 was a
+one-member effect.
 
 ## The queue after lap 1
 
