@@ -1,0 +1,139 @@
+"""Refuse to start a CELL on a bundle whose bricks are not its own and not at the champion's level.
+
+Why this file exists (METHOD 4: "a lesson that is not an executable check will be repeated"). `ml/comparable.py` was
+written on 01/12 as the gate, and `docs/DESIGN.md` says every cell must pass it - but nothing in the cell runners CALLS
+it. On 02/12 the `it1` league cell ran on a candidate whose value member is trained on a different corpus, which is
+exactly the kind of candidate the gate's absolute-R2 check would have refused for the wrong reason (a member trained on
+its own corpus reads lower on its own rows without being worse). So the gate has to be called, and it has to score every
+member on ONE pack (`--common-pack`), otherwise "we gated it" is prose again.
+
+    py -3 ml/brick_gate.py D:/ares/bundles/2026-12-02_it1            # exit 1 = do not run the cell
+    py -3 ml/brick_gate.py D:/ares/bundles/2026-12-02_it1 --common-pack C:/ares/pack/fresh20k
+
+The bundle is read from its `RUN.json` (`built_from`), so the gate scores exactly the bricks the cell will run. The
+chain depth (`laps`) is counted by following `prev` through the policy's `MODEL_INFO.json`, so it cannot be typed in as
+a hopeful number.
+"""
+import argparse
+import hashlib
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import comparable  # noqa: E402
+
+DEFAULT_COMMON_PACK = "C:/ares/pack/fresh20k"
+MAX_PREV_HOPS = 40
+
+
+def models_dir(bundle):
+    """The bundle may be given as the bundle root (RUN.json + models/) or directly as its models/ dir."""
+    if os.path.isdir(os.path.join(bundle, "models")):
+        return os.path.join(bundle, "models"), os.path.join(bundle, "RUN.json")
+    return bundle, os.path.join(os.path.dirname(bundle), "RUN.json")
+
+
+def parts(bundle):
+    """(policy, value trio, phase, mulligan) as the cell will load them, from the bundle's own RUN.json."""
+    root, run_json = models_dir(bundle)
+    if not os.path.exists(run_json):
+        raise SystemExit(f"brick_gate: no RUN.json for {bundle} - a bundle without a recipe cannot be gated")
+    with open(run_json, encoding="utf-8-sig") as handle:
+        blob = json.load(handle)
+    built = blob.get("built_from") or {}
+    value = built.get("value") or []
+    if isinstance(value, str):
+        value = [part for part in value.split(",") if part]
+    return {
+        "policy": built.get("policy") or os.path.join(root, "policy"),
+        "value": ",".join(value) if value else os.path.join(root, "value_1"),
+        "phase": built.get("phase") or os.path.join(root, "phase"),
+        "mulligan": built.get("mulligan") or os.path.join(root, "mulligan"),
+    }
+
+
+def fingerprint(directory):
+    """Content hash of a critic's weights. Two bundles can name the SAME brick by different paths (a bundle that
+    re-uses the champion's phase critic records the champion's path), so agreement is a fact about the bytes."""
+    digest = hashlib.sha256()
+    for name in ("model.json", "weights.bin", "models.pt", "model.pt"):
+        path = os.path.join(directory, name)
+        if os.path.exists(path):
+            digest.update(name.encode())
+            with open(path, "rb") as handle:
+                for block in iter(lambda: handle.read(1 << 20), b""):
+                    digest.update(block)
+    return digest.hexdigest()[:16]
+
+
+def laps(policy):
+    """How many links the policy chain has: follow `prev` through MODEL_INFO.json. Unreadable = 1 lap, not a guess."""
+    count = 1
+    seen = set()
+    current = policy
+    while count < MAX_PREV_HOPS:
+        info = os.path.join(current, "MODEL_INFO.json")
+        if not os.path.exists(info):
+            break
+        try:
+            with open(info, encoding="utf-8-sig") as handle:
+                previous = json.load(handle).get("prev")
+        except (OSError, ValueError):
+            break
+        if not previous or previous in seen:
+            break
+        seen.add(previous)
+        count += 1
+        current = previous
+    return count
+
+
+def gate_pieces(policy, values, phase, mulligan, common_pack=DEFAULT_COMMON_PACK, max_rows=10000,
+                champion=comparable.CHAMPION, expect_trio=True):
+    """(rows, failures, laps) for an explicit brick list. A non-empty failure list forbids the cell."""
+    depth = laps(policy)
+    if not common_pack:
+        # The fallback in comparable.py scores each member on ITS OWN rows, which is a distribution statement, not
+        # quality - and the recipe now REQUIRES members from different corpora, so that fallback would reject a good
+        # candidate. Refuse instead of silently gating on the wrong number.
+        return [], ["gate: no --common-pack - the trio's members come from different corpora, so only a same-rows score "
+                    "is a comparable number"], depth
+    if not os.path.isdir(common_pack):
+        return [], [f"gate: the common pack {common_pack} does not exist"], depth
+    rows, failures = comparable.check(policy, values, phase, mulligan, depth, None, champion, common_pack, max_rows,
+                                      expect_trio=expect_trio)
+    return rows, failures, depth
+
+
+def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=comparable.CHAMPION):
+    """(rows, failures, laps) for a bundle directory (its RUN.json names the bricks)."""
+    found = parts(bundle)
+    return gate_pieces(found["policy"], found["value"], found["phase"], found["mulligan"], common_pack, max_rows,
+                       champion, expect_trio=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("bundle")
+    parser.add_argument("--common-pack", default=DEFAULT_COMMON_PACK)
+    parser.add_argument("--max-rows", type=int, default=10000)
+    args = parser.parse_args()
+
+    rows, failures, depth = gate(args.bundle, args.common_pack, args.max_rows)
+    print(f"{'brick':12s} {'candidate':>22s} {'bar':>10s}  ok")
+    for name, value, bar, ok in rows:
+        print(f"{name:12s} {value:>22s} {bar:>10s}  {'yes' if ok else 'NO'}")
+    print(f"chain depth (counted from MODEL_INFO.json): {depth}")
+    if failures:
+        print("\nNOT COMPARABLE:")
+        for failure in failures:
+            print(f"  - {failure}")
+        return 1
+    print("\nCOMPARABLE: every brick is the candidate's own and at the champion's level.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

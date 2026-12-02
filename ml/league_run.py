@@ -37,9 +37,19 @@ VALUE_MEMBERS = {
     "hand_m1": "C:/ares/runs/value/hand_m1",
 }
 BUNDLE_MEMBERS = {
+    # "champion" keeps its 27/11 meaning: cells written before 02/12 are named after it, and renaming the slot would
+    # silently change what a saved file means. New work names the champion explicitly.
     "champion": CHAMPION,
+    "champ1202": "D:/ares/bundles/2026-12-02_diverse/models",
+    "it1": "D:/ares/bundles/2026-12-02_it1/models",
     "line": "D:/ares/bundles/2026-11-29_line/models",
 }
+
+# The brick gate (METHOD 4): a cell does not start until the candidate's bricks are its own and at the champion's level,
+# scored on ONE pack because the trio's members come from different corpora (ml/brick_gate.py). `--gate-off` is the only
+# way past it and it says so in the log.
+GATE_PACK = os.environ.get("ARES_GATE_PACK", "C:/ares/pack/fresh20k")
+GATE = {"off": False}
 VALUE_PAIRS = [("champion", "gate_off"), ("champion", "gate_on"), ("champion", "hand_u1"),
                ("gate_off", "gate_on"), ("hand_u1", "hand_m1"), ("gate_off", "hand_u1")]
 
@@ -91,6 +101,41 @@ def member_models(axis, name):
     return policy, bundle_value(root)
 
 
+def gate_member(axis, name):
+    """Refuse a cell on a bundle whose bricks fail the gate. Returns a short line for the log."""
+    import brick_gate
+    if axis == "bundle":
+        root = BUNDLE_MEMBERS[name]
+        found = brick_gate.parts(root)
+        rows, failures, depth = brick_gate.gate_pieces(found["policy"], found["value"], found["phase"],
+                                                       found["mulligan"], GATE_PACK)
+    else:
+        if name not in VALUE_MEMBERS:
+            raise SystemExit(f"unknown value member '{name}'")
+        rows, failures, depth = brick_gate.gate_pieces(os.path.join(CHAMPION, "policy"), VALUE_MEMBERS[name],
+                                                       os.path.join(CHAMPION, "phase"),
+                                                       os.path.join(CHAMPION, "mulligan"), GATE_PACK,
+                                                       expect_trio=False)
+    if failures:
+        raise SystemExit("[GATE] " + name + " is NOT comparable, the cell is refused:\n  - " + "\n  - ".join(failures))
+    return f"[GATE] {name}: comparable on {os.path.basename(GATE_PACK)} ({len(rows)} checks, chain {depth})"
+
+
+def shared_critics(axis, a, b):
+    """(phase, mulligan) for the cell: the pair's own bricks, and a refusal when the two bundles disagree."""
+    if axis != "bundle":
+        return os.path.join(CHAMPION, "phase"), os.path.join(CHAMPION, "mulligan")
+    import brick_gate
+    found = [brick_gate.parts(BUNDLE_MEMBERS[name]) for name in (a, b)]
+    for key in ("phase", "mulligan"):
+        # same WEIGHTS, not the same path: `2026-12-02_diverse` re-uses the 27/11 phase critic verbatim, so its RUN.json
+        # names the older directory and a path comparison would refuse a perfectly fair pair.
+        if brick_gate.fingerprint(found[0][key]) != brick_gate.fingerprint(found[1][key]):
+            raise SystemExit(f"[LEAGUE] {a} and {b} deploy different {key} critics ({found[0][key]} vs "
+                             f"{found[1][key]}); the JVM has one of each, so this pair cannot be a fair mirror")
+    return found[0]["phase"], found[0]["mulligan"]
+
+
 def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False):
     path = os.path.join(out, f"{a}-vs-{b}.json")
     if os.path.exists(path) and not force:
@@ -99,17 +144,24 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False):
     if os.path.exists(path):
         # force: after retraining a member, the old cell is not evidence about the new one (critic 01/12, item 3).
         os.remove(path)
+    if GATE["off"]:
+        print("[GATE] OFF by request - this cell is not evidence until the bricks are gated", flush=True)
+    else:
+        for name in (a, b):
+            print(gate_member(axis, name), flush=True)
     models_a, value_a = member_models(axis, a)
     models_b, value_b = member_models(axis, b)
+    phase, mulligan = shared_critics(axis, a, b)
     command = ["java", "-Xmx12g"] + PROPERTIES + [
         f"-Dares.agent.models={models_a}",
         f"-Dares.agent.models2={models_b}",
         f"-Dares.agent.valueModel={value_a}",
         f"-Dares.agent.valueModel2={value_b}",
-        # the critics of the phase pick and the mulligan are global: both seats share the champion's, so a bundle
-        # comparison below isolates the policy+value pair and says so in the report.
-        f"-Dares.agent.valueModel.phase={CHAMPION}/phase",
-        f"-Dares.agent.valueModel.mulligan={CHAMPION}/mulligan",
+        # These two are GLOBAL in the JVM, so both seats share them. `shared_critics` reads them from the bundles' own
+        # RUN.json and refuses a pair that disagrees, instead of quietly playing the champion's critics on a bundle
+        # built with a different one.
+        f"-Dares.agent.valueModel.phase={phase}",
+        f"-Dares.agent.valueModel.mulligan={mulligan}",
         "-cp", classpath(), "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "compare", "--a", "AGENT", "--b", "AGENT_V2",
         "--games", str(games), "--concurrency", str(concurrency), "--out", path,
@@ -142,8 +194,11 @@ def main():
                         help="play every pair BOTH ways (METHOD 29): the seat effect cancels in the fit instead of being "
                              "estimated from a mirror")
     parser.add_argument("--members", default="", help="comma-separated extra bundle members: name=path")
+    parser.add_argument("--gate-off", action="store_true",
+                        help="skip the brick gate; the cell is then a diagnostic, not evidence")
     args = parser.parse_args()
 
+    GATE["off"] = bool(args.gate_off)
     for item in (args.members or "").split(","):
         if "=" in item:
             name, path = item.split("=", 1)

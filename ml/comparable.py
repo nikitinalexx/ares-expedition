@@ -58,13 +58,18 @@ def same_rows(candidate_values, common_pack, max_rows=0, champion=CHAMPION):
     return champion_report["mean_r2"], [report["mean_r2"] for report in candidate]
 
 
-def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0):
-    """The list of failures. Empty means the candidate is comparable; anything else forbids the cell."""
+def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0,
+          expect_trio=True):
+    """The list of failures. Empty means the candidate is comparable; anything else forbids the cell.
+
+    `expect_trio=False` is for a VALUE-axis cell, which swaps ONE member against the champion's trio on purpose: the
+    probe there is the member, so the deployed-ensemble rule does not apply to it.
+    """
     failures = []
     rows = []
 
     value_dirs = [part.strip() for part in values.split(",") if part.strip()]
-    if len(value_dirs) != 3:
+    if expect_trio and len(value_dirs) != 3:
         failures.append(f"value: the champion deploys a TRIO, the candidate has {len(value_dirs)} member(s)")
     for index, directory in enumerate(value_dirs, start=1):
         found = metrics(directory, "value")
