@@ -36,7 +36,7 @@ worth another night.
 | the trio's same-rows quality | **DOWN**: 0.6319 against 0.6455 - the replaced member (`fresh20k_ctrl_s1`, 0.6662) was the STRONGEST |
 | the new member | `it2_s1`, trained on 20 000 games written by `it1`: own-rows R2 0.6155 / AUC 0.934, 2 minutes of training |
 | the pair's side effect | 0.6 points (52.06 vs 52.68) - against 4.1 for `it1` vs `diverse`, so the AGENT/AGENT_V2 offset is not a constant |
-| against NETWORK | pending (two 4 000-game samples, queued after the `four` cell) |
+| against NETWORK | **52.0 % [50.9, 53.1]** over 8 000 games in two samples (52.4 and 51.5, 0 failed; the pool excludes 50, either sample alone does not) - L469 |
 | served in the browser | yes (`tools/play_web.ps1`) |
 
 **Why this is the day's cleanest evidence**: `it1` gained +2.8 by moving the trio's quality UP, `it2` gained +2.4 by moving

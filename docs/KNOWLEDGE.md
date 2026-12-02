@@ -8,10 +8,10 @@ Last consolidated: **01/12/2026, 15:30**.
 ## 0. Bootstrap - the facts that must survive a context reset
 
 1. **The champion is `2026-12-02_it2`** (frozen 02/12): **+2.4 [1.0, 3.8]** over `2026-12-02_it1` (52.4 %
-   [51.0, 53.8]), and the trio it deploys is *weaker by same-rows R2* than the one it replaced (0.6319 vs 0.6455) - the
-   replaced member was the strongest (L460). Its own NETWORK row is pending; the last measured level is `it1` at
-   **51.5 % [50.5, 52.6]** over 8 000 games in two samples (51.4 and 51.7; **the first alone is a null**; L448, corrected
-   L453). It beats `2026-12-02_diverse`
+   [51.0, 53.8]) while the trio it deploys is *weaker by same-rows R2* than the one it replaced (0.6319 vs 0.6455, the
+   replaced member was the strongest; L460), and **52.0 % [50.9, 53.1]** vs NETWORK over 8 000 games in two samples
+   (52.4 and 51.5; the pooled interval excludes 50, z = 3.56, while either sample alone does not; L469). Lineage on the
+   same engine: 41.8 -> 50.1 -> 51.5 -> 52.0. It beats `2026-12-02_diverse`
    **52.8 % [51.4, 54.2]** over a 5 000-game A/B swap, gate green at same-rows dR2 +0.007 (L441/L444). The level rows
    below are NETWORK numbers on the repaired engine: `2026-12-02_diverse` **50.1 % [48.6, 51.6]** (L435) and
    `2026-11-27_five_it1` **41.8 % [40.2, 43.3]** on the same design. The old **48.8 %** (L201) was measured on the 27/11
