@@ -1,22 +1,21 @@
 # Play TODAY's player in the browser (owner, 30/11: "not the week-old champion").
 #
-# Today's work changed the VALUE, not the policy: the policy/phase/mulligan are still `five_it1`'s (no policy training ran
-# today), and the value is today's best trio by the league. The defaults below are exactly that pair:
-#   * policy/phase/mulligan: D:/ares/bundles/2026-11-27_five_it1/models
-#   * value:                 today's 50 000-game self-generated trio (fresh50k_s1..3), which played
-#                            51.6 % [46.7, 56.5] against the old trio - parity, not a gain.
+# Default: `2026-12-02_diverse` - the first bundle in two days that beat the champion in the league.
+#   * policy/phase/mulligan: unchanged from `2026-11-27_five_it1`
+#   * value: a trio whose members come from THREE DIFFERENT CORPORA (`rot_nocode`, `fresh20k`, `w1`), not three seeds of
+#     one corpus. As a bundle, each side with its own critics, A/B swap over 5 000 games: 53.3 % [51.9, 54.7] (L432).
+#   * why it works: the deployed trio's members were interchangeable (L360); a member from a different corpus
+#     decorrelates the ensemble by ~3-5 points, and the style content of that corpus does not matter (L427/L429/L431).
 #
-# Other values from today, if you want to meet a different one:
-#   * style-rotated trio:  C:/ares/runs/value/uni_s1,C:/ares/runs/value/uni_s2,C:/ares/runs/value/uni_s3
-#   * income-style trio:   C:/ares/runs/value/inc_s1,C:/ares/runs/value/inc_s2,C:/ares/runs/value/inc_s3
-#   * the old champion:    2026-11-27_five_it1 (for comparison)
+# The champion, for comparison:
+#   #   powershell -ExecutionPolicy Bypass -File tools/play_web.ps1 -Value <2026-11-27_five_it1/models/value_1,...>
 #
 #   powershell -ExecutionPolicy Bypass -File tools/play_web.ps1
 param(
     [string]$Policy = "D:/ares/bundles/2026-11-27_five_it1/models/policy",
     [string]$Phase = "D:/ares/bundles/2026-11-27_five_it1/models/phase",
     [string]$Mulligan = "D:/ares/bundles/2026-11-27_five_it1/models/mulligan",
-    [string]$Value = "C:/ares/runs/value/fresh50k_s1,C:/ares/runs/value/fresh50k_s2,C:/ares/runs/value/fresh50k_s3",
+    [string]$Value = "D:/ares/bundles/2026-12-02_diverse/models/value_1,D:/ares/bundles/2026-12-02_diverse/models/value_2,D:/ares/bundles/2026-12-02_diverse/models/value_3",
     [string]$Profile = "local"
 )
 
