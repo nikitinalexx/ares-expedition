@@ -82,7 +82,13 @@ def member_models(axis, name):
         raise SystemExit(f"unknown bundle member '{name}'")
     root = BUNDLE_MEMBERS[name]
     # the model root is the POLICY folder (its children are the per-decision-type models), not the bundle root
-    return os.path.join(root, "policy"), bundle_value(root)
+    policy = os.path.join(root, "policy")
+    if not os.path.isdir(policy):
+        # A missing BUNDLE_MEMBERS path used to reach the JVM, which died inside NeuralPolicy and left no cell behind, so
+        # the failure read as "the cell produced nothing" (01/12: a bundle with models/ one level deeper).
+        raise SystemExit(f"bundle member '{name}': {policy} is not a directory - register the MODELS root "
+                         f"(e.g. .../<bundle>/models), not the bundle root")
+    return policy, bundle_value(root)
 
 
 def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False):
