@@ -7,9 +7,10 @@ Last consolidated: **01/12/2026, 15:30**.
 
 ## 0. Bootstrap - the facts that must survive a context reset
 
-1. **The champion is `2026-12-02_it1`** (frozen 02/12): it beats `2026-12-02_diverse` **52.8 % [51.4, 54.2]** over a
-   5 000-game A/B swap, gate green at same-rows dR2 +0.007 (L441/L444). The level rows below are NETWORK numbers, measured
-   on the repaired engine: `2026-12-02_diverse` **50.1 % [48.6, 51.6]** (L435, parity, not a win) and
+1. **The champion is `2026-12-02_it1`** (frozen 02/12) and it is **above parity with NETWORK: 51.5 % [50.5, 52.6]** over
+   8 000 games in two directions (51.4 and 51.7 separately, 0 failed; L448). It beats `2026-12-02_diverse`
+   **52.8 % [51.4, 54.2]** over a 5 000-game A/B swap, gate green at same-rows dR2 +0.007 (L441/L444). The level rows
+   below are NETWORK numbers on the repaired engine: `2026-12-02_diverse` **50.1 % [48.6, 51.6]** (L435) and
    `2026-11-27_five_it1` **41.8 % [40.2, 43.3]** on the same design. The old **48.8 %** (L201) was measured on the 27/11
    engine, against a NETWORK that could waste phase-upgrade cards, and is **retired as a bar**. 51.6 / 51.1 / 50.9 are
    peek-era numbers that do not reproduce (L178, L189).
@@ -35,8 +36,9 @@ Last consolidated: **01/12/2026, 15:30**.
 
 | what | value | source |
 |---|---|---|
-| the champion (02/12) | `2026-12-02_it1`: the `2026-12-02_diverse` policy/phase/mulligan + a trio whose first member is trained on 20 000 games written by the champion itself; **52.8 % [51.4, 54.2]** against `2026-12-02_diverse` over a swap | L444 |
-| best NETWORK number, measured | **50.1 % [48.6, 51.6]** vs NETWORK, 4 000 games, `2026-12-02_diverse` (02/12, repaired engine) | L435 |
+| the champion (02/12) | `2026-12-02_it1`: the `2026-12-02_diverse` policy/phase/mulligan + a trio whose first member is trained on 20 000 games written by the champion itself; **52.8 % [51.4, 54.2]** against `2026-12-02_diverse` over a swap, and **51.5 % [50.5, 52.6]** vs NETWORK over 8 000 games in two directions | L444, L448 |
+| best NETWORK number, measured | **51.5 % [50.5, 52.6]** vs NETWORK, 8 000 games (two directions), `2026-12-02_it1` | L448 |
+| the bundle it replaced | 50.1 % [48.6, 51.6] vs NETWORK, 4 000 games, `2026-12-02_diverse` | L435 |
 | the previous champion, same engine | **41.8 % [40.2, 43.3]** vs NETWORK, 4 000 games, `2026-11-27_five_it1` | L435 |
 | its configuration | champion policy chain + masked margin trio (20k, R2 0.6557) + phase critic (18k, AUC 0.913) + mulligan (10k, unmasked) + the 13-type honest search | `DESIGN.md` §1 |
 | policy alone, no search | 30.9 % [28.9, 32.9] | L179 |

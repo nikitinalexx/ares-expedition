@@ -37,7 +37,7 @@ trained on **20 000 games written by the champion itself** (a corpus that did no
 |---|---|
 | against `2026-12-02_diverse`, A/B swap, 2 500 per direction | as A 50.8 %, as B 54.9 % -> **52.8 % [51.4, 54.2] -> ACCEPT** (L444) |
 | the brick gate, before the cell | **COMPARABLE**, same-rows dR2 **+0.007**, phase 0.913, mulligan 0.9132, 14 heads, chain **3 counted** (L441) |
-| against NETWORK, 4 000 games, own flags | **running** (two directions; the row lands when both are done) |
+| against NETWORK, 8 000 games in two directions, own flags | **51.5 % [50.5, 52.6]** (51.4 and 51.7 separately, 0 failed) - above parity for the first time (L448) |
 | served in the browser | yes - `tools/play_web.ps1` default |
 
 **What this settles**: the lever is "three DISTINCT samples", not "three members". A fourth member that was a second SEED
@@ -81,7 +81,7 @@ same +4-5, so what pays is ensemble DIVERSITY, not the corpus's content.
 
 | # | what | why | state |
 |---|---|---|---|
-| 1 | `it1` vs NETWORK, 4 000 games, **both directions** | the champion's absolute level; the seat asymmetry in the league cell (50.8 vs 54.9) is too large to trust one direction | first direction **51.4 % [49.9, 53.0]**, second running |
+| 1 | `it1` vs NETWORK, 4 000 games, **both directions** | the champion's absolute level; the seat asymmetry in the league cell (50.8 vs 54.9) is too large to trust one direction | **done: 51.4 % and 51.7 % -> 51.5 % [50.5, 52.6]** (L448) |
 | 2 | `it2`: a fresh 20 000-game corpus by `it1` -> member -> gate -> cell vs `it1` | does the corpus lever keep paying? (L438: a fourth SEED pays nothing; L444: a fourth SAMPLE paid +2.8) | queued, starts when (1) ends |
 | 3 | phase **treatments** vs NETWORK: `phaseBias=4:0.1` (income 6.1 -> 12.5 %) and `2:0.05` (phase 2 36.2 -> 48.3 %) | L445's association has an endogeneity caveat; a bias on the player's phase choice is a treatment, and a global property can only be measured against a fixed anchor | queued after (2) |
 | 4 | paired corpus `it1` vs `five_it1`, **1 000 games** | 5x the sample of L440/L443/L445 with both seats recorded | queued after (3) |
