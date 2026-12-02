@@ -28,6 +28,31 @@ Its level against NETWORK is **not measured** - the +3.3 is against the champion
 **Dropped**: the multi-lap plan world (L425). Its forks are bounded (L428) and its phase collapse is unexplained; it is not
 worth another night.
 
+## 02/12: a new champion, and what it cost to find
+
+**`2026-12-02_diverse` is the champion** (frozen with `RECIPE.md` in its bundle dir): the old champion's policy, phase and
+mulligan **unchanged**, the value trio built from **three different 20 000-game corpora** instead of three seeds of one.
+
+| what | result |
+|---|---|
+| against the old champion (A/B swap, 5 000 games) | **53.3 % [51.9, 54.7]** -> ACCEPT (L432) |
+| against NETWORK (4 000 games, repaired engine) | **50.1 % [48.6, 51.6]**; the old champion on the same engine **41.8 % [40.2, 43.3]** (L435) |
+| the brick gate (same-rows dR2, phase, mulligan, heads, chain) | **COMPARABLE** (L439) |
+| its plan | a blue/red engine against SMART (2: 37 %, 3: 43 %), the classic mix against the old champion (L436/L437) |
+| its green cards | same diversity, thinner tail, a DIFFERENT set of favourites (titanium/energy up, draw down; rank corr 0.48, L440) |
+
+**The benchmark was broken and is fixed** (L433/L434): NETWORK crashed on ~50 % of games since the 29/11 phase-upgrade rule
+(a card applied the same upgrade twice); the fix stops the AI offering an upgrade it already owns. Every NETWORK number
+between 29/11 and 02/12 was computed on survivors and the old 48.8 % bar predates the rule - it is retired.
+
+**The style line stays closed** (L427/L429): a rotation member and a member trained on the champion's own corpus gain the
+same +4-5, so what pays is ensemble DIVERSITY, not the corpus's content.
+
+**Running**: `it1`, 20 000 games written by the new champion itself (~15:05), then one member on it -> bundle
+`2026-12-02_it1` (that member + `fresh20k_ctrl_s1` + `rot_nocode_s1`) vs the champion, swap, 2 500 per direction.
+
+**Note**: the new champion costs ~2.4x the CPU per game (1 151 decision rows/game), so a 20 000-game iteration is ~5 h.
+
 ## The queue after lap 1
 
 0. **The k=1 isolate** (the critic's fair comparison, `CRITIQUES.md` §Review 2 item 4): both policies have ONE link from
