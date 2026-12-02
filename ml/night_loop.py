@@ -944,8 +944,16 @@ def main():
         if training_data != pack:
             log(f"replay: the critic trains on {len(training_data.split(','))} packs, the policy on the newest "
                 f"(a policy merge needs ml/pack_merge.py)")
+        # ONE CRITIC PER CORPUS, not three seeds of one pack (L432/L435/L437): the ensemble's members were interchangeable
+        # while they shared a corpus, and a member trained on a DIFFERENT 20 000-game corpus decorrelates the trio by ~5
+        # points on the value axis and ~3.3 as a bundle. With `--replay-packs k` the window already holds k packs, so the
+        # critics are spread over them; with a single pack this is the old behaviour.
+        critic_packs = [part for part in training_data.split(",") if part]
         for k, new_critic in enumerate(new_critics, start=1):
-            code = run([sys.executable, os.path.join(HERE, "train_value.py"), "--packed", training_data,
+            member_pack = critic_packs[(k - 1) % len(critic_packs)] if critic_packs else training_data
+            if len(critic_packs) > 1:
+                print(f"[LOOP] critic {k} trains on {os.path.basename(member_pack)} (one corpus per member)", flush=True)
+            code = run([sys.executable, os.path.join(HERE, "train_value.py"), "--packed", member_pack,
                         "--out", new_critic,
                         "--target", "margin", "--epochs", str(args.epochs_critic), "--hidden", "512,256",
                         "--names", args.names, "--drop-prefix", "cards:in_my_hand_", "--seed", str(k),
