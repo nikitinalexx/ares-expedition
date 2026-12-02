@@ -56,6 +56,12 @@ def main():
             print("  " + line[:240], flush=True)
     if result.returncode != 0 or not os.path.exists(out):
         raise SystemExit(f"the cell failed ({result.returncode}): {result.stderr[-400:]}")
+    import cell_log  # noqa: E402 - local: only cells need it
+    sizes, log_failures = cell_log.check(result.stdout, [len([part for part in flags.get("ares.agent.valueModel", "")
+                                                                  .split(",") if part])])
+    if log_failures:
+        raise SystemExit("[NET] " + "; ".join(log_failures))
+    print(f"  [NET] net counts {sizes}", flush=True)
     blob = json.load(open(out, encoding="utf-8"))
     print(f"[NET] {blob['aScore'] * 100:.1f} % [{blob['aScoreCi95Low'] * 100:.1f}, "
           f"{blob['aScoreCi95High'] * 100:.1f}] over {blob['games']} games", flush=True)
