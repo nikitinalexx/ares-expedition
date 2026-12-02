@@ -17,7 +17,7 @@ param(
     [string]$Policy = "D:/ares/bundles/2026-11-27_five_it1/models/policy",
     [string]$Phase = "D:/ares/bundles/2026-11-27_five_it1/models/phase",
     [string]$Mulligan = "D:/ares/bundles/2026-11-27_five_it1/models/mulligan",
-    [string]$Value = "D:/ares/bundles/2026-12-02_it1/models/value_1,D:/ares/bundles/2026-12-02_it1/models/value_2,D:/ares/bundles/2026-12-02_it1/models/value_3",
+    [string]$Value = "D:/ares/bundles/2026-12-02_it2/models/value_1,D:/ares/bundles/2026-12-02_it2/models/value_2,D:/ares/bundles/2026-12-02_it2/models/value_3",
     # The probability shown in the UI comes from a critic trained on the OUTCOME (BCE), not the margin trio the search plays
     # with: an outcome model is already a log-odds, so it needs no fitted map and reads more decisively in decided games
     # (round 18-21, +30..40 points: 99.5 % against the trio's 98.8 %, with the actual rate 100 % over 209 rows - L458/L459).

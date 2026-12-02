@@ -192,6 +192,11 @@ def main():
             lines.append(f"\nLedger: {args.ledger}.\n")
 
     absolute = (run.get("measurement") or {}).get("against_network")
+    if isinstance(absolute, str) and absolute.strip():
+        # A pending measurement is written as a sentence, not as a table: say so instead of crashing on it.
+        lines.append("## The absolute level\n")
+        lines.append(f"**pending**: {absolute.strip()}\n")
+        absolute = None
     if absolute:
         pooled = absolute.get("pooled") or []
         lines.append("## The absolute level (against the benchmark, not the league)\n")
