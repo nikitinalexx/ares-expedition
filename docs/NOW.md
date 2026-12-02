@@ -28,22 +28,24 @@ Its level against NETWORK is now measured: **50.1 % [48.6, 51.6]** on the repair
 **Dropped**: the multi-lap plan world (L425). Its forks are bounded (L428) and its phase collapse is unexplained; it is not
 worth another night.
 
-## 02/12 (later): the champion is `2026-12-02_it1` - the lever pays a second time
+## 02/12 (later): the champion is `2026-12-02_it1` - accepted, but WHY it wins is open
 
 **`2026-12-02_it1`**: the `2026-12-02_diverse` policy, phase and mulligan **unchanged**, and the trio's first member
 trained on **20 000 games written by the champion itself** (a corpus that did not exist before).
 
 | what | result |
 |---|---|
-| against `2026-12-02_diverse`, A/B swap, 2 500 per direction | as A 50.8 %, as B 54.9 % -> **52.8 % [51.4, 54.2] -> ACCEPT** (L444) |
+| against `2026-12-02_diverse`, swap of both model-set assignments, 2 500 each | as AGENT 50.8 %, as AGENT_V2 54.9 % -> **52.8 % [51.4, 54.2] -> ACCEPT** (L444; "seat" corrected to "side" by L450) |
 | the brick gate, before the cell | **COMPARABLE**, same-rows dR2 **+0.007**, phase 0.913, mulligan 0.9132, 14 heads, chain **3 counted** (L441) |
 | against NETWORK, 8 000 games in two directions, own flags | **51.5 % [50.5, 52.6]** (51.4 and 51.7 separately, 0 failed) - above parity for the first time (L448) |
 | served in the browser | yes - `tools/play_web.ps1` default |
 
-**What this settles**: the lever is "three DISTINCT samples", not "three members". A fourth member that was a second SEED
-of a corpus already in the trio reads 49.2 % (L438); a whole new 20 000-game sample reads 52.8 % (L444). The gain is
-smaller than the first diverse trio's +3.3, so the lever is **saturating** - which is why the next iteration
-(`2026-12-02_it2`, one more fresh corpus of the same kind) is a saturation test, not a hope.
+**What this does NOT settle** (review 3, L450-L456): the member it replaced (`w1_s1`) was the trio's **weakest** on
+same-rows R2 (0.6071) and the member it added (`it1_s1`) reads **0.6234** - the gate's dR2 moved from -0.010 to +0.007,
+exactly that +0.016. So **+2.8 is at least as consistent with a critic-quality upgrade as with corpus diversity**, and the
+diversity claim for this bundle is withdrawn until a **quality-matched swap** runs. The fourth-member cell that suggested
+"saturation" added the **worst** member (0.5949) and is dilution (L452). The first gain (`diverse`, +3.3) still has the
+signature diversity predicts. The deployed recipe is what the gate now enforces: **three DISTINCT corpora** (L454).
 
 **The owner's question about his vector, answered** (L440-L443/L445): the new champion is **not wider** (134 vs 136 distinct
 greens, entropy 0.895 vs 0.901) and **not more top-heavy** (top-5 19.0 % vs 20.7 %), its tail is thinner (12.4 % vs 15.1 %)
@@ -81,8 +83,8 @@ same +4-5, so what pays is ensemble DIVERSITY, not the corpus's content.
 
 | # | what | why | state |
 |---|---|---|---|
-| 1 | `it1` vs NETWORK, 4 000 games, **both directions** | the champion's absolute level; the seat asymmetry in the league cell (50.8 vs 54.9) is too large to trust one direction | **done: 51.4 % and 51.7 % -> 51.5 % [50.5, 52.6]** (L448) |
-| 2 | `it2`: a fresh 20 000-game corpus by `it1` -> member -> gate -> cell vs `it1` | does the corpus lever keep paying? (L438: a fourth SEED pays nothing; L444: a fourth SAMPLE paid +2.8) | queued, starts when (1) ends |
+| 1 | `it1` vs NETWORK, 4 000 games, **two independent samples** (the opponent cannot be swapped) | the champion's absolute level | **done: 51.4 % (interval contains 50) and 51.7 % -> pooled 51.5 % [50.5, 52.6]** (L448, corrected L453) |
+| 2 | `it2`: a fresh 20 000-game corpus by `it1` -> member -> gate -> cell vs `it1` | it REMOVES the strongest member (`fresh20k_ctrl_s1`, 0.6662) and adds the new one, so a WIN is evidence for diversity (quality went DOWN) while a loss is ambiguous - the asymmetry is deliberate after review 3 | running (corpus ~21:20) |
 | 3 | phase **treatments** vs NETWORK: `phaseBias=4:0.1` (income 6.1 -> 12.5 %) and `2:0.05` (phase 2 36.2 -> 48.3 %) | L445's association has an endogeneity caveat; a bias on the player's phase choice is a treatment, and a global property can only be measured against a fixed anchor | queued after (2) |
 | 4 | paired corpus `it1` vs `five_it1`, **1 000 games** | 5x the sample of L440/L443/L445 with both seats recorded | queued after (3) |
 | 5 | `determinizeSamples=2` vs NETWORK | is the search's COMPUTE the next lever (it is worth +14.9 over the policy)? | queued after (4) |

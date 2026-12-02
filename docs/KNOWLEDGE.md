@@ -7,8 +7,10 @@ Last consolidated: **01/12/2026, 15:30**.
 
 ## 0. Bootstrap - the facts that must survive a context reset
 
-1. **The champion is `2026-12-02_it1`** (frozen 02/12) and it is **above parity with NETWORK: 51.5 % [50.5, 52.6]** over
-   8 000 games in two directions (51.4 and 51.7 separately, 0 failed; L448). It beats `2026-12-02_diverse`
+1. **The champion is `2026-12-02_it1`** (frozen 02/12), **above parity with NETWORK in the pool: 51.5 % [50.5, 52.6]**
+   over 8 000 games in two directions (51.4 and 51.7; **direction A alone is a null, its interval contains 50**; 0
+   failed; L448, corrected L453). Its lead over `diverse` (+1.4) is **not resolvable** at these sample sizes; the +9.7 over
+   the 27/11 champion is. It beats `2026-12-02_diverse`
    **52.8 % [51.4, 54.2]** over a 5 000-game A/B swap, gate green at same-rows dR2 +0.007 (L441/L444). The level rows
    below are NETWORK numbers on the repaired engine: `2026-12-02_diverse` **50.1 % [48.6, 51.6]** (L435) and
    `2026-11-27_five_it1` **41.8 % [40.2, 43.3]** on the same design. The old **48.8 %** (L201) was measured on the 27/11
@@ -108,10 +110,13 @@ today's engine)**. A number without a bundle and a `[CONFIG]` is a memory.
   interchangeable (L360), which is why it was under-diverse.
 - **This is not the style line**: L408's closure stands. A corpus that looked "stylish" was useful only because it was a
   DIFFERENT sample.
-- **A fourth member pays only if it is a fourth SAMPLE** (L438/L444): a second seed of a corpus already in the trio adds
-  nothing (49.2 % [47.8, 50.6] -> REJECT), while a whole new 20 000-game corpus written by the champion itself paid
-  **+2.8 as a bundle** (52.8 % [51.4, 54.2], L444) - smaller than the first diverse trio's +3.3, i.e. the lever is
-  saturating, not exhausted. The cost of one more sample is one 20 000-game generation (~3 h at 14 threads).
+- **The fourth-member rule is NOT established** (L451/L452, review 3): the "fourth member" cell added the worst member
+  (same-rows R2 0.5949) and read 49.2 %, which is dilution, not saturation; the `it1` cell replaced the trio's weakest
+  member (0.6071) with a better one (0.6234, **+0.017**) and read 52.8 % - a quality upgrade confounded with "a new
+  sample". **The first gain** (`diverse`, +3.3) has the signature diversity predicts (its worst member was BELOW the
+  champion). The deciding test is a **quality-matched swap**: same-quality member, different corpus. Until it runs, the
+  recipe in production is the one the gate now enforces (**three distinct corpora**, L454); the CAUSE of the second gain
+  is open. The cost of one more sample is one 20 000-game generation (~3 h at 14 threads).
 - **The gate that enforces this is `ml/brick_gate.py`** (L441): three distinct members, champion's mask, at the champion's
   same-rows level, chain counted not typed, called by `league_run` before any cell.
 
