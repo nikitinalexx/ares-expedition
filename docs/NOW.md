@@ -114,6 +114,13 @@ wired into `league_run`; the gate not enforcing distinct corpora) are fixed and 
 | does "more different greens" win? | **+0.15 win rate inside a game** (54.1 % vs 34.7 %), surviving a build-count control only when a player is short of cards; but both champions average **10.0 vs 9.8** distinct greens, so diversity is not the edge - the ORDERING is - L443 |
 | in games between the two champions, who picks which phases and who wins? | new **53.25 %** (105/3/92), phase mixes within one point of each other (13/28/32/10/17) - L437 |
 
+**The number in the browser** (L458/L459): the UI's win probability is now a **display-only outcome critic**
+(`C:/ares/runs/value/outcome_it1_s1`, 2 min to train on the champion's own corpus, AUC 0.932, already calibrated as it comes
+out - Brier 0.1136 against an isotonic ceiling of 0.1136). The margin trio it used to show was biased low by 7-13 points
+(50 % shown where 62.7 % won). In a decided game the outcome critic reads 99.5 % where the trio reads 98.8 %, with the actual
+rate 100 % over 209 rows; the search is untouched (`-Dares.agent.valueModel.display` is never read by the ranking), and
+`tools/play_web.ps1` serves it by default.
+
 **The brick gate now runs** (`ml/brick_gate.py`, L441): it reads a bundle's own `RUN.json`, counts the policy chain instead
 of accepting a typed number, scores every trio member on one common pack, and `league_run` refuses a cell whose candidate
 fails it or whose two seats disagree on the phase/mulligan weights. `--gate-off` is the only way past, and it says so.
