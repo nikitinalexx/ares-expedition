@@ -101,7 +101,7 @@ def member_models(axis, name):
     return policy, bundle_value(root)
 
 
-def gate_member(axis, name, strict=True):
+def gate_member(axis, name, strict=True, champion_models=""):
     """Refuse a cell on a bundle whose bricks fail the gate. Returns a short line for the log.
 
     `strict` applies the CURRENT recipe rules (distinct corpora) and belongs to the CANDIDATE - the `a` side of a cell.
@@ -112,15 +112,17 @@ def gate_member(axis, name, strict=True):
     if axis == "bundle":
         root = BUNDLE_MEMBERS[name]
         found = brick_gate.parts(root)
-        rows, failures, depth = brick_gate.gate_pieces(found["policy"], found["value"], found["phase"],
-                                                       found["mulligan"], GATE_PACK,
-                                                       require_distinct_corpora=strict)
+        rows, failures, depth = brick_gate.gate_pieces(
+            found["policy"], found["value"], found["phase"], found["mulligan"], GATE_PACK,
+            champion=champion_models or brick_gate.comparable.CHAMPION,
+            require_distinct_corpora=strict)
     else:
         if name not in VALUE_MEMBERS:
             raise SystemExit(f"unknown value member '{name}'")
         rows, failures, depth = brick_gate.gate_pieces(os.path.join(CHAMPION, "policy"), VALUE_MEMBERS[name],
                                                        os.path.join(CHAMPION, "phase"),
                                                        os.path.join(CHAMPION, "mulligan"), GATE_PACK,
+                                                       champion=champion_models or brick_gate.comparable.CHAMPION,
                                                        expect_trio=False)
     if failures:
         raise SystemExit("[GATE] " + name + " is NOT comparable, the cell is refused:\n  - " + "\n  - ".join(failures))
@@ -155,13 +157,16 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False):
     if os.path.exists(path):
         # force: after retraining a member, the old cell is not evidence about the new one (critic 01/12, item 3).
         os.remove(path)
+    models_a, value_a = member_models(axis, a)
+    models_b, value_b = member_models(axis, b)
     if GATE["off"]:
         print("[GATE] OFF by request - this cell is not evidence until the bricks are gated", flush=True)
     else:
-        for name, strict in ((a, True), (b, False)):
-            print(gate_member(axis, name, strict), flush=True)
-    models_a, value_a = member_models(axis, a)
-    models_b, value_b = member_models(axis, b)
+        # The candidate is measured against the OPPONENT's critic on the common pack ("at the level of the player it must
+        # beat"), not against a pinned ruler from another week; the opponent itself is only sanity-checked.
+        reference = models_b if axis == "bundle" else CHAMPION
+        print(gate_member(axis, a, True, reference), flush=True)
+        print(gate_member(axis, b, False, ""), flush=True)
     phase, mulligan = shared_critics(axis, a, b)
     command = ["java", "-Xmx12g"] + PROPERTIES + [
         f"-Dares.agent.models={models_a}",

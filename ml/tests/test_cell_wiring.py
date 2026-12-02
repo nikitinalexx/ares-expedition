@@ -56,7 +56,7 @@ class CellWiringTest(unittest.TestCase):
     def test_the_gate_is_asked_about_both_seats(self):
         asked = []
 
-        def record(axis, name, strict=True):
+        def record(axis, name, strict=True, champion_models=""):
             asked.append((name, strict))
             return "[GATE] ok"
 

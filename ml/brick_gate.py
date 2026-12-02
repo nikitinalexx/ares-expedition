@@ -136,17 +136,22 @@ def main():
     parser.add_argument("bundle")
     parser.add_argument("--common-pack", default=DEFAULT_COMMON_PACK)
     parser.add_argument("--max-rows", type=int, default=10000)
+    parser.add_argument("--champion", default="", help="the critic to measure the candidate against (models dir of the "
+                                                      "player it must beat); default: the pinned 27/11 ruler")
     parser.add_argument("--lenient", action="store_true",
                         help="accept a bundle built before the distinct-corpora rule (use it to gate an OPPONENT, never a "
                              "candidate)")
     args = parser.parse_args()
 
     rows, failures, depth = gate(args.bundle, args.common_pack, args.max_rows,
+                                 champion=args.champion or comparable.CHAMPION,
                                  require_distinct_corpora=not args.lenient)
     print(f"{'brick':12s} {'candidate':>22s} {'bar':>10s}  ok")
     for name, value, bar, ok in rows:
         print(f"{name:12s} {value:>22s} {bar:>10s}  {'yes' if ok else 'NO'}")
     print(f"chain depth (counted from MODEL_INFO.json): {depth}")
+    print(f"yardstick: {args.champion or comparable.CHAMPION}/value_1 (the same ruler for every candidate unless "
+          f"--champion says otherwise)")
     if failures:
         print("\nNOT COMPARABLE:")
         for failure in failures:
