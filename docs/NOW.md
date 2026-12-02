@@ -1,6 +1,6 @@
 # NOW - the live line, the queue, and what blocks what
 
-Updated 01/12, 15:10. Older day-notes are in `docs/archive/`.
+Updated 02/12, 15:35. Older day-notes are in `docs/archive/`.
 
 ## The line
 
@@ -23,7 +23,7 @@ ensemble by 3-5 points. The corpus's content does not matter (styles and a fresh
 this is not the style line coming back: it is an ensemble property.
 
 **Deployed for the browser**: `D:/ares/bundles/2026-12-02_diverse`, and `tools/play_web.ps1` now serves it by default.
-Its level against NETWORK is **not measured** - the +3.3 is against the champion bundle, which is itself 48.8 % vs NETWORK.
+Its level against NETWORK is now measured: **50.1 % [48.6, 51.6]** on the repaired engine (L435).
 
 **Dropped**: the multi-lap plan world (L425). Its forks are bounded (L428) and its phase collapse is unexplained; it is not
 worth another night.
@@ -52,6 +52,19 @@ same +4-5, so what pays is ensemble DIVERSITY, not the corpus's content.
 `2026-12-02_it1` (that member + `fresh20k_ctrl_s1` + `rot_nocode_s1`) vs the champion, swap, 2 500 per direction.
 
 **Note**: the new champion costs ~2.4x the CPU per game (1 151 decision rows/game), so a 20 000-game iteration is ~5 h.
+
+**The instruments that came out of the owner's questions** (02/12):
+
+| question | answer |
+|---|---|
+| did he get stricter (fewer, stronger greens) or wider? | **neither**: same diversity (134 vs 136 distinct, entropy 0.895 vs 0.901), a flatter middle (top-5 19.0 % vs 20.7 %, tail-half 12.4 % vs 15.1 %), and a **different ordering** (rank corr 0.48) - L440 |
+| is that shape real or small-sample noise? | **real**: on his own 20 000-game self-play corpus both seats read 0.895 entropy / 19.0 % top-5 / 12.3 % tail-half and correlate 0.988; at 23 000 builds he builds **every** one of the 144 green cards >= 5 times - L442 |
+| does "more different greens" win? | **+0.15 win rate inside a game** (54.1 % vs 34.7 %), surviving a build-count control only when a player is short of cards; but both champions average **10.0 vs 9.8** distinct greens, so diversity is not the edge - the ORDERING is - L443 |
+| in games between the two champions, who picks which phases and who wins? | new **53.25 %** (105/3/92), phase mixes within one point of each other (13/28/32/10/17) - L437 |
+
+**The brick gate now runs** (`ml/brick_gate.py`, L441): it reads a bundle's own `RUN.json`, counts the policy chain instead
+of accepting a typed number, scores every trio member on one common pack, and `league_run` refuses a cell whose candidate
+fails it or whose two seats disagree on the phase/mulligan weights. `--gate-off` is the only way past, and it says so.
 
 ## The queue after lap 1
 
