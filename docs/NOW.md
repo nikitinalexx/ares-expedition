@@ -106,6 +106,7 @@ same +4-5, so what pays is ensemble DIVERSITY, not the corpus's content.
 | 5 | **the quality-matched swap** (`2026-12-03_qmatch`): `w1_s1` replaced by a member trained on a DIFFERENT sample with a recipe calibrated to the SAME same-rows R2 (0.6071) | the decisive test of L451: if it pays, something beyond quality pays; if it does not, the `it1` gain was quality | queued after (2) |
 | 6 | **the fair saturation test** (`2026-12-03_four`): a FOURTH member of average quality from a fourth corpus | the 02/12 fourth-member cell was dilution (L452); this one is not | queued after (5) |
 | 7 | `determinizeSamples=2` vs NETWORK | is the search's COMPUTE the next lever (it is worth +14.9 over the policy)? | deferred behind (5)/(6) |
+| 8 | **hand-blind discards** (L461): `policyChoice=DISCARD_CARDS` (the policy sees card identities, the critic does not) and an UNMASKED per-type critic for the hand menus, each against the NETWORK anchor with two samples | the owner's anecdote: an exchange engine ("discard 5 bad, draw 5 good") is valued by a critic that cannot see WHICH cards it holds - the hand-identity block is dropped by design | queued after (7) |
 
 **The night runs SERIALLY, one cell at a time** (no two cells compete for the 16 cores): `it2` (**done**) -> `qmatch` ->
 `four` -> `it2` vs NETWORK (two samples) -> the three phase treatments + the 1 000-game paired corpus. If `qmatch` pays, the
