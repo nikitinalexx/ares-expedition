@@ -28,7 +28,23 @@ Its level against NETWORK is now measured: **50.1 % [48.6, 51.6]** on the repair
 **Dropped**: the multi-lap plan world (L425). Its forks are bounded (L428) and its phase collapse is unexplained; it is not
 worth another night.
 
-## 02/12 (later): the champion is `2026-12-02_it1` - accepted, but WHY it wins is open
+## 02/12 (22:23): `2026-12-02_it2` is the champion - and QUALITY is eliminated as the reason
+
+| what | result |
+|---|---|
+| against `2026-12-02_it1`, swap, 2 500 each | as AGENT 52.06 %, as AGENT_V2 52.68 % -> **52.4 % [51.0, 53.8] -> ACCEPT**, 0 failed (L460) |
+| the trio's same-rows quality | **DOWN**: 0.6319 against 0.6455 - the replaced member (`fresh20k_ctrl_s1`, 0.6662) was the STRONGEST |
+| the new member | `it2_s1`, trained on 20 000 games written by `it1`: own-rows R2 0.6155 / AUC 0.934, 2 minutes of training |
+| the pair's side effect | 0.6 points (52.06 vs 52.68) - against 4.1 for `it1` vs `diverse`, so the AGENT/AGENT_V2 offset is not a constant |
+| against NETWORK | pending (two 4 000-game samples, queued after the `four` cell) |
+| served in the browser | yes (`tools/play_web.ps1`) |
+
+**Why this is the day's cleanest evidence**: `it1` gained +2.8 by moving the trio's quality UP, `it2` gained +2.4 by moving
+it DOWN. Two gains of the same size with opposite quality changes cannot both be quality; what they share is that the new
+member is trained on games **the current player itself wrote** - a fresh ON-POLICY sample. The cost is one 20 000-game
+generation (~3 h at 14 threads) plus ~2 minutes of training, with the policy, phase, mulligan and search untouched.
+
+## 02/12 (earlier): `2026-12-02_it1` was the champion - accepted, but WHY it wins was open
 
 **`2026-12-02_it1`**: the `2026-12-02_diverse` policy, phase and mulligan **unchanged**, and the trio's first member
 trained on **20 000 games written by the champion itself** (a corpus that did not exist before).
@@ -91,10 +107,10 @@ same +4-5, so what pays is ensemble DIVERSITY, not the corpus's content.
 | 6 | **the fair saturation test** (`2026-12-03_four`): a FOURTH member of average quality from a fourth corpus | the 02/12 fourth-member cell was dilution (L452); this one is not | queued after (5) |
 | 7 | `determinizeSamples=2` vs NETWORK | is the search's COMPUTE the next lever (it is worth +14.9 over the policy)? | deferred behind (5)/(6) |
 
-**The night runs SERIALLY, one cell at a time** (no two cells compete for the 16 cores): `it2` -> `qmatch` -> `four` ->
-the phase treatments + the 1 000-game paired corpus. If `qmatch` pays, the next question is **on-policy or just a different
-sample**: the same matched-quality swap with `w1_merged` (a 20 000-game corpus from the plan world, neither the champion's
-play nor a corpus already in the trio) separates the two.
+**The night runs SERIALLY, one cell at a time** (no two cells compete for the 16 cores): `it2` (**done**) -> `qmatch` ->
+`four` -> `it2` vs NETWORK (two samples) -> the three phase treatments + the 1 000-game paired corpus. If `qmatch` pays, the
+next question is **on-policy or just a different sample**: the same matched-quality swap with `w1_merged` (20 000 games from
+the plan world, neither the champion's play nor a corpus already in the trio) separates the two.
 
 **Review 3 of the day** (docs/CRITIQUES.md, L450-L456) found that three of the day's explanations were overstated while the
 champion itself stands: the "seat asymmetry" is the AGENT/AGENT_V2 side (the cells balance seats inside every run); the

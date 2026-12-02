@@ -7,10 +7,11 @@ Last consolidated: **01/12/2026, 15:30**.
 
 ## 0. Bootstrap - the facts that must survive a context reset
 
-1. **The champion is `2026-12-02_it1`** (frozen 02/12), **above parity with NETWORK in the pool: 51.5 % [50.5, 52.6]**
-   over 8 000 games in two directions (51.4 and 51.7; **direction A alone is a null, its interval contains 50**; 0
-   failed; L448, corrected L453). Its lead over `diverse` (+1.4) is **not resolvable** at these sample sizes; the +9.7 over
-   the 27/11 champion is. It beats `2026-12-02_diverse`
+1. **The champion is `2026-12-02_it2`** (frozen 02/12): **+2.4 [1.0, 3.8]** over `2026-12-02_it1` (52.4 %
+   [51.0, 53.8]), and the trio it deploys is *weaker by same-rows R2* than the one it replaced (0.6319 vs 0.6455) - the
+   replaced member was the strongest (L460). Its own NETWORK row is pending; the last measured level is `it1` at
+   **51.5 % [50.5, 52.6]** over 8 000 games in two samples (51.4 and 51.7; **the first alone is a null**; L448, corrected
+   L453). It beats `2026-12-02_diverse`
    **52.8 % [51.4, 54.2]** over a 5 000-game A/B swap, gate green at same-rows dR2 +0.007 (L441/L444). The level rows
    below are NETWORK numbers on the repaired engine: `2026-12-02_diverse` **50.1 % [48.6, 51.6]** (L435) and
    `2026-11-27_five_it1` **41.8 % [40.2, 43.3]** on the same design. The old **48.8 %** (L201) was measured on the 27/11
@@ -38,7 +39,8 @@ Last consolidated: **01/12/2026, 15:30**.
 
 | what | value | source |
 |---|---|---|
-| the champion (02/12) | `2026-12-02_it1`: the `2026-12-02_diverse` policy/phase/mulligan + a trio whose first member is trained on 20 000 games written by the champion itself; **52.8 % [51.4, 54.2]** against `2026-12-02_diverse` over a swap, and **51.5 % [50.5, 52.6]** vs NETWORK over 8 000 games in two directions | L444, L448 |
+| the champion (02/12) | `2026-12-02_it2`: the same policy/phase/mulligan, trio `{it2_s1 (20 000 games written by it1), it1_s1, rot_nocode_s1}`; **52.4 % [51.0, 53.8]** against `2026-12-02_it1` over a swap, **while the trio's same-rows quality fell** (0.6319 vs 0.6455) | L460 |
+| the previous champion | `2026-12-02_it1`: trio `{it1_s1, fresh20k_ctrl_s1, rot_nocode_s1}`; 52.8 % over `diverse`, **51.5 % [50.5, 52.6]** vs NETWORK over 8 000 games in two samples | L444, L448 |
 | best NETWORK number, measured | **51.5 % [50.5, 52.6]** vs NETWORK, 8 000 games (two directions), `2026-12-02_it1` | L448 |
 | the bundle it replaced | 50.1 % [48.6, 51.6] vs NETWORK, 4 000 games, `2026-12-02_diverse` | L435 |
 | the previous champion, same engine | **41.8 % [40.2, 43.3]** vs NETWORK, 4 000 games, `2026-11-27_five_it1` | L435 |
@@ -133,7 +135,7 @@ today's engine)**. A number without a bundle and a `[CONFIG]` is a memory.
 | **the plan world** (L418, L421) | the world is generatable and coherent (L419); one lap learns the plan in the policy prior (phase 5: 67 % vs the champion's 5.8 %) but a rate-1.0 world has no phase-3 games, so the critic extrapolated and the player hammered 3 (27.6 %) and lost 30.6 % (L421) | lap 1 at 20 000 games with **every** phase in the profile (3 at 10 %), then the k=1 isolate against `ft20k_ce` (`NOW.md`) |
 | **the card-style line** (L408; see also the trio recipe below) | **CLOSED by a control** (L427/L429): with the mask fixed and the plan-code shortcut removed a rotation member reads 54.8 %, but a member trained on the champion's OWN corpus reads 54.2 % - the gain is ensemble DIVERSITY, not styles. The lever it exposed: the deployed trio is three seeds of one corpus (L360), and a member from a different corpus decorrelates it by ~4-5 points | test a trio whose three members come from three different corpora (`C:/ares/tmp/diverse_trio`) |
 | **the league** | instruments exist and are used (`league_run.py` for a per-side cell, `bundle_accept.py` for one model set on both sides, `league.py` for the fit - now with GAP errors, L453); the night ends in a verdict | keep the champion frozen; a candidate enters only through its own A/B swap |
-| **diversity vs quality** (L451) | **the deciding test is queued**: the `it1` gain (+2.8) swapped the trio's weakest member (same-rows R2 0.6071) for a better one (0.6234), so it is confounded; the fourth-member cell was dilution, not saturation (L452) | the **quality-matched swap** `2026-12-03_qmatch`: a member from a DIFFERENT sample, calibrated to R2 ~= 0.6071, against `diverse`. Pays -> diversity is the lever; ~50 % -> the lever was quality |
+| **why an iteration pays** (L451/L460) | **quality is eliminated**: `it1` moved quality UP (+0.017) and gained +2.8; `it2` moved it DOWN (-0.0407 on the swapped member, -0.0136 on the ensemble) and gained +2.4. The one thing both did is train the new member on games the CURRENT PLAYER wrote | **fresh vs on-policy vs different-sample**: `qmatch` (matched quality, it1 corpus) and a corpus from neither the champion's play nor a corpus already in the trio (`w1_merged`) |
 | **draw pricing** | the peek is 5.4; N worlds 1.2, masking 1.6, together 0 | a critic on the *distribution* (hand summary + deck composition) - an encoder decision |
 | **depth (two-ply)** | designed, never measured on the honest baseline | the afterstate at the player's next decision, averaged over worlds |
 | **mulligan2** | the engine has ONE mulligan critic for both seats, so a bundle cell cannot give the candidate its own | add the per-seat property like `valueModel.phase2`, with a test |
