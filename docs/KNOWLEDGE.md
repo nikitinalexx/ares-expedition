@@ -24,6 +24,9 @@ Last consolidated: **01/12/2026, 15:30**.
 8. **The ruler is the league** (`DESIGN.md` §2): past selves + held-out selves + exploiters, cross-play matrix.
    NETWORK and SMART are anchors, never the ruler. Every acceptance is an A/B swap, not a borrowed mirror (METHOD 29).
 
+
+> **02/12: the NETWORK benchmark crashes on ~50 % of games on this build** (a two-upgrade card applies the same upgrade twice and the 29/11 rule throws, L433/BUGS.md). Every NETWORK number measured since 29/11 is computed on the survivors, and the 48.8 % bar itself is from 27/11 - before the rule. SMART and RANDOM are clean. Treat absolute levels as unmeasured until the benchmark is fixed.
+
 ## 1. The state in one table
 
 | what | value | source |

@@ -3,6 +3,30 @@
 Statuses: **FIXED** (with test), **OPEN**, **BENIGN** (fragile but harmless now).
 Reproduce: `mvn test`; more games: `-Dinvariants.games=200`.
 
+## OPEN (found 02/12): NETWORK crashes on ~50% of games - the benchmark is broken on this build
+
+`ImportedConstructionCrews` applies TWO phase upgrades; the AI-chosen inputs can be the SAME upgrade twice, and since the
+01/12 rule (`8944c212`, L304) `UpgradePhaseHelper.upgradePhase` throws instead of applying it:
+
+```
+IllegalStateException: phase 1 already has upgrade 2 and another phase has no upgrade
+  at UpgradePhaseHelper.upgradePhase
+  at ImportedConstructionCrews.postProjectBuiltEffect
+  at ... AiTurnService.buildProjectWithoutRequirements
+```
+
+Measured 02/12, 30 games each against the current build, the diverse bundle: **NETWORK 10/30 failed** (the champion bundle
+11/30), **SMART 0/30** (75 %), **RANDOM 0/30** (96.7 %). A 4 000-game NETWORK run lost **1 693 games** and its score is
+therefore computed on the survivors (L433).
+
+Why it matters: every NETWORK number on this build is suspect, and the 48.8 % bar (L201) is from 27/11 - before the rule. The
+absolute level of any player is unmeasurable until this is fixed.
+
+Two candidate fixes (an engine decision, not a measurement):
+1. the AI's input chooser for two-upgrade cards must pick a DISTINCT upgrade for the second input (the same way SMART's
+   menu filter was fixed in `8944c212`);
+2. or the card's second application becomes a no-op instead of a throw (keeps games alive, silently wastes the card).
+
 ## Python test suite (ml/tests) - 7 red, all stale fixtures (01/12)
 
 `py -3 -m unittest discover -s ml/tests` gives 298 tests, 7 errors: 6 in `test_corpus_audit` and 1 in `test_pipeline.PhaseMix`.
