@@ -7,10 +7,12 @@ Last consolidated: **01/12/2026, 15:30**.
 
 ## 0. Bootstrap - the facts that must survive a context reset
 
-1. **Best honest player: 50.1 % [48.6, 51.6] vs NETWORK, 4 000 games** - `2026-12-02_diverse`, measured 02/12 on the
-   repaired engine (L435). Parity, not a win. The previous champion reads **41.8 % [40.2, 43.3]** on the same engine; the
-   old **48.8 %** (L201) was measured on the 27/11 engine, against a NETWORK that could waste phase-upgrade cards, and
-   is **retired as a bar**. 51.6 / 51.1 / 50.9 are peek-era numbers that do not reproduce (L178, L189).
+1. **The champion is `2026-12-02_it1`** (frozen 02/12): it beats `2026-12-02_diverse` **52.8 % [51.4, 54.2]** over a
+   5 000-game A/B swap, gate green at same-rows dR2 +0.007 (L441/L444). The level rows below are NETWORK numbers, measured
+   on the repaired engine: `2026-12-02_diverse` **50.1 % [48.6, 51.6]** (L435, parity, not a win) and
+   `2026-11-27_five_it1` **41.8 % [40.2, 43.3]** on the same design. The old **48.8 %** (L201) was measured on the 27/11
+   engine, against a NETWORK that could waste phase-upgrade cards, and is **retired as a bar**. 51.6 / 51.1 / 50.9 are
+   peek-era numbers that do not reproduce (L178, L189).
 2. **The peek was worth +5.4** (51.25 peek vs 45.8 honest at 2 000, L190); honesty is now complete - deck, opponent
    hand, corporations, oceans (`1dd52ea`).
 3. **The search is +14.9 over the policy** (30.9 -> 45.8, L179); its value is in the ten non-core menus (L182).
@@ -27,13 +29,14 @@ Last consolidated: **01/12/2026, 15:30**.
    NETWORK and SMART are anchors, never the ruler. Every acceptance is an A/B swap, not a borrowed mirror (METHOD 29).
 
 
-> **02/12: the NETWORK benchmark crashes on ~50 % of games on this build** (a two-upgrade card applies the same upgrade twice and the 29/11 rule throws, L433/BUGS.md). Every NETWORK number measured since 29/11 is computed on the survivors, and the 48.8 % bar itself is from 27/11 - before the rule. SMART and RANDOM are clean. Treat absolute levels as unmeasured until the benchmark is fixed.
+> **02/12 (fixed, kept for the era): the NETWORK benchmark crashed on ~50 % of games on this build** (a two-upgrade card applies the same upgrade twice and the 29/11 rule throws, L433/BUGS.md). Every NETWORK number measured since 29/11 is computed on the survivors, and the 48.8 % bar itself is from 27/11 - before the rule. SMART and RANDOM are clean. Treat absolute levels as unmeasured until the benchmark is fixed.
 
 ## 1. The state in one table
 
 | what | value | source |
 |---|---|---|
-| best honest player | **50.1 % [48.6, 51.6]** vs NETWORK, 4 000 games, `2026-12-02_diverse` (02/12, repaired engine) | L435 |
+| the champion (02/12) | `2026-12-02_it1`: the `2026-12-02_diverse` policy/phase/mulligan + a trio whose first member is trained on 20 000 games written by the champion itself; **52.8 % [51.4, 54.2]** against `2026-12-02_diverse` over a swap | L444 |
+| best NETWORK number, measured | **50.1 % [48.6, 51.6]** vs NETWORK, 4 000 games, `2026-12-02_diverse` (02/12, repaired engine) | L435 |
 | the previous champion, same engine | **41.8 % [40.2, 43.3]** vs NETWORK, 4 000 games, `2026-11-27_five_it1` | L435 |
 | its configuration | champion policy chain + masked margin trio (20k, R2 0.6557) + phase critic (18k, AUC 0.913) + mulligan (10k, unmasked) + the 13-type honest search | `DESIGN.md` §1 |
 | policy alone, no search | 30.9 % [28.9, 32.9] | L179 |
@@ -103,6 +106,12 @@ today's engine)**. A number without a bundle and a `[CONFIG]` is a memory.
   interchangeable (L360), which is why it was under-diverse.
 - **This is not the style line**: L408's closure stands. A corpus that looked "stylish" was useful only because it was a
   DIFFERENT sample.
+- **A fourth member pays only if it is a fourth SAMPLE** (L438/L444): a second seed of a corpus already in the trio adds
+  nothing (49.2 % [47.8, 50.6] -> REJECT), while a whole new 20 000-game corpus written by the champion itself paid
+  **+2.8 as a bundle** (52.8 % [51.4, 54.2], L444) - smaller than the first diverse trio's +3.3, i.e. the lever is
+  saturating, not exhausted. The cost of one more sample is one 20 000-game generation (~3 h at 14 threads).
+- **The gate that enforces this is `ml/brick_gate.py`** (L441): three distinct members, champion's mask, at the champion's
+  same-rows level, chain counted not typed, called by `league_run` before any cell.
 
 ## 4. OPEN lines
 
