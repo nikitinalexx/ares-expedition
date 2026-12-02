@@ -28,6 +28,32 @@ Its level against NETWORK is now measured: **50.1 % [48.6, 51.6]** on the repair
 **Dropped**: the multi-lap plan world (L425). Its forks are bounded (L428) and its phase collapse is unexplained; it is not
 worth another night.
 
+## 02/12 (later): the champion is `2026-12-02_it1` - the lever pays a second time
+
+**`2026-12-02_it1`**: the `2026-12-02_diverse` policy, phase and mulligan **unchanged**, and the trio's first member
+trained on **20 000 games written by the champion itself** (a corpus that did not exist before).
+
+| what | result |
+|---|---|
+| against `2026-12-02_diverse`, A/B swap, 2 500 per direction | as A 50.8 %, as B 54.9 % -> **52.8 % [51.4, 54.2] -> ACCEPT** (L444) |
+| the brick gate, before the cell | **COMPARABLE**, same-rows dR2 **+0.007**, phase 0.913, mulligan 0.9132, 14 heads, chain **3 counted** (L441) |
+| against NETWORK, 4 000 games, own flags | **running** (two directions; the row lands when both are done) |
+| served in the browser | yes - `tools/play_web.ps1` default |
+
+**What this settles**: the lever is "three DISTINCT samples", not "three members". A fourth member that was a second SEED
+of a corpus already in the trio reads 49.2 % (L438); a whole new 20 000-game sample reads 52.8 % (L444). The gain is
+smaller than the first diverse trio's +3.3, so the lever is **saturating** - which is why the next iteration
+(`2026-12-02_it2`, one more fresh corpus of the same kind) is a saturation test, not a hope.
+
+**The owner's question about his vector, answered** (L440-L443/L445): the new champion is **not wider** (134 vs 136 distinct
+greens, entropy 0.895 vs 0.901) and **not more top-heavy** (top-5 19.0 % vs 20.7 %), its tail is thinner (12.4 % vs 15.1 %)
+and its **ordering of the favourites changed wholesale** (rank corr 0.48: titanium/energy up, draw/scholarship down). At
+20 000 games of its own the shape reproduces to 0.1 points and **every one of the 144 green cards is built >= 5 times**
+(L442). Diversity does travel with winning inside a game (+0.15 win rate, L443) but **both champions average 10.0 vs 9.8
+distinct greens** - the edge is the ordering, not the spread. On phases, a small phase-1 shift is **not detectable**
+(54 % [~41, ~67]) while the composition that separates winners is **more phase 2 (77 %) and far less phase 4 (18 %)** - an
+association with an endogeneity caveat, not a plan (L445).
+
 ## 02/12: a new champion, and what it cost to find
 
 **`2026-12-02_diverse` is the champion** (frozen with `RECIPE.md` in its bundle dir): the old champion's policy, phase and
