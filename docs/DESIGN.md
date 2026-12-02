@@ -45,7 +45,7 @@ lap k:  corpus = play(player_{k-1}, phaseProfile=P, rate=r_k)     # the world, w
         mulligan= train_value(corpus, margin)                     # the candidate's own
         policy  = train_policy_ce(corpus, --prev player_{k-1})    # one more link
         guard   = play(no flag) -> per-phase distance to the world, measured in the CELL's config
-        gate    = ml/comparable.py must pass, else NO CELL
+        gate    = ml/brick_gate.py (calls comparable.py) must pass, else NO CELL
 ```
 
 - `phaseProfile=5:0.4,1:0.25,2:0.2,4:0.15` is a **distribution** (`-Dares.agent.phaseProfile`); `preferPhase=5,1,2` is a
@@ -56,8 +56,16 @@ lap k:  corpus = play(player_{k-1}, phaseProfile=P, rate=r_k)     # the world, w
 
 ## 4. What "comparable" means - and where the audit was wrong (critic, 01/12)
 
-`ml/comparable.py` refuses a cell (non-zero exit) unless: value trio = 3 seeds with the champion's mask; phase critic
-with the champion's mask; the candidate's OWN mulligan; >= 3 laps; the guard within its bar.
+`ml/comparable.py` refuses a cell (non-zero exit) unless: value trio = **three DISTINCT samples** (one member per corpus
+since L430/L431; three seeds of one corpus are interchangeable, L360) with the champion's mask and at its same-rows level;
+phase critic with the champion's mask; the candidate's OWN mulligan; >= 3 laps; the guard within its bar.
+
+Since 02/12 the gate is **executed, not quoted** (`ml/brick_gate.py`, L441): it reads the candidate's bricks from its own
+`RUN.json`, **counts** the policy chain from `MODEL_INFO.json` instead of accepting a typed number, scores every member on
+ONE common pack (`--common-pack` is mandatory - the own-rows fallback would refuse a good candidate for being trained on a
+different corpus), and `league_run.run_cell` refuses to start a cell whose candidate fails, or whose two seats disagree on
+the phase/mulligan weights (compared by content hash, since a bundle that re-uses an older critic records the older path).
+`--gate-off` is the only bypass and it prints that the cell is a diagnostic, not evidence.
 
 The critic's REVISE (docs/archive/CRITIC_BRICKS.md) corrected four things:
 
