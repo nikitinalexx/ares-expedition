@@ -13,10 +13,11 @@ class WinProbabilityCalibrationTest {
 
     @Test
     void theDefaultIsTheFittedMarginCalibration() {
-        // logit 0 is a predicted margin of 0: the raw sigmoid says 50%, the measured self-play rate in that bin is 30.5%
-        assertEquals(0.3036f, OnePlySearch.defaultWinProbability(0f), 1e-3);
-        // logit -1 is a predicted margin of -20: the measured rate there is ~7%, not the 26.9% the raw sigmoid shows
-        assertEquals(0.0698f, OnePlySearch.defaultWinProbability(-1f), 1e-3);
+        // Refitted 02/12 (ml/win_probability.py, split by GAME) on 200 champion-vs-champion games and on 20 000 self-play games, which agree to
+        // about 0.05 in each coefficient: (1.91, -0.26) and (1.79, -0.31), so the default is their middle (1.83, -0.29). The pair it replaced
+        // (1.76, -0.83) was biased low by 7-13 points: it showed 50% where 62.7% actually won.
+        assertEquals(0.4280f, OnePlySearch.defaultWinProbability(0f), 1e-3);
+        assertEquals(0.1072f, OnePlySearch.defaultWinProbability(-1f), 1e-3);
     }
 
     @Test
