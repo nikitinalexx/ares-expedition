@@ -18,6 +18,11 @@ param(
     [string]$Phase = "D:/ares/bundles/2026-11-27_five_it1/models/phase",
     [string]$Mulligan = "D:/ares/bundles/2026-11-27_five_it1/models/mulligan",
     [string]$Value = "D:/ares/bundles/2026-12-02_it1/models/value_1,D:/ares/bundles/2026-12-02_it1/models/value_2,D:/ares/bundles/2026-12-02_it1/models/value_3",
+    # The probability shown in the UI comes from a critic trained on the OUTCOME (BCE), not the margin trio the search plays
+    # with: an outcome model is already a log-odds, so it needs no fitted map and reads more decisively in decided games
+    # (round 18-21, +30..40 points: 99.5 % against the trio's 98.8 %, with the actual rate 100 % over 209 rows - L458/L459).
+    # Display only: `-Dares.agent.valueModel.display` never reaches the search's ranking.
+    [string]$Display = "C:/ares/runs/value/outcome_it1_s1",
     [string]$Profile = "local"
 )
 
@@ -35,6 +40,7 @@ try {
         "-Dares.agent.valueModel=$Value",
         "-Dares.agent.valueModel.phase=$Phase",
         "-Dares.agent.valueModel.mulligan=$Mulligan",
+        "-Dares.agent.valueModel.display=$Display",
         "-Dares.agent.search=oneply",
         "-Dares.agent.search.symmetric=true",
         "-Dares.agent.search.pairs=true",
@@ -48,6 +54,7 @@ try {
     )
     "Policy:  $Policy"
     "Value:   $Value"
+    "Display: $Display   (outcome critic, identity map)"
     "Profile: $Profile   (frontend: cd frontend; ng serve)"
     & mvn spring-boot:run -s .mvn/settings.xml "-Dspring-boot.run.profiles=$Profile" "-Dspring-boot.run.jvmArguments=$($jvm -join ' ')"
 } finally {

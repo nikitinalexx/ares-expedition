@@ -121,6 +121,16 @@ public class OnePlySearch {
      * candidate's (critic 01/12, B-10). Empty = both seats use {@link #mulliganModels}.
      */
     private final List<MlpValueModel> mulliganModels2;
+    /**
+     * {@code -Dares.agent.valueModel.display=DIR[,DIR...]}: a critic used ONLY for the probability the UI shows, never for
+     * ranking. Why (owner, 02/12: "he won 112-73 and it shows 93 %"): the play critics are trained on `--target margin`, so
+     * their output is a predicted score difference and the display has to map it through a fitted logistic; an
+     * outcome-trained critic (BCE on the win) is already a log-odds and reads more decisively in decided games. Measured on
+     * the champion's own 20 000-game corpus (`ml/win_probability.py`): both are at the isotonic ceiling (Brier 0.1135), but
+     * in a decided game (round 18-21, +30..40 points) the actual win rate is 100 % (209 rows) and the outcome critic reads
+     * 99.5 % against the margin trio's 98.8 % with the refit pair (97.8 % with the old one).
+     */
+    private final List<MlpValueModel> displayModels;
     /** The nets of the decision currently being scored; empty = the ordinary {@link #models} (see {@link #nets()}). */
     private final ThreadLocal<List<MlpValueModel>> currentNets = new ThreadLocal<>();
     private final Set<DecisionType> types;
@@ -314,6 +324,9 @@ public class OnePlySearch {
      */
     private static final double winProbabilityA = Double.parseDouble(System.getProperty("ares.agent.winProbability.a", "1.83"));
     private static final double winProbabilityB = Double.parseDouble(System.getProperty("ares.agent.winProbability.b", "-0.29"));
+    /** The mapping for a dedicated DISPLAY critic: an outcome model is already a log-odds, so the default is the identity. */
+    private static final double displayProbabilityA = Double.parseDouble(System.getProperty("ares.agent.winProbability.display.a", "1"));
+    private static final double displayProbabilityB = Double.parseDouble(System.getProperty("ares.agent.winProbability.display.b", "0"));
     private final java.util.concurrent.atomic.AtomicInteger judgeDone = new java.util.concurrent.atomic.AtomicInteger();
     /**
      * {@code -Dares.agent.search.projectBuilds=true}: after applying a candidate, ADVANCE the game to the player's next
@@ -469,6 +482,7 @@ public class OnePlySearch {
             this.phaseModels2 = List.of();
             this.mulliganModels = List.of();
             this.mulliganModels2 = List.of();
+            this.displayModels = List.of();
             this.typeModels = java.util.Map.of();
             this.debug = 0;
             this.rankOnly = true;
@@ -538,6 +552,14 @@ public class OnePlySearch {
         this.horizonStop = configuredHorizonStop;
         this.models = loadNets(spec);
         this.models2 = spec2.isEmpty() ? List.of() : loadNets(spec2);
+        String displaySpec = System.getProperty("ares.agent.valueModel.display", "").trim();
+        this.displayModels = displaySpec.isEmpty() ? List.of() : loadNets(displaySpec);
+        if (!displayModels.isEmpty()) {
+            // Say it out loud: a display critic that silently failed to load would show the play trio's number under a
+            // different label, which is the class of no-op this project pays for repeatedly (L410/L412/L416).
+            System.out.println("[SEARCH] display critic: " + displaySpec + " (" + displayModels.size() + " net(s), a="
+                    + displayProbabilityA + " b=" + displayProbabilityB + ")");
+        }
         String phaseSpec = System.getProperty("ares.agent.valueModel.phase", "").trim();
         this.phaseModels = phaseSpec.isEmpty() ? List.of() : loadNets(phaseSpec);
         String phaseSpec2 = System.getProperty("ares.agent.valueModel.phase2", "").trim();
@@ -901,20 +923,26 @@ public class OnePlySearch {
      * @return NaN when no value model is configured, so the caller can fall back to the old network
      */
     public float winProbability(MarsGame game, Player player) {
-        if (models.isEmpty()) {
+        java.util.List<MlpValueModel> nets = displayModels.isEmpty() ? models : displayModels;
+        if (nets.isEmpty()) {
             return Float.NaN;
         }
         try {
             float[] observation = observationBuilder.build(game, player);
             float sum = 0f;
-            for (MlpValueModel model : models) {
+            for (MlpValueModel model : nets) {
                 sum += model.logit(observation);
             }
-            float logit = sum / models.size();
-            return defaultWinProbability(logit);
+            float logit = sum / nets.size();
+            return displayModels.isEmpty() ? defaultWinProbability(logit) : displayProbability(logit);
         } catch (RuntimeException e) {
             return Float.NaN;
         }
+    }
+
+    /** The mapping for a dedicated display critic (an outcome model is already a log-odds; the default is identity). */
+    static float displayProbability(float logit) {
+        return calibratedProbability(logit, displayProbabilityA, displayProbabilityB);
     }
 
     /** The configured display calibration (the fields above), separated so a test can pin the default pair. */

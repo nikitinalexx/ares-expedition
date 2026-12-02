@@ -21,6 +21,16 @@ class WinProbabilityCalibrationTest {
     }
 
     @Test
+    void aDedicatedDisplayCriticIsAMonotoneProbability() {
+        // An outcome-trained critic is already a log-odds, so the display must NOT apply the margin calibration to it.
+        assertEquals(0.5f, OnePlySearch.displayProbability(0f), 1e-6);
+        assertEquals(0.26894143f, OnePlySearch.displayProbability(-1f), 1e-6);
+        assertEquals(0.7310586f, OnePlySearch.displayProbability(1f), 1e-6);
+        // and it must differ from the margin mapping, or the two properties would be indistinguishable
+        assertEquals(true, OnePlySearch.displayProbability(0f) != OnePlySearch.defaultWinProbability(0f));
+    }
+
+    @Test
     void theRawSigmoidIsStillAvailable() {
         assertEquals(0.5f, OnePlySearch.calibratedProbability(0f, 1.0, 0.0), 1e-6);
         assertEquals(0.26894143f, OnePlySearch.calibratedProbability(-1f, 1.0, 0.0), 1e-6);
