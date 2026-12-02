@@ -322,6 +322,14 @@ public class OnePlySearch {
      * <p>
      * Display only - the search ranks with {@code logit} and never reads these.
      */
+    /**
+     * {@code -Dares.agent.search.playoutOpponent=SMART|NETWORK|RANDOM|AGENT_V2}: who plays the OTHER seat inside a phase
+     * playout or a horizon rollout. Empty (the default) keeps the historical behaviour - the opponent is our own agent,
+     * which the owner accepted on 19/11 as a benchmark assumption. Set it to the opponent you actually face, because a
+     * picked phase resolves for BOTH players: the value of handing the opponent a turn of their best phase cannot be seen
+     * when the opponent in the simulation is us.
+     */
+    private static final String PLAYOUT_OPPONENT = System.getProperty("ares.agent.search.playoutOpponent", "").trim();
     private static final double winProbabilityA = Double.parseDouble(System.getProperty("ares.agent.winProbability.a", "1.83"));
     private static final double winProbabilityB = Double.parseDouble(System.getProperty("ares.agent.winProbability.b", "-0.29"));
     /** The mapping for a dedicated DISPLAY critic: an outcome model is already a log-odds, so the default is the identity. */
@@ -613,6 +621,10 @@ public class OnePlySearch {
         }
         log.info("one-ply search: value model {}, types {}, observation hash {}",
                 spec, types, (models.isEmpty() ? models2 : models).get(0).observationHash());
+        if (!PLAYOUT_OPPONENT.isEmpty()) {
+            System.out.println("[SEARCH] playout opponent: " + PLAYOUT_OPPONENT
+                    + " (the other seat in every rollout is that player, not our clone)");
+        }
         System.out.println("[SEARCH] tree " + treeTypes + " budget " + treeBudget);
         System.out.println("[SEARCH] playout " + playoutTypes + ", horizon types " + horizonTypes
                 + " x" + horizonTurns + ", junk margin " + junkMargin);
@@ -1071,7 +1083,7 @@ public class OnePlySearch {
             if (me == null) {
                 break;
             }
-            makeSeatsPlayable(copy);
+            makeSeatsPlayable(copy, player.getUuid());
             Determinizer.shuffle(copy, player.getUuid(), baseSeed + i);
             com.terraforming.ares.services.agent.tree.TreeDriver driver =
                     new com.terraforming.ares.services.agent.tree.TreeDriver(
@@ -2259,7 +2271,7 @@ public class OnePlySearch {
         String uuid = me.getUuid();
         // A playout needs both seats to be playable by the engine; against a human the search simply has no opinion and
         // the policy decides (the same fallback as an unusable candidate).
-        if (!makeSeatsPlayable(copy)) {
+        if (!makeSeatsPlayable(copy, me.getUuid())) {
             return Float.NaN;
         }
         float sum = 0f;
@@ -2450,7 +2462,7 @@ public class OnePlySearch {
      * The safety limit is a guard against a state machine that never reaches GAME_END on a copy, not a horizon.
      */
     private float endMargin(MarsGame copy, String uuid, long seed) {
-        if (!makeSeatsPlayable(copy)) {
+        if (!makeSeatsPlayable(copy, uuid)) {
             return Float.NaN;
         }
         MarsGame sim = new MarsGame(copy);
@@ -2494,11 +2506,22 @@ public class OnePlySearch {
      *
      * @return false when a seat could not be made playable at all (then the caller keeps the old "no opinion" behaviour)
      */
-    private boolean makeSeatsPlayable(MarsGame copy) {
+    private boolean makeSeatsPlayable(MarsGame copy, String myUuid) {
         try {
+            com.terraforming.ares.model.PlayerDifficulty configured = PLAYOUT_OPPONENT.isEmpty() ? null
+                    : com.terraforming.ares.model.PlayerDifficulty.valueOf(
+                            PLAYOUT_OPPONENT.toUpperCase(java.util.Locale.ROOT));
             for (Player seat : copy.getPlayerUuidToPlayer().values()) {
-                if (!seat.isComputer()) {
-                    seat.setDifficulty(com.terraforming.ares.model.PlayerDifficulty.AGENT);
+                if (configured == null) {
+                    if (!seat.isComputer()) {
+                        seat.setDifficulty(com.terraforming.ares.model.PlayerDifficulty.AGENT);
+                    }
+                } else if (myUuid != null && !myUuid.equals(seat.getUuid())) {
+                    // A DIFFERENT opponent plays the other seat instead of our clone. Why (owner, 02/12): every player takes
+                    // part in every picked phase (docs/GAME_RULES.md), so picking a phase the opponent is good at - a phase
+                    // 3 that activates their engine while ours draws a single card - must COST us. With the clone, the
+                    // playout's opponent does what we would do and the cost is invisible.
+                    seat.setDifficulty(configured);
                 }
             }
             return true;
@@ -2525,7 +2548,7 @@ public class OnePlySearch {
     }
 
     private float playout(MarsGame sim, String uuid) {
-        if (!makeSeatsPlayable(sim)) {
+        if (!makeSeatsPlayable(sim, uuid)) {
             return Float.NaN;
         }
         int target = sim.getTurns() + horizonTurns;
