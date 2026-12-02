@@ -7,8 +7,10 @@ Last consolidated: **01/12/2026, 15:30**.
 
 ## 0. Bootstrap - the facts that must survive a context reset
 
-1. **Best honest player: 48.8 % [47.3, 50.4] vs NETWORK, 4 000 games** (`2026-11-27_five_it1`). It does **not** beat
-   NETWORK (L201). 51.6 / 51.1 / 50.9 are peek-era numbers that do not reproduce (L178, L189).
+1. **Best honest player: 50.1 % [48.6, 51.6] vs NETWORK, 4 000 games** - `2026-12-02_diverse`, measured 02/12 on the
+   repaired engine (L435). Parity, not a win. The previous champion reads **41.8 % [40.2, 43.3]** on the same engine; the
+   old **48.8 %** (L201) was measured on the 27/11 engine, against a NETWORK that could waste phase-upgrade cards, and
+   is **retired as a bar**. 51.6 / 51.1 / 50.9 are peek-era numbers that do not reproduce (L178, L189).
 2. **The peek was worth +5.4** (51.25 peek vs 45.8 honest at 2 000, L190); honesty is now complete - deck, opponent
    hand, corporations, oceans (`1dd52ea`).
 3. **The search is +14.9 over the policy** (30.9 -> 45.8, L179); its value is in the ten non-core menus (L182).
@@ -31,14 +33,16 @@ Last consolidated: **01/12/2026, 15:30**.
 
 | what | value | source |
 |---|---|---|
-| best honest player | **48.8 % [47.3, 50.4]** vs NETWORK, 4 000 games, frozen `2026-11-27_five_it1` | L201 |
+| best honest player | **50.1 % [48.6, 51.6]** vs NETWORK, 4 000 games, `2026-12-02_diverse` (02/12, repaired engine) | L435 |
+| the previous champion, same engine | **41.8 % [40.2, 43.3]** vs NETWORK, 4 000 games, `2026-11-27_five_it1` | L435 |
 | its configuration | champion policy chain + masked margin trio (20k, R2 0.6557) + phase critic (18k, AUC 0.913) + mulligan (10k, unmasked) + the 13-type honest search | `DESIGN.md` §1 |
 | policy alone, no search | 30.9 % [28.9, 32.9] | L179 |
 | the peek (unfair) | 51.25 % [49.1, 53.4] at 2 000 - +5.4 over honest | L190 |
 | one 2 000-game cell carries | +-2.5; four identical trios span 42.2-50.9 | L173, L204 |
 
 **Numbers that must never be quoted without their era**: 51.6 / 51.1 / 50.9 (peek + short samples), 73.17 % (vs SMART,
-old), 49.9 % (2 000 games only). A number without a bundle and a `[CONFIG]` is a memory.
+old), 49.9 % (2 000 games only), **48.8 % (27/11 engine, before the phase-upgrade rule; the same bundle reads 41.8 % on
+today's engine)**. A number without a bundle and a `[CONFIG]` is a memory.
 
 ## 2. Which document owns what
 
