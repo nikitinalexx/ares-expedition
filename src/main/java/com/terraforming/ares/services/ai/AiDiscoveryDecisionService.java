@@ -155,23 +155,24 @@ public class AiDiscoveryDecisionService {
         for (int i = 0; i < UPGRADEABLE_PHASES_COUNT; i++) {
             int currentUpgrade = initialUpgrades.get(i);
 
-            float firstUpdateChance = initialState;
+            // An upgrade the player ALREADY owns is not a candidate: applying it spends the card for nothing, and since
+            // the 29/11 rule (UpgradePhaseHelper, L304) the engine throws when another phase is empty. The old code scored
+            // that option as "the state unchanged" (initialState), which is often the highest value around and therefore
+            // won the sort: ImportedConstructionCrews then applied the same upgrade twice and ~50 % of NETWORK games died
+            // (L433). Switching to the OTHER upgrade of the same phase stays a candidate, and so does every unupgraded one.
             if (currentUpgrade != 1) {
                 player.getPhaseCards().set(i, 1);
-                firstUpdateChance = deepNetwork.testState(game, player, network);
+                float firstUpdateChance = deepNetwork.testState(game, player, network);
                 player.getPhaseCards().set(i, initialUpgrades.get(i));
+                result.add(PhaseUpgradeWithChance.of(firstUpdateChance, i, 1));
             }
 
-            result.add(PhaseUpgradeWithChance.of(firstUpdateChance, i, 1));
-
-            float secondUpdateChance = initialState;
             if (currentUpgrade != 2) {
                 player.getPhaseCards().set(i, 2);
-                secondUpdateChance = deepNetwork.testState(game, player, network);
+                float secondUpdateChance = deepNetwork.testState(game, player, network);
                 player.getPhaseCards().set(i, initialUpgrades.get(i));
+                result.add(PhaseUpgradeWithChance.of(secondUpdateChance, i, 2));
             }
-
-            result.add(PhaseUpgradeWithChance.of(secondUpdateChance, i, 2));
 
         }
 
