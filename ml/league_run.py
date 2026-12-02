@@ -101,14 +101,20 @@ def member_models(axis, name):
     return policy, bundle_value(root)
 
 
-def gate_member(axis, name):
-    """Refuse a cell on a bundle whose bricks fail the gate. Returns a short line for the log."""
+def gate_member(axis, name, strict=True):
+    """Refuse a cell on a bundle whose bricks fail the gate. Returns a short line for the log.
+
+    `strict` applies the CURRENT recipe rules (distinct corpora) and belongs to the CANDIDATE - the `a` side of a cell.
+    A past champion used as the opponent was built before the rule existed and is gated leniently, or no cell against a
+    past self could ever run.
+    """
     import brick_gate
     if axis == "bundle":
         root = BUNDLE_MEMBERS[name]
         found = brick_gate.parts(root)
         rows, failures, depth = brick_gate.gate_pieces(found["policy"], found["value"], found["phase"],
-                                                       found["mulligan"], GATE_PACK)
+                                                       found["mulligan"], GATE_PACK,
+                                                       require_distinct_corpora=strict)
     else:
         if name not in VALUE_MEMBERS:
             raise SystemExit(f"unknown value member '{name}'")
@@ -147,8 +153,8 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False):
     if GATE["off"]:
         print("[GATE] OFF by request - this cell is not evidence until the bricks are gated", flush=True)
     else:
-        for name in (a, b):
-            print(gate_member(axis, name), flush=True)
+        for name, strict in ((a, True), (b, False)):
+            print(gate_member(axis, name, strict), flush=True)
     models_a, value_a = member_models(axis, a)
     models_b, value_b = member_models(axis, b)
     phase, mulligan = shared_critics(axis, a, b)
@@ -175,6 +181,15 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False):
     for line in result.stderr.splitlines():
         if "Exception" in line or "Error" in line:
             print("  stderr: " + line[:200])
+    # The silent no-op guard (L441): a trio that the JVM parsed as one path would play with one critic and still produce
+    # a number. The search prints "(N net(s)"; a count the bundles do not name fails the cell. (Count, not identity: the
+    # flags come from the bundles' own RUN.json, so identity is fixed by construction - what can break is the parse.)
+    import cell_log  # noqa: E402 - local: only cells need it
+    expected = [len([part for part in value.split(",") if part]) for value in (value_a, value_b)]
+    sizes, log_failures = cell_log.check(result.stdout, expected)
+    if log_failures:
+        raise SystemExit("[LEAGUE] " + a + " vs " + b + ": " + "; ".join(log_failures))
+    print(f"  [LEAGUE] net counts {sizes} as expected {sorted(expected)}", flush=True)
     print(f"[LEAGUE] done in {time.time() - started:.0f} s", flush=True)
     if swap:
         # METHOD 29: the seat effect is cancelled by playing the pair both ways, not estimated from a mirror. The two

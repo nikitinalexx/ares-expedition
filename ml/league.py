@@ -36,7 +36,19 @@ def read_cells(directory):
     return cells
 
 
+def fit_full(cells):
+    """(members, theta, cov). The covariance matters because a GAP's error is not a member's error: on 02/12 the
+    two-generation gap read 42.4 +-6.96 while the members read 2.3/3.7, and the gap is the number anyone quotes."""
+    members, theta, cov = _fit(cells)
+    return members, theta, cov
+
+
 def fit(cells):
+    members, theta, cov = _fit(cells)
+    return members, theta, np.sqrt(np.maximum(np.diag(cov), 0))
+
+
+def _fit(cells):
     """Bradley-Terry by damped Newton (no scipy on this box).
 
     The step is capped and the objective is ridged, so a member with a single cell (a rank-deficient column) cannot send
@@ -90,8 +102,11 @@ def fit(cells):
     n_members = len(members)
     projector = np.eye(n_members) - np.ones((n_members, n_members)) / n_members
     cov = projector @ cov @ projector
-    se = np.sqrt(np.maximum(np.diag(cov), 0))
-    return members, theta, se
+    return members, theta, cov
+
+
+def _logistic(value):
+    return 1.0 / (1.0 + np.exp(-value))
 
 
 def main():
@@ -109,12 +124,25 @@ def main():
     for c in cells:
         print(f"{c['a'] + ' vs ' + c['b']:34s} {c['games']:6d} {c['aScore'] * 100:7.1f}% "
               f"[{c['ci'][0] * 100:5.1f},{c['ci'][1] * 100:5.1f}] {c['aPoints']:6.1f}/{c['bPoints']:.1f}")
-    members, theta, se = fit(cells)
+    members, theta, cov = fit_full(cells)
+    se = np.sqrt(np.maximum(np.diag(cov), 0))
     scale = args.scale if args.scale is not None else 400.0 / np.log(10)
     order = np.argsort(-theta)
     print(f"\nBradley-Terry ratings (scale {scale:.0f}; 0 = the field mean; +/- is 1 SE):")
     for i in order:
         print(f"  {members[i]:14s} {theta[i] * scale:+7.1f}  +/- {se[i] * scale:5.1f}")
+    print("\npairwise gaps (the number anyone quotes is a GAP, and its error is not a member's error):")
+    for left in order:
+        for right in order:
+            if left >= right:
+                continue
+            gap = theta[left] - theta[right]
+            variance = cov[left, left] + cov[right, right] - 2 * cov[left, right]
+            error = np.sqrt(max(variance, 0.0))
+            win = 1.0 / (1.0 + np.exp(-gap))
+            print(f"  {members[left]:14s} - {members[right]:14s} {gap * scale:+7.1f} +/- {error * scale:5.1f} "
+                  f"-> {win * 100:5.1f} % [{_logistic(gap - 1.96 * error) * 100:.1f}, "
+                  f"{_logistic(gap + 1.96 * error) * 100:.1f}]")
     print("\ncaveat: cells are NOT block-paired (no game seed, L336) - the SEs assume independent games; "
           "a 400-game cell resolves ~+/-5 points of win rate.")
     for c in cells:

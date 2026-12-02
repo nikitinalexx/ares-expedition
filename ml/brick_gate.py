@@ -46,6 +46,12 @@ def parts(bundle):
     value = built.get("value") or []
     if isinstance(value, str):
         value = [part for part in value.split(",") if part]
+    if not value:
+        # A bundle frozen before `make_bundle` wrote `built_from` (the 27/11 champion) has no recipe block, but the bricks
+        # it plays are on disk: the gate must read them, not fall back to `value_1` alone and then complain about the
+        # member count. Which members a cell loads is a fact about the directory.
+        value = [os.path.join(root, f"value_{index}") for index in (1, 2, 3)
+                 if os.path.isdir(os.path.join(root, f"value_{index}"))]
     return {
         "policy": built.get("policy") or os.path.join(root, "policy"),
         "value": ",".join(value) if value else os.path.join(root, "value_1"),
@@ -91,7 +97,7 @@ def laps(policy):
 
 
 def gate_pieces(policy, values, phase, mulligan, common_pack=DEFAULT_COMMON_PACK, max_rows=10000,
-                champion=comparable.CHAMPION, expect_trio=True):
+                champion=comparable.CHAMPION, expect_trio=True, members=3, require_distinct_corpora=True):
     """(rows, failures, laps) for an explicit brick list. A non-empty failure list forbids the cell."""
     depth = laps(policy)
     if not common_pack:
@@ -103,15 +109,22 @@ def gate_pieces(policy, values, phase, mulligan, common_pack=DEFAULT_COMMON_PACK
     if not os.path.isdir(common_pack):
         return [], [f"gate: the common pack {common_pack} does not exist"], depth
     rows, failures = comparable.check(policy, values, phase, mulligan, depth, None, champion, common_pack, max_rows,
-                                      expect_trio=expect_trio)
+                                      expect_trio=expect_trio, members=members,
+                                      require_distinct_corpora=require_distinct_corpora)
     return rows, failures, depth
 
 
-def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=comparable.CHAMPION):
-    """(rows, failures, laps) for a bundle directory (its RUN.json names the bricks)."""
+def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=comparable.CHAMPION, members=3,
+         require_distinct_corpora=True):
+    """(rows, failures, laps) for a bundle directory (its RUN.json names the bricks).
+
+    `require_distinct_corpora` is ON by default here because a bundle handed to this function is a CANDIDATE being frozen
+    or accepted; a past champion used as an OPPONENT is gated with it off (it was built before the rule existed).
+    """
     found = parts(bundle)
     return gate_pieces(found["policy"], found["value"], found["phase"], found["mulligan"], common_pack, max_rows,
-                       champion, expect_trio=True)
+                       champion, expect_trio=True, members=members,
+                       require_distinct_corpora=require_distinct_corpora)
 
 
 def main():
@@ -119,9 +132,13 @@ def main():
     parser.add_argument("bundle")
     parser.add_argument("--common-pack", default=DEFAULT_COMMON_PACK)
     parser.add_argument("--max-rows", type=int, default=10000)
+    parser.add_argument("--lenient", action="store_true",
+                        help="accept a bundle built before the distinct-corpora rule (use it to gate an OPPONENT, never a "
+                             "candidate)")
     args = parser.parse_args()
 
-    rows, failures, depth = gate(args.bundle, args.common_pack, args.max_rows)
+    rows, failures, depth = gate(args.bundle, args.common_pack, args.max_rows,
+                                 require_distinct_corpora=not args.lenient)
     print(f"{'brick':12s} {'candidate':>22s} {'bar':>10s}  ok")
     for name, value, bar, ok in rows:
         print(f"{name:12s} {value:>22s} {bar:>10s}  {'yes' if ok else 'NO'}")

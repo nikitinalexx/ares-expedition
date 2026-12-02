@@ -38,6 +38,18 @@ MIN_LAPS = 3                # the champion is a five-link chain; one link is not
 MAX_GUARD_L1 = 0.30         # the player's phase mix must be CLOSE to its world, not merely closer than the champion's
 
 
+def corpus(directory):
+    """The corpus a critic was trained on, from its own train_metrics.json (`data`), or None when it cannot be read."""
+    path = os.path.join(directory, "train_metrics.json")
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            return json.load(handle).get("data")
+    except (OSError, ValueError):
+        return None
+
+
 def metrics(directory, kind):
     path = os.path.join(directory, "train_metrics.json")
     if not os.path.exists(path):
@@ -59,7 +71,7 @@ def same_rows(candidate_values, common_pack, max_rows=0, champion=CHAMPION):
 
 
 def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0,
-          expect_trio=True):
+          expect_trio=True, members=3, require_distinct_corpora=False):
     """The list of failures. Empty means the candidate is comparable; anything else forbids the cell.
 
     `expect_trio=False` is for a VALUE-axis cell, which swaps ONE member against the champion's trio on purpose: the
@@ -69,8 +81,26 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
     rows = []
 
     value_dirs = [part.strip() for part in values.split(",") if part.strip()]
-    if expect_trio and len(value_dirs) != 3:
-        failures.append(f"value: the champion deploys a TRIO, the candidate has {len(value_dirs)} member(s)")
+    if expect_trio and len(value_dirs) != members:
+        failures.append(f"value: the recipe deploys {members} members, the candidate has {len(value_dirs)}")
+    if require_distinct_corpora and len(value_dirs) > 1:
+        # The rule the day adopted (L430-L444) is one member per CORPUS. Counting members does not enforce it: three
+        # copies of one critic, or three seeds of one corpus, satisfy the count, and the champion of 27/11 was exactly
+        # that (three seeds of `1123_champ20k`). The corpus each member trained on is in its train_metrics.json.
+        corpora = [corpus(directory) for directory in value_dirs]
+        missing = [directory for directory, found in zip(value_dirs, corpora) if not found]
+        if missing:
+            # An unprovable corpus is a failure, not a pass: "unknown" counted three times would read as three distinct.
+            rows.append(("value(corpora)", "unknown", str(len(value_dirs)), False))
+            failures.append(f"value: cannot prove distinct corpora - no `data` in {missing}")
+        else:
+            duplicates = {found for found in corpora if corpora.count(found) > 1}
+            ok = not duplicates
+            rows.append(("value(corpora)", f"{len(set(corpora))} distinct", str(len(value_dirs)), ok))
+            if not ok:
+                failures.append(f"value: {len(set(corpora))} distinct corpora for {len(value_dirs)} members - a member "
+                                f"that shares its corpus with another adds a seed, not a sample (L438/L444): "
+                                f"{sorted(duplicates)}")
     for index, directory in enumerate(value_dirs, start=1):
         found = metrics(directory, "value")
         if found is None:

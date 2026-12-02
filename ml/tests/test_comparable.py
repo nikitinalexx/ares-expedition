@@ -20,7 +20,7 @@ HEADS = ["BUILD_CARD", "PICK_PHASE", "MULLIGAN", "DRAFT_CARDS", "BLUE_INPUT", "B
          "STANDARD_ACTION", "UNMI_RT"]
 
 
-def make(root, r2=0.62, phase_auc=0.88, mulligan_auc=0.88, games=19000, value_games=19000):
+def make(root, r2=0.62, phase_auc=0.88, mulligan_auc=0.88, games=19000, value_games=19000, corpora=None):
     policy = os.path.join(root, "policy")
     for head in HEADS:
         os.makedirs(os.path.join(policy, head), exist_ok=True)
@@ -28,8 +28,11 @@ def make(root, r2=0.62, phase_auc=0.88, mulligan_auc=0.88, games=19000, value_ga
     for index in (1, 2, 3):
         directory = os.path.join(root, f"value_{index}")
         os.makedirs(directory, exist_ok=True)
-        json.dump({"val_r2": r2, "auc": 0.92, "dropped_columns": 268, "games": value_games},
-                  open(os.path.join(directory, "train_metrics.json"), "w"))
+        payload = {"val_r2": r2, "auc": 0.92, "dropped_columns": 268, "games": value_games, "target": "margin"}
+        if corpora:
+            payload["data"] = corpora[index - 1]
+        with open(os.path.join(directory, "train_metrics.json"), "w") as handle:
+            json.dump(payload, handle)
         values.append(directory)
     phase = os.path.join(root, "phase")
     os.makedirs(phase, exist_ok=True)
@@ -40,6 +43,41 @@ def make(root, r2=0.62, phase_auc=0.88, mulligan_auc=0.88, games=19000, value_ga
     json.dump({"auc": mulligan_auc, "dropped_columns": 0, "games": games, "target": "margin"},
               open(os.path.join(mulligan, "train_metrics.json"), "w"))
     return policy, ",".join(values), phase, mulligan
+
+
+class DistinctCorporaTest(unittest.TestCase):
+    """The rule the day adopted is one member per CORPUS; counting members does not enforce it (critic 02/12)."""
+
+    def test_three_seeds_of_one_corpus_are_refused(self):
+        root = tempfile.mkdtemp()
+        policy, values, phase, mulligan = make(root, corpora=["same", "same", "same"])
+        _, failures = comparable.check(policy, values, phase, mulligan, laps=3,
+                                       require_distinct_corpora=True)
+        self.assertTrue(any("distinct corpora" in item for item in failures), failures)
+
+    def test_three_distinct_corpora_pass(self):
+        root = tempfile.mkdtemp()
+        policy, values, phase, mulligan = make(root, corpora=["a", "b", "c"])
+        _, failures = comparable.check(policy, values, phase, mulligan, laps=3,
+                                       require_distinct_corpora=True)
+        self.assertEqual(failures, [])
+
+    def test_an_unprovable_corpus_fails_rather_than_counting_as_distinct(self):
+        # No `data` in train_metrics: "unknown" three times must not read as three distinct corpora.
+        root = tempfile.mkdtemp()
+        policy, values, phase, mulligan = make(root)
+        _, failures = comparable.check(policy, values, phase, mulligan, laps=3,
+                                       require_distinct_corpora=True)
+        self.assertTrue(any("cannot prove distinct corpora" in item for item in failures), failures)
+
+    def test_a_four_member_ensemble_is_allowed_when_asked(self):
+        root = tempfile.mkdtemp()
+        policy, values, phase, mulligan = make(root, corpora=["a", "b", "c", "d"])
+        four = values + "," + os.path.join(root, "value_3")
+        # a 4-member candidate must be gated as four, not refused for not being three
+        _, failures = comparable.check(policy, four, phase, mulligan, laps=3, members=4,
+                                       require_distinct_corpora=True)
+        self.assertFalse(any("deploys 4 members" in item for item in failures), failures)
 
 
 class BrickGateTest(unittest.TestCase):

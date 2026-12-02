@@ -48,6 +48,22 @@ class LeagueStandardErrorTest(unittest.TestCase):
             self.assertLess(error * scale, 15.0, f"{member}: SE {error * scale:.1f} points is not the cells' own")
             self.assertGreater(error * scale, 0.5, f"{member}: SE {error * scale:.2f} is suspiciously tight")
 
+    def test_a_gap_has_its_own_error_not_a_members_error(self):
+        # 02/12: the members read +-2.3/+3.7 but the two-generation GAP read +-7.0. Quoting a member's SE as the gap's
+        # precision is the mistake this test pins.
+        directory = tempfile.mkdtemp()
+        cell(directory, "strong", "middle", 1350, 1150)
+        cell(directory, "middle", "strong", 1150, 1350)
+        cell(directory, "middle", "weak", 1350, 1150)
+        cell(directory, "weak", "middle", 1150, 1350)
+        members, theta, cov = league.fit_full(league.read_cells(directory))
+        i, j = members.index("strong"), members.index("weak")
+        gap = theta[i] - theta[j]
+        gap_error = (cov[i, i] + cov[j, j] - 2 * cov[i, j]) ** 0.5
+        member_error = max(cov[i, i], cov[j, j]) ** 0.5
+        self.assertGreater(gap, 0)
+        self.assertGreater(gap_error, member_error * 1.2)
+
     def test_the_ratings_reproduce_the_observed_gap(self):
         directory = tempfile.mkdtemp()
         cell(directory, "A", "B", 1400, 1100)     # A wins 56 %

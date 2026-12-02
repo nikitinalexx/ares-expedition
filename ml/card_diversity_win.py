@@ -14,6 +14,7 @@ For every (game, seat) it builds that seat's green-card histogram from the BUILD
     py -3 ml/card_diversity_win.py --pack C:/ares/pack/h2h --colour green --seats-new 0 --seats-old 1   # within one player
 """
 import argparse
+import math
 import os
 import sys
 
@@ -137,10 +138,20 @@ def main():
         delta_won = np.asarray([pair[1] for pair in pairs], dtype=np.float64)
         print(f"\nwithin-game pairs: {len(pairs)}")
         print(f"correlation(distinct-green difference, win difference): {np.corrcoef(delta_distinct, delta_won)[0, 1]:+.3f}")
-        for sign, name in ((delta_distinct > 0, "built MORE distinct greens"), (delta_distinct < 0, "built FEWER"),
-                           (delta_distinct == 0, "built the SAME")):
-            if sign.sum():
-                print(f"   seats that {name:28s} {int(sign.sum()):>4} games, won {np.mean(delta_won[sign] > 0):.3f}")
+        # ORIENTATION (critic 02/12): `a` is whichever seat the dict happened to list first, so "delta > 0" is not "the
+        # seat that built more distinct greens won" - it is "the first-listed seat won". The honest contrast asks of each
+        # pair: did the MORE-DISTINCT seat win? That is `a`'s outcome when it built more, `b`'s when it built fewer.
+        more = delta_distinct > 0
+        fewer = delta_distinct < 0
+        more_won = int((delta_won[more] > 0).sum() + (delta_won[fewer] < 0).sum())
+        decided = int(more.sum() + fewer.sum())
+        if decided:
+            share = more_won / decided
+            error = 1.96 * math.sqrt(share * (1 - share) / decided)
+            print(f"   the MORE-distinct seat won {more_won}/{decided} = {share:.3f} "
+                  f"[{share - error:.3f}, {share + error:.3f}]")
+            print(f"   the FEWER-distinct seat won {decided - more_won}/{decided} = "
+                  f"{(decided - more_won) / decided:.3f}")
 
         # CONTROL (the obvious confound): more distinct greens usually means MORE BUILDS, and more builds means a longer
         # engine. Hold the number of builds fixed by stratifying the pairs by their total green builds.
@@ -151,13 +162,14 @@ def main():
                            ("many builds", totals > cuts[1])):
             if keep.sum() == 0:
                 continue
-            more = delta_distinct[keep] > 0
-            fewer = delta_distinct[keep] < 0
+            keep_more = delta_distinct[keep] > 0
+            keep_fewer = delta_distinct[keep] < 0
+            keep_won = delta_won[keep]
+            decided_here = int(keep_more.sum() + keep_fewer.sum())
             line = f"   {name:12s} {int(keep.sum()):>3} games (total {totals[keep].min():.0f}-{totals[keep].max():.0f})"
-            if more.sum():
-                line += f", more-distinct won {np.mean(delta_won[keep][more] > 0):.3f} of {int(more.sum())}"
-            if fewer.sum():
-                line += f", fewer-distinct won {np.mean(delta_won[keep][fewer] > 0):.3f} of {int(fewer.sum())}"
+            if decided_here:
+                wins = int((keep_won[keep_more] > 0).sum() + (keep_won[keep_fewer] < 0).sum())
+                line += f", more-distinct won {wins}/{decided_here} = {wins / decided_here:.3f}"
             print(line)
 
         # and the same question as a RATIO, which does not grow with the number of builds at all

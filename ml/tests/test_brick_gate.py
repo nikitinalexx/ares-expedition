@@ -37,6 +37,17 @@ class BrickGateTest(unittest.TestCase):
         self.assertEqual(found["value"], "/v/a,/v/b,/v/c")
         self.assertEqual(found["phase"], "/p/phase")
 
+    def test_a_bundle_without_built_from_is_read_from_its_directories(self):
+        # The 27/11 champion predates `make_bundle`'s built_from block; the gate must read the bricks it will LOAD
+        # (value_1..3 on disk), not fall back to value_1 and then complain about the member count.
+        root = tempfile.mkdtemp()
+        models = os.path.join(root, "models")
+        for name in ("value_1", "value_2", "value_3", "phase", "mulligan", "policy"):
+            os.makedirs(os.path.join(models, name), exist_ok=True)
+        write(os.path.join(root, "RUN.json"), json.dumps({"commit": "x"}))
+        found = brick_gate.parts(models)
+        self.assertEqual(len(found["value"].split(",")), 3)
+
     def test_a_bundle_without_a_recipe_is_refused(self):
         root = tempfile.mkdtemp()
         with self.assertRaises(SystemExit):
