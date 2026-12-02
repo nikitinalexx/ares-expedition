@@ -49,7 +49,8 @@ def main():
     blob = json.load(open(out, encoding="utf-8"))
     print(f"[NET] {blob['aScore'] * 100:.1f} % [{blob['aScoreCi95Low'] * 100:.1f}, "
           f"{blob['aScoreCi95High'] * 100:.1f}] over {blob['games']} games", flush=True)
-    print("[NET] the champion at the same design: 48.8 % [47.3, 50.4] at 4 000 (L201)", flush=True)
+    print("[NET] comparable cells on this engine: 2026-12-02_diverse 50.1 % [48.6, 51.6] (L435), "
+          "2026-11-27_five_it1 41.8 % [40.2, 43.3] (L435); the 48.8 % of L201 is retired - different engine")
 
 
 if __name__ == "__main__":
