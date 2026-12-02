@@ -119,6 +119,12 @@ today's engine)**. A number without a bundle and a `[CONFIG]` is a memory.
   is open. The cost of one more sample is one 20 000-game generation (~3 h at 14 threads).
 - **The gate that enforces this is `ml/brick_gate.py`** (L441): three distinct members, champion's mask, at the champion's
   same-rows level, chain counted not typed, called by `league_run` before any cell.
+- **What an income (phase 4) pick means** (L457): it is chosen **broke and behind** - mean encoded cash 0.039 at an income
+  pick against 0.067-0.072 at a build pick - with the **same hand** as a build pick (9.4 vs 9.7 cards). The rate barely
+  moves with the score (9.1 % behind, 10.6 % ahead), so it is not a panic response; the OUTCOME of a game with an income
+  pick collapses (12 % won when behind, 26 % when ahead, against 44 % / 63 % without). Read it as a **marker** of a broke
+  position, not as a plan - and the `phaseBias` arms (income up / down against the NETWORK anchor) are what can settle
+  whether it also COSTS points.
 
 ## 4. OPEN lines
 
