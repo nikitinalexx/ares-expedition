@@ -112,10 +112,13 @@ def gate_member(axis, name, strict=True, champion_models=""):
     if axis == "bundle":
         root = BUNDLE_MEMBERS[name]
         found = brick_gate.parts(root)
+        # The recipe's size is the bundle's own size: a 4-member candidate must be gated as four, not refused for being
+        # four (the saturation question needs exactly that experiment, L452).
+        members = len([part for part in found["value"].split(",") if part])
         rows, failures, depth = brick_gate.gate_pieces(
             found["policy"], found["value"], found["phase"], found["mulligan"], GATE_PACK,
             champion=champion_models or brick_gate.comparable.CHAMPION,
-            require_distinct_corpora=strict)
+            members=members, require_distinct_corpora=strict)
     else:
         if name not in VALUE_MEMBERS:
             raise SystemExit(f"unknown value member '{name}'")
