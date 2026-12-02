@@ -70,12 +70,18 @@ def shape(counts_by_card):
     share = counts_sorted / total
     entropy = float(-(share * np.log2(share)).sum())
     head10 = max(1, int(round(0.10 * distinct)))
+    top1 = max(1, int(round(0.01 * distinct)))
+    # "played seriously" counts: with a few thousand builds, a card seen once or twice is noise, so the number of cards
+    # built >= 5 and >= 10 times is the honest measure of how many cards a player actually USES.
     return {"builds": int(total), "distinct": int(distinct),
             "entropy_bits": round(entropy, 2), "entropy_of_max": round(entropy / np.log2(distinct), 3),
+            "top1pct_share": round(float(share[:top1].sum()), 3),
             "top5_share": round(float(share[:5].sum()), 3),
             "head10_share": round(float(share[:head10].sum()), 3),
             "tail_half_share": round(float(share[distinct // 2:].sum()), 3),
-            "cards_built_once_or_twice": int((counts_sorted <= 2).sum())}
+            "cards_built_once_or_twice": int((counts_sorted <= 2).sum()),
+            "cards_built_5plus": int((counts_sorted >= 5).sum()),
+            "cards_built_10plus": int((counts_sorted >= 10).sum())}
 
 
 def main():
@@ -104,8 +110,10 @@ def main():
     print(f"== {label} ==")
     for name, s in (("old", so), ("new", sn)):
         print(f"{name:4s} builds {s['builds']:>7}  distinct {s['distinct']:>4}  entropy {s['entropy_bits']} bits "
-              f"({s['entropy_of_max']} of max)  top5 {s['top5_share']}  head10 {s['head10_share']}  "
-              f"tail-half {s['tail_half_share']}  built<=2x {s['cards_built_once_or_twice']}")
+              f"({s['entropy_of_max']} of max)  top1% {s['top1pct_share']}  top5 {s['top5_share']}  "
+              f"head10 {s['head10_share']}  tail-half {s['tail_half_share']}  "
+              f"built<=2x {s['cards_built_once_or_twice']}  >=5x {s['cards_built_5plus']}  "
+              f">=10x {s['cards_built_10plus']}")
 
     # rank correlation over the union
     cards = sorted(set(old) | set(new))
