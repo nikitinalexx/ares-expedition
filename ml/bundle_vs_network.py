@@ -1,0 +1,56 @@
+"""Measure a bundle against NETWORK with the bundle's OWN flags, the way L201 measured the champion.
+
+Why: the league cell (L432) says the diverse bundle beats the CHAMPION by 3.3 points; it says nothing about the absolute
+level, and the champion itself is 48.8 % [47.3, 50.4] against NETWORK at 4 000 games (L201). This runs the same design
+(agent as seat A, NETWORK as B, 4 000 games) so the two intervals are comparable.
+
+    py -3 ml/bundle_vs_network.py --bundle D:/ares/bundles/2026-12-02_diverse --games 4000
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bundle", required=True, help="bundle root (RUN.json + models/)")
+    parser.add_argument("--games", type=int, default=4000)
+    parser.add_argument("--concurrency", type=int, default=14)
+    parser.add_argument("--opponent", default="NETWORK")
+    parser.add_argument("--out", default="")
+    args = parser.parse_args()
+
+    run_json = os.path.join(args.bundle, "RUN.json")
+    if not os.path.exists(run_json):
+        raise SystemExit(f"{run_json} is missing: a bundle carries its flags")
+    flags = json.load(open(run_json, encoding="utf-8-sig"))["flags"]
+    out = args.out or os.path.join("C:/ares/tmp", "bundle_vs_network_" + os.path.basename(args.bundle.rstrip("/\\")) + ".json")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(os.path.join(ROOT, "target", "cp.txt"), encoding="utf-8") as handle:
+        classpath = "target/classes" + os.pathsep + handle.read().strip()
+    command = ["java", "-Xmx12g"]
+    for key, value in flags.items():
+        command.append(f"-D{key}={value}")
+    command += ["-cp", classpath, "com.terraforming.ares.selfplay.SelfPlayMain",
+                "--mode", "compare", "--a", "AGENT", "--b", args.opponent,
+                "--games", str(args.games), "--concurrency", str(args.concurrency), "--out", out]
+    print("[NET] " + os.path.basename(args.bundle.rstrip("/\\")) + f" vs {args.opponent}, {args.games} games", flush=True)
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    for line in result.stdout.splitlines():
+        if "RESULT" in line or "CRASH" in line:
+            print("  " + line[:240], flush=True)
+    if result.returncode != 0 or not os.path.exists(out):
+        raise SystemExit(f"the cell failed ({result.returncode}): {result.stderr[-400:]}")
+    blob = json.load(open(out, encoding="utf-8"))
+    print(f"[NET] {blob['aScore'] * 100:.1f} % [{blob['aScoreCi95Low'] * 100:.1f}, "
+          f"{blob['aScoreCi95High'] * 100:.1f}] over {blob['games']} games", flush=True)
+    print("[NET] the champion at the same design: 48.8 % [47.3, 50.4] at 4 000 (L201)", flush=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
