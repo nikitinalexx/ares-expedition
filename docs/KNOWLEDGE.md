@@ -93,6 +93,14 @@ today's engine)**. A number without a bundle and a `[CONFIG]` is a memory.
 - **Flat deepening has never paid** (archive `docs/archive/TREE_SEARCH.md`: phase 2 rounds -8, samples=8 -6.3).
 - **Forced phase 4 is the BEST** (+8.47) and phase 2 the worst (+1.20) in a paired 300-state fork - the phase table's
   "-19 for phase 4" was selection. (L405)
+- **Three "smarter search" changes were tested on 03/12 and NONE pays alone** (all on the NETWORK anchor against the
+  champion's 52.0 % [50.9, 53.1]): a frozen past champion on the other seat of the playout **52.5 % [51.4, 53.6]**
+  (+0.5 +-0.8, L471); a hand-aware PIMC leaf (`V(my full) - V(their full)` on determinised hands) **50.5 % [49.4, 51.6]**
+  (-1.5, L472); a build playout (`horizon=1` on `BUILD_CARD`, their phase 3 inside the decision) **51.4 % [50.4, 52.5]**
+  (-0.6 +-0.8, L473). The pair *horizon + past champion* is the only combination at or above the plain level (52.8 % on one
+  4 000-game sample, L474 pending a second) - and the plausible reason is that the build playout can only price a denial
+  when the opponent in the simulation actually converts money into the ocean. **What pays is data, not search**: a member
+  trained on a fresh on-policy corpus is worth +2.4 to +3.6 per iteration (L460/L465).
 
 ### 3.4 Learning the policy
 - **PPO steps at 4 000 games are noise**; **imitation of the search does not transfer** (47.0, L200) - and one CE
