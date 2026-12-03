@@ -95,21 +95,22 @@ same +4-5, so what pays is ensemble DIVERSITY, not the corpus's content.
 **Running**: `it1`, 20 000 games written by the new champion itself (~15:05), then one member on it -> bundle
 `2026-12-02_it1` (that member + `fresh20k_ctrl_s1` + `rot_nocode_s1`) vs the champion, swap, 2 500 per direction.
 
-**The night of 02/12, in order** (each step gates itself):
+**The night of 02/12 -> 03/12, in order** (each step gates itself; one cell at a time):
 
-| # | what | why | state |
-|---|---|---|---|
-| 1 | `it1` vs NETWORK, 4 000 games, **two independent samples** (the opponent cannot be swapped) | the champion's absolute level | **done: 51.4 % (interval contains 50) and 51.7 % -> pooled 51.5 % [50.5, 52.6]** (L448, corrected L453) |
-| 2 | `it2`: a fresh 20 000-game corpus by `it1` -> member -> gate -> cell vs `it1` | it REMOVES the strongest member (`fresh20k_ctrl_s1`, 0.6662) and adds the new one, so a WIN is evidence for diversity (quality went DOWN) while a loss is ambiguous - the asymmetry is deliberate after review 3 | running (corpus ~21:20) |
-| 3 | phase **treatments** vs NETWORK, three arms: `4:0.1` (income 6.1 -> 12.5 %), `4:-0.05` (income -> 3.1 %) and `2:0.05` (phase 2 36.2 -> 48.3 %) | L445/L457: the association is endogenous, so the direction needs a treatment; a global property can only be measured against a fixed anchor. The DOWN arm matters most: if suppressing income gains points, the champion is over-using it today | queued after (4) |
-| 4 | paired corpus `it1` vs `five_it1`, **1 000 games** | 5x the sample of L440/L443/L445 with both seats recorded | queued after (3) |
-| 5 | **the quality-matched swap** (`2026-12-03_qmatch`) | a member trained on the it1 corpus with 2 epochs (R2 0.6196 vs the replaced 0.6071) | **done: 53.6 % [52.2, 55.0] over `diverse` -> ACCEPT** (L465) |
-| 6 | **the fair saturation test** (`2026-12-03_four`): a FOURTH member of average quality from a fourth corpus | the 02/12 fourth-member cell was dilution (L452); this one is not | **deferred** behind the champion's NETWORK level; the chain's own command was refused by `make_bundle` because it predated `--members` - a silent 4-of-3 bundle never got built (L454 paying off) |
-| 7 | `determinizeSamples=2` vs NETWORK | is the search's COMPUTE the next lever (it is worth +14.9 over the policy)? | deferred behind (5)/(6) |
-| 8 | **hand-blind discards** (L461): `policyChoice=DISCARD_CARDS` (the policy sees card identities, the critic does not) and an UNMASKED per-type critic for the hand menus, each against the NETWORK anchor with two samples | the owner's anecdote: an exchange engine ("discard 5 bad, draw 5 good") is valued by a critic that cannot see WHICH cards it holds - the hand-identity block is dropped by design | queued after (7) |
-| 9 | **the hand-aware PIMC leaf** (`-Dares.agent.valueModel.leaf`, L468): the playout leaf becomes `V(my full obs) - V(their full obs)` on the DETERMINISED hands, instead of `symmetricScore` with both hands zeroed | the exchange "discard three bad, draw three average" is invisible to a leaf that cannot see hands - and the determiniser already samples theirs | **implemented, smoke 3 games: phase 3 halves (35 -> 16 %), income rises (3 -> 5 %)**; cell vs NETWORK queued after (3) |
-| 10 | **hand-blind discards** (L461): `policyChoice=DISCARD_CARDS` (the policy sees card identities, the critic does not) and an UNMASKED per-type critic for the hand menus | the owner's anecdote: an exchange engine is valued by a critic that cannot see WHICH cards it holds | queued after (9) |
-| 11 | **the build playout** (`horizon=1` on `BUILD_CARD`, `horizonStop`): a build candidate is played to the end of the round instead of `V(afterstate)`, which puts the opponent's phase 3 inside the comparison | the ocean race (L464): closing the last oceans denies their phase 3, and today that denial never enters the build decision. Measured cost: **8.0 s/game at 2 threads vs ~4.5**, i.e. ~1.8x -> a 4 000-game cell is ~80 min | queued after (9) |
+| # | what | state |
+|---|---|---|
+| 1 | `it1` vs NETWORK, two independent samples | **done: 51.5 % [50.5, 52.6]** (L448, corrected L453) |
+| 2 | `it2`: a 20 000-game corpus written by `it1` -> member -> cell vs `it1` | **done: 52.4 % [51.0, 53.8] ACCEPT** - quality went DOWN (L460) |
+| 3 | `it2` vs NETWORK, two samples | **done: 52.0 % [50.9, 53.1]** (L469) |
+| 4 | `qmatch`: a member on the it1 corpus at half the training | **done: 53.6 % [52.2, 55.0] over `diverse`** (L465) |
+| 5 | `playoutOpponent` with a frozen past champion (weak-probe SMART replaced before it ran) | **done: 52.5 % [51.4, 53.6] vs the plain 52.0 % -> +0.5 +-0.8, neutral** (L471) |
+| 6 | **the hand-aware PIMC leaf** (`valueModel.leaf`): `V(my full obs) - V(their full obs)` on the determinised hands | **running**: sample A **50.3 % [48.8, 51.9]** - the arm looks NEGATIVE; sample B in flight |
+| 7 | **the build playout** (`horizon=1` on `BUILD_CARD`, `horizonStop`): a build candidate played to the end of the round, so the opponent's phase 3 is inside the comparison | queued after (6). Cost measured: 8.0 s/game at 2 threads vs ~4.5 (~1.8x) -> ~80 min per 4 000-game cell |
+| 8 | three phase **treatments** vs NETWORK: income up (`4:0.1` -> 12.5 %), income down (`4:-0.05` -> 3.1 %), builds up (`2:0.05` -> 48.3 %) | queued |
+| 9 | the 1 000-game paired corpus (`it1` vs `five_it1`) for the card/phase instruments at 5x the sample | queued |
+| 10 | **hand-blind discards** (`policyChoice=DISCARD_CARDS`, or an unmasked per-type critic for the hand menus) | queued |
+| 11 | **the separating test**: a member from a 20 000-game corpus written by `diverse` (strong, NOT the current player) - fresh sample vs on-policy | queued last (~4.5 h including the cell) |
+| - | the fair saturation test (`four`, a fourth member of average quality) and `determinizeSamples=2` | deferred |
 
 **The night runs SERIALLY, one cell at a time** (no two cells compete for the 16 cores): `it2` (**done**) -> `qmatch` ->
 `four` -> `it2` vs NETWORK (two samples) -> the three phase treatments + the 1 000-game paired corpus. If `qmatch` pays, the
