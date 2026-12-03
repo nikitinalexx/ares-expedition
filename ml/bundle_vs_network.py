@@ -23,11 +23,22 @@ def main():
     parser.add_argument("--concurrency", type=int, default=14)
     parser.add_argument("--opponent", default="NETWORK")
     parser.add_argument("--out", default="")
+    parser.add_argument("--expect-current", action="store_true",
+                        help="fail unless this bundle IS the recorded current champion - for every cell that claims to "
+                             "measure today's player")
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                         help="override or add one -D property for THIS cell (e.g. "
                              "ares.agent.search.phaseBias=4:0.5); the bundle's own flags stay the baseline")
     args = parser.parse_args()
 
+    import current_champion  # noqa: E402 - local: only the runners need it
+    current = current_champion.read()
+    if current:
+        name = os.path.basename(args.bundle.rstrip("/\\"))
+        print(f"[NET] bundle {name}; recorded current champion {current}", flush=True)
+        if args.expect_current and name != current:
+            raise SystemExit(f"[NET] {name} is not the current champion ({current}); this cell would measure the wrong "
+                             f"player - pass --expect-current only for the champion, or update CURRENT_CHAMPION.txt")
     run_json = os.path.join(args.bundle, "RUN.json")
     if not os.path.exists(run_json):
         raise SystemExit(f"{run_json} is missing: a bundle carries its flags")

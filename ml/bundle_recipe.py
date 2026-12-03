@@ -223,6 +223,15 @@ def main():
     lines.append("    --phase " + str(built.get("phase")) + " --mulligan " + str(built.get("mulligan")))
     lines.append("py -3 ml/brick_gate.py " + root)
     lines.append("```\n")
+    # Freezing a champion records it as the current one, so a later cell can refuse to measure the previous player.
+    # Only when the freeze is an ACCEPTED acceptance (a cell was supplied), never for a bare recipe regeneration.
+    if measurement and measurement["verdict"].startswith("ACCEPT"):
+        import current_champion  # noqa: E402 - local: only the freezing path needs it
+        current_champion.write(root)
+        frozen = os.path.basename(root.rstrip("/" + chr(92)))
+        lines.append("")
+        lines.append("Recorded as the current champion (`CURRENT_CHAMPION.txt` = `" + frozen + "`).")
+        lines.append("")
     notes = os.path.join(root, "NOTES.md")
     if os.path.exists(notes):
         # The facts above are generated and must not drift; the WHY is human and lives in its own file, so editing the
