@@ -37,11 +37,12 @@ mine" needs a CONDITIONAL profile - `-Dares.agent.phaseProfileWhen=opponentBlueA
 20 000 games in that world (~4-5 h), a member, a gate, and a cell. What it buys if it works: states the current player would
 never visit, which is exactly what saturated self-play cannot produce (L484).
 
-**Queue**: `div` - a 20 000-game corpus written by `diverse` (a strong player that is NOT the current one), one member, and a
-cell against `it2`: the separating test of "on-policy" versus "any fresh strong sample" (running, resumes the 4 chunks already
-on disk); then `it3`, the third on-policy iteration, by the same recipe as `it2`. Deferred: the fair four-member saturation
-test, `determinizeSamples=2`, the plan world (4-5 h per lap) - the last one is the only instrument that can test a *plan*
-about adapting to the opponent's engine (L478).
+**Both of those closed on the night of 03/12 -> 04/12.** `div` (a corpus written by `diverse`) reads **50.6 % [49.2, 52.0]**
+and is rejected: a past champion's games do not substitute for the player's own (L484). `it3` (the third on-policy
+iteration) reads **50.4 % [49.0, 51.8]** and is rejected too - so the lever is **two laps, not a loop**: +2.8, +2.4, +0.4
+(L485). What remains is the instrument that generates states the player does not create: the **conditional plan world**
+(`phaseProfileWhen` + `phaseProfileCondition=opponentBlueAtLeast:2`, verified to fire: phase 3 falls 21.4 % -> 12.3 %), whose
+lap is generating. Deferred: the fair four-member saturation test, `determinizeSamples=2`.
 
 ## The line
 
