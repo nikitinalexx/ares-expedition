@@ -152,7 +152,8 @@ def shared_critics(axis, a, b):
     return found[0]["phase"], found[0]["mulligan"]
 
 
-def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False):
+def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra=None):
+    """`extra` is a list of KEY=VALUE properties added to THIS cell - a search treatment applied to a pair."""
     path = os.path.join(out, f"{a}-vs-{b}.json")
     if os.path.exists(path) and not force:
         print(f"[LEAGUE] skip (done) {a} vs {b}")
@@ -185,6 +186,8 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False):
         "--mode", "compare", "--a", "AGENT", "--b", "AGENT_V2",
         "--games", str(games), "--concurrency", str(concurrency), "--out", path,
     ]
+    for setting in (extra or []):
+        command.insert(command.index("-cp"), "-D" + setting)
     # A cell's file name is a member NAME, and names drift (`champion` still means the 27/11 bundle while the champion is
     # `2026-12-02_it1`). Write the name -> path map next to the cells so a later reader cannot misread who played (METHOD 20).
     os.makedirs(out, exist_ok=True)
@@ -208,7 +211,8 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False):
     # The leaf and display critics are separate single nets by design and print their own `(N net(s)` line, so they are
     # expected counts too - read them off the command actually being launched, not from the environment.
     for argument in command:
-        for key in ("ares.agent.valueModel.leaf", "ares.agent.valueModel.display"):
+        for key in ("ares.agent.valueModel.leaf", "ares.agent.valueModel.display",
+                    "ares.agent.valueModel.leaf2", "ares.agent.valueModel.display2"):
             prefix = f"-D{key}="
             if argument.startswith(prefix):
                 count = len([part for part in argument[len(prefix):].split(",") if part.strip()])

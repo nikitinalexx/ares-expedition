@@ -343,6 +343,16 @@ public class OnePlySearch {
      * when the opponent in the simulation is us.
      */
     private static final String PLAYOUT_OPPONENT = System.getProperty("ares.agent.search.playoutOpponent", "").trim();
+    /**
+     * {@code -Dares.agent.search.seat=AGENT|AGENT_V2|...}: apply the search TREATMENTS (horizon, leaf, playoutOpponent) to
+     * ONE seat only. Empty = both, the historical behaviour.
+     * <p>
+     * Why (owner, 03/12): a head-to-head cell with a global flag gives the same treatment to both seats, so "we price their
+     * phase engine, they do not price ours" cannot be tested. With a seat, the same flag becomes a genuine A/B inside one
+     * game: our seat plays with the treatment, the opponent does not - and the opponent can be the one whose engine the
+     * treatment is supposed to price.
+     */
+    private static final String TREAT_SEAT = System.getProperty("ares.agent.search.seat", "").trim();
     private static final double winProbabilityA = Double.parseDouble(System.getProperty("ares.agent.winProbability.a", "1.83"));
     private static final double winProbabilityB = Double.parseDouble(System.getProperty("ares.agent.winProbability.b", "-0.29"));
     /** The mapping for a dedicated DISPLAY critic: an outcome model is already a log-odds, so the default is the identity. */
@@ -641,6 +651,9 @@ public class OnePlySearch {
         }
         log.info("one-ply search: value model {}, types {}, observation hash {}",
                 spec, types, (models.isEmpty() ? models2 : models).get(0).observationHash());
+        if (!TREAT_SEAT.isEmpty()) {
+            System.out.println("[SEARCH] treatments apply to seat " + TREAT_SEAT + " only");
+        }
         if (!PLAYOUT_OPPONENT.isEmpty()) {
             System.out.println("[SEARCH] playout opponent: " + PLAYOUT_OPPONENT
                     + " (the other seat in every rollout is that player, not our clone)");
@@ -1607,7 +1620,7 @@ public class OnePlySearch {
             auditEndJudge(game, player, decision, options, seed);
         }
         float bestOfStop = logit(stopObs);
-        boolean horizonHere = horizonTurns > 0
+        boolean horizonHere = horizonTurns > 0 && treatedSeat(player)
                 && (horizonTypes.isEmpty() || horizonTypes.contains(decision.type()));
         if (horizonHere && horizonStop) {
             // Same horizon, same determinizations, no action applied: the honest counterfactual of "do nothing now".
@@ -2528,7 +2541,9 @@ public class OnePlySearch {
      */
     private boolean makeSeatsPlayable(MarsGame copy, String myUuid) {
         try {
-            com.terraforming.ares.model.PlayerDifficulty configured = PLAYOUT_OPPONENT.isEmpty() ? null
+            Player me = myUuid == null ? null : copy.getPlayerByUuid(myUuid);
+            com.terraforming.ares.model.PlayerDifficulty configured =
+                    (PLAYOUT_OPPONENT.isEmpty() || !treatedSeat(me)) ? null
                     : com.terraforming.ares.model.PlayerDifficulty.valueOf(
                             PLAYOUT_OPPONENT.toUpperCase(java.util.Locale.ROOT));
             for (Player seat : copy.getPlayerUuidToPlayer().values()) {
@@ -2596,7 +2611,7 @@ public class OnePlySearch {
             return Math.max(-6f, Math.min(6f, margin / 10f));
         }
         float[] observation = observationBuilder.build(sim, mine);
-        if (!leafModels.isEmpty() && other != null) {
+        if (!leafModels.isEmpty() && other != null && treatedSeat(mine)) {
             // PIMC: their hand in `sim` is the DETERMINISED sample, so this is an expectation over the hands consistent
             // with the public state - the one place where "they exchanged three bad cards for three better ones" can be
             // seen by a critic that was trained with the hand bits kept.
@@ -2608,6 +2623,15 @@ public class OnePlySearch {
             return logit(observation);
         }
         return symmetricScore(observation, observationBuilder.buildPublic(sim, other));
+    }
+
+    /** Is this seat one the treatments apply to? Empty {@code search.seat} means every seat, as before. */
+    private static boolean treatedSeat(Player player) {
+        if (TREAT_SEAT.isEmpty()) {
+            return true;
+        }
+        return player != null && player.getDifficulty() != null
+                && TREAT_SEAT.equalsIgnoreCase(player.getDifficulty().name());
     }
 
     /** The mean raw output of a set of critics (the same arithmetic as {@link #winProbability}). */
