@@ -346,7 +346,8 @@ public class AgentDecisionService {
             // legal phases. The priority list above (`preferPhase=5,1,2`) can only say "first legal", which at rate 1
             // cycles 5->1->2 and never touches phase 4 - the economy starves and the corpus is not the plan the owner
             // described (critic, 01/12, section 3.1). Generation only: nothing about the profile is in the observation.
-            index = profilePhase(decision, game, player);
+            index = profilePhase(decision, game, player,
+                    phaseProfileWeights(game, player));
         }
         if (index < 0 && PlanCodes.rollNudge() && PlanCodes.preferBuildPhases(player)) {
             // Coverage nudge of the generator (bit 8), not a rule of the player: without it no recorded game of the policy
@@ -441,6 +442,27 @@ public class AgentDecisionService {
      */
     private static final Map<Integer, Double> PHASE_PROFILE =
             parseProfile(System.getProperty("ares.agent.phaseProfile", ""));
+    /**
+     * {@code -Dares.agent.phaseProfileWhen=3:0.05,1:0.25,2:0.35,5:0.25,4:0.1} plus
+     * {@code -Dares.agent.phaseProfileCondition=opponentBlueAtLeast:2}: a SECOND distribution used when the condition holds.
+     * <p>
+     * Why (owner, 03/12, L478): the profile is unconditional, so "leave phase 3 when the opponent's engine is stronger than
+     * mine" cannot be expressed, and that is the plan a good player would switch to. This is a GENERATOR switch only - it
+     * shapes which games are produced, never what the player does at play time (the observation carries no profile).
+     */
+    private static final Map<Integer, Double> PHASE_PROFILE_WHEN =
+            parseProfile(System.getProperty("ares.agent.phaseProfileWhen", ""));
+    /** {@code opponentBlueAtLeast:N} - the only condition so far, because it is the one the owner described. */
+    private static final String PHASE_PROFILE_CONDITION =
+            System.getProperty("ares.agent.phaseProfileCondition", "").trim();
+    static {
+        // Printed when the class loads: a conditional profile that never fires is indistinguishable from no profile at all.
+        if (!PHASE_PROFILE_WHEN.isEmpty()) {
+            System.out.println("[PLAN] profile when " + (PHASE_PROFILE_CONDITION.isEmpty() ? "(no condition - never used)"
+                    : PHASE_PROFILE_CONDITION) + " -> " + PHASE_PROFILE_WHEN + " else " + PHASE_PROFILE);
+        }
+    }
+
     private static final double PHASE_PROFILE_RATE = Math.max(0.0, Math.min(1.0,
             Double.parseDouble(System.getProperty("ares.agent.phaseProfileRate", "1"))));
 
@@ -477,7 +499,45 @@ public class AgentDecisionService {
      * 0.7 % of picks, L424). The existing bit-8 nudge already did it right ("conditional on holding a card the phase could
      * build"); the profile now does the same.
      */
-    private int profilePhase(Decision decision, MarsGame game, Player player) {
+    /** The distribution to play from: the conditional one when its condition holds, the plain one otherwise. */
+    private Map<Integer, Double> phaseProfileWeights(MarsGame game, Player player) {
+        if (PHASE_PROFILE_WHEN.isEmpty() || PHASE_PROFILE_CONDITION.isEmpty()) {
+            return PHASE_PROFILE;
+        }
+        return conditionHolds(game, player) ? PHASE_PROFILE_WHEN : PHASE_PROFILE;
+    }
+
+    /** {@code opponentBlueAtLeast:N}: is the opponent's blue-card count at least N? */
+    private boolean conditionHolds(MarsGame game, Player player) {
+        String[] parts = PHASE_PROFILE_CONDITION.split(":");
+        if (parts.length != 2 || !"opponentBlueAtLeast".equalsIgnoreCase(parts[0].trim())) {
+            // A condition that cannot be evaluated must FAIL, not silently fall back: a profile that never fires is the
+            // class of silent no-op this project pays for (L410/L412/L416).
+            throw new IllegalStateException("phaseProfileCondition: unknown condition '" + PHASE_PROFILE_CONDITION
+                    + "' (supported: opponentBlueAtLeast:N)");
+        }
+        int threshold = Integer.parseInt(parts[1].trim());
+        Player opponent = null;
+        for (Player seat : game.getPlayerUuidToPlayer().values()) {
+            if (!seat.getUuid().equals(player.getUuid())) {
+                opponent = seat;
+                break;
+            }
+        }
+        if (opponent == null) {
+            return false;
+        }
+        int blue = 0;
+        for (Integer id : opponent.getPlayed().getCards()) {
+            Card card = cardService.getCard(id);
+            if (card != null && card.getColor() == CardColor.BLUE) {
+                blue++;
+            }
+        }
+        return blue >= threshold;
+    }
+
+    private int profilePhase(Decision decision, MarsGame game, Player player, Map<Integer, Double> profile) {
         List<Double> weights = new ArrayList<>(decision.candidates().size());
         List<Boolean> viable = new ArrayList<>(decision.candidates().size());
         double total = 0.0;
@@ -489,7 +549,7 @@ public class AgentDecisionService {
                 case 3 -> hasActivatableCard(game, player);
                 default -> true;   // income and draft always do something
             };
-            double weight = useful ? PHASE_PROFILE.getOrDefault(phase, 0.0) : 0.0;
+            double weight = useful ? profile.getOrDefault(phase, 0.0) : 0.0;
             weights.add(weight);
             viable.add(useful);
             total += weight;

@@ -55,6 +55,13 @@ def build_command(args, flags, cp):
         # economy keeps its income phase and the plan is the one the owner described (critic 01/12, section 3.1).
         command += [f"-Dares.agent.phaseProfile={args.phase_profile}",
                     f"-Dares.agent.phaseProfileRate={args.phase_profile_rate}"]
+    if getattr(args, "phase_profile_when", ""):
+        # A CONDITIONAL plan: the second distribution is played when the condition on the OPPONENT holds (owner, 03/12:
+        # "leave phase 3 when his engine is stronger than mine"). Generator-only, like the profile itself.
+        if not args.phase_profile:
+            raise SystemExit("--phase-profile-when needs --phase-profile as the fallback distribution")
+        command += [f"-Dares.agent.phaseProfileWhen={args.phase_profile_when}",
+                    f"-Dares.agent.phaseProfileCondition={args.phase_profile_condition}"]
     command += [
         "-cp", cp, "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "play", "--out", args.out, "--games", str(args.games),
@@ -93,6 +100,11 @@ def main():
                         help="a DISTRIBUTION over legal phases for the generator, e.g. '5:0.4,1:0.25,2:0.2,4:0.15'. This "
                              "is the form that can express a plan; prefer-phase is a priority list and cannot")
     parser.add_argument("--phase-profile-rate", type=float, default=1.0)
+    parser.add_argument("--phase-profile-when", default="",
+                        help="a SECOND distribution played when --phase-profile-condition holds, e.g. "
+                             "'3:0.05,1:0.25,2:0.35,5:0.25,4:0.10'")
+    parser.add_argument("--phase-profile-condition", default="opponentBlueAtLeast:2",
+                        help="the condition on the OPPONENT that switches to --phase-profile-when")
     args = parser.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
