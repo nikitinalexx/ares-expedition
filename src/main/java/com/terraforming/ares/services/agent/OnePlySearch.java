@@ -353,6 +353,23 @@ public class OnePlySearch {
      * treatment is supposed to price.
      */
     private static final String TREAT_SEAT = System.getProperty("ares.agent.search.seat", "").trim();
+    /**
+     * {@code -Dares.agent.search.treatPolicy=DIR}: apply the treatments to the seat whose POLICY lives under that path,
+     * whichever seat it is. Why this exists on top of {@code search.seat}: a seat-keyed treatment cannot be swapped (in the
+     * second direction the treated bundle sits on the other seat), so a head-to-head A/B of a treatment is impossible with
+     * it. Keyed on the policy, the same bundle is treated in BOTH directions and the swap cancels the seat effect.
+     */
+    private static final String TREAT_POLICY = System.getProperty("ares.agent.search.treatPolicy", "").trim();
+
+    /** The models path this seat plays with: the first set for AGENT, the second for AGENT_V2. */
+    private static String policyOf(Player player) {
+        if (player == null || player.getDifficulty() == null) {
+            return "";
+        }
+        String first = System.getProperty("ares.agent.models", "").trim();
+        String second = System.getProperty("ares.agent.models2", "").trim();
+        return player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2 ? second : first;
+    }
     private static final double winProbabilityA = Double.parseDouble(System.getProperty("ares.agent.winProbability.a", "1.83"));
     private static final double winProbabilityB = Double.parseDouble(System.getProperty("ares.agent.winProbability.b", "-0.29"));
     /** The mapping for a dedicated DISPLAY critic: an outcome model is already a log-odds, so the default is the identity. */
@@ -653,6 +670,9 @@ public class OnePlySearch {
                 spec, types, (models.isEmpty() ? models2 : models).get(0).observationHash());
         if (!TREAT_SEAT.isEmpty()) {
             System.out.println("[SEARCH] treatments apply to seat " + TREAT_SEAT + " only");
+        }
+        if (!TREAT_POLICY.isEmpty()) {
+            System.out.println("[SEARCH] treatments apply to the policy under " + TREAT_POLICY + " only");
         }
         if (!PLAYOUT_OPPONENT.isEmpty()) {
             System.out.println("[SEARCH] playout opponent: " + PLAYOUT_OPPONENT
@@ -2627,6 +2647,9 @@ public class OnePlySearch {
 
     /** Is this seat one the treatments apply to? Empty {@code search.seat} means every seat, as before. */
     private static boolean treatedSeat(Player player) {
+        if (!TREAT_POLICY.isEmpty()) {
+            return policyOf(player).replace('\\', '/').startsWith(TREAT_POLICY.replace('\\', '/'));
+        }
         if (TREAT_SEAT.isEmpty()) {
             return true;
         }
