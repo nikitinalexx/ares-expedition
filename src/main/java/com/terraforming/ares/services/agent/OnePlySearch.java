@@ -2432,7 +2432,16 @@ public class OnePlySearch {
             }
             line.append(String.format(Locale.ROOT, "%.2f", values[c]));
         }
-        System.out.println(line);
+        // Candidate IDS appended (03/12): without them a [JUDGE] line cannot say WHICH card the ocean column was, so the
+        // "does closing the oceans pay X points" question could not be answered from the audit.
+        StringBuilder ids = new StringBuilder(" ids=");
+        for (int c = 0; c < count; c++) {
+            if (c > 0) {
+                ids.append(',');
+            }
+            ids.append(options.get(c).id());
+        }
+        System.out.println(line.append(ids));
     }
 
     /**
