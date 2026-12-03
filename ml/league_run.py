@@ -168,7 +168,9 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
     else:
         # The candidate is measured against the OPPONENT's critic on the common pack ("at the level of the player it must
         # beat"), not against a pinned ruler from another week; the opponent itself is only sanity-checked.
-        reference = models_b if axis == "bundle" else CHAMPION
+        # The gate's `champion` argument is a MODELS ROOT (it needs `<root>/value_1` for the same-rows score), not the
+        # seat's policy directory - passing the policy path made the check fail on a missing value_1/model.json.
+        reference = BUNDLE_MEMBERS[b] if axis == "bundle" else CHAMPION
         print(gate_member(axis, a, True, reference), flush=True)
         print(gate_member(axis, b, False, ""), flush=True)
     phase, mulligan = shared_critics(axis, a, b)
