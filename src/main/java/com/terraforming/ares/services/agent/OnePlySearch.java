@@ -131,6 +131,19 @@ public class OnePlySearch {
      * 99.5 % against the margin trio's 98.8 % with the refit pair (97.8 % with the old one).
      */
     private final List<MlpValueModel> displayModels;
+    /**
+     * {@code -Dares.agent.valueModel.leaf=DIR}: a HAND-AWARE critic used only to score the LEAF of a playout, and scored as a
+     * PAIR - {@code V(my full observation) - V(their full observation)}.
+     * <p>
+     * Why (owner, 02/12): the leaf used to be {@code symmetricScore(my obs, buildPublic(other))}, and {@code buildPublic}
+     * zeroes the hand bits on BOTH sides (`ObservationBuilder.buildPublic` = {@code build(..., includeHand=false)}), so an
+     * opponent's exchange ("discard three bad, draw three average") never reached the number. The determiniser already
+     * samples their hand from the posterior, so scoring their FULL observation on that sample is a legitimate Monte-Carlo
+     * estimate over the hands consistent with what we know - and a critic trained WITHOUT the hand mask can see the
+     * difference. The mask stays on the ranking models (+1.6 on our own decisions, L195/L416); this one is never used to
+     * rank, only to value a simulated position.
+     */
+    private final List<MlpValueModel> leafModels;
     /** The nets of the decision currently being scored; empty = the ordinary {@link #models} (see {@link #nets()}). */
     private final ThreadLocal<List<MlpValueModel>> currentNets = new ThreadLocal<>();
     private final Set<DecisionType> types;
@@ -491,6 +504,7 @@ public class OnePlySearch {
             this.mulliganModels = List.of();
             this.mulliganModels2 = List.of();
             this.displayModels = List.of();
+            this.leafModels = List.of();
             this.typeModels = java.util.Map.of();
             this.debug = 0;
             this.rankOnly = true;
@@ -560,6 +574,12 @@ public class OnePlySearch {
         this.horizonStop = configuredHorizonStop;
         this.models = loadNets(spec);
         this.models2 = spec2.isEmpty() ? List.of() : loadNets(spec2);
+        String leafSpec = System.getProperty("ares.agent.valueModel.leaf", "").trim();
+        this.leafModels = leafSpec.isEmpty() ? List.of() : loadNets(leafSpec);
+        if (!leafModels.isEmpty()) {
+            System.out.println("[SEARCH] leaf critic: " + leafSpec + " (" + leafModels.size()
+                    + " net(s), scored as V(mine) - V(theirs) on the determinised hands)");
+        }
         String displaySpec = System.getProperty("ares.agent.valueModel.display", "").trim();
         this.displayModels = displaySpec.isEmpty() ? List.of() : loadNets(displaySpec);
         if (!displayModels.isEmpty()) {
@@ -2576,10 +2596,27 @@ public class OnePlySearch {
             return Math.max(-6f, Math.min(6f, margin / 10f));
         }
         float[] observation = observationBuilder.build(sim, mine);
+        if (!leafModels.isEmpty() && other != null) {
+            // PIMC: their hand in `sim` is the DETERMINISED sample, so this is an expectation over the hands consistent
+            // with the public state - the one place where "they exchanged three bad cards for three better ones" can be
+            // seen by a critic that was trained with the hand bits kept.
+            float mineValue = meanLogit(leafModels, observation);
+            float otherValue = meanLogit(leafModels, observationBuilder.build(sim, other));
+            return mineValue - otherValue;
+        }
         if (!symmetric || other == null) {
             return logit(observation);
         }
         return symmetricScore(observation, observationBuilder.buildPublic(sim, other));
+    }
+
+    /** The mean raw output of a set of critics (the same arithmetic as {@link #winProbability}). */
+    private static float meanLogit(List<MlpValueModel> nets, float[] observation) {
+        float sum = 0f;
+        for (MlpValueModel model : nets) {
+            sum += model.logit(observation);
+        }
+        return sum / nets.size();
     }
 
     /**
