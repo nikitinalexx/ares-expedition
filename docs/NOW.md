@@ -2,6 +2,40 @@
 
 Updated 02/12, 15:35. Older day-notes are in `docs/archive/`.
 
+## 03/12: what the day settled
+
+**Champion: `2026-12-02_it2`** - beats `it1` by **+2.4 [1.0, 3.8]** and reads **52.0 % [50.9, 53.1]** against NETWORK over
+8 000 games in two samples (L460, L469). Lineage on the same engine: 41.8 -> 50.1 -> 51.5 -> 52.0. A third accepted swap
+(`qmatch`, +3.6 over `diverse`, L465) repeats the one recipe that pays: **a member trained on games the current player
+wrote** (3 h of generation, 2 min of training); the trio's same-rows quality moves in both directions across those swaps, so
+quality is not the cause.
+
+**Search: five changes tested, none pays.** A frozen past champion in the playout **52.5 % [+0.5 +-0.8]** (L471); a
+hand-aware PIMC leaf **50.5 % [-1.5]** (L472); a build playout **51.4 % [-0.6 +-0.8]** (L473); the pair **52.2 % [+0.2]**
+(L474); and the corrected engine-pricing cell, which looked like **+1.77** against `diverse` (L479) but **REJECTED at
+50.79 % [49.41, 52.17]** in a same-weights A/B (L481) while changing nothing the instruments count (L480).
+
+**Plan: the income mix is at its peak.** Forced income up (12.5 %) **50.6 %**, forced down (3.1 %) **51.2 %**, deployed
+(6.1 %) **52.0 %**, phase 2 forced up **51.8 %** (L476) - an inverted U with the champion at the top, so it is not
+over-using income.
+
+**Cards and phases, corrected at 1 000 games** (L477): the favourites are nearly identical (top-5 rho **0.90**, top-10 0.83);
+the difference is the mid-tail, the top-10 % share grows (+4.2 points) and the tail half is unchanged - so "a flatter middle,
+thinner tail, different favourites" was a 200-game artefact (L440/L455 marked). "Diversity travels with winning" is confirmed
+at **65.8 % [62.6, 69.0]** and survives the build-count control in every stratum. A small phase-1 shift is still not
+demonstrable (55 % in the <= 5-point stratum) although a larger phase-1 share reads 64 %.
+
+**The ocean question, answered by frequency** (L482/L483): the owner's situation (ocean card in hand, opponent on phase 3,
+holding the on-flip engine, >= 15 MC) occurs **0.032 per game** - once in thirty - so perfect play there is worth ~0.2 points
+of win rate, below anything a cell can resolve. The instrument is the gain: a `[JUDGE]` line that carries the situation turns
+any such idea into a frequency plus a paired margin in an evening.
+
+**Queue**: `div` - a 20 000-game corpus written by `diverse` (a strong player that is NOT the current one), one member, and a
+cell against `it2`: the separating test of "on-policy" versus "any fresh strong sample" (running, resumes the 4 chunks already
+on disk); then `it3`, the third on-policy iteration, by the same recipe as `it2`. Deferred: the fair four-member saturation
+test, `determinizeSamples=2`, the plan world (4-5 h per lap) - the last one is the only instrument that can test a *plan*
+about adapting to the opponent's engine (L478).
+
 ## The line
 
 **Can a plan be learned and is it stronger?** A plan is a phase distribution. Testing it means training a player IN a
