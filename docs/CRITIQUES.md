@@ -82,6 +82,28 @@ statistics and the instruments of the day. What it changed is recorded in L450-L
 until a quality-matched swap says otherwise; a cell's claim must name the sample it was measured on (capped or not); and a
 single game-level bootstrap is worth more than a table of point estimates.
 
+## Review 4 - 03/12 (what the day corrected in its own earlier rows)
+
+No external critic this time: the day ran its own adversarial instruments and four earlier conclusions did not survive them.
+Recorded because a correction that is not written down is repeated.
+
+1. **The card-shape story was a 200-game artefact** (L477 against L440/L442/L455). With 1 000 paired games the favourites are
+   nearly identical (top-5 rho **0.90**, top-10 0.83; the earlier 0.48 came from counting rare cards), the tail half is
+   unchanged (+0.001) and the top-10 % share **grows** (+4.2 points) - so "a flatter middle, a thinner tail, the favourites
+   changed wholesale" was wrong in all three parts. What survives is the mid-tail difference and the diversity association
+   (**65.8 % [62.6, 69.0]**, now robust to the build-count control).
+2. **A +1.8 search gain was rejected by a proper A/B** (L481 against L479). The treatment (build playout + a real opponent
+   inside the simulation) read 53.05 % against `diverse` versus 51.28 % plain - and 50.79 % [49.41, 52.17] when the same
+   weights played each other with the treatment on one seat. The first number was the harness side effect plus noise; the
+   fix is `-Dares.agent.search.treatPolicy`, which keys a treatment to a policy path so a swap of a treatment is possible.
+3. **A smart rule was measured to be too rare to matter** (L483). The owner's ocean denial occurs **0.032 times per game**
+   and is worth ~0.2 points of win rate even played perfectly, so the 11-13 % take-rate is the right frequency and no search
+   change could have shown a gain.
+4. **Two instrument lessons.** An anchor is the right ruler for a LEVEL but a treatment about the opponent's plan must be
+   measured against an opponent whose plan is being priced (L475: the same flags were flat against NETWORK, whose phase 3 is
+   empty). And a `mvn` rebuild while cells are queued can break the next cell's classpath (`ClassNotFoundException`, L480) -
+   rebuild only when the queue is idle, or build to a separate directory.
+
 ## Standing rules that came out of the critiques
 
 - A lesson that is not an executable check will be repeated: prose did not stop a one-lap cell, `ml/comparable.py` does.
