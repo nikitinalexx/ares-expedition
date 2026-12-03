@@ -133,6 +133,13 @@ today's engine)**. A number without a bundle and a `[CONFIG]` is a memory.
   is open. The cost of one more sample is one 20 000-game generation (~3 h at 14 threads).
 - **The gate that enforces this is `ml/brick_gate.py`** (L441): three distinct members, champion's mask, at the champion's
   same-rows level, chain counted not typed, called by `league_run` before any cell.
+- **What pays is the PLAYER'S OWN recent play, not "a fresh strong sample"** (L484): a member trained on 20 000 games written
+  by the past champion `diverse` - same-rows R2 **0.6274**, slightly BETTER than the member it replaced (0.6255) - reads
+  **50.6 % [49.2, 52.0]** against the champion, i.e. nothing. The three accepted swaps (`it1` +2.8, `qmatch` +3.6, `it2`
+  +2.4) all used a corpus written by the player being improved. So every iteration must generate a NEW self-play corpus, and
+  the lever saturates only when the player's own play stops producing new states - which is the argument for a **plan world**:
+  a world that plays differently generates states the player would never visit, the only way to add data saturated self-play
+  cannot produce.
 - **What an income (phase 4) pick means** (L457): it is chosen **broke and behind** - mean encoded cash 0.039 at an income
   pick against 0.067-0.072 at a build pick - with the **same hand** as a build pick (9.4 vs 9.7 cards). The rate barely
   moves with the score (9.1 % behind, 10.6 % ahead), so it is not a panic response; the OUTCOME of a game with an income
