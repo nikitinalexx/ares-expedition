@@ -30,6 +30,13 @@ holding the on-flip engine, >= 15 MC) occurs **0.032 per game** - once in thirty
 of win rate, below anything a cell can resolve. The instrument is the gain: a `[JUDGE]` line that carries the situation turns
 any such idea into a frequency plus a paired margin in an evening.
 
+**The plan world, if it is reopened** (the only instrument for the owner's adaptation idea, L478 - design, not started):
+the generator's `phaseProfile` is a fixed distribution, so "leave phase 3 when the opponent's engine is stronger than
+mine" needs a CONDITIONAL profile - `-Dares.agent.phaseProfileWhen=opponentBlueAtLeast:2` plus a second distribution - about
+50 lines and a test in `AgentDecisionService` (the conditional-on-buildability logic is the precedent). Then one lap:
+20 000 games in that world (~4-5 h), a member, a gate, and a cell. What it buys if it works: states the current player would
+never visit, which is exactly what saturated self-play cannot produce (L484).
+
 **Queue**: `div` - a 20 000-game corpus written by `diverse` (a strong player that is NOT the current one), one member, and a
 cell against `it2`: the separating test of "on-policy" versus "any fresh strong sample" (running, resumes the 4 chunks already
 on disk); then `it3`, the third on-policy iteration, by the same recipe as `it2`. Deferred: the fair four-member saturation
