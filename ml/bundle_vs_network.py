@@ -57,8 +57,15 @@ def main():
     if result.returncode != 0 or not os.path.exists(out):
         raise SystemExit(f"the cell failed ({result.returncode}): {result.stderr[-400:]}")
     import cell_log  # noqa: E402 - local: only cells need it
-    sizes, log_failures = cell_log.check(result.stdout, [len([part for part in flags.get("ares.agent.valueModel", "")
-                                                                  .split(",") if part])])
+    # Every critic that prints a `(N net(s)` line is expected: the play trio, plus the separate single-net display and
+    # leaf critics when they are configured. A count that is NOT in this list is the failure the guard exists for.
+    expected = []
+    for key in ("ares.agent.valueModel", "ares.agent.valueModel.display", "ares.agent.valueModel.leaf"):
+        spec = flags.get(key, "")
+        count = len([part for part in spec.split(",") if part.strip()])
+        if count:
+            expected.append(count)
+    sizes, log_failures = cell_log.check(result.stdout, expected)
     if log_failures:
         raise SystemExit("[NET] " + "; ".join(log_failures))
     print(f"  [NET] net counts {sizes}", flush=True)

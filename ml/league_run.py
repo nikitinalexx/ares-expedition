@@ -205,6 +205,15 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False):
     # flags come from the bundles' own RUN.json, so identity is fixed by construction - what can break is the parse.)
     import cell_log  # noqa: E402 - local: only cells need it
     expected = [len([part for part in value.split(",") if part]) for value in (value_a, value_b)]
+    # The leaf and display critics are separate single nets by design and print their own `(N net(s)` line, so they are
+    # expected counts too - read them off the command actually being launched, not from the environment.
+    for argument in command:
+        for key in ("ares.agent.valueModel.leaf", "ares.agent.valueModel.display"):
+            prefix = f"-D{key}="
+            if argument.startswith(prefix):
+                count = len([part for part in argument[len(prefix):].split(",") if part.strip()])
+                if count:
+                    expected.append(count)
     sizes, log_failures = cell_log.check(result.stdout, expected)
     if log_failures:
         raise SystemExit("[LEAGUE] " + a + " vs " + b + ": " + "; ".join(log_failures))
