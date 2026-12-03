@@ -30,6 +30,12 @@ holding the on-flip engine, >= 15 MC) occurs **0.032 per game** - once in thirty
 of win rate, below anything a cell can resolve. The instrument is the gain: a `[JUDGE]` line that carries the situation turns
 any such idea into a frequency plus a paired margin in an evening.
 
+**Next candidates if the plan world does not pay** (cheapest first): (a) a **new policy link** - the on-policy lever
+closed at two laps because the critic caught up with the policy, and a new link moves the distribution again (L485);
+(b) a **league corpus** - 20 000 capped games of `it2` against a frozen past self (`models2` = `2026-12-02_it1`), which keeps
+self-play (no external opponent) but varies the OPPONENT rather than the sample; the seat labels make the opponent's rows
+separable (`--seat`), so the member can be trained on our own perspective only; (c) the fair four-member saturation test.
+
 **The plan world, if it is reopened** (the only instrument for the owner's adaptation idea, L478 - design, not started):
 the generator's `phaseProfile` is a fixed distribution, so "leave phase 3 when the opponent's engine is stronger than
 mine" needs a CONDITIONAL profile - `-Dares.agent.phaseProfileWhen=opponentBlueAtLeast:2` plus a second distribution - about
