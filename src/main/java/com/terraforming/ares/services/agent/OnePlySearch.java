@@ -2441,7 +2441,18 @@ public class OnePlySearch {
             }
             ids.append(options.get(c).id());
         }
-        System.out.println(line.append(ids));
+        // The owner's question (03/12) needs the SITUATION, not just the margins: was the opponent on phase 3, did they
+        // have money to buy the global, and did they hold the on-flip engine that would be paid? Without these the audit
+        // answers "is an ocean card good here" for an average position, which is not the claim being tested.
+        float[] obs = decision.observation();
+        float animals = feature(obs, "op_fish_animal_count") + feature(obs, "op_herbivores_animal_count")
+                + feature(obs, "op_penguins_animal_count") + feature(obs, "op_arctic_algae_animal_count");
+        line.append(ids)
+            .append(" op3=").append(feature(obs, "ctx:opponent_pick_3"))
+            .append(" opmc=").append(feature(obs, "op_mc"))
+            .append(" opani=").append(animals)
+            .append(" oceans=").append(feature(obs, "oceans_left"));
+        System.out.println(line);
     }
 
     /**
@@ -2652,6 +2663,15 @@ public class OnePlySearch {
             return logit(observation);
         }
         return symmetricScore(observation, observationBuilder.buildPublic(sim, other));
+    }
+
+    /** One observation feature by name, 0 when the name or the observation is missing. */
+    private static float feature(float[] observation, String name) {
+        if (observation == null) {
+            return 0f;
+        }
+        int index = ObservationBuilder.names().indexOf(name);
+        return index < 0 || index >= observation.length ? 0f : observation[index];
     }
 
     /** Is this seat one the treatments apply to? Empty {@code search.seat} means every seat, as before. */
