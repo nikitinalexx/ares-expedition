@@ -133,23 +133,27 @@ def gate_member(axis, name, strict=True, champion_models=""):
 
 
 def shared_critics(axis, a, b):
-    """(phase, mulligan) for the cell: the pair's own bricks, and a refusal when the two bundles disagree."""
+    """The critics of EACH seat: `(phase_a, phase_b, mulligan_a, mulligan_b)`.
+
+    Phase and mulligan are per-seat properties in the engine (`ares.agent.valueModel.phase`/`.phase2` and
+    `.mulligan`/`.mulligan2`: "the phase critic of THIS seat - a plan is a phase policy"), so each seat is wired with its
+    OWN. Until 04/12 this function required the two bundles' critics to be identical and refused the pair otherwise, which
+    made a bundle that changed its phase critic unmeasurable.
+    """
     if axis != "bundle":
-        return os.path.join(CHAMPION, "phase"), os.path.join(CHAMPION, "mulligan")
+        champion_phase, champion_mulligan = os.path.join(CHAMPION, "phase"), os.path.join(CHAMPION, "mulligan")
+        return champion_phase, champion_phase, champion_mulligan, champion_mulligan
     import brick_gate
     found = [brick_gate.parts(BUNDLE_MEMBERS[name]) for name in (a, b)]
     for key in ("phase", "mulligan"):
-        # same WEIGHTS, not the same path: `2026-12-02_diverse` re-uses the 27/11 phase critic verbatim, so its RUN.json
-        # names the older directory and a path comparison would refuse a perfectly fair pair. An EMPTY fingerprint (no
-        # known weight file) is not evidence of equality and refuses the pair.
-        first, second = brick_gate.fingerprint(found[0][key]), brick_gate.fingerprint(found[1][key])
-        if not first or not second:
-            raise SystemExit(f"[LEAGUE] cannot fingerprint the {key} critics ({found[0][key]} -> {first!r}, "
-                             f"{found[1][key]} -> {second!r}); refusing to call this pair a fair mirror")
-        if first != second:
-            raise SystemExit(f"[LEAGUE] {a} and {b} deploy different {key} critics ({found[0][key]} vs "
-                             f"{found[1][key]}); the JVM has one of each, so this pair cannot be a fair mirror")
-    return found[0]["phase"], found[0]["mulligan"]
+        # A fingerprint, not a path: `2026-12-02_diverse` re-uses the 27/11 phase critic verbatim, so its RUN.json names an
+        # older directory and a path comparison would call a fair pair unfair. An EMPTY fingerprint is not evidence of a
+        # working critic, and a seat silently playing without one is the class of no-op this project pays for.
+        for index, name in enumerate((a, b)):
+            if not brick_gate.fingerprint(found[index][key]):
+                raise SystemExit(f"[LEAGUE] cannot fingerprint {name}'s {key} critic ({found[index][key]}); refusing the "
+                                 f"cell rather than playing it with an unknown side")
+    return found[0]["phase"], found[1]["phase"], found[0]["mulligan"], found[1]["mulligan"]
 
 
 def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra=None):
@@ -173,17 +177,18 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
         reference = BUNDLE_MEMBERS[b] if axis == "bundle" else CHAMPION
         print(gate_member(axis, a, True, reference), flush=True)
         print(gate_member(axis, b, False, ""), flush=True)
-    phase, mulligan = shared_critics(axis, a, b)
+    phase_a, phase_b, mulligan_a, mulligan_b = shared_critics(axis, a, b)
     command = ["java", "-Xmx12g"] + PROPERTIES + [
         f"-Dares.agent.models={models_a}",
         f"-Dares.agent.models2={models_b}",
         f"-Dares.agent.valueModel={value_a}",
         f"-Dares.agent.valueModel2={value_b}",
-        # These two are GLOBAL in the JVM, so both seats share them. `shared_critics` reads them from the bundles' own
-        # RUN.json and refuses a pair that disagrees, instead of quietly playing the champion's critics on a bundle
-        # built with a different one.
-        f"-Dares.agent.valueModel.phase={phase}",
-        f"-Dares.agent.valueModel.mulligan={mulligan}",
+        # Per SEAT: the engine reads `.phase2`/`.mulligan2` for the strong seat, so each bundle plays with its own plan
+        # critic and its own mulligan (04/12; before that the pair had to share them and a phase candidate was unmeasurable).
+        f"-Dares.agent.valueModel.phase={phase_a}",
+        f"-Dares.agent.valueModel.phase2={phase_b}",
+        f"-Dares.agent.valueModel.mulligan={mulligan_a}",
+        f"-Dares.agent.valueModel.mulligan2={mulligan_b}",
         "-cp", classpath(), "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "compare", "--a", "AGENT", "--b", "AGENT_V2",
         "--games", str(games), "--concurrency", str(concurrency), "--out", path,
@@ -194,8 +199,9 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
     # `2026-12-02_it1`). Write the name -> path map next to the cells so a later reader cannot misread who played (METHOD 20).
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "members.json"), "w", encoding="utf-8") as handle:
-        json.dump({a: {"models": models_a, "value": value_a, "phase": phase, "mulligan": mulligan},
-                   b: {"models": models_b, "value": value_b, "phase": phase, "mulligan": mulligan}}, handle, indent=1)
+        json.dump({a: {"models": models_a, "value": value_a, "phase": phase_a, "mulligan": mulligan_a},
+                   b: {"models": models_b, "value": value_b, "phase": phase_b, "mulligan": mulligan_b}},
+                  handle, indent=1)
     print(f"[LEAGUE] {a} vs {b}, {games} games", flush=True)
     started = time.time()
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")

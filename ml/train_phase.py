@@ -249,7 +249,9 @@ def main():
         optimizer.load_state_dict(resumed["optimizer"])
     elif args.prev and os.path.exists(os.path.join(args.prev, "model.pt")):
         previous = torch.load(os.path.join(args.prev, "model.pt"), map_location="cpu", weights_only=False)
-        if previous["schema_hash"] == schema["hash"] and previous["hidden"] == hidden:
+        # A deployed model may carry no schema hash (the `phase` bundles of 27/11 do not): `.get`, not `[...]`, so the
+        # path prints "training from scratch" instead of dying with KeyError (04/12 - the warm start was unreachable).
+        if previous.get("schema_hash") == schema["hash"] and previous.get("hidden") == hidden:
             model.load_state_dict(previous["model"])  # continue from the best model (its own standardisation is kept inside)
             print("warm start from " + args.prev)
         else:
