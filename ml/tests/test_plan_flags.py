@@ -20,7 +20,9 @@ def arm(**overrides):
               "matchups": "AGENT:AGENT:1", "threads": 8, "max_seconds": 0,
               "max_rows_per_game_type": 8, "prefer_cards": "", "plan_nudges": -1.0,
               "prefer_phase": "", "prefer_phase_rate": 0.35,
-              "phase_profile": "", "phase_profile_rate": 1.0}
+              "phase_profile": "", "phase_profile_rate": 1.0, "explore": "",
+              "phase_profile_when": "", "phase_profile_condition": "opponentBlueAtLeast:2",
+              "opponent_code": -1, "opponent_code_rate": 0.5, "opponent_bundle": ""}
     values.update(overrides)
     return argparse.Namespace(**values)
 
@@ -62,6 +64,31 @@ class PlanFlagsTest(unittest.TestCase):
         command = gen_corpus.build_command(arm(), FLAGS, "cp")
         self.assertFalse([part for part in command if "preferPhase" in part],
                          "the deployed recipe must keep picking its own phases unless the arm asks otherwise")
+
+    def test_the_opponents_own_plan_reaches_the_jvm(self):
+        """One world, two plans (05/12): seat B an engine player who refuses to call phase 3, seat A unchanged."""
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "models", "policy"), exist_ok=True)
+            with open(os.path.join(root, "RUN.json"), "w", encoding="utf-8") as handle:
+                json.dump({"flags": {}}, handle)
+            command = gen_corpus.build_command(
+                arm(phase_profile2="1:0.25,2:0.35,5:0.25,4:0.10,3:0.05",
+                    opponent_code=6, opponent_code_rate=0.5, opponent_bundle=root, matchups="AGENT:AGENT_V2:1"),
+                FLAGS, "cp")
+            self.assertIn(f"-Dares.agent.models2={os.path.join(root, 'models', 'policy')}", command,
+                          "seat B needs its own models to be a player")
+        self.assertIn("-Dares.agent.phaseProfile2=1:0.25,2:0.35,5:0.25,4:0.10,3:0.05", command)
+        self.assertIn("-Dares.agent.planCode2=6", command, "the code must be seat B's, not both seats'")
+        self.assertIn("-Dares.agent.planNudgeRate=0.5", command)
+        self.assertNotIn("-Dares.agent.phaseProfile=", command,
+                         "seat A must keep its own plan; only the seat-B profile is set")
+
+    def test_a_default_arm_has_no_second_plan(self):
+        command = gen_corpus.build_command(arm(), FLAGS, "cp")
+        self.assertFalse([part for part in command if "phaseProfile2" in part or "planCode2" in part],
+                         "the deployed recipe must not force a plan on the opponent")
 
 
 if __name__ == "__main__":

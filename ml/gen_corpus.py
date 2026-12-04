@@ -34,7 +34,7 @@ def build_command(args, flags, cp):
     command = ["java", "-Xmx12g"]
     for key, value in flags.items():
         command.append(f"-D{key}={value}")
-    if args.explore:
+    if getattr(args, "explore", ""):
         # Generator exploration (e.g. BUILD_CARD:0.1): a deterministic teacher makes the imitation a fixed
         # point by construction (critic 01/12, B-7), so a corpus meant to teach a NEW habit needs some.
         command.append(f"-Dares.agent.explore={args.explore}")
@@ -55,6 +55,11 @@ def build_command(args, flags, cp):
         # economy keeps its income phase and the plan is the one the owner described (critic 01/12, section 3.1).
         command += [f"-Dares.agent.phaseProfile={args.phase_profile}",
                     f"-Dares.agent.phaseProfileRate={args.phase_profile_rate}"]
+    if getattr(args, "phase_profile2", ""):
+        # THE OPPONENT'S OWN PLAN (05/12): a phase distribution for the SECOND model set only, so one world can hold two
+        # plans - our seat normal, the opponent an engine player who refuses to call phase 3 (the owner's wife: she builds
+        # the phase-3 engine and lets the computer call 3, so her engines fire on its calls).
+        command += [f"-Dares.agent.phaseProfile2={args.phase_profile2}"]
     if getattr(args, "phase_profile_when", ""):
         # A CONDITIONAL plan: the second distribution is played when the condition on the OPPONENT holds (owner, 03/12:
         # "leave phase 3 when his engine is stronger than mine"). Generator-only, like the profile itself.
@@ -130,6 +135,9 @@ def main():
                         help="a DISTRIBUTION over legal phases for the generator, e.g. '5:0.4,1:0.25,2:0.2,4:0.15'. This "
                              "is the form that can express a plan; prefer-phase is a priority list and cannot")
     parser.add_argument("--phase-profile-rate", type=float, default=1.0)
+    parser.add_argument("--phase-profile2", default="",
+                        help="a phase distribution for the SECOND seat only (the opponent's own plan), e.g. "
+                             "'1:0.25,2:0.35,5:0.25,4:0.10,3:0.05' = an engine player who does not call phase 3")
     parser.add_argument("--phase-profile-when", default="",
                         help="a SECOND distribution played when --phase-profile-condition holds, e.g. "
                              "'3:0.05,1:0.25,2:0.35,5:0.25,4:0.10'")

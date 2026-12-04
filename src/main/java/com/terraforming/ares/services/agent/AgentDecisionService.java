@@ -341,7 +341,8 @@ public class AgentDecisionService {
             forced = -1;
         }
         int index = forced >= 0 ? forced : -1;
-        if (index < 0 && !PHASE_PROFILE.isEmpty() && ScopedRandom.nextDouble() < PHASE_PROFILE_RATE) {
+        if (index < 0 && (!PHASE_PROFILE.isEmpty() || !PHASE_PROFILE2.isEmpty())
+                && ScopedRandom.nextDouble() < PHASE_PROFILE_RATE) {
             // A PHASE PROFILE is a distribution, not a priority list: "5:0.4,1:0.25,2:0.2,4:0.15" plays that mix of the
             // legal phases. The priority list above (`preferPhase=5,1,2`) can only say "first legal", which at rate 1
             // cycles 5->1->2 and never touches phase 4 - the economy starves and the corpus is not the plan the owner
@@ -455,11 +456,25 @@ public class AgentDecisionService {
     /** {@code opponentBlueAtLeast:N} - the only condition so far, because it is the one the owner described. */
     private static final String PHASE_PROFILE_CONDITION =
             System.getProperty("ares.agent.phaseProfileCondition", "").trim();
+    /**
+     * {@code -Dares.agent.phaseProfile2=1:0.25,2:0.35,5:0.25,4:0.10,3:0.05}: the phase distribution of the SECOND model set
+     * (AGENT_V2) only, the seat-B twin of {@code phaseProfile}.
+     * <p>
+     * Why (owner, 05/12): his wife beats the player by NOT calling phase 3 - she builds a phase-3 engine and lets the computer
+     * call 3, so her engines fire on its calls while it feeds hers. A world that teaches the cost of feeding therefore needs an
+     * opponent who plays an engine AND refuses to call phase 3, i.e. two different plans in one game - which the global
+     * profile cannot express and the plan code bits do not include (they shape cards and build phases, not the pick).
+     */
+    private static final Map<Integer, Double> PHASE_PROFILE2 =
+            parseProfile(System.getProperty("ares.agent.phaseProfile2", ""));
     static {
         // Printed when the class loads: a conditional profile that never fires is indistinguishable from no profile at all.
         if (!PHASE_PROFILE_WHEN.isEmpty()) {
             System.out.println("[PLAN] profile when " + (PHASE_PROFILE_CONDITION.isEmpty() ? "(no condition - never used)"
                     : PHASE_PROFILE_CONDITION) + " -> " + PHASE_PROFILE_WHEN + " else " + PHASE_PROFILE);
+        }
+        if (!PHASE_PROFILE2.isEmpty()) {
+            System.out.println("[PLAN] profile for the second seat -> " + PHASE_PROFILE2);
         }
     }
 
@@ -499,8 +514,12 @@ public class AgentDecisionService {
      * 0.7 % of picks, L424). The existing bit-8 nudge already did it right ("conditional on holding a card the phase could
      * build"); the profile now does the same.
      */
-    /** The distribution to play from: the conditional one when its condition holds, the plain one otherwise. */
+    /** The distribution to play from: the seat-B one for the second model set, else the conditional/plain one. */
     private Map<Integer, Double> phaseProfileWeights(MarsGame game, Player player) {
+        if (!PHASE_PROFILE2.isEmpty() && player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2) {
+            // The opponent's own plan (05/12): the wife-like world needs a seat that plays an engine and refuses to call 3.
+            return PHASE_PROFILE2;
+        }
         if (PHASE_PROFILE_WHEN.isEmpty() || PHASE_PROFILE_CONDITION.isEmpty()) {
             return PHASE_PROFILE;
         }
