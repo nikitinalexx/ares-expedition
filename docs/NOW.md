@@ -9,14 +9,17 @@ Updated 02/12, 15:35. Older day-notes are in `docs/archive/`.
 penalty that is an advantage. Re-derived with a cluster bootstrap over games: in the "he is fatter" stratum picking phase 3
 wins **+1.43 pp [+0.79, +2.13]** MORE, not less. The exploit claim is **withdrawn**; what survives is descriptive - the
 champion trims phase 3 by 4.9 points when the opponent's engine is up (36.1 % -> 31.2 %), and the residual picks do at least
-as well. The instrument now spells its columns out and prints the interval.
+as well. **L501 then showed even that trim is a confound**: holding the round fixed, the call rate depends on OUR blue cards
+(0.21 at 0 -> 0.35 at 6+) and is flat in the opponent's (0.31-0.35 at every level), so own and opponent engines were moving
+together. The plain answer to the owner's question is therefore **no: the player does not price the opponent's engine when it
+picks a phase**, and that is the asymmetry a human uses. The instrument now spells its columns out and prints the interval.
 
 **What happened**: she knew the computer would pick phase 3, built strong phase-3 (blue) cards, activated them every time it
 did, and won again. The mechanism she exploited is real *in the game* (every player takes part in the called phase, so a call
 feeds the opponent's engine) and the engine already models it in its phase playout - but our own games do **not** show the
-champion losing those calls, so there is no measurement of a leak to fix (L500). What is measurable is the **rate**: it trims
-phase 3 by 4.9 points when the opponent's engine is ahead, and that is where a human can still out-plan it - by building an
-engine it cannot answer, not by feeding it.
+champion losing those calls (L500), and its call rate does not move with the opponent's engine at all (L501). So the exploit is
+not a leak in the data; it is an **asymmetry the player does not represent**, and the thing to build is a world where the
+opponent's engine is genuinely fatter - which the running wife world is not (its blue stock is not higher, review 5).
 
 **The world built from it** is now a **distribution probe, not an exploit test** (review 5): it holds an opponent that refuses
 to call phase 3 (`-Dares.agent.phaseProfile2=...`, 3.5 % of picks against our 26.5 %) with the engine code 6, at 12 000 games.
