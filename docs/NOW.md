@@ -2,6 +2,25 @@
 
 Updated 02/12, 15:35. Older day-notes are in `docs/archive/`.
 
+## 05/12 (afternoon): the owner's wife found an exploit - and it is the plan lever seen from the other side
+
+**What happened**: she knew the computer would pick phase 3, built strong phase-3 (blue) cards, activated them every time it
+did, and won again. That is not bad luck, it is a leak, and it is measurable in our own data (`ml/phase3_feeding.py` on 200
+games, 10 104 picks): when the **opponent's** phase-3 engine is fatter, the player still picks phase 3 in **32.0 %** of picks
+(36.1 % when it is fatter itself), and those picks win **2.6 points less** than its non-3 picks in that stratum (L494). The
+sign is the finding; the size is not resolved at 200 games.
+
+**The world built from it**: `gen_corpus --opponent-code 14 --opponent-code-rate 0.5` - seat B plays the engine plan
+(non-green builds, press blue actions, prefer build phases), seat A normal, 20 000 games. Still self-play; the OPPONENT'S PLAN
+varies, which no mirror corpus contains. Member on the world ADDED to the champion's own 20 000, then two cells: vs the
+champion (the lever) and vs the champion **playing that plan** (the exploit test, bar 50 %).
+
+**Two instrument bugs found on the way** (both would have hidden work):
+- `run_cell(..., swap=True, extra=...)` played the treatment on the forward direction only, so a swapped average compared a
+  treated side with an untreated one - fixed and pinned (`test_league_extra_swap`).
+- the gate compared phase/mulligan bricks by their own training AUC against a constant measured on another corpus; the
+  deployed mulligan reads **0.5664** on the common pack, not 0.9132 (L493). Same-rows comparison now, with a test.
+
 ## 05/12: the oldest brick was the live one - the phase critic
 
 **Champion: `2026-12-05_phase1`** - `2026-12-04_planmix` with **one brick replaced: the phase critic**, trained on the current
