@@ -62,6 +62,19 @@ def build_command(args, flags, cp):
             raise SystemExit("--phase-profile-when needs --phase-profile as the fallback distribution")
         command += [f"-Dares.agent.phaseProfileWhen={args.phase_profile_when}",
                     f"-Dares.agent.phaseProfileCondition={args.phase_profile_condition}"]
+    if getattr(args, "opponent_bundle", ""):
+        # A LEAGUE CORPUS: seat A is the flags' player, seat B is a PAST SELF (its own policy, value trio, phase and
+        # mulligan). Still self-play - no external opponent - but the OPPONENT varies, which is the one distribution the
+        # mirror never contains (the critic is never told what a position is worth against a weaker engine).
+        opponent = args.opponent_bundle
+        if not os.path.exists(os.path.join(opponent, "RUN.json")):
+            raise SystemExit(f"--opponent-bundle {opponent} has no RUN.json")
+        command += [f"-Dares.agent.models2={os.path.join(opponent, 'models', 'policy')}",
+                    f"-Dares.agent.valueModel2={','.join(os.path.join(opponent, 'models', 'value_' + str(i)) for i in (1, 2, 3))}",
+                    f"-Dares.agent.valueModel.phase2={os.path.join(opponent, 'models', 'phase')}",
+                    f"-Dares.agent.valueModel.mulligan2={os.path.join(opponent, 'models', 'mulligan')}"]
+        if args.matchups == "AGENT:AGENT:1":
+            args.matchups = "AGENT:AGENT_V2:1"
     command += [
         "-cp", cp, "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "play", "--out", args.out, "--games", str(args.games),
@@ -83,6 +96,9 @@ def main():
     parser.add_argument("--max-seconds", type=int, default=0)
     parser.add_argument("--bundle", default=CHAMPION)
     parser.add_argument("--max-rows-per-game-type", type=int, default=8)
+    parser.add_argument("--opponent-bundle", default="",
+                        help="a PAST SELF as seat B (its policy, value trio, phase, mulligan): a league corpus, still "
+                             "self-play but the opponent varies; matchups defaults to AGENT:AGENT_V2:1")
     parser.add_argument("--prefer-cards", default="",
                         help="card ids the arm forces when offered (with --plan; the style rotation calls this)")
     parser.add_argument("--plan-nudges", type=float, default=-1.0,

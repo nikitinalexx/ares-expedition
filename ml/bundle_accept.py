@@ -58,6 +58,41 @@ def swapped(forward, backward):
             "verdict": "ACCEPT" if low > 0.5 else "REJECT (or more games)"}
 
 
+def pooled(pairs):
+    """Pool SEVERAL swapped cells (each a `(forward, backward)` pair) into one verdict over all their games.
+
+    Why a separate function and not `(first + second) / 2` (04/12): a first version of the pooled plan-world read averaged
+    the two cells' scores but counted only the FORWARD wins, so its game count was half its win+loss+draw count and it
+    printed 26 % - a silent arithmetic error that would have closed a real +1.2 as a null. The check is the point of this
+    function: the counts must add up to the games, and a cell with failed games is refused.
+
+    Equal games per direction makes this exactly `swapped` on the pooled counts; unlike averaging the two `swapped` scores
+    it also weights unequal samples by their games.
+    """
+    games = wins = losses = draws = 0
+    as_a, as_b = [], []
+    for forward, backward in pairs:
+        for cell_blob in (forward, backward):
+            if cell_blob["failedGames"]:
+                raise SystemExit(f"a pooled cell had {cell_blob['failedGames']} failed games - not a measurement")
+        games += forward["games"] + backward["games"]
+        # The candidate is seat A in `forward` and seat B in `backward`.
+        wins += forward["aWins"] + backward["bWins"]
+        losses += forward["bWins"] + backward["aWins"]
+        draws += forward["draws"] + backward["draws"]
+        as_a.append(float(forward["aScore"]))
+        as_b.append(1.0 - float(backward["aScore"]))
+    if wins + losses + draws != games:
+        raise SystemExit(f"pooled counts do not add up: {wins} won + {losses} lost + {draws} drawn != {games} games "
+                         f"- the pool is counting the wrong seats (04/12: forward-only wins printed 26 %)")
+    score = (wins + 0.5 * draws) / games
+    error = 1.96 * math.sqrt(score * (1 - score) / games)
+    low, high = score - error, score + error
+    return {"score": score, "ci": [low, high], "verdict": "ACCEPT" if low > 0.5 else "REJECT (or more games)",
+            "as_a": sum(as_a) / len(as_a), "as_b": sum(as_b) / len(as_b), "cells": [pair[0]["aScore"] for pair in pairs],
+            "games": games, "wins": wins, "losses": losses, "draws": draws}
+
+
 def cell(policy_a, policy_b, value, out, games, concurrency, phase, mulligan):
     command = ["java", "-Xmx12g"] + FLAGS + [
         f"-Dares.agent.models={policy_a}", f"-Dares.agent.valueModel={value}",

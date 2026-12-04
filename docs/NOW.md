@@ -2,6 +2,40 @@
 
 Updated 02/12, 15:35. Older day-notes are in `docs/archive/`.
 
+## 04/12: the plan world is the second lever - and the only one that paid
+
+**Champion: `2026-12-04_planmix`** (frozen 04/12, pointer moved, `tools/play_web.ps1` serves it and now reads the pointer
+instead of carrying a hand-written path). It is `2026-12-02_it2` with **one value member replaced**: `planmix_s1`, trained on
+40 000 games = the **conditional plan world** (20 000 games where phase 3 halves, 21.4 % -> 12.3 %, when the opponent holds two
+blue cards) **plus** the champion's own 20 000. Same-rows R2 **0.6286** (gate green, chain 3). Two independent A/B-swap cells,
+2 500 per direction each: 51.18 / 51.04 and 52.40 / 50.08 -> pooled **51.18 % [50.20, 52.15] over 10 000 games -> ACCEPT**
+(L488). +1.2 over the previous champion, about half of a fresh on-policy corpus (+2.4).
+
+**What the night closed, in order**:
+
+| lever | reading against the champion | verdict |
+|---|---|---|
+| `it3`, third on-policy iteration | 50.4 % [49.0, 51.8] | REJECT - the lever is **two laps, not a loop** (+2.8, +2.4, +0.4; L485) |
+| `div`, a corpus written by a past champion (`diverse`) | 50.6 % [49.2, 52.0] | REJECT - a foreign corpus does not substitute for the player's own (L484) |
+| `link1`, one more CE link on the champion's own corpus | 49.2 % [47.9, 50.6] | REJECT - imitation of the champion's own choices is a fixed point (L487) |
+| **the conditional plan world, ADDED to the champion's own data** | **51.2 % [50.2, 52.2] over 10 000** | **ACCEPT** (L488) |
+| the same world trained ALONE (world only) | R2 0.585 vs 0.625 on common rows | refused by the gate (-0.041): a world's critic specialises for its world |
+
+**The rule that comes out of it**: the levers that paid are **wider distributions of states** - a fresh on-policy corpus
+(+2.4) and a world the player does not create (+1.2); the levers that did not are **more samples of the same distribution**
+(third iteration, a foreign corpus, an extra imitation link). A plan world is therefore the second brick of the recipe, not a
+replacement for the first, and the next world (a different condition: opponent cities, being behind on TR, a rare situation)
+is the obvious next brick.
+
+**Instrument built on the way**: `ml/bundle_accept.pooled` (with `ml/tests/test_cell_pool.py`). The first pool averaged the
+cells' scores but summed only the FORWARD wins, printed 26 % over 10 000 games, and would have closed a real +1.2 as a null;
+the pool now refuses counts that do not add up.
+
+**Queue**: (1) the phase display - the new champion against the previous one, per seat, uncapped rows (`head_to_head.py` ->
+`seat_phases.py`): who picks which phases and who wins; (2) a **league corpus** (`gen_corpus.py --opponent-bundle`, still
+self-play but the OPPONENT varies - the champion vs a frozen past self), the first data that shows the critic positions where
+the opponent's engine is far behind or ahead; (3) a **second condition** for the plan world if the league is a null.
+
 ## 03/12: what the day settled
 
 **Champion: `2026-12-02_it2`** - beats `it1` by **+2.4 [1.0, 3.8]** and reads **52.0 % [50.9, 53.1]** against NETWORK over

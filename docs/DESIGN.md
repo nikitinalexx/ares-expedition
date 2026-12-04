@@ -50,6 +50,17 @@ lap k:  corpus = play(player_{k-1}, phaseProfile=P, rate=r_k)     # the world, w
 
 - `phaseProfile=5:0.4,1:0.25,2:0.2,4:0.15` is a **distribution** (`-Dares.agent.phaseProfile`); `preferPhase=5,1,2` is a
   priority list that cycles and starves the economy (critic 01/12, section 3.1).
+- A world can be **conditional on the OPPONENT**: `-Dares.agent.phaseProfileWhen=...` plus
+  `-Dares.agent.phaseProfileCondition=opponentBlueAtLeast:N` switches to a second distribution when the condition holds
+  (owner's "leave phase 3 when his engine is stronger"). Generator-only: nothing about the profile is in the observation,
+  so the player must have LEARNED the switch. Check that it fires with two short probes (base vs base+when) and compare the
+  phase mix; a corpus-wide average is confounded by states where the phase is not even worth taking (04/12: 21.4 % -> 12.3 %
+  in the probe, no visible difference in the pooled rows).
+- **A world's states are ADDED to the player's own corpus, never substituted.** A member trained only in the conditional
+  world read same-rows R2 0.585 against the champion's 0.625 and was refused by the gate (-0.041): a critic specialises for
+  its world. Trained on world + the player's own 20 000 (40 000 games, same-rows 0.6286), the same world is worth
+  **+1.2 points [50.2, 52.2] over 10 000 games** (L488) - half of a fresh on-policy corpus (+2.4), so a world complements the
+  on-policy recipe instead of replacing it.
 - The rate must keep the avoided phases **in the data**: at rate 1.0 the world had zero phase-3 games, so the phase
   critic extrapolated and the player hammered phase 3 in 27.6 % of rounds (L421). Keep every phase at >= 10 %.
 - Iterate until the guard converges; the champion has five links, so >= 3 laps is the minimum for any claim.
