@@ -2,18 +2,19 @@
 
 Updated 02/12, 15:35. Older day-notes are in `docs/archive/`.
 
-## 05/12 (afternoon): the owner's wife found an exploit - and it is the plan lever seen from the other side
-
-**What happened**: she knew the computer would pick phase 3, built strong phase-3 (blue) cards, activated them every time it
+## 05/12 (afternoon): the owner's wife found an exploit - and it is the plan lever seen from the other side**What happened**: she knew the computer would pick phase 3, built strong phase-3 (blue) cards, activated them every time it
 did, and won again. That is not bad luck, it is a leak, and it is measurable in our own data (`ml/phase3_feeding.py` on 200
 games, 10 104 picks): when the **opponent's** phase-3 engine is fatter, the player still picks phase 3 in **32.0 %** of picks
 (36.1 % when it is fatter itself), and those picks win **2.6 points less** than its non-3 picks in that stratum (L494). The
 sign is the finding; the size is not resolved at 200 games.
 
-**The world built from it**: `gen_corpus --opponent-code 14 --opponent-code-rate 0.5` - seat B plays the engine plan
-(non-green builds, press blue actions, prefer build phases), seat A normal, 20 000 games. Still self-play; the OPPONENT'S PLAN
-varies, which no mirror corpus contains. Member on the world ADDED to the champion's own 20 000, then two cells: vs the
-champion (the lever) and vs the champion **playing that plan** (the exploit test, bar 50 %).
+**The world built from it**: the first version used **only** a plan code for seat B (`--opponent-code 14`) and modelled nothing:
+measured on the generated games, seat B built **fewer** blue cards than our own seats (11.5 vs 14.6 a game) and still called
+phase 3 in 15 % of picks - the code shapes cards and build phases, not the pick. The world now gives seat B its own phase
+distribution (`-Dares.agent.phaseProfile2=1:0.25,2:0.35,5:0.25,4:0.10,3:0.05`, verified in a smoke: seat B calls phase 3 in
+**2.1 %** of picks, our seats 23-37 %) **and** the engine code (6: non-green + press every blue action), at 12 000 games. Member
+on the world ADDED to the champion's own 20 000, then two cells: vs the champion (the lever) and vs the champion **playing the
+engine plan** (the exploit test, bar 50 %; the "refuses to call 3" half exists only in generation, by design).
 
 **Two instrument bugs found on the way** (both would have hidden work):
 - `run_cell(..., swap=True, extra=...)` played the treatment on the forward direction only, so a swapped average compared a

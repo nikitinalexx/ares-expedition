@@ -48,6 +48,12 @@ lap k:  corpus = play(player_{k-1}, phaseProfile=P, rate=r_k)     # the world, w
         gate    = ml/brick_gate.py (calls comparable.py) must pass, else NO CELL
 ```
 
+- **Verify the world's behaviour before generating at scale.** Ten games and a phase mix (or a blue-card count) tell you whether the
+  arm does what its name says: on 05/12 a plan code meant to make the opponent an engine player produced **fewer** blue builds than
+  our own seat (11.5 vs 14.6 a game) and it still called phase 3 in 15 % of picks - the code shapes cards and build phases, not the
+  pick. The world that modelled the owner's wife needed a **distribution for the second seat only**
+  (`-Dares.agent.phaseProfile2=1:0.25,2:0.35,5:0.25,4:0.10,3:0.05`, verified at 2.1 % of picks), plus the engine code for cards.
+  A world is a claim about the games it produces, so it is checked like any other treatment.
 - `phaseProfile=5:0.4,1:0.25,2:0.2,4:0.15` is a **distribution** (`-Dares.agent.phaseProfile`); `preferPhase=5,1,2` is a
   priority list that cycles and starves the economy (critic 01/12, section 3.1).
 - A world can be **conditional on the OPPONENT**: `-Dares.agent.phaseProfileWhen=...` plus
