@@ -70,6 +70,22 @@ def same_rows(candidate_values, common_pack, max_rows=0, champion=CHAMPION):
     return champion_report["mean_r2"], [report["mean_r2"] for report in candidate]
 
 
+def same_rows_auc(candidate, decision, common_pack, max_rows=0, champion=CHAMPION):
+    """(champion_auc, candidate_auc, rows) of a phase or mulligan critic on ONE pack's rows of that decision.
+
+    Why (05/12): the phase and mulligan bricks were compared by their own `train_metrics` AUC against a constant taken from
+    the champion's — numbers measured on DIFFERENT corpora and, in the mulligan's case, a different observation layout (the
+    deployed mulligan carries hash `bc449b70`, every other brick `99e231bd`). A candidate trained on current games therefore
+    had to beat 0.9132 measured on 18/11 games to pass, while the deployed critic itself reads **0.5664** on the common pack.
+    That is the "a number without its sample" error the reviews keep finding; with a common pack the comparison is same-rows.
+    """
+    brick = "mulligan" if decision == "MULLIGAN" else "phase"
+    champion_report = value_rows.score(common_pack, os.path.join(champion, brick), types_list=[decision], max_rows=max_rows)
+    candidate_report = value_rows.score(common_pack, candidate, types_list=[decision], max_rows=max_rows)
+    return (champion_report["pooled"]["auc"], candidate_report["pooled"]["auc"],
+            candidate_report["pooled"]["rows"])
+
+
 def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0,
           expect_trio=True, members=3, require_distinct_corpora=False):
     """The list of failures. Empty means the candidate is comparable; anything else forbids the cell.
@@ -149,12 +165,27 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         ok_mask = found["dropped"] == CHAMPION_BRICKS["phase"]["dropped"]
         rows.append(("phase", f"AUC {found['auc']}", f">= {bar:.4f}", ok))
         rows.append(("phase", f"masked {found['dropped']}", str(CHAMPION_BRICKS["phase"]["dropped"]), ok_mask))
-        if not ok:
+        if not ok and not common_pack:
+            # With a common pack the SAME-ROWS AUC below is the bar: the absolute number is measured on the candidate's own
+            # corpus and is not comparable with the champion's constant (05/12, same_rows_auc).
             failures.append(f"phase: AUC {found['auc']} is below {bar:.4f} (the champion reads "
-                            f"{CHAMPION_BRICKS['phase']['auc']})")
+                            f"{CHAMPION_BRICKS['phase']['auc']}); pass --common-pack for the fair comparison")
         if not ok_mask:
             failures.append(f"phase: {found['dropped']} dropped columns, the champion drops "
                             f"{CHAMPION_BRICKS['phase']['dropped']}")
+        if common_pack:
+            try:
+                champion_auc, candidate_auc, common_rows = same_rows_auc(phase, "PICK_PHASE", common_pack, max_rows,
+                                                                         champion)
+            except Exception as error:  # noqa: BLE001 - a missing pack or model must fail the gate, not crash it
+                failures.append(f"phase: the same-rows check failed on {common_pack}: {error}")
+            else:
+                ok_rows = candidate_auc >= champion_auc - TOLERANCE_AUC
+                rows.append(("phase(rows)", f"AUC {candidate_auc:.4f} on {common_rows} rows",
+                             f">= {champion_auc:.4f} - {TOLERANCE_AUC:.2f}", ok_rows))
+                if not ok_rows:
+                    failures.append(f"phase: on {common_pack} the candidate reads AUC {candidate_auc:.4f} against the "
+                                    f"champion's {champion_auc:.4f} on the same {common_rows} rows")
 
     found = metrics(mulligan, "mulligan") if mulligan else None
     if found is None:
@@ -165,11 +196,25 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         ok_mask = found["dropped"] == CHAMPION_BRICKS["mulligan"]["dropped"]
         rows.append(("mulligan", f"AUC {found['auc']}", f">= {bar:.4f}", ok))
         rows.append(("mulligan", f"masked {found['dropped']}", str(CHAMPION_BRICKS["mulligan"]["dropped"]), ok_mask))
-        if not ok:
-            failures.append(f"mulligan: AUC {found['auc']} is below {bar:.4f}")
+        if not ok and not common_pack:
+            failures.append(f"mulligan: AUC {found['auc']} is below {bar:.4f} (the champion reads "
+                            f"{CHAMPION_BRICKS['mulligan']['auc']}); pass --common-pack for the fair comparison")
         if not ok_mask:
             failures.append(f"mulligan: {found['dropped']} dropped columns, the champion's mulligan drops "
                             f"{CHAMPION_BRICKS['mulligan']['dropped']}")
+        if common_pack:
+            try:
+                champion_auc, candidate_auc, common_rows = same_rows_auc(mulligan, "MULLIGAN", common_pack, max_rows,
+                                                                         champion)
+            except Exception as error:  # noqa: BLE001
+                failures.append(f"mulligan: the same-rows check failed on {common_pack}: {error}")
+            else:
+                ok_rows = candidate_auc >= champion_auc - TOLERANCE_AUC
+                rows.append(("mulligan(rows)", f"AUC {candidate_auc:.4f} on {common_rows} rows",
+                             f">= {champion_auc:.4f} - {TOLERANCE_AUC:.2f}", ok_rows))
+                if not ok_rows:
+                    failures.append(f"mulligan: on {common_pack} the candidate reads AUC {candidate_auc:.4f} against the "
+                                    f"champion's {champion_auc:.4f} on the same {common_rows} rows")
 
     if not policy or not os.path.isdir(policy):
         failures.append(f"policy: {policy or '(none)'} is not a directory")

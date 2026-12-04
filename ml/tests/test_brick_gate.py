@@ -109,7 +109,12 @@ class BrickGateTest(unittest.TestCase):
             brick_gate.gate_pieces = original
         self.assertIn("comparable", line)
 
-    def test_two_bundles_with_different_phase_critics_cannot_be_paired(self):
+    def test_two_bundles_with_different_phase_critics_get_their_own(self):
+        """The engine reads `.phase2`/`.mulligan2` per seat, so a different critic is a TESTABLE pair, not a refusal.
+
+        Before 04/12 this pair was refused ("the JVM has one phase critic"), which made the brick that later paid +3.1
+        unmeasurable. The refusal that remains is for a brick we cannot fingerprint at all.
+        """
         left, right = tempfile.mkdtemp(), tempfile.mkdtemp()
         for root, weights in ((left, b"a"), (right, b"b")):
             for brick in ("phase", "mulligan"):
@@ -122,12 +127,14 @@ class BrickGateTest(unittest.TestCase):
         league_run.BUNDLE_MEMBERS["_g_left"] = models_left
         league_run.BUNDLE_MEMBERS["_g_right"] = models_right
         try:
-            with self.assertRaises(SystemExit) as caught:
-                league_run.shared_critics("bundle", "_g_left", "_g_right")
-            self.assertIn("different phase critics", str(caught.exception))
-            # the same weights named by different paths are the SAME brick, and must be allowed
+            phase_a, phase_b, mulligan_a, mulligan_b = league_run.shared_critics("bundle", "_g_left", "_g_right")
+            self.assertIn(left.replace("\\", "/"), phase_a.replace("\\", "/"))
+            self.assertIn(right.replace("\\", "/"), phase_b.replace("\\", "/"))
+            self.assertNotEqual(phase_a, phase_b)
+            self.assertNotEqual(mulligan_a, mulligan_b)
+            # the same weights named by different paths are the SAME brick
             league_run.BUNDLE_MEMBERS["_g_copy"] = models_left
-            self.assertEqual(len(league_run.shared_critics("bundle", "_g_left", "_g_copy")), 2)
+            self.assertEqual(len(league_run.shared_critics("bundle", "_g_left", "_g_copy")), 4)
         finally:
             for name in ("_g_left", "_g_right", "_g_copy"):
                 league_run.BUNDLE_MEMBERS.pop(name, None)
