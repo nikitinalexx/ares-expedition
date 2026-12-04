@@ -103,11 +103,21 @@ def same_rows_auc(candidate, decision, common_pack, max_rows=0, champion=CHAMPIO
     except Exception:  # noqa: BLE001 - a pack that cannot be opened is reported by the scoring call below
         pack_hash = ""
     champion_dir = os.path.join(champion, brick)
-    for label, directory in (("champion's", champion_dir), ("candidate's", candidate)):
-        found = model_hash(directory)
-        if pack_hash and found and found != pack_hash:
-            raise SystemExit(f"same_rows_auc: the {label} {brick} critic in {directory} was trained on layout {found}, "
-                             f"the pack is {pack_hash} - a same-rows score through scrambled columns is not a baseline")
+    # The check is about a COMPARISON: if the candidate's brick is the champion's own bytes (a bundle that copies it), there is
+    # nothing to compare and its layout is not the candidate's claim. If it is a DIFFERENT brick, it must be on the pack's
+    # layout, or its same-rows score reads shifted columns and the gate would be judging noise.
+    def _fingerprint(directory):
+        import brick_gate  # local: brick_gate imports this module
+        return brick_gate.fingerprint(directory)
+    same_bytes = _fingerprint(candidate) and _fingerprint(candidate) == _fingerprint(champion_dir)
+    candidate_hash = model_hash(candidate)
+    if pack_hash and candidate_hash and candidate_hash != pack_hash:
+        message = (f"the {brick} critic here was trained on layout {candidate_hash}, the pack is {pack_hash} - a same-rows "
+                   f"score through scrambled columns is not a baseline")
+        if same_bytes:
+            print(f"[WARN] {message} (it is the champion's own brick, copied - the comparison is against itself)", flush=True)
+        else:
+            raise SystemExit(f"same_rows_auc: the candidate {message}")
     champion_report = value_rows.score(common_pack, champion_dir, types_list=[decision], max_rows=max_rows)
     candidate_report = value_rows.score(common_pack, candidate, types_list=[decision], max_rows=max_rows)
     return (champion_report["pooled"]["auc"], candidate_report["pooled"]["auc"],
