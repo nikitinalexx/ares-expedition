@@ -2,6 +2,22 @@
 
 Updated 02/12, 15:35. Older day-notes are in `docs/archive/`.
 
+## 05/12: the oldest brick was the live one - the phase critic
+
+**Champion: `2026-12-05_phase1`** - `2026-12-04_planmix` with **one brick replaced: the phase critic**, trained on the current
+player's own 20 000 games (validation AUC **0.9211** against the deployed **0.9130**, written by the player of 18/11). Against
+`planmix`, A/B swap with each seat's own value AND phase critics: **53.14 % [51.76, 54.52] -> ACCEPT** (+3.1, L491) - larger
+than the plan-world corpus (+1.2) that was meant to be the innovation of the week.
+
+**Why nobody had tested it**: `league_run` refused any pair whose phase critics differed ("the JVM has one phase critic"), so
+a bundle that changed its phase critic could not be measured at all. The engine reads `.phase2`/`.mulligan2` per seat; the
+runner now wires both and a test pins it. A missing capability hid a real lever - the same lesson as the treatment keyed to a
+policy path (L481).
+
+**Already in the same vein** (04/12): the champion's phase picture against `it2` - nearly the same plan with a tilt away from
+phase 3 (32.6 % vs 34.2 %) and into income (10.2 % vs 8.7 %); a single-direction 200-game win count is *not* a measurement
+(46.75 % there against the 51.2 % swap, L490).
+
 ## 04/12: the plan world is the second lever - and the only one that paid
 
 **Champion: `2026-12-04_planmix`** (frozen 04/12, pointer moved, `tools/play_web.ps1` serves it and now reads the pointer
