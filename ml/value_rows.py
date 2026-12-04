@@ -47,9 +47,29 @@ def predict(params, obs):
     return (h2 @ params["w3"].reshape(-1) + float(np.ravel(params["b3"])[0])).astype(np.float64)
 
 
+def warn_on_layout(manifest, model):
+    """Print a warning when a model is scored on a pack from a DIFFERENT observation layout.
+
+    Why (05/12, L498): the deployed mulligan carries hash `bc449b70` while the packs are `99e231bd`, so every same-rows score
+    of it was computed through partly scrambled columns and nothing said so. This is a print, not a refusal: scoring a model
+    on a foreign pack is sometimes exactly the diagnostic (the correlation test in L498 does it on purpose).
+    """
+    path = os.path.join(model, "model.json")
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            found = json.load(handle).get("observationHash", "")
+    except (OSError, ValueError):
+        return
+    expected = manifest.get("observationHash", "")
+    if found and expected and found != expected:
+        print(f"[WARN] {model} was trained on layout {found}, the pack is {expected} - its score here is read through "
+              f"shifted columns (L498)", flush=True)
+
+
 def score(pack, model, types_list=None, max_rows=0):
     """The report for one model on one pack. Two models compared must both be scored on THIS pack."""
     manifest = ares_data.open_pack(pack)
+    warn_on_layout(manifest, model)
     params = load_value_params(model)
     types = types_list or sorted(manifest["types"])
     report = {"pack": pack, "model": model, "types": {}}
