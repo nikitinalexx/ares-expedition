@@ -8,9 +8,12 @@ Last consolidated: **01/12/2026, 15:30**.
 ## 0. Bootstrap - the facts that must survive a context reset
 
 1. **The champion is `2026-12-05_phase1`** (frozen 05/12): `2026-12-04_planmix` with **only the phase critic replaced** - trained
-   on the current player's own 20 000 games (validation AUC **0.9211** against the deployed **0.9130**, which was written by the
-   player of 18/11). Against `planmix`, A/B swap with each seat's own value AND phase critics, 2 500 each: **53.14 % [51.76,
-   54.52] -> ACCEPT** (+3.1; L491). Its predecessor, `2026-12-04_planmix`, read **51.18 % [50.20, 52.15] over 10 000 games**
+   on `it3`, the 20 000-game corpus written by **`it2`** two days earlier (not by the current player: the record said otherwise
+   until review 5 corrected it). Its own-corpus AUC is 0.9211 against the deployed 0.9130, and on the common pack it reads
+   **0.9126 vs 0.8826** (fresh20k) and 0.9057 vs 0.8688 (planmix) with half the training rows - so the finding is "an 18/11
+   critic was beaten by one from `it2`'s games", i.e. **staleness, not on-policy freshness** (L500). Against `planmix`, A/B swap
+   with each seat's own value AND phase critics, 2 500 each: **53.14 % [51.76, 54.52] -> ACCEPT** (+3.1; L491). Its predecessor,
+   `2026-12-04_planmix`, read **51.18 % [50.20, 52.15] over 10 000 games**
    against `it2` (two cells; +1.2, the conditional plan world ADDED to the player's own corpus, L488) and **53.87 % [52.78,
    54.96]** vs NETWORK over 8 000 games (L489). `2026-12-02_it2` was **+2.4 [1.0, 3.8]** over `it1` while its trio was *weaker
    by same-rows R2* (0.6319 vs 0.6455, L460) and read 52.0 % [50.9, 53.1] vs NETWORK (L469). Level rows vs NETWORK on the same
@@ -39,7 +42,7 @@ Last consolidated: **01/12/2026, 15:30**.
 
 | what | value | source |
 |---|---|---|
-| the champion (05/12) | `2026-12-05_phase1`: `planmix` with **only the phase critic replaced** by one trained on the current player's 20 000 games (AUC 0.9211 vs 0.9130); **53.1 % [51.8, 54.5]** over `planmix` (5 000 games, per-seat critics) | L491 |
+| the champion (05/12) | `2026-12-05_phase1`: `planmix` with **only the phase critic replaced** by one trained on `it3` (`it2`'s 20 000 games; same-rows AUC **0.9126 vs 0.8826**); **53.1 % [51.8, 54.5]** over `planmix` (5 000 games, per-seat critics) | L491, L500 |
 | the previous champion (04/12) | `2026-12-04_planmix`: `it2` with one value member trained on a **conditional plan world + the champion's own play** (40 000 games); **51.2 % [50.2, 52.2]** over `it2` (10 000 games, two cells), **53.9 % [52.8, 55.0]** vs NETWORK (8 000 games) | L488, L489 |
 | the previous champion (02/12) | `2026-12-02_it2`: the same policy/phase/mulligan, trio `{it2_s1 (20 000 games written by it1), it1_s1, rot_nocode_s1}`; **52.4 % [51.0, 53.8]** against `2026-12-02_it1` over a swap, **while the trio's same-rows quality fell** (0.6319 vs 0.6455); 52.0 % [50.9, 53.1] vs NETWORK | L460, L469 |
 | best NETWORK number, measured | **53.9 % [52.8, 55.0]** vs NETWORK, 8 000 games (two samples), `2026-12-04_planmix` (the phase champion's own anchor is measuring) | L489 |

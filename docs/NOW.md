@@ -2,19 +2,28 @@
 
 Updated 02/12, 15:35. Older day-notes are in `docs/archive/`.
 
-## 05/12 (afternoon): the owner's wife found an exploit - and it is the plan lever seen from the other side**What happened**: she knew the computer would pick phase 3, built strong phase-3 (blue) cards, activated them every time it
-did, and won again. That is not bad luck, it is a leak, and it is measurable in our own data (`ml/phase3_feeding.py` on 200
-games, 10 104 picks): when the **opponent's** phase-3 engine is fatter, the player still picks phase 3 in **32.0 %** of picks
-(36.1 % when it is fatter itself), and those picks win **2.6 points less** than its non-3 picks in that stratum (L494). The
-sign is the finding; the size is not resolved at 200 games.
+## 05/12 (afternoon): the wife's exploit was MEASURED WRONG - and review 5 caught it
 
-**The world built from it**: the first version used **only** a plan code for seat B (`--opponent-code 14`) and modelled nothing:
-measured on the generated games, seat B built **fewer** blue cards than our own seats (11.5 vs 14.6 a game) and still called
-phase 3 in 15 % of picks - the code shapes cards and build phases, not the pick. The world now gives seat B its own phase
-distribution (`-Dares.agent.phaseProfile2=1:0.25,2:0.35,5:0.25,4:0.10,3:0.05`, verified in a smoke: seat B calls phase 3 in
-**2.1 %** of picks, our seats 23-37 %) **and** the engine code (6: non-green + press every blue action), at 12 000 games. Member
-on the world ADDED to the champion's own 20 000, then two cells: vs the champion (the lever) and vs the champion **playing the
-engine plan** (the exploit test, bar 50 %; the "refuses to call 3" half exists only in generation, by design).
+**The correction (L500)**: the data does **not** show the player feeding a fatter engine. `ml/phase3_feeding.py` prints
+`won when picking 3` then `won when NOT picking 3`; I read the two columns the other way round, so two ledger rows reported a
+penalty that is an advantage. Re-derived with a cluster bootstrap over games: in the "he is fatter" stratum picking phase 3
+wins **+1.43 pp [+0.79, +2.13]** MORE, not less. The exploit claim is **withdrawn**; what survives is descriptive - the
+champion trims phase 3 by 4.9 points when the opponent's engine is up (36.1 % -> 31.2 %), and the residual picks do at least
+as well. The instrument now spells its columns out and prints the interval.
+
+**What happened**: she knew the computer would pick phase 3, built strong phase-3 (blue) cards, activated them every time it
+did, and won again. The mechanism she exploited is real *in the game* (every player takes part in the called phase, so a call
+feeds the opponent's engine) and the engine already models it in its phase playout - but our own games do **not** show the
+champion losing those calls, so there is no measurement of a leak to fix (L500). What is measurable is the **rate**: it trims
+phase 3 by 4.9 points when the opponent's engine is ahead, and that is where a human can still out-plan it - by building an
+engine it cannot answer, not by feeding it.
+
+**The world built from it** is now a **distribution probe, not an exploit test** (review 5): it holds an opponent that refuses
+to call phase 3 (`-Dares.agent.phaseProfile2=...`, 3.5 % of picks against our 26.5 %) with the engine code 6, at 12 000 games.
+It does not model a fatter engine: its `blue_cards_count` at phase picks is **0.241 against our 0.290-0.301**, so the cell
+"against the champion playing the engine plan" is really "against a champion that does not call 3", and it is named that way
+now. Whether a player trained against a non-caller generalises is still worth one cell; stopping "the leak" is not, because the
+leak was a reading error.
 
 **Two instrument bugs found on the way** (both would have hidden work):
 - `run_cell(..., swap=True, extra=...)` played the treatment on the forward direction only, so a swapped average compared a
@@ -24,8 +33,10 @@ engine plan** (the exploit test, bar 50 %; the "refuses to call 3" half exists o
 
 ## 05/12: the oldest brick was the live one - the phase critic
 
-**Champion: `2026-12-05_phase1`** - `2026-12-04_planmix` with **one brick replaced: the phase critic**, trained on the current
-player's own 20 000 games (validation AUC **0.9211** against the deployed **0.9130**, written by the player of 18/11). Against
+**Champion: `2026-12-05_phase1`** - `2026-12-04_planmix` with **one brick replaced: the phase critic**, trained on `it3` -
+**`it2`'s** 20 000 games from 03/12, not the current player's (the record said otherwise until review 5). On the common pack it
+reads **0.9126 against the deployed 0.8826**, with half the training rows: the finding is **staleness**, not on-policy
+freshness. Against
 `planmix`, A/B swap with each seat's own value AND phase critics: **53.14 % [51.76, 54.52] -> ACCEPT** (+3.1, L491) - larger
 than the plan-world corpus (+1.2) that was meant to be the innovation of the week.
 

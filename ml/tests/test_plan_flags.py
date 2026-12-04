@@ -90,6 +90,14 @@ class PlanFlagsTest(unittest.TestCase):
         self.assertFalse([part for part in command if "phaseProfile2" in part or "planCode2" in part],
                          "the deployed recipe must not force a plan on the opponent")
 
+    def test_a_second_seat_plan_without_a_second_seat_is_refused(self):
+        """`phaseProfile2` is read only for an AGENT_V2 seat: with a mirror matchup it would do nothing (review 5)."""
+        with self.assertRaises(SystemExit):
+            gen_corpus.build_command(arm(phase_profile2="3:0.05,1:0.25", matchups="AGENT:AGENT:1"), FLAGS, "cp")
+        with self.assertRaises(SystemExit):
+            gen_corpus.build_command(arm(phase_profile2="3:0.05,1:0.25", phase_profile_rate=0.0,
+                                         matchups="AGENT:AGENT_V2:1"), FLAGS, "cp")
+
 
 if __name__ == "__main__":
     unittest.main()

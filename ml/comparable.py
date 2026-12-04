@@ -19,6 +19,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import value_rows  # noqa: E402
+import ares_data  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
@@ -33,6 +34,10 @@ CHAMPION_BRICKS = {
 # declared here, in one place, so a cell cannot quietly use a looser bar.
 TOLERANCE_R2 = 0.05
 TOLERANCE_AUC = 0.05
+# Same rows is a comparison of two models on ONE sample, so it needs no room for corpus differences: the honest bar is
+# "not worse". The 0.05 tolerance was larger than the whole observable range of the mulligan (0.554-0.578 on 156 128 rows),
+# i.e. the check could not fail (05/12, review 5).
+TOLERANCE_AUC_SAME_ROWS = 0.01
 VOLUME_SHARE = 0.9          # at least 90 % of the champion's corpus volume per brick
 MIN_LAPS = 3                # the champion is a five-link chain; one link is not a runner
 MAX_GUARD_L1 = 0.30         # the player's phase mix must be CLOSE to its world, not merely closer than the champion's
@@ -70,17 +75,40 @@ def same_rows(candidate_values, common_pack, max_rows=0, champion=CHAMPION):
     return champion_report["mean_r2"], [report["mean_r2"] for report in candidate]
 
 
+def model_hash(directory):
+    """The observation layout a brick was trained on (`observationHash` in its model.json), or "" when unreadable."""
+    path = os.path.join(directory, "model.json")
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            return json.load(handle).get("observationHash", "")
+    except (OSError, ValueError):
+        return ""
+
+
 def same_rows_auc(candidate, decision, common_pack, max_rows=0, champion=CHAMPION):
     """(champion_auc, candidate_auc, rows) of a phase or mulligan critic on ONE pack's rows of that decision.
 
     Why (05/12): the phase and mulligan bricks were compared by their own `train_metrics` AUC against a constant taken from
-    the champion's — numbers measured on DIFFERENT corpora and, in the mulligan's case, a different observation layout (the
+    the champion's - numbers measured on DIFFERENT corpora and, in the mulligan's case, a different observation layout (the
     deployed mulligan carries hash `bc449b70`, every other brick `99e231bd`). A candidate trained on current games therefore
     had to beat 0.9132 measured on 18/11 games to pass, while the deployed critic itself reads **0.5664** on the common pack.
     That is the "a number without its sample" error the reviews keep finding; with a common pack the comparison is same-rows.
+
+    Both sides' layouts are checked against the pack's: a critic trained on another layout is scored through scrambled
+    columns (05/12, review 5), so its number is not a baseline - the check fails instead of comparing.
     """
     brick = "mulligan" if decision == "MULLIGAN" else "phase"
-    champion_report = value_rows.score(common_pack, os.path.join(champion, brick), types_list=[decision], max_rows=max_rows)
+    try:
+        pack_hash = ares_data.open_pack(common_pack).get("observationHash", "")
+    except Exception:  # noqa: BLE001 - a pack that cannot be opened is reported by the scoring call below
+        pack_hash = ""
+    champion_dir = os.path.join(champion, brick)
+    for label, directory in (("champion's", champion_dir), ("candidate's", candidate)):
+        found = model_hash(directory)
+        if pack_hash and found and found != pack_hash:
+            raise SystemExit(f"same_rows_auc: the {label} {brick} critic in {directory} was trained on layout {found}, "
+                             f"the pack is {pack_hash} - a same-rows score through scrambled columns is not a baseline")
+    champion_report = value_rows.score(common_pack, champion_dir, types_list=[decision], max_rows=max_rows)
     candidate_report = value_rows.score(common_pack, candidate, types_list=[decision], max_rows=max_rows)
     return (champion_report["pooled"]["auc"], candidate_report["pooled"]["auc"],
             candidate_report["pooled"]["rows"])
@@ -180,9 +208,9 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
             except Exception as error:  # noqa: BLE001 - a missing pack or model must fail the gate, not crash it
                 failures.append(f"phase: the same-rows check failed on {common_pack}: {error}")
             else:
-                ok_rows = candidate_auc >= champion_auc - TOLERANCE_AUC
+                ok_rows = candidate_auc >= champion_auc - TOLERANCE_AUC_SAME_ROWS
                 rows.append(("phase(rows)", f"AUC {candidate_auc:.4f} on {common_rows} rows",
-                             f">= {champion_auc:.4f} - {TOLERANCE_AUC:.2f}", ok_rows))
+                             f">= {champion_auc:.4f} - {TOLERANCE_AUC_SAME_ROWS:.2f}", ok_rows))
                 if not ok_rows:
                     failures.append(f"phase: on {common_pack} the candidate reads AUC {candidate_auc:.4f} against the "
                                     f"champion's {champion_auc:.4f} on the same {common_rows} rows")
@@ -209,9 +237,9 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
             except Exception as error:  # noqa: BLE001
                 failures.append(f"mulligan: the same-rows check failed on {common_pack}: {error}")
             else:
-                ok_rows = candidate_auc >= champion_auc - TOLERANCE_AUC
+                ok_rows = candidate_auc >= champion_auc - TOLERANCE_AUC_SAME_ROWS
                 rows.append(("mulligan(rows)", f"AUC {candidate_auc:.4f} on {common_rows} rows",
-                             f">= {champion_auc:.4f} - {TOLERANCE_AUC:.2f}", ok_rows))
+                             f">= {champion_auc:.4f} - {TOLERANCE_AUC_SAME_ROWS:.2f}", ok_rows))
                 if not ok_rows:
                     failures.append(f"mulligan: on {common_pack} the candidate reads AUC {candidate_auc:.4f} against the "
                                     f"champion's {champion_auc:.4f} on the same {common_rows} rows")

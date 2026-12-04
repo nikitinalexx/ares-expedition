@@ -59,6 +59,14 @@ def build_command(args, flags, cp):
         # THE OPPONENT'S OWN PLAN (05/12): a phase distribution for the SECOND model set only, so one world can hold two
         # plans - our seat normal, the opponent an engine player who refuses to call phase 3 (the owner's wife: she builds
         # the phase-3 engine and lets the computer call 3, so her engines fire on its calls).
+        if "AGENT_V2" not in args.matchups.upper():
+            # The property is read only for an AGENT_V2 seat: without one this flag does NOTHING and the corpus looks like
+            # a seat-B plan that never existed (review 5, 05/12). Fail instead of generating a quiet null.
+            raise SystemExit("--phase-profile2 needs an AGENT_V2 seat in --matchups (e.g. AGENT:AGENT_V2:1): "
+                             "the second-seat profile is ignored by any other seat")
+        if args.phase_profile_rate <= 0:
+            # A profile with rate 0 never fires, at either seat: same class of silent no-op.
+            raise SystemExit("--phase-profile2 with --phase-profile-rate <= 0 can never fire")
         command += [f"-Dares.agent.phaseProfile2={args.phase_profile2}"]
     if getattr(args, "phase_profile_when", ""):
         # A CONDITIONAL plan: the second distribution is played when the condition on the OPPONENT holds (owner, 03/12:

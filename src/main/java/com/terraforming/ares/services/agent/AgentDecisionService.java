@@ -480,6 +480,15 @@ public class AgentDecisionService {
 
     private static final double PHASE_PROFILE_RATE = Math.max(0.0, Math.min(1.0,
             Double.parseDouble(System.getProperty("ares.agent.phaseProfileRate", "1"))));
+    static {
+        // A profile is the ONLY thing the rate gates, so a profile with a zero rate is a flag that cannot do anything -
+        // the class of no-op this project pays for (L410/L412/L416; review 5, 05/12). Refuse instead of clamping silently.
+        if ((!PHASE_PROFILE.isEmpty() || !PHASE_PROFILE_WHEN.isEmpty() || !PHASE_PROFILE2.isEmpty())
+                && PHASE_PROFILE_RATE <= 0.0) {
+            throw new IllegalStateException("a phase profile is set but ares.agent.phaseProfileRate is "
+                    + PHASE_PROFILE_RATE + " - the profile would never fire");
+        }
+    }
 
     private static Map<Integer, Double> parseProfile(String spec) {
         if (spec == null || spec.isBlank()) {
