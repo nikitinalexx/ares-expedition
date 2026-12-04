@@ -11,6 +11,10 @@ blue cards) **plus** the champion's own 20 000. Same-rows R2 **0.6286** (gate gr
 2 500 per direction each: 51.18 / 51.04 and 52.40 / 50.08 -> pooled **51.18 % [50.20, 52.15] over 10 000 games -> ACCEPT**
 (L488). +1.2 over the previous champion, about half of a fresh on-policy corpus (+2.4).
 
+**Against NETWORK**: **53.87 % [52.78, 54.96]** over 8 000 games in two samples (54.5 and 53.2), against the previous
+champion's 52.0 % [50.9, 53.1] - lineage 41.8 -> 50.1 -> 51.5 -> 52.0 -> **53.9** (L489). The NETWORK delta over it2 is
+**+1.9 [+0.3, +3.4]**, i.e. real but only on the edge; the self-play verdict is the +1.2.
+
 **What the night closed, in order**:
 
 | lever | reading against the champion | verdict |

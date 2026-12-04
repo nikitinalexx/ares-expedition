@@ -7,16 +7,16 @@ Last consolidated: **01/12/2026, 15:30**.
 
 ## 0. Bootstrap - the facts that must survive a context reset
 
-1. **The champion is `2026-12-02_it2`** (frozen 02/12): **+2.4 [1.0, 3.8]** over `2026-12-02_it1` (52.4 %
-   [51.0, 53.8]) while the trio it deploys is *weaker by same-rows R2* than the one it replaced (0.6319 vs 0.6455, the
-   replaced member was the strongest; L460), and **52.0 % [50.9, 53.1]** vs NETWORK over 8 000 games in two samples
-   (52.4 and 51.5; the pooled interval excludes 50, z = 3.56, while either sample alone does not; L469). Lineage on the
-   same engine: 41.8 -> 50.1 -> 51.5 -> 52.0. It beats `2026-12-02_diverse`
-   **52.8 % [51.4, 54.2]** over a 5 000-game A/B swap, gate green at same-rows dR2 +0.007 (L441/L444). The level rows
-   below are NETWORK numbers on the repaired engine: `2026-12-02_diverse` **50.1 % [48.6, 51.6]** (L435) and
-   `2026-11-27_five_it1` **41.8 % [40.2, 43.3]** on the same design. The old **48.8 %** (L201) was measured on the 27/11
-   engine, against a NETWORK that could waste phase-upgrade cards, and is **retired as a bar**. 51.6 / 51.1 / 50.9 are
-   peek-era numbers that do not reproduce (L178, L189).
+1. **The champion is `2026-12-04_planmix`** (frozen 04/12): `2026-12-02_it2` with **one value member replaced** by one trained on
+   40 000 games = a **conditional plan world** (20 000 games where phase 3 halves when the opponent holds two blue cards) **plus
+   the champion's own 20 000**. Against `it2`, two independent A/B-swap cells: **51.18 % [50.20, 52.15] over 10 000 games ->
+   ACCEPT** (+1.2; L488). Against NETWORK: **53.87 % [52.78, 54.96] over 8 000 games** in two samples (54.5 and 53.2; L489).
+   Lineage vs NETWORK on the same engine: **41.8 -> 50.1 -> 51.5 -> 52.0 -> 53.9**. The previous champion, `2026-12-02_it2`,
+   was **+2.4 [1.0, 3.8]** over `it1` while its trio was *weaker by same-rows R2* than the trio it replaced (0.6319 vs 0.6455,
+   L460) and read 52.0 % [50.9, 53.1] vs NETWORK over 8 000 games (L469); `2026-12-02_diverse` reads 50.1 % [48.6, 51.6] (L435)
+   and `2026-11-27_five_it1` 41.8 % [40.2, 43.3] on the same design. The old **48.8 %** (L201) was measured on the 27/11 engine,
+   against a NETWORK that could waste phase-upgrade cards, and is **retired as a bar**. 51.6 / 51.1 / 50.9 are peek-era numbers
+   that do not reproduce (L178, L189).
 2. **The peek was worth +5.4** (51.25 peek vs 45.8 honest at 2 000, L190); honesty is now complete - deck, opponent
    hand, corporations, oceans (`1dd52ea`).
 3. **The search is +14.9 over the policy** (30.9 -> 45.8, L179); its value is in the ten non-core menus (L182).
@@ -39,9 +39,10 @@ Last consolidated: **01/12/2026, 15:30**.
 
 | what | value | source |
 |---|---|---|
-| the champion (02/12) | `2026-12-02_it2`: the same policy/phase/mulligan, trio `{it2_s1 (20 000 games written by it1), it1_s1, rot_nocode_s1}`; **52.4 % [51.0, 53.8]** against `2026-12-02_it1` over a swap, **while the trio's same-rows quality fell** (0.6319 vs 0.6455) | L460 |
-| the previous champion | `2026-12-02_it1`: trio `{it1_s1, fresh20k_ctrl_s1, rot_nocode_s1}`; 52.8 % over `diverse`, **51.5 % [50.5, 52.6]** vs NETWORK over 8 000 games in two samples | L444, L448 |
-| best NETWORK number, measured | **51.5 % [50.5, 52.6]** vs NETWORK, 8 000 games (two directions), `2026-12-02_it1` | L448 |
+| the champion (04/12) | `2026-12-04_planmix`: `it2` with one value member replaced by a member trained on a **conditional plan world + the champion's own play** (40 000 games); **51.2 % [50.2, 52.2]** over `it2` (10 000 games, two cells), **53.9 % [52.8, 55.0]** vs NETWORK (8 000 games) | L488, L489 |
+| the previous champion (02/12) | `2026-12-02_it2`: the same policy/phase/mulligan, trio `{it2_s1 (20 000 games written by it1), it1_s1, rot_nocode_s1}`; **52.4 % [51.0, 53.8]** against `2026-12-02_it1` over a swap, **while the trio's same-rows quality fell** (0.6319 vs 0.6455); 52.0 % [50.9, 53.1] vs NETWORK | L460, L469 |
+| best NETWORK number, measured | **53.9 % [52.8, 55.0]** vs NETWORK, 8 000 games (two samples), `2026-12-04_planmix` | L489 |
+| the bundle before that | `2026-12-02_it1`: trio `{it1_s1, fresh20k_ctrl_s1, rot_nocode_s1}`; 52.8 % over `diverse`, **51.5 % [50.5, 52.6]** vs NETWORK over 8 000 games in two samples | L444, L448 |
 | the bundle it replaced | 50.1 % [48.6, 51.6] vs NETWORK, 4 000 games, `2026-12-02_diverse` | L435 |
 | the previous champion, same engine | **41.8 % [40.2, 43.3]** vs NETWORK, 4 000 games, `2026-11-27_five_it1` | L435 |
 | its configuration | champion policy chain + masked margin trio (20k, R2 0.6557) + phase critic (18k, AUC 0.913) + mulligan (10k, unmasked) + the 13-type honest search | `DESIGN.md` §1 |
@@ -140,6 +141,14 @@ today's engine)**. A number without a bundle and a `[CONFIG]` is a memory.
   the lever saturates only when the player's own play stops producing new states - which is the argument for a **plan world**:
   a world that plays differently generates states the player would never visit, the only way to add data saturated self-play
   cannot produce.
+- **Plan worlds (04/12): the second lever, and the rule that makes one work** (L486/L488). A conditional world (leave phase 3
+  when the opponent holds two blue cards; phase 3 21.4 % -> 12.3 % in a probe) trained ALONE is refused by the gate - same-rows
+  R2 **0.585** against the champion's 0.625, because a critic specialises for its world. Trained on world + the player's own
+  20 000 (40 000 games, same-rows **0.6286**), the same member reads **+1.2 [0.2, 2.2] over 10 000 games** and the anchor rises
+  to **53.9 % vs NETWORK** (L489). So the levers that pay are **wider distributions of states** (a fresh on-policy corpus +2.4,
+  a world +1.2); the ones that do not are **more samples of the same distribution** (a third iteration +0.4, a foreign corpus 0,
+  an extra imitation link 0). A world is a complement to the on-policy recipe, never a replacement, and the next world is a
+  different condition, not another lap of this one.
 - **What an income (phase 4) pick means** (L457): it is chosen **broke and behind** - mean encoded cash 0.039 at an income
   pick against 0.067-0.072 at a build pick - with the **same hand** as a build pick (9.4 vs 9.7 cards). The rate barely
   moves with the score (9.1 % behind, 10.6 % ahead), so it is not a panic response; the OUTCOME of a game with an income
