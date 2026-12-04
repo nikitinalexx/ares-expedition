@@ -21,7 +21,10 @@ champion losing those calls (L500), and its call rate does not move with the opp
 not a leak in the data; it is an **asymmetry the player does not represent**, and the thing to build is a world where the
 opponent's engine is genuinely fatter - which the running wife world is not (its blue stock is not higher, review 5).
 
-**The world built from it** is now a **distribution probe, not an exploit test** (review 5): it holds an opponent that refuses
+**The world built from it** is now a **distribution probe, not an exploit test** (review 5), and its cell is in: a member
+trained on it, added to the player's own corpus and swapped in for the oldest value member, reads **49.18 % [47.80, 50.56] ->
+REJECT**, both directions below 50 (L503). So the non-caller world is not a lever, and "stale" alone is not sufficient for a value
+member - the phase critic paid because it was stale **and** decisive. It holds an opponent that refuses
 to call phase 3 (`-Dares.agent.phaseProfile2=...`, 3.5 % of picks against our 26.5 %) with the engine code 6, at 12 000 games.
 It does not model a fatter engine: its `blue_cards_count` at phase picks is **0.241 against our 0.290-0.301**, so the cell
 "against the champion playing the engine plan" is really "against a champion that does not call 3", and it is named that way
