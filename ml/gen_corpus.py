@@ -62,6 +62,15 @@ def build_command(args, flags, cp):
             raise SystemExit("--phase-profile-when needs --phase-profile as the fallback distribution")
         command += [f"-Dares.agent.phaseProfileWhen={args.phase_profile_when}",
                     f"-Dares.agent.phaseProfileCondition={args.phase_profile_condition}"]
+    if getattr(args, "opponent_code", -1) >= 0:
+        # A FIXED PLAN FOR SEAT B ONLY (`-Dares.agent.planCode2`): the world that punishes a habit of OURS. The owner's wife
+        # beats the champion by building a phase-3 engine and activating it every time the computer picks phase 3 (05/12);
+        # code 14 = non-green builds + press blue actions + prefer the build phases is that plan, played by the opponent.
+        # Seat A keeps its own plan (no fixed code), so the corpus prices an ENGINE OPPONENT, not a style for ourselves.
+        command += ["-Dares.agent.planNudges=true", f"-Dares.agent.planNudgeRate={args.opponent_code_rate}",
+                    f"-Dares.agent.planCode2={args.opponent_code}"]
+        if args.matchups == "AGENT:AGENT:1":
+            args.matchups = "AGENT:AGENT_V2:1"
     if getattr(args, "opponent_bundle", ""):
         # A LEAGUE CORPUS: seat A is the flags' player, seat B is a PAST SELF (its own policy, value trio, phase and
         # mulligan). Still self-play - no external opponent - but the OPPONENT varies, which is the one distribution the
@@ -96,6 +105,11 @@ def main():
     parser.add_argument("--max-seconds", type=int, default=0)
     parser.add_argument("--bundle", default=CHAMPION)
     parser.add_argument("--max-rows-per-game-type", type=int, default=8)
+    parser.add_argument("--opponent-code", type=int, default=-1,
+                        help="a FIXED plan code for seat B only (planCode2): 1 income, 2 non-green, 4 press blue, "
+                             "8 build phases; 14 = a phase-3 engine. Matchups default to AGENT:AGENT_V2:1")
+    parser.add_argument("--opponent-code-rate", type=float, default=0.5,
+                        help="how often the forced plan fires on seat B (1.0 = compulsion, which starves the economy)")
     parser.add_argument("--opponent-bundle", default="",
                         help="a PAST SELF as seat B (its policy, value trio, phase, mulligan): a league corpus, still "
                              "self-play but the opponent varies; matchups defaults to AGENT:AGENT_V2:1")

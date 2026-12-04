@@ -233,8 +233,10 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
     print(f"[LEAGUE] done in {time.time() - started:.0f} s", flush=True)
     if swap:
         # METHOD 29: the seat effect is cancelled by playing the pair both ways, not estimated from a mirror. The two
-        # cells are both written, and league.py fits them together.
-        run_cell(axis, b, a, out, games, concurrency, swap=False, force=force)
+        # cells are both written, and league.py fits them together. `extra` must travel with BOTH directions: a treatment
+        # applied to one side only is the one-directional cell this swap exists to prevent (05/12: the reverse call used to
+        # drop it, so `run_cell(..., swap=True, extra=...)` silently measured a treated side against an untreated one).
+        run_cell(axis, b, a, out, games, concurrency, swap=False, force=force, extra=extra)
     return path
 
 
