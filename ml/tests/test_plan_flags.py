@@ -105,6 +105,25 @@ class PlanFlagsTest(unittest.TestCase):
         command = gen_corpus.build_command(arm(opponent_active_cards=True, matchups="AGENT:AGENT_V2:1"), FLAGS, "cp")
         self.assertIn("-Dares.agent.preferActiveCards2=true", command)
 
+    def test_the_opponent_flags_supply_the_second_seat_themselves(self):
+        """`--opponent-code`/`--opponent-bundle` set `AGENT:AGENT_V2:1`, so the guards must run AFTER they do.
+
+        The first version checked the matchups before those flags rewrote them, so the exact invocation the engine-world
+        chain uses (default matchups + `--opponent-code`) died on a flag that was about to be satisfied.
+        """
+        import os as _os, tempfile, json as _json
+        with tempfile.TemporaryDirectory() as root:
+            _os.makedirs(_os.path.join(root, "models", "policy"), exist_ok=True)
+            with open(_os.path.join(root, "RUN.json"), "w", encoding="utf-8") as handle:
+                _json.dump({"flags": {}}, handle)
+            command = gen_corpus.build_command(
+                arm(opponent_code=6, opponent_active_cards=True, opponent_bundle=root,
+                    phase_profile2="1:0.25,2:0.35,5:0.25,4:0.10,3:0.05"),
+                FLAGS, "cp")
+        self.assertIn("-Dares.agent.planCode2=6", command)
+        self.assertIn("-Dares.agent.preferActiveCards2=true", command)
+        self.assertIn("-Dares.agent.phaseProfile2=1:0.25,2:0.35,5:0.25,4:0.10,3:0.05", command)
+
 
 if __name__ == "__main__":
     unittest.main()

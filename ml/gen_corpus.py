@@ -55,22 +55,22 @@ def build_command(args, flags, cp):
         # economy keeps its income phase and the plan is the one the owner described (critic 01/12, section 3.1).
         command += [f"-Dares.agent.phaseProfile={args.phase_profile}",
                     f"-Dares.agent.phaseProfileRate={args.phase_profile_rate}"]
+    needs_second_seat = []
     if getattr(args, "opponent_active_cards", False):
         # THE ENGINE HALF of a plan, for seat B only (05/12, review 5): the plan-code nudges could not produce an opponent with a
         # fatter phase-3 engine (measured: fewer blue cards than our own seat). This builds an ACTION card whenever one is
-        # offered, which is what an engine is. Requires an AGENT_V2 seat or it does nothing.
-        if "AGENT_V2" not in args.matchups.upper():
-            raise SystemExit("--opponent-active-cards needs an AGENT_V2 seat in --matchups: the flag is read per seat")
+        # offered, which is what an engine is. Requires an AGENT_V2 seat or it does nothing (checked at the end, on the
+        # matchups AFTER the opponent flags have set them).
+        needs_second_seat.append("--opponent-active-cards")
         command += ["-Dares.agent.preferActiveCards2=true"]
     if getattr(args, "phase_profile2", ""):
         # THE OPPONENT'S OWN PLAN (05/12): a phase distribution for the SECOND model set only, so one world can hold two
         # plans - our seat normal, the opponent an engine player who refuses to call phase 3 (the owner's wife: she builds
         # the phase-3 engine and lets the computer call 3, so her engines fire on its calls).
-        if "AGENT_V2" not in args.matchups.upper():
-            # The property is read only for an AGENT_V2 seat: without one this flag does NOTHING and the corpus looks like
-            # a seat-B plan that never existed (review 5, 05/12). Fail instead of generating a quiet null.
-            raise SystemExit("--phase-profile2 needs an AGENT_V2 seat in --matchups (e.g. AGENT:AGENT_V2:1): "
-                             "the second-seat profile is ignored by any other seat")
+        # The property is read only for an AGENT_V2 seat: without one this flag does NOTHING and the corpus looks like a
+        # seat-B plan that never existed (review 5, 05/12). The check runs at the end, after the opponent flags have set the
+        # matchups, so `--opponent-code`/`--opponent-bundle` can supply the seat.
+        needs_second_seat.append("--phase-profile2")
         if args.phase_profile_rate <= 0:
             # A profile with rate 0 never fires, at either seat: same class of silent no-op.
             raise SystemExit("--phase-profile2 with --phase-profile-rate <= 0 can never fire")
@@ -104,6 +104,9 @@ def build_command(args, flags, cp):
                     f"-Dares.agent.valueModel.mulligan2={os.path.join(opponent, 'models', 'mulligan')}"]
         if args.matchups == "AGENT:AGENT:1":
             args.matchups = "AGENT:AGENT_V2:1"
+    if needs_second_seat and "AGENT_V2" not in args.matchups.upper():
+        raise SystemExit(f"{' and '.join(needs_second_seat)} need an AGENT_V2 seat in --matchups (e.g. AGENT:AGENT_V2:1): "
+                         f"both flags are read per seat and do nothing without one")
     command += [
         "-cp", cp, "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "play", "--out", args.out, "--games", str(args.games),
