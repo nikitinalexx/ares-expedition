@@ -460,3 +460,16 @@ So:
 3. **The same arithmetic is imported, never copied.** `bundle_accept.swapped` is used by `bundle_accept.py` and by
    `night_loop.py`; a second copy is how the defect returns (a test asserts the identity).
 
+## 30. A waiter is an instrument: no timeout, no verdict (owner, 05/12)
+
+A chain waited on `C:/ares/tmp/engine_vs_exploiter/verdict.json`, whose producer had been killed an hour before. It would
+have slept until morning: the pipeline looked alive and the log was quiet. A second chain that same night waited on a run
+that had been stopped too. The error is the same class as a flag that cannot do anything - **a wait that cannot fail is a
+silent no-op of the queue**, and it costs the night rather than a cell.
+
+The check is `ml/wait_for.py` (tests: `ml/tests/test_wait_for.py`): a marker is accepted only when it parses and carries
+the expected keys; a producer log untouched for `stale_minutes` fails the wait immediately; a deadline fails it instead of
+sleeping. Chained waiters pass no producer (a waiting chain writes nothing by design) and rely on the deadline.
+
+    from wait_for import wait
+    verdict = wait("C:/ares/tmp/x/verdict.json", minutes=240, producer="C:/ares/tmp/x.log", keys=("verdict",))

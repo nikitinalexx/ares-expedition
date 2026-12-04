@@ -698,7 +698,42 @@ public class OnePlySearch {
                 + ", rank=" + rankOnly + ", symmetric=" + symmetric + ", mustBuild=" + mustBuild + ", pairs=" + pairs
                 + ", horizon=" + horizonTurns + " gen, samples=" + samples
                 + (phasePlayout ? ", phase pick by a round playout" : "") + ")");
+        warnOnHashMismatch();
         Runtime.getRuntime().addShutdownHook(new Thread(this::report, "one-ply-report"));
+    }
+
+    /**
+     * Print a warning when the loaded critics were trained on DIFFERENT observation layouts.
+     * <p>
+     * Why (05/12, L498): the champion's mulligan critic carries hash {@code bc449b70} while every other brick carries
+     * {@code 99e231bd}, at the same 1 256 columns - so `loadNets` accepted it, the player made its mulligan decisions with a
+     * model reading partly shifted features for weeks, and nothing said so. Its predictions agree with current-layout critics
+     * at only 0.44-0.53 while they agree with each other at 0.60-0.85. This does not refuse the configuration (a bundle built
+     * before a layout change would stop working); it makes the mismatch impossible to miss.
+     */
+    private void warnOnHashMismatch() {
+        java.util.Map<String, java.util.List<String>> byHash = new java.util.LinkedHashMap<>();
+        collectHashes(byHash, "value", models);
+        collectHashes(byHash, "value2", models2);
+        collectHashes(byHash, "phase", phaseModels);
+        collectHashes(byHash, "phase2", phaseModels2);
+        collectHashes(byHash, "mulligan", mulliganModels);
+        collectHashes(byHash, "mulligan2", mulliganModels2);
+        for (java.util.Map.Entry<DecisionType, java.util.List<MlpValueModel>> entry : typeModels.entrySet()) {
+            collectHashes(byHash, "type:" + entry.getKey(), entry.getValue());
+        }
+        if (byHash.size() > 1) {
+            System.out.println("[WARN] critics were trained on DIFFERENT observation layouts: " + byHash
+                    + " - a brick whose hash is not the majority one reads shifted columns; re-export it on the current "
+                    + "encoder before trusting its decisions (L498).");
+        }
+    }
+
+    private static void collectHashes(java.util.Map<String, java.util.List<String>> byHash, String label,
+                                      java.util.List<MlpValueModel> nets) {
+        for (MlpValueModel net : nets) {
+            byHash.computeIfAbsent(net.observationHash(), key -> new java.util.ArrayList<>()).add(label);
+        }
     }
 
     /**
