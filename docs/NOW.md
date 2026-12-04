@@ -39,6 +39,14 @@ world that can is the **abuser**: seat B with a fat engine (`--opponent-active-c
 (`--phase-profile2 3:0.55,...`). Predictions: the member beats that abuser more than the champion does, and its own phase-3 rate
 **falls** as the opponent's engine grows (`ml/phase_gradient.py`) - which no champion has done yet.
 
+**The complement the owner named - the INCOME specialist** (queued after the abuser, L504/L505). His reading: the wife can
+afford to skip phase 3 because she plays 1-2 much better, so the player's real deficit is the economy, not the phase rule. A
+world for it: `gen_corpus --phase-profile 1:0.35,2:0.35,4:0.10,3:0.10,5:0.10` (1-2 heavy, every phase kept >= 10 %), a member on
+world + own, one brick replaced. Checks: the cell, and two instruments that already exist - `ml/phase4_state.py` (is income still
+a "climb out of a hole" move or a planned one?) and the economy curve in its output (hand, megacredits, buildable cards per
+colour at the moment of the pick). A plan world of this shape paid +1.2 when it was about phase 3 (L488), so the prior is a
+small gain, not a leap.
+
 **Two instrument bugs found on the way** (both would have hidden work):
 - `run_cell(..., swap=True, extra=...)` played the treatment on the forward direction only, so a swapped average compared a
   treated side with an untreated one - fixed and pinned (`test_league_extra_swap`).
