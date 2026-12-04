@@ -63,6 +63,22 @@ def build_command(args, flags, cp):
         # matchups AFTER the opponent flags have set them).
         needs_second_seat.append("--opponent-active-cards")
         command += ["-Dares.agent.preferActiveCards2=true"]
+    if getattr(args, "opponent_prefer_phase", ""):
+        # THE CALLER (owner's model, 05/12, L509): seat B takes phase 3 whenever it is legal, at the arm's rate. The distribution
+        # profile only dampens a share; the priority list is what makes an opponent who actually calls, which is the victim the
+        # abuser learns from.
+        needs_second_seat.append("--opponent-prefer-phase")
+        if args.opponent_prefer_phase_rate <= 0:
+            raise SystemExit("--opponent-prefer-phase with a zero rate can never fire")
+        command += [f"-Dares.agent.preferPhase2={args.opponent_prefer_phase}",
+                    f"-Dares.agent.preferPhaseRate={args.opponent_prefer_phase_rate}"]
+    if getattr(args, "phase_profile2_by_round", ""):
+        # A SEQUENCE for the second seat (05/12, L509): build the engine in the early rounds, call it later - what a static
+        # distribution cannot express, because the engine refuses phase 3 when there is nothing to activate.
+        needs_second_seat.append("--phase-profile2-by-round")   # checked at the end, on the final matchups
+        if args.phase_profile_rate <= 0:
+            raise SystemExit("--phase-profile2-by-round with --phase-profile-rate <= 0 can never fire")
+        command += [f"-Dares.agent.phaseProfile2ByRound={args.phase_profile2_by_round}"]
     if getattr(args, "phase_profile2", ""):
         # THE OPPONENT'S OWN PLAN (05/12): a phase distribution for the SECOND model set only, so one world can hold two
         # plans - our seat normal, the opponent an engine player who refuses to call phase 3 (the owner's wife: she builds
@@ -155,6 +171,13 @@ def main():
     parser.add_argument("--phase-profile-rate", type=float, default=1.0)
     parser.add_argument("--opponent-active-cards", action="store_true",
                         help="seat B builds an ACTION (blue) card whenever one is offered - the engine half of a plan")
+    parser.add_argument("--opponent-prefer-phase", default="",
+                        help="a phase PRIORITY list for seat B only, e.g. '3' = a caller (needs an AGENT_V2 seat)")
+    parser.add_argument("--opponent-prefer-phase-rate", type=float, default=0.85,
+                        help="how often the caller takes its phase (1.0 = compulsion)")
+    parser.add_argument("--phase-profile2-by-round", default="",
+                        help="a plan SEQUENCE for the second seat, e.g. "
+                             "'1-4:1:0.40,2:0.35,3:0.10,4:0.05,5:0.10;5-99:3:0.60,1:0.10,2:0.10,4:0.10,5:0.10'")
     parser.add_argument("--phase-profile2", default="",
                         help="a phase distribution for the SECOND seat only (the opponent's own plan), e.g. "
                              "'1:0.25,2:0.35,5:0.25,4:0.10,3:0.05' = an engine player who does not call phase 3")

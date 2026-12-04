@@ -181,6 +181,15 @@ public class AgentDecisionService {
      * How often the phase preference is allowed to fire (1 = always). Below 1 it becomes a preference rather than a compulsion, which is what a
      * corpus of "this phase is played more" needs if the player is to keep its own judgement in the other rounds (owner, 20/11).
      */
+    /**
+     * {@code -Dares.agent.preferPhase2=3}: the SECOND seat's phase PRIORITY list, the per-seat twin of {@code preferPhase}.
+     * <p>
+     * Why (05/12, L509): the abuser world needs the OPPONENT to be a caller while our seat plays normally. The distribution
+     * profile is a nudge (it dampens the share, 21.4 % -> 12.3 % in the 03/12 probe) and cannot produce a caller; the priority
+     * list can, and it exists only globally - so a world with two different plans had no knob for "he calls, I do not".
+     */
+    private static final int[] PHASE_PREFERENCE2 = parsePhases(System.getProperty("ares.agent.preferPhase2", ""));
+
     private static final double PREFER_PHASE_RATE = Math.max(0.0, Math.min(1.0,
             Double.parseDouble(System.getProperty("ares.agent.preferPhaseRate", "1"))));
     private static final double TAG_NUDGE_RATE = Math.max(0.0, Math.min(1.0,
@@ -333,7 +342,7 @@ public class AgentDecisionService {
             }
         }
         Decision decision = pickPhaseDecisions.build(game, player);
-        int forced = forcedPhase(decision);
+        int forced = forcedPhase(decision, player);
         if (forced >= 0 && PREFER_PHASE_RATE < 1
                 && ScopedRandom.nextDouble() >= PREFER_PHASE_RATE) {
             // A phase preference is a preference, not a compulsion (owner, 20/11): at a rate below 1 the player keeps its own choice in the rounds
@@ -341,7 +350,7 @@ public class AgentDecisionService {
             forced = -1;
         }
         int index = forced >= 0 ? forced : -1;
-        if (index < 0 && (!PHASE_PROFILE.isEmpty() || !PHASE_PROFILE2.isEmpty())
+        if (index < 0 && (!PHASE_PROFILE.isEmpty() || !PHASE_PROFILE2.isEmpty() || !PHASE_PROFILE2_ROUND_MAPS.isEmpty())
                 && ScopedRandom.nextDouble() < PHASE_PROFILE_RATE) {
             // A PHASE PROFILE is a distribution, not a priority list: "5:0.4,1:0.25,2:0.2,4:0.15" plays that mix of the
             // legal phases. The priority list above (`preferPhase=5,1,2`) can only say "first legal", which at rate 1
@@ -408,11 +417,14 @@ public class AgentDecisionService {
      * extra drafted card, see docs/GAME_RULES.md) and the agent picks income or draft in ~97% of the rounds. Forcing a
      * preference measures whether that is skill or habit; without the flag nothing changes.
      */
-    private static int forcedPhase(Decision decision) {
-        if (PHASE_PREFERENCE.length == 0) {
+    private static int forcedPhase(Decision decision, Player player) {
+        int[] preference = player != null
+                && player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2
+                && PHASE_PREFERENCE2.length > 0 ? PHASE_PREFERENCE2 : PHASE_PREFERENCE;
+        if (preference.length == 0) {
             return -1;
         }
-        for (int wanted : PHASE_PREFERENCE) {
+        for (int wanted : preference) {
             for (int i = 0; i < decision.candidates().size(); i++) {
                 if (decision.candidates().get(i).id() == wanted) {
                     return i;
@@ -467,6 +479,17 @@ public class AgentDecisionService {
      */
     private static final Map<Integer, Double> PHASE_PROFILE2 =
             parseProfile(System.getProperty("ares.agent.phaseProfile2", ""));
+    /**
+     * {@code -Dares.agent.phaseProfile2ByRound="1-4:1:0.35,2:0.35,3:0.15,4:0.10,5:0.05;5-99:3:0.55,1:0.15,2:0.15,4:0.10,5:0.05"}:
+     * a SEQUENCE of plans for the second seat, one per round band.
+     * <p>
+     * Why (owner, 05/12 evening, L509): his wife's plan is sequenced - build the phase-3 engine first (phases 1-2), then stop
+     * calling phase 3 and let the opponent call it. A static distribution cannot express it, and the engine refuses phase 3 when
+     * the player has nothing to activate, so a "call 3 at 55 %" profile produced 32 % and a thinner engine. This is the
+     * generator's way to express "build, then call".
+     */
+    private static final List<int[]> PHASE_PROFILE2_ROUND_BANDS = new java.util.ArrayList<>();
+    private static final List<Map<Integer, Double>> PHASE_PROFILE2_ROUND_MAPS = new java.util.ArrayList<>();
     static {
         // Printed when the class loads: a conditional profile that never fires is indistinguishable from no profile at all.
         if (!PHASE_PROFILE_WHEN.isEmpty()) {
@@ -475,6 +498,31 @@ public class AgentDecisionService {
         }
         if (!PHASE_PROFILE2.isEmpty()) {
             System.out.println("[PLAN] profile for the second seat -> " + PHASE_PROFILE2);
+        }
+        if (PHASE_PREFERENCE2.length > 0) {
+            System.out.println("[PLAN] phase priority for the second seat -> " + java.util.Arrays.toString(PHASE_PREFERENCE2)
+                    + " at rate " + PREFER_PHASE_RATE);
+        }
+        String byRound = System.getProperty("ares.agent.phaseProfile2ByRound", "").trim();
+        if (!byRound.isEmpty()) {
+            for (String part : byRound.split(";")) {
+                String[] pieces = part.split(":", 2);
+                if (pieces.length != 2) {
+                    throw new IllegalStateException("phaseProfile2ByRound: '" + part + "' is not 'low-high:profile'");
+                }
+                String[] bounds = pieces[0].trim().split("-");
+                if (bounds.length != 2) {
+                    throw new IllegalStateException("phaseProfile2ByRound: '" + pieces[0] + "' is not 'low-high'");
+                }
+                Map<Integer, Double> profile = parseProfile(pieces[1]);
+                if (profile.isEmpty()) {
+                    throw new IllegalStateException("phaseProfile2ByRound: empty profile in '" + part + "'");
+                }
+                PHASE_PROFILE2_ROUND_BANDS.add(new int[]{Integer.parseInt(bounds[0].trim()),
+                        Integer.parseInt(bounds[1].trim())});
+                PHASE_PROFILE2_ROUND_MAPS.add(profile);
+            }
+            System.out.println("[PLAN] the second seat's plan by round: " + byRound);
         }
     }
 
@@ -525,7 +573,19 @@ public class AgentDecisionService {
      */
     /** The distribution to play from: the seat-B one for the second model set, else the conditional/plain one. */
     private Map<Integer, Double> phaseProfileWeights(MarsGame game, Player player) {
-        if (!PHASE_PROFILE2.isEmpty() && player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2) {
+        boolean secondSeat = player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2;
+        if (secondSeat && !PHASE_PROFILE2_ROUND_MAPS.isEmpty()) {
+            // The sequenced plan (05/12, L509): build first, call later - what a static distribution cannot say.
+            int round = Math.max(1, game.getTurns());   // getTurns() IS the round: it increments once per PICK_PHASE
+            for (int index = 0; index < PHASE_PROFILE2_ROUND_BANDS.size(); index++) {
+                int[] band = PHASE_PROFILE2_ROUND_BANDS.get(index);
+                if (round >= band[0] && round <= band[1]) {
+                    return PHASE_PROFILE2_ROUND_MAPS.get(index);
+                }
+            }
+            return PHASE_PROFILE2.isEmpty() ? Map.of() : PHASE_PROFILE2;
+        }
+        if (!PHASE_PROFILE2.isEmpty() && secondSeat) {
             // The opponent's own plan (05/12): the wife-like world needs a seat that plays an engine and refuses to call 3.
             return PHASE_PROFILE2;
         }
