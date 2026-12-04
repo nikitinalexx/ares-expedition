@@ -31,6 +31,14 @@ It does not model a fatter engine: its `blue_cards_count` at phase picks is **0.
 now. Whether a player trained against a non-caller generalises is still worth one cell; stopping "the leak" is not, because the
 leak was a reading error.
 
+**The owner's model of the missing concept** (L504): build for phase 3, do **not** call it, let the opponent call it, and spend
+phases 1-2 on income - "the golden mean wins, so with growth he will find it; he just has no such concept and no data to extract
+it from". Written down as a reason and a prediction: a **mirror cannot teach it** (both seats call equally, so "let him call"
+is not a deviation that pays - the same structural point as L484, but about the OPPONENT'S PLAN instead of the sample), so the
+world that can is the **abuser**: seat B with a fat engine (`--opponent-active-cards`, built tonight) that calls phase 3 heavily
+(`--phase-profile2 3:0.55,...`). Predictions: the member beats that abuser more than the champion does, and its own phase-3 rate
+**falls** as the opponent's engine grows (`ml/phase_gradient.py`) - which no champion has done yet.
+
 **Two instrument bugs found on the way** (both would have hidden work):
 - `run_cell(..., swap=True, extra=...)` played the treatment on the forward direction only, so a swapped average compared a
   treated side with an untreated one - fixed and pinned (`test_league_extra_swap`).
