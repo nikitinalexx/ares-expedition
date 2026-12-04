@@ -125,7 +125,7 @@ def same_rows_auc(candidate, decision, common_pack, max_rows=0, champion=CHAMPIO
 
 
 def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0,
-          expect_trio=True, members=3, require_distinct_corpora=False):
+          expect_trio=True, members=3, require_distinct_corpora=False, allow_extra_mask=False):
     """The list of failures. Empty means the candidate is comparable; anything else forbids the cell.
 
     `expect_trio=False` is for a VALUE-axis cell, which swaps ONE member against the champion's trio on purpose: the
@@ -162,7 +162,11 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
             continue
         bar = CHAMPION_BRICKS["value"]["r2"] - TOLERANCE_R2
         ok_r2 = found["r2"] is not None and found["r2"] >= bar
-        ok_mask = found["dropped"] == CHAMPION_BRICKS["value"]["dropped"]
+        # A DECLARED ablation (05/12, L510): dropping MORE than the champion's hand mask is a deliberate input change, not an
+        # accident - it is what makes the model use a feature the count was crowding out. It is admitted only when the caller asks
+        # for it by name, only above the champion's mask, and the fact is printed; the cell remains the verdict.
+        ok_mask = found["dropped"] == CHAMPION_BRICKS["value"]["dropped"] or (
+            allow_extra_mask and (found["dropped"] or 0) > CHAMPION_BRICKS["value"]["dropped"])
         ok_games = (found["games"] or 0) >= CHAMPION_BRICKS["value"]["games"] * VOLUME_SHARE
         rows.append(("value[%d]" % index, f"R2 {found['r2']}", f">= {bar:.4f}", ok_r2))
         rows.append(("value[%d]" % index, f"masked {found['dropped']}", str(CHAMPION_BRICKS["value"]["dropped"]), ok_mask))

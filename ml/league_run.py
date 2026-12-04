@@ -49,7 +49,7 @@ BUNDLE_MEMBERS = {
 # scored on ONE pack because the trio's members come from different corpora (ml/brick_gate.py). `--gate-off` is the only
 # way past it and it says so in the log.
 GATE_PACK = os.environ.get("ARES_GATE_PACK", "C:/ares/pack/fresh20k")
-GATE = {"off": False}
+GATE = {"off": False, "extra_mask": False}
 VALUE_PAIRS = [("champion", "gate_off"), ("champion", "gate_on"), ("champion", "hand_u1"),
                ("gate_off", "gate_on"), ("hand_u1", "hand_m1"), ("gate_off", "hand_u1")]
 
@@ -118,7 +118,7 @@ def gate_member(axis, name, strict=True, champion_models=""):
         rows, failures, depth = brick_gate.gate_pieces(
             found["policy"], found["value"], found["phase"], found["mulligan"], GATE_PACK,
             champion=champion_models or brick_gate.comparable.CHAMPION,
-            members=members, require_distinct_corpora=strict)
+            members=members, require_distinct_corpora=strict, allow_extra_mask=GATE.get("extra_mask", False))
     else:
         if name not in VALUE_MEMBERS:
             raise SystemExit(f"unknown value member '{name}'")

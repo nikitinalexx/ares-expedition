@@ -101,6 +101,7 @@ def laps(policy):
 
 
 def gate_pieces(policy, values, phase, mulligan, common_pack=DEFAULT_COMMON_PACK, max_rows=10000,
+                allow_extra_mask=False,
                 champion=comparable.CHAMPION, expect_trio=True, members=3, require_distinct_corpora=True):
     """(rows, failures, laps) for an explicit brick list. A non-empty failure list forbids the cell."""
     depth = laps(policy)
@@ -113,6 +114,7 @@ def gate_pieces(policy, values, phase, mulligan, common_pack=DEFAULT_COMMON_PACK
     if not os.path.isdir(common_pack):
         return [], [f"gate: the common pack {common_pack} does not exist"], depth
     rows, failures = comparable.check(policy, values, phase, mulligan, depth, None, champion, common_pack, max_rows,
+                                     allow_extra_mask=allow_extra_mask,
                                       expect_trio=expect_trio, members=members,
                                       require_distinct_corpora=require_distinct_corpora)
     return rows, failures, depth
