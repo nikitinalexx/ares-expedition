@@ -53,7 +53,7 @@ to `main` or change `system.properties`/pom without an explicit ask.
 | need | command |
 |---|---|
 | generate a self-play corpus | `py -3 ml/gen_corpus.py --out DIR --games N` (champion flags by default; `--opponent-bundle DIR` = a LEAGUE corpus against a frozen past self, still self-play) |
-| generate a PLAN world | `ml/plan_gen.py --tag w --arms 4 --phase-profile "5:0.35,1:0.25,2:0.2,4:0.1,3:0.1"` (a conditional world: `gen_corpus.py --phase-profile ... --phase-profile-when ... --phase-profile-condition opponentBlueAtLeast:2`; the member is trained on world + own corpus, never world alone) |
+| generate a PLAN world | `ml/plan_gen.py --tag w --arms 4 --phase-profile "5:0.35,1:0.25,2:0.2,4:0.1,3:0.1"` (a conditional world: `gen_corpus.py --phase-profile ... --phase-profile-when ... --phase-profile-condition opponentBlueAtLeast:2`; an opponent with its own plan: `--phase-profile2 ... --opponent-active-cards --opponent-bundle DIR`, which needs an `AGENT_V2` seat and is refused without one; the member is trained on world + own corpus, never world alone) |
 | pack / merge corpora | `ml/pack_dataset.py --data DIR --out PACK [--candidates]`, `ml/pack_merge.py` |
 | train the card critics | `ml/train_value.py --packed P --out DIR --target margin --names ... --drop-prefix cards:in_my_hand_` |
 | train the phase critic | `ml/train_value.py --packed P --out DIR --types PICK_PHASE --target margin --names ... --drop-prefix ...` |

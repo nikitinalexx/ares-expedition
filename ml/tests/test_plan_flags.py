@@ -98,6 +98,13 @@ class PlanFlagsTest(unittest.TestCase):
             gen_corpus.build_command(arm(phase_profile2="3:0.05,1:0.25", phase_profile_rate=0.0,
                                          matchups="AGENT:AGENT_V2:1"), FLAGS, "cp")
 
+    def test_the_engines_half_of_a_plan_is_seat_b_only_and_needs_seat_b(self):
+        """An engine opponent needs action cards; the flag is per seat, so a mirror matchup must refuse it (05/12)."""
+        with self.assertRaises(SystemExit):
+            gen_corpus.build_command(arm(opponent_active_cards=True, matchups="AGENT:AGENT:1"), FLAGS, "cp")
+        command = gen_corpus.build_command(arm(opponent_active_cards=True, matchups="AGENT:AGENT_V2:1"), FLAGS, "cp")
+        self.assertIn("-Dares.agent.preferActiveCards2=true", command)
+
 
 if __name__ == "__main__":
     unittest.main()

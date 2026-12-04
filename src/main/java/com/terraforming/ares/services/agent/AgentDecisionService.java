@@ -1017,6 +1017,24 @@ public class AgentDecisionService {
 
     private static final int PREFER_CARD_BIT = CardPreference.configured() ? 1 : 0;
 
+    /**
+     * DATA GENERATOR ONLY, SECOND SEAT ONLY ({@code -Dares.agent.preferActiveCards2=true}): build an ACTION (blue) card
+     * whenever one is offered.
+     * <p>
+     * Why (05/12, review 5): the "wife world" needs an opponent with a genuinely fatter phase-3 engine, and the plan-code
+     * nudges cannot produce one - measured, the code-6 seat ended with FEWER blue cards than our own seats (0.241 against
+     * 0.290-0.301 at phase picks). {@code preferNonGreen} picks any non-green card; this one picks the cards that give an
+     * action, which is what "an engine" means here. Per seat, because the world must hold two plans: ours normal, theirs an
+     * engine.
+     */
+    private static final boolean PREFER_ACTIVE2 =
+            Boolean.parseBoolean(System.getProperty("ares.agent.preferActiveCards2", "false"));
+    static {
+        if (PREFER_ACTIVE2) {
+            System.out.println("[PLAN] the second seat builds action cards whenever they are offered (engine world)");
+        }
+    }
+
     /** True when this game's plan carries the arm's bit and the arm is configured: a per-GAME style. */
     private static boolean preferCardsInThisGame(Player player) {
         return CardPreference.active(PlanCodes.code(player));
@@ -1043,6 +1061,8 @@ public class AgentDecisionService {
         boolean nudge = PlanCodes.rollNudge();
         boolean preferIncome = PREFER_INCOME || (nudge && PlanCodes.preferIncome(player));
         boolean preferNonGreen = nudge && PlanCodes.preferNonGreen(player);
+        boolean preferActive = PREFER_ACTIVE2
+                && player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2;
         if (preferCardsInThisGame(player)) {
             for (int i = 0; i < decision.candidates().size(); i++) {
                 int candidateId = decision.candidates().get(i).id();
@@ -1067,7 +1087,8 @@ public class AgentDecisionService {
             }
             boolean income = card.getCardMetadata() != null && !card.getCardMetadata().getIncomes().isEmpty();
             boolean nonGreen = card.getColor() != com.terraforming.ares.model.CardColor.GREEN;
-            if ((preferIncome && income) || (preferNonGreen && nonGreen)) {
+            boolean active = card.isActiveCard();
+            if ((preferIncome && income) || (preferNonGreen && nonGreen) || (preferActive && active)) {
                 record(game, player, decision, i);
                 return Optional.of(candidateId);
             }

@@ -55,6 +55,13 @@ def build_command(args, flags, cp):
         # economy keeps its income phase and the plan is the one the owner described (critic 01/12, section 3.1).
         command += [f"-Dares.agent.phaseProfile={args.phase_profile}",
                     f"-Dares.agent.phaseProfileRate={args.phase_profile_rate}"]
+    if getattr(args, "opponent_active_cards", False):
+        # THE ENGINE HALF of a plan, for seat B only (05/12, review 5): the plan-code nudges could not produce an opponent with a
+        # fatter phase-3 engine (measured: fewer blue cards than our own seat). This builds an ACTION card whenever one is
+        # offered, which is what an engine is. Requires an AGENT_V2 seat or it does nothing.
+        if "AGENT_V2" not in args.matchups.upper():
+            raise SystemExit("--opponent-active-cards needs an AGENT_V2 seat in --matchups: the flag is read per seat")
+        command += ["-Dares.agent.preferActiveCards2=true"]
     if getattr(args, "phase_profile2", ""):
         # THE OPPONENT'S OWN PLAN (05/12): a phase distribution for the SECOND model set only, so one world can hold two
         # plans - our seat normal, the opponent an engine player who refuses to call phase 3 (the owner's wife: she builds
@@ -143,6 +150,8 @@ def main():
                         help="a DISTRIBUTION over legal phases for the generator, e.g. '5:0.4,1:0.25,2:0.2,4:0.15'. This "
                              "is the form that can express a plan; prefer-phase is a priority list and cannot")
     parser.add_argument("--phase-profile-rate", type=float, default=1.0)
+    parser.add_argument("--opponent-active-cards", action="store_true",
+                        help="seat B builds an ACTION (blue) card whenever one is offered - the engine half of a plan")
     parser.add_argument("--phase-profile2", default="",
                         help="a phase distribution for the SECOND seat only (the opponent's own plan), e.g. "
                              "'1:0.25,2:0.35,5:0.25,4:0.10,3:0.05' = an engine player who does not call phase 3")
