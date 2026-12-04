@@ -12,7 +12,9 @@ Last consolidated: **01/12/2026, 15:30**.
    until review 5 corrected it). Its own-corpus AUC is 0.9211 against the deployed 0.9130, and on the common pack it reads
    **0.9126 vs 0.8826** (fresh20k) and 0.9057 vs 0.8688 (planmix) with half the training rows - so the finding is "an 18/11
    critic was beaten by one from `it2`'s games", i.e. **staleness, not on-policy freshness** (L500). Against `planmix`, A/B swap
-   with each seat's own value AND phase critics, 2 500 each: **53.14 % [51.76, 54.52] -> ACCEPT** (+3.1; L491). Its predecessor,
+   with each seat's own value AND phase critics, 2 500 each: **53.14 % [51.76, 54.52] -> ACCEPT** (+3.1; L491) and **56.68 %
+   [55.60, 57.77]** vs NETWORK over 8 000 games (57.05 / 56.31), **+2.8 [+1.3, +4.4]** over `planmix` (L507) - the largest jump
+   in the lineage, from one brick. Its predecessor,
    `2026-12-04_planmix`, read **51.18 % [50.20, 52.15] over 10 000 games**
    against `it2` (two cells; +1.2, the conditional plan world ADDED to the player's own corpus, L488) and **53.87 % [52.78,
    54.96]** vs NETWORK over 8 000 games (L489). `2026-12-02_it2` was **+2.4 [1.0, 3.8]** over `it1` while its trio was *weaker
@@ -45,7 +47,7 @@ Last consolidated: **01/12/2026, 15:30**.
 | the champion (05/12) | `2026-12-05_phase1`: `planmix` with **only the phase critic replaced** by one trained on `it3` (`it2`'s 20 000 games; same-rows AUC **0.9126 vs 0.8826**); **53.1 % [51.8, 54.5]** over `planmix` (5 000 games, per-seat critics) | L491, L500 |
 | the previous champion (04/12) | `2026-12-04_planmix`: `it2` with one value member trained on a **conditional plan world + the champion's own play** (40 000 games); **51.2 % [50.2, 52.2]** over `it2` (10 000 games, two cells), **53.9 % [52.8, 55.0]** vs NETWORK (8 000 games) | L488, L489 |
 | the previous champion (02/12) | `2026-12-02_it2`: the same policy/phase/mulligan, trio `{it2_s1 (20 000 games written by it1), it1_s1, rot_nocode_s1}`; **52.4 % [51.0, 53.8]** against `2026-12-02_it1` over a swap, **while the trio's same-rows quality fell** (0.6319 vs 0.6455); 52.0 % [50.9, 53.1] vs NETWORK | L460, L469 |
-| best NETWORK number, measured | **53.9 % [52.8, 55.0]** vs NETWORK, 8 000 games (two samples), `2026-12-04_planmix` (the phase champion's own anchor is measuring) | L489 |
+| best NETWORK number, measured | **56.7 % [55.6, 57.8]** vs NETWORK, 8 000 games (two samples), `2026-12-05_phase1` | L507 |
 | the bundle before that | `2026-12-02_it1`: trio `{it1_s1, fresh20k_ctrl_s1, rot_nocode_s1}`; 52.8 % over `diverse`, **51.5 % [50.5, 52.6]** vs NETWORK over 8 000 games in two samples | L444, L448 |
 | the bundle it replaced | 50.1 % [48.6, 51.6] vs NETWORK, 4 000 games, `2026-12-02_diverse` | L435 |
 | the previous champion, same engine | **41.8 % [40.2, 43.3]** vs NETWORK, 4 000 games, `2026-11-27_five_it1` | L435 |
