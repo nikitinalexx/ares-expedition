@@ -109,3 +109,236 @@ Recorded because a correction that is not written down is repeated.
 - A lesson that is not an executable check will be repeated: prose did not stop a one-lap cell, `ml/comparable.py` does.
 - The null must be measured in the same run and the same protocol, never borrowed from a row.
 - Every cell records its command, both directions, and the paths of both sides' critics.
+
+## Review 5 - 05/12 (external critic: the night of the phase brick)
+
+Verdict: **the champion stands; one number is inverted and one queued cell cannot run.** The phase contract survives
+re-derivation on common rows, and it is the strongest result of the week. The exploit evidence (L494/L497) says the
+opposite of what the rows report. The planflat attribution survives the dose check I could compute, but its headline
+mixes two experiments. The gate fix is right and non-binding, and the new plan code has three silent no-ops.
+
+1. **The sign of the wife exploit is inverted** (L494, L497). `ml/phase3_feeding.py` prints `won | 3`, then
+   `won | NOT 3`, and `difference = rate_three - rate_not`. Its own output on `C:/ares/pack/it3` for "HE is stronger at
+   3" is won|3 **21.8 %**, won|not3 **20.4 %**, difference **+1.4**; L497 writes "won when picking 3 20.4 % (+1.4 in
+   favour of NOT picking 3)", i.e. it read the first column as the stratum's overall rate and the second as "won when
+   3". L494 inverted the same two columns on `h2h_planmix` (table 22.6 vs 20.0, +2.6; row "won 22.6, won when picking
+   3 20.0"), while L478 read the same instrument correctly (+0.2). Re-derived with a cluster bootstrap over 39 911
+   game-seat clusters (4.0 picks per cluster, one outcome per decision maker): **+1.43 pp, 95 % [+0.79, +2.07]** - the
+   advantage of picking 3 is outside zero, not a penalty inside it. The equal stratum is +0.70 [-0.50, +1.84] for
+   phase 3; the only negative stratum is our-engine-fatter (-0.08, [-0.73, +0.56], noise). What it changes: the
+   premise "we feed his engine and lose" is not in these games. What is in them is that the champion already trims
+   phase 3 by 4.9 points when the opponent's engine is up (36.1 % -> 31.2 %) and the residual picks do at least as
+   well. The 12 000-game world can stay as a wider distribution, but it may not be justified by L497, and the exploit
+   test must be re-read: it asks whether a player trained against a non-caller generalises, not whether it stops a leak.
+   (Sample caveat: `it3` holds 8 phase picks per game, 159 992/20 000 - the ledger calls them "160k picks" without
+   saying the corpus is capped.)
+
+2. **The phase critic's provenance is misrecorded, and the quoted AUC is the error L493 fixed the same day.** 
+   `phase_it3_s1/train_metrics.json` carries `data: C:/ares/pack/it3`; that pack was written 03/12 22:11-22:12 from
+   `C:/ares/data/it3`, the corpus `it3_s1` trained on (L485: 20 000 games written by **it2**), and 4.5 h before
+   `2026-12-04_planmix` was frozen (04/12 02:49). `mull_it3_s1` says the same. So both refreshes were trained on it2's
+   play, not "the current player's own games", and the same corpus that read +0.4 as a value member (L485) was worth
+   +3.1 as a phase critic. The quoted `0.9211 vs 0.9130` compares two own-corpus numbers. The accept does not rest on
+   it: on the common pack, all rows, the deployed phase reads **0.8826** and the candidate **0.9126** on fresh20k's
+   160 000 PICK_PHASE rows (+3.0), 0.8688 vs 0.9057 on planmix's 320 000 (+3.7). The candidate also has *half* the
+   training rows (150k against 288k), so this is not a volume effect. What it changes: the claim is "an 18/11 phase
+   critic was beaten by one from it2's games", not "refresh the brick on the current player"; L493's promised same-rows
+   restatement has no artefact - the numbers above are it.
+
+3. **The phase1 cell is sound; what is missing is the anchor.** 5 000 games, both directions above 50: as A **54.08
+   [52.12, 56.03]**, as B **52.20 [50.24, 54.16]** -> 53.14 [51.76, 54.52]. One brick (fingerprints b35f6... ->
+   0ac4b...), same policy, trio and mulligan; the phase net is the *deciding* seat's, and the incumbent's is unchanged,
+   so the per-seat wiring is not an asymmetry - it is the only correct way to ask the question. The closest "fresh
+   data" control already exists: the mulligan refresh, trained on the *same* it3 corpus, moved the result by
+   +0.7 (null). But phase1 has **no NETWORK number**; the last level (53.87) belongs to planmix, and a phase critic is
+   exactly the brick most likely to move the NETWORK number. One cell (2 x 4 000) before the next brick.
+
+4. **The planmix pool is a replication, not a rescued reject - but it is the fifth test of the night.** Sample 1
+   51.11 (51.18/51.04), sample 2 51.24 (52.40/50.08); they agree to 0.13 and all four direction-cells are above 50
+   (sign test p = 1/16). Pooled **51.175 [50.20, 52.15], z = 2.35**. So the post-hoc second sample did not bias the
+   point estimate. The residual is multiplicity: div, it3, link1 and two planmix samples were decided in one night at a
+   nominal 5 %; z = 2.35 does not survive a five-test correction (~0.09). Honest statement: +1.2, range 0 to +2.5; the
+   champion order is unaffected because the next brick is already judged against planmix/phase1.
+
+5. **The planflat attribution survives the dose confound, but L492's headline mixes two experiments.** The trigger
+   `opponentBlueAtLeast:2` holds in **85 % of phase picks** (it3 pack; the opponent reaches two blues in essentially
+   every game), so the conditional world plays the when-mix in ~85 % of picks and the flat world in 100 %. A 15 % dose
+   difference cannot produce a 2.7-point swing, so the trigger claim is *stronger* than the row admits. What does not
+   hold: L492 compares the conditional world's +1.2 (against it2, **old** phase critic) with the flat world's -1.5
+   (against phase1, **new** phase critic), and the plan is about which phase to pick while the phase critic prices
+   phases. The one-variable contrast that exists is flat vs phase1 (same everything except the value member): -1.52
+   +- 0.71, z = 2.14. Honest claim: "at the same phase critic, the conditional member beats the always-on member by
+   ~1.5 points"; the third arm (when on 25 % of games) is still the clean decomposition.
+
+6. **The wife world still has no fatter engine.** The first attempt died because seat B built fewer blue cards than our
+   seats; the new one fixed the pick (seat B calls 3 in **3.5 %** of picks over the first 1 000 games, our seat 26.5 % -
+   the same order as the smoke's 2.1 %) but not the engine: `blue_cards_count` (played blue cards, the engine) at phase picks
+   is **0.241 for the profiled seat, 0.290-0.301 for our seats, 0.263 in normal self-play** (scaled /25; ~6.0 against
+   ~7.4 cards). Refusing phase 3 mechanically reduces its own activations, which may explain the direction. So the cell
+   named "the champion playing the engine plan" is really "the champion not calling 3", and the exploit test is not the
+   exploit. Either raise the engine side (nudge rate 1.0 - the phase profile is independent of that rate, so the
+   "compulsion starves" argument does not apply - and a blue-specific preference), or verify the blue stock per seat
+   before the 12 000-game run and rename the cell. The "ten games before scale" rule needs this metric, not only the
+   pick rate.
+
+7. **The same-rows gate is a legitimate fix that cannot fail, and its baseline is read through the wrong layout.**
+   Scoring both sides on one pack is Review 2's rule applied to phase/mulligan, and it admitted a candidate the cell
+   then rejected (mull1 50.68), so no false positive was smuggled in. But (a) `TOLERANCE_AUC = 0.05` exceeds the whole
+   observable range of the mulligan (0.554-0.578): on fresh20k's 156 128 MULLIGAN rows the deployed reads **0.5555**,
+   the candidate **0.5760** (+0.02), so the check is non-binding; (b) `value_rows.score` never reads the model's
+   `observationHash`, so the deployed mulligan (`bc449b70`) is scored on a `99e231bd` pack and its 0.5555 is a partly
+   scrambled model (L498: r 0.44-0.53 against correct-layout critics, 0.60-0.85 among them). The bar is the champion
+   *through the bug*. (c) phase1 and planflat were gated at 17 checks, before this fix; only mull1 had 19. Fix: refuse
+   or loudly flag a hash mismatch in `same_rows_auc`, and scale the tolerance to the brick's measurable range (or
+   require dAUC >= 0 with a clustered CI).
+
+8. **Three silent no-ops in the new plan code.** (a) `phaseProfile2` is read only for
+   `PlayerDifficulty.AGENT_V2`; `gen_corpus` does not require such a seat, so `--phase-profile2` alone (default
+   matchup `AGENT:AGENT:1`) is a flag that does nothing, and `test_plan_flags` only asserts the flag reaches the
+   command. (b) `phaseProfileRate=0` is silently clamped to a no-op and the only print is at class load; a profile that
+   is set and never fires looks exactly like one that fires. (c) The queued `junkMargin=0` cell (L496) cannot be
+   "keyed to the candidate's policy": `junkMargin` is a global property and `treatedSeat()` gates only
+   horizon/playoutOpponent/leaf, so `run_cell(extra=["...junkMargin=0"])` sets 0 for **both seats in both directions** -
+   the swap compares a treated player with itself. Add a per-seat effective margin and a test that the two seats see
+   different values before that cell runs. Also: `--opponent-code` silently rewrites the matchup to AGENT_V2, which
+   switches on `heuristicPhase` for seat B - a second behaviour bundled into "the opponent's plan"; and
+   `planNudgeRate=0.5` is per decision, so "press every blue action" is half-strength.
+
+9. **The read-side trap that cost me a pass.** `DecisionLogs.seatOf` writes 0/1 for our AGENT seat, 2 for a non-agent,
+   **3 for AGENT_V2**, while the pack docstring says 0/1. My first count over seats 0 and 1 read both at 26.5 % and
+   would have called `phaseProfile2` a no-op. Any per-seat instrument in the wife world must use the marker, and the
+   docstring must be corrected.
+
+**Standing consequences**
+
+- `phase3_feeding.py` prints `won(pick3) - won(not3)` with named columns and a **game-clustered** interval, and carries
+  a unit test on a 5-pick synthetic corpus with a known sign. A row may not quote the table without the sign in words.
+- every ledger row copies the `data` path and date from `train_metrics.json`; "the current player's corpus" is checked
+  against the pack's mtime versus the player's freeze time (here: it3 < planmix by 4.5 h).
+- a brick's quality is quoted **same-rows, all rows**; an own-corpus AUC may appear only beside the same-rows number.
+- a new champion is not the champion until it has an anchor cell in the same design (phase1: none yet).
+- a JVM-property treatment must be shown to reach the seat it claims: `treatedSeat()` gates horizon/playout/leaf only;
+  `junkMargin` needs the same gate and a test that the two seats see different margins.
+- a generation with a per-seat plan flag fails at startup unless the matchup contains that seat's difficulty, and prints
+  a fired/asked count at shutdown; `phaseProfileRate=0` with a non-empty profile is an error.
+- the `seat` field is documented as 0/1/2/3 with its meaning; a per-seat reader that sees only 0/1 fails loudly.
+- an accept that would not survive the night's family is written as "point estimate, not resolved"; the family size is
+  recorded with the accept.
+
+## Review 6 - 06/12 (external critic: the night of five nulls)
+
+Verdict: **the phase1 champion stands; the world family is not five nulls, it is one underpowered experiment with a
+quality confound, and one row names the wrong member.** The count is redundant, not informative: the per-card bits carry
+the signal and the model already uses them more than the count. L511 is a statement about one retrained member, not about
+information. The one positive (planmix +1.2) is not immune: it is the same one-member swap, it installed a better member,
+and it used twice the world dose. The wife cell did not replace the member L503 says it did.
+
+1. **The wife cell removed the planmix member, not the oldest one.** `2026-12-05_wife/RUN.json` has
+   `built_from.value = [wife_s1, phase1.value_2, phase1.value_3]`; `phase1.value_3` is `rot_nocode_s1` (data
+   `nocode/rot0..9`), and the member that disappeared is `phase1.value_1 = planmix_s1` (data `planmix`). L503's
+   "`value_3` (the 27/11 `rot_nocode_s1`) was replaced" is false: the oldest member stayed and the +1.2 world winner was
+   removed. The other four cells replace `value_3`. So the five are not the same treatment, and L503's "the oldest-brick
+   hypothesis takes a hit" tests a swap that did not happen. L503 also calls `rot_nocode_s1` "the 27/11 member"; its
+   `train_metrics.json` is dated 01/12 13:02 and trained on `nocode/rot0..9` - the age label is wrong too. Fix the row
+   before it is cited again.
+
+2. **The member the four non-wife cells replace is the trio's strongest, and every new member is weaker on the gate's
+   own measure.** Same rows, `fresh20k`, mean R2 over types (the gate's `same_rows`, 10k rows/type): `rot_nocode_s1`
+   **0.6468**, `planmix_s1` 0.6286, `it2_s1` 0.6255, `it1_s1` 0.6234; wife 0.6081, engine2 0.6354, nocount 0.6223,
+   income 0.6314, myengine 0.6363; the gate's 27/11 ruler is 0.6167. All five world members are below the member they
+   replace, and the trio mean falls by 0.0035-0.0081. The gate compares each candidate member with the *opponent's*
+   `value_1` (0.6286 - 0.03 = 0.5986), not with the member actually replaced (0.6468 - 0.03 = 0.6168); the wife member
+   (0.6081) would fail its own tolerance against the replaced member but passes against the wrong baseline. The one
+   positive is the mirror image: planmix replaced `it1_s1` (0.6234) with `planmix_s1` (0.6286), a **quality upgrade**,
+   and the five nulls are quality downgrades. The sign of every cell follows the sign of the member-quality change; the
+   night cannot separate "the world" from "which member was swapped". This is Review 3's L451 confound, repeated five
+   times. A quality-matched swap is still missing.
+
+3. **The worlds trained the value member; the plan lives in the phase critic, and the phase critic was not trained.**
+   The 1-2 world's "1+2 = 60.5 %" is the *generation* distribution (L512), not the candidate's play: every candidate
+   deploys the champion's per-seat phase critic (`members.json`), so the player's phase mix in the cell is the
+   champion's, not the world's. The same holds for the caller/non-caller/engine worlds: the world's plan is in the
+   generated opponent, not in the candidate. The one brick that paid (+3.1 self-play, +2.8 vs NETWORK) is a full-weight
+   **phase critic**, the brick that decides the phase; the five worlds changed a value member, which is a 1/3 vote in
+   an ensemble and only pivotal when the other two disagree. The owner's "play 1-2 more / do not call 3" is a phase
+   choice; a value member cannot implement it. The correct test is a phase critic (and/or policy) trained on the
+   world's `PICK_PHASE` rows, or a whole-trio swap, not one member. Until that runs, the five nulls do not test the
+   owner's plan hypothesis.
+
+4. **The count is redundant with the bits; L511's "the count is information" is not a valid test of the owner's
+   claim.** On `it3`'s 159 992 `PICK_PHASE` rows, `popcount(cards:opponent_blue_*) == round(op_blue_cards_count*25)` on
+   **90.0 %** of rows; the other **10.0 %** are exactly **one higher in the count, never lower** (the count sees one
+   BLUE-coloured played card that is not in the 83 project-card bits - a blue corporation is the likely class). Linear
+   nested R2 on `margin/20`: opponent count **0.0616**, 83 bits **0.2247**, both **0.2254** - the count adds 0.0007.
+   Permutation on the deployed trio (40k rows): zeroing the opponent count costs **-0.0032 R2**; shuffling the 83-bit
+   identity while preserving each row's popcount costs **-0.037 to -0.067**; zeroing
+   `ctx:opponent_activated_blue_cards` costs **-0.0003**. The trio uses composition 12-20x more than the count. The
+   famous "-1.36 on the count, -0.06 on activation" is a regression of the trio's *output* on four aggregates with
+   the 83 bits omitted; adding the bits raises that R2 from 0.568 to 0.635, and the bits add 0.067 - it is a
+   descriptive coefficient, not the network's weight. `ctx:opponent_activated_blue_cards` is
+   `(activatedBlueCards.size + activatedBlueCardsTwice.size)/10` (ObservationBuilder), reset by
+   `clearRoundResults`: a **round-reset count of activation events** (45.5 % zeros at phase picks, mean 0.73 -> 3.23
+   from rounds 1-4 to 13+), not activation depth. The 7-9 pp split is composition/timing, not a separate quality axis.
+   L511's member was retrained without the count but with the bits; it is worse on the champion's distribution
+   (0.6223 same-rows) - a fit/ensemble statement. A same-rows R2 comparison settles the *information* question (the
+   bits win); it cannot settle the *play* question, and L515's bits-only member (0.6288) is an R2 result, not a cell.
+
+5. **Five arms, one experiment: the nulls are jointly negative, and the one positive is not immune.** The five cells
+   read 49.18 [47.80, 50.56], 49.45 [48.07, 50.83], 47.08 [45.70, 48.46], 48.69 [47.31, 50.07], 48.31 [46.93, 49.69]
+   - all below 50; the joint mean is 48.5 %, the sign test is 5/5 (p = 1/32), and if treated as independent the
+   combined z is about -4.6. They share the champion, the phase critic, the mulligan, the replaced slot, the training
+   seed and the own 20k corpus, so they are not five zeros; they are one common negative. The reported CIs are game
+   noise only; the between-trio draw is +-4 points (L173/L204), so "worlds do not work" generalises over a ruler that
+   can move 8 points. The planmix +1.2 is z = 2.35 (p = 0.019); over the six world cells the Bonferroni threshold is
+   0.0083 and the family-wise error at nominal 5 % is **26.5 %**, so it is not resolved - and it is confounded by the
+   quality upgrade (finding 2) and by the dose (20k world + 20k own = 50 % world, against 12k + 20k = 37.5 % in the five
+   nulls). The phase1 result is a different test: one full-weight phase brick, **53.14 [51.76, 54.52]**, i.e.
+   +3.1 [+1.76, +4.52], on 5 000 games (z ~ 4.5) and +2.8 [1.3, 4.4] on the NETWORK anchor; the engine source is unchanged
+   (`git diff --name-only 037a8098 5f53f3bc -- src/main` is empty), so the anchor is a real replication. It survives
+   the family; the planmix point estimate does not.
+
+6. **The candidate is not fresh, and "gate green" is a floor, not a quality match.** All five deploy the champion's
+   `models/mulligan` (18/11 packs, layout `bc449b70`; every other brick `99e231bd`), the value members are 01/12, 03/12
+   and 04/12, the policy is 02/12. L514 concedes the mulligan; what it understates is that the world corpora were
+   *generated by that same misaligned player*, so the member is trained on games whose mulligan decisions came from a
+   scrambled critic. The gate's phase and mulligan same-rows checks are self-comparisons for these candidates (the
+   bytes are the champion's own), and its mulligan layout warning is non-fatal for a copied brick; the "19 checks" is
+   not 19 independent quality checks. The cells are valid as "one fresh member inside this partly stale player"; they
+   are not a current player in a world.
+
+7. **The abuser world was never built, and the proposed engine column needs new data.** The only world with a fat
+   opponent engine would teach the owner's concept; none of the five has one. The wife world's blue stock is 0.241
+   against our 0.290-0.301; the caller world's is **0.179** against 0.249; `preferActiveCards2` makes the opponent
+   build *less* (0.202 against 0.258, L509). A caller spends the turns that build the engine, so `preferPhase2` cannot
+   produce the abuser. The queued `engine2` "abuser" is a caller with a thinner engine, not the abuser; the knob that
+   would build a fat engine without competing with the economy does not exist. The proposed
+   `opponent_engine_score = sum(activations last round + 1)` cannot be computed from the packs: the observation has
+   only the round-reset count, not per-card activation history, and the raw corpora are deleted (only `itprobe`,
+   `opp_engine`, `plancond2`, `engine` remain under `C:/ares/data`). "No new data step, because the encoder change
+   re-derives the observations" is false; a new column needs new games.
+
+8. **Two smaller artefacts.** (a) `2026-12-05_phase1/RUN.json` still says the phase critic was "trained on 20 000 games
+   written by 2026-12-04_planmix"; it was trained on `it3`, written by `it2` (L500 corrected the ledger, not the
+   bundle). (b) The engine-twin cell (L508) is 50.19 [48.8, 51.6] - a null, not a demonstration that a plan code is
+   strength-neutral; a +-1.4 style effect is not excluded. (c) `ml/phase_gradient.py --seat our` still filters seats
+   0/1, while `AGENT_V2` is seat 3 (Review 5, item 9); in a normal corpus it silently drops the strong seat's rows. The
+   wife-world read is unaffected (our seat is 0/1), but the instrument is one corpus away from a no-op.
+
+**Standing consequences**
+
+- A value-member swap is a 1/3 vote and a quality statement, not a world test. Test a plan by training the **phase
+  critic** (or the policy) on the world's `PICK_PHASE` rows, or swap the whole trio; report the candidate's own phase
+  mix, not the generation corpus's.
+- The gate compares the new member to the member it **replaces** on the same rows, and the candidate trio to the
+  incumbent trio; "gate green" means "not broken", never "quality-matched".
+- The five world cells are one family: quote the joint estimate and the sign test, state an equivalence bound, and give
+  a +1 effect the games it needs (10-20k, not 5k). "Null" means "not resolved"; five point estimates below 50 are a
+  negative, not five zeros.
+- The count is redundant with the 83 bits; never quote L511 as "the count is information". The next test is a
+  full-trio bits-only cell (mask all eight aggregates) and a play cell, not one member; L515's R2 is the information
+  check, not the verdict.
+- The engine-strength column needs a new encoder and new games; the abuser world needs a blue-specific build
+  preference that does not compete with the economy. `preferActiveCards2` is not that knob.
+- Every per-seat instrument uses the 0/1/2/3 marker; a copied foreign-layout brick is a warning, not a clean baseline.
+  Fix `phase_gradient --seat our`, the wife row, and the phase1 `RUN.json` provenance before the next night cites
+  them.

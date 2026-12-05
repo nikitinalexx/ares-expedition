@@ -39,13 +39,14 @@ world that can is the **abuser**: seat B with a fat engine (`--opponent-active-c
 (`--phase-profile2 3:0.55,...`). Predictions: the member beats that abuser more than the champion does, and its own phase-3 rate
 **falls** as the opponent's engine grows (`ml/phase_gradient.py`) - which no champion has done yet.
 
-**Night 05/12 -> 06/12, the opponent-engine family - three nulls and a diagnosis** (L503, L510, L511): a world where the
-opponent REFUSES phase 3 reads **49.2 %**; a world where it CALLS phase 3 in 48.6 % of picks reads **49.5 %**; and a member
-that cannot see the blue count (an ablation, declared gate exception) reads **47.1 %**. The critic's weights explain the family:
-with the count available it puts -0.07 on the opponent's activation depth and -1.36 on the count; with the count masked the same
-corpus trains -0.402 on activation (4.4x), so **behaviour is learnable but never preferred while the count is there**, and the
-count is genuinely informative (masking it costs 2.5 points). What is left is a class change: an observation column that encodes
-the opponent's engine *strength/composition* in the count's units, which touches every brick and is the owner's call.
+**Night 05/12 -> 06/12, corrected by review 6 and by the owner (L518/L519)**: the five "world nulls" (49.2 / 49.5 / 47.1 /
+48.7 / 48.3) are **confounded with member quality** - every world member was 0.01-0.02 below the member it replaced, and the
+member it replaced was `rot_nocode_s1` (0.6468), the STRONGEST of the trio, not the weakest; the gate compared against the wrong
+baseline. The one positive (`planmix`, +1.2) is a quality upgrade and z = 2.35 sits under a Bonferroni threshold of 0.008 over
+six cells (~26 % family-wise) - **not resolved**. What stands is the phase-critic refresh (+3.1 self-play, +2.8 vs NETWORK),
+which is a different test. The gate now uses the trio mean (>= champion - 0.005), the bits class (mean 0.6393 > champion 0.6336)
+is the first candidate above it, and the fair test for any world is a **quality-matched swap**. Also measured: `BUILD_PAYMENT`
+has a single candidate in 84.7 % of rows, so it is not a lever (L519).
 
 **OPEN (owner's decision): the engine-strength column** - the one lever the night did not close. Why a column and not a world:
 behaviour is learnable (-0.402 weight when the count is masked, L510) but loses to the count while the count exists, and the count

@@ -155,12 +155,15 @@ today's engine)**. A number without a bundle and a `[CONFIG]` is a memory.
   a world +1.2); the ones that do not are **more samples of the same distribution** (a third iteration +0.4, a foreign corpus 0,
   an extra imitation link 0). A world is a complement to the on-policy recipe, never a replacement, and the next world is a
   different condition, not another lap of this one.
-- **The world family closed on 05/12-06/12 after five nulls** (L503, L510, L511, L512, L513): a non-caller opponent 49.2 %, a
-  caller 49.5 %, a count-masked member 47.1 %, a 1-2-heavy world 48.7 %, and a world leaning INTO phase 3 when our own engine is
-  ahead 48.3 % - against the ONE positive, the conditional world that taught "leave phase 3 when HIS engine is ahead" (+1.2).
-  The critic's weights explain it: our own engine is already the largest coefficient (+1.42) while the opponent's activation
-  depth is -0.07 (and -0.40 when the count is masked, L510), so a world pays only when it teaches the half the model does not
-  have. The next lever is a feature in the count's units (engine strength/composition), not another world.
+- **The five "world nulls" of 05/12-06/12 are CONFOUNDED with member quality** (L518, review 6, verified): every world member
+  was 0.01-0.02 below the member it replaced on the common pack - and the member it replaced was `rot_nocode_s1` (0.6468), the
+  STRONGEST of the trio, not the weakest (the wife candidate even replaced `planmix_s1`, 0.6286, with 0.6081). The gate compared
+  each candidate to the opponent's `value_1` instead of the member actually swapped, so the downgrades passed. The one positive
+  (`planmix`, +1.2, L488) is the mirror image: it replaced `it1_s1` (0.6234) with `planmix_s1` (0.6286), a quality upgrade, and
+  its z = 2.35 sits under a Bonferroni threshold of 0.008 over six cells (family-wise error ~26 %) - **not resolved**. What
+  stands: the phase-critic refresh (+3.1 self-play, +2.8 vs NETWORK) is a different test (one full-weight brick, same engine).
+  The fair test for any world is a **quality-matched swap**; the gate now enforces the trio mean (>= champion - 0.005), and the
+  bits class (mean 0.6393) is the first candidate above the champion trio (0.6336).
 - **What an income (phase 4) pick means** (L457): it is chosen **broke and behind** - mean encoded cash 0.039 at an income
   pick against 0.067-0.072 at a build pick - with the **same hand** as a build pick (9.4 vs 9.7 cards). The rate barely
   moves with the score (9.1 % behind, 10.6 % ahead), so it is not a panic response; the OUTCOME of a game with an income
