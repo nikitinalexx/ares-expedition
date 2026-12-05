@@ -69,10 +69,22 @@ def metrics(directory, kind):
 
 
 def same_rows(candidate_values, common_pack, max_rows=0, champion=CHAMPION):
-    """(champion_mean_r2, [candidate_mean_r2...]) on ONE pack: the only fair quality number (critic 01/12, finding 1)."""
-    champion_report = value_rows.score(common_pack, os.path.join(champion, "value_1"), max_rows=max_rows)
+    """(champion_TRIO_mean_r2, [candidate_mean_r2...]) on ONE pack: the only fair quality number (critic 01/12, finding 1).
+
+    Why the trio and not `value_1` (06/12, review 6): the baseline was the opponent's FIRST member, while the candidate replaces
+    whichever slot the recipe chose - so a candidate that swapped out the strongest member for a weaker one (every world
+    candidate of 05/12 did) passed a gate that compared it to a different, weaker brick. A trio mean cannot be gamed by the slot,
+    and the per-member numbers are still printed.
+    """
+    champion_reports = []
+    for index in (1, 2, 3):
+        directory = os.path.join(champion, f"value_{index}")
+        if os.path.isdir(directory):
+            champion_reports.append(value_rows.score(common_pack, directory, max_rows=max_rows)["mean_r2"])
+    if not champion_reports:
+        champion_reports = [value_rows.score(common_pack, os.path.join(champion, "value_1"), max_rows=max_rows)["mean_r2"]]
     candidate = [value_rows.score(common_pack, directory, max_rows=max_rows) for directory in candidate_values]
-    return champion_report["mean_r2"], [report["mean_r2"] for report in candidate]
+    return sum(champion_reports) / len(champion_reports), [report["mean_r2"] for report in candidate]
 
 
 def model_hash(directory):
@@ -191,12 +203,22 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         except Exception as error:  # noqa: BLE001 - a missing pack or model must fail the gate, not crash it
             failures.append(f"value: the same-rows check failed on {common_pack}: {error}")
         else:
+            mean = sum(candidate_r2) / len(candidate_r2) if candidate_r2 else float("nan")
+            # The MEAN is the bar now (a slot swap cannot hide behind a weaker neighbour); the worst member is reported and
+            # still has a loose floor, so one member cannot be arbitrarily bad while the mean looks fine.
+            ok_mean = (mean - champion_r2) >= -0.005
             worst = min(candidate_r2) if candidate_r2 else float("nan")
-            ok = (worst - champion_r2) >= -0.03
-            rows.append(("value(rows)", f"dR2 {worst - champion_r2:+.3f}", ">= -0.030", ok))
-            if not ok:
-                failures.append(f"value: on {common_pack} the worst member reads {worst:.3f} against the champion's "
-                                f"{champion_r2:.3f} - a same-rows gap of {worst - champion_r2:+.3f} is beyond -0.03")
+            ok_worst = (worst - champion_r2) >= -0.03
+            rows.append(("value(rows, trio)", f"dR2 {mean - champion_r2:+.4f}",
+                         ">= -0.005", ok_mean))
+            rows.append(("value(rows, worst)", f"dR2 {worst - champion_r2:+.3f}", ">= -0.030", ok_worst))
+            if not ok_mean:
+                failures.append(f"value: on {common_pack} the trio mean reads {mean:.4f} against the champion trio's "
+                                f"{champion_r2:.4f} - a same-rows gap of {mean - champion_r2:+.4f} is beyond -0.005 "
+                                f"(a slot swap must not lower the ensemble's quality)")
+            if not ok_worst:
+                failures.append(f"value: on {common_pack} the worst member reads {worst:.3f} against the champion trio's "
+                                f"{champion_r2:.3f} - a gap of {worst - champion_r2:+.3f} is beyond -0.03")
 
     found = metrics(phase, "phase") if phase else None
     if found is None:
@@ -204,7 +226,10 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
     else:
         bar = CHAMPION_BRICKS["phase"]["auc"] - TOLERANCE_AUC
         ok = found["auc"] is not None and found["auc"] >= bar
-        ok_mask = found["dropped"] == CHAMPION_BRICKS["phase"]["dropped"]
+        # Same declared-change logic as the value members: a phase critic that drops MORE than the champion's hand mask is a
+        # deliberate input ablation (the bits class, L515), admitted only on request and only above the champion's mask.
+        ok_mask = found["dropped"] == CHAMPION_BRICKS["phase"]["dropped"] or (
+            allow_extra_mask and (found["dropped"] or 0) > CHAMPION_BRICKS["phase"]["dropped"])
         rows.append(("phase", f"AUC {found['auc']}", f">= {bar:.4f}", ok))
         rows.append(("phase", f"masked {found['dropped']}", str(CHAMPION_BRICKS["phase"]["dropped"]), ok_mask))
         if not ok and not common_pack:
