@@ -26,7 +26,7 @@ powershell -ExecutionPolicy Bypass -File tools/play_web.ps1
 Скрипт печатает первой строкой, кого он обслуживает:
 
 ```
-Serving: 2026-12-05_phase1  (D:/ares/bundles/2026-12-05_phase1)
+Serving: 2026-12-06_aligned (D:/ares/bundles/2026-12-06_aligned)
 Policy:  .../models/policy
 Value:   .../models/value_1,.../value_2,.../value_3
 ```
