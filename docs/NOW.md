@@ -47,6 +47,16 @@ corpus trains -0.402 on activation (4.4x), so **behaviour is learnable but never
 count is genuinely informative (masking it costs 2.5 points). What is left is a class change: an observation column that encodes
 the opponent's engine *strength/composition* in the count's units, which touches every brick and is the owner's call.
 
+**OPEN (owner's decision): the engine-strength column** - the one lever the night did not close. Why a column and not a world:
+behaviour is learnable (-0.402 weight when the count is masked, L510) but loses to the count while the count exists, and the count
+is genuinely informative (masking it costs 2.5 points, L511). Design sketch, to be judged before any code: encode the opponent's
+engine in the count's units, e.g. `ctx:opponent_engine_score = sum over their blue cards of (activations last round + 1)` or a
+composition summary (how many of their blues are per-round actions vs one-shot), and add the same for ourselves so the difference
+is representable. The proxy test that must pass before training: in a regression of the VALUE on the new column with the count
+included, the new column must carry weight (otherwise it is a second proxy of the count), and the same ablation that gave -0.40
+must then give the same number WITH the count present. Cost: every brick retrains (value trio, phase, mulligan) on the existing
+packs - there is no new data step, because the encoder change re-derives the observations - and a new common pack for the gate.
+
 **The complement the owner named - the INCOME specialist** (queued after the abuser, L504/L505). His reading: the wife can
 afford to skip phase 3 because she plays 1-2 much better, so the player's real deficit is the economy, not the phase rule. A
 world for it: `gen_corpus --phase-profile 1:0.35,2:0.35,4:0.10,3:0.10,5:0.10` (1-2 heavy, every phase kept >= 10 %), a member on
