@@ -182,6 +182,23 @@ iteration) reads **50.4 % [49.0, 51.8]** and is rejected too - so the lever is *
 (`phaseProfileWhen` + `phaseProfileCondition=opponentBlueAtLeast:2`, verified to fire: phase 3 falls 21.4 % -> 12.3 %), whose
 lap is generating. Deferred: the fair four-member saturation test, `determinizeSamples=2`.
 
+## 06/12 (evening): the sequence axis is closed, the phase brick is the only lever
+
+**Two instruments, one answer.** The owner's question - can the order of the phase-3 activations (and the extra activation) be
+planned - was measured twice on the current value function: a round playout per blue-action candidate read **51.15 %** in its
+first cell and **50.36 % [49.38, 51.33] pooled over 10 000** after the replicate (L527/L529); a line tree over the same menu
+(depth 2, breadth 3, budget 24) read **49.37 % [47.99, 50.75]** (L531). Both are neutral, so either the 1-ply ranker already picks
+what a 2-deep search would (the doubling is used in 84.3 % of games, L516) or the critic's error dominates the sequence - and no
+depth helps the second case.
+
+**The balance of two days.** One lever has paid: the **phase critic** (+3.1 at L491, +2.0 at L528). Everything search-side is
+neutral: five arms (L471-L474, L481), `projectBuilds` (L526), the blue playout (L529), the blue tree (L531). Everything
+corpus-side is neutral or confounded: five worlds (L503/L510-L513), the plan world's replication attempt (L523, where the member
+was a -0.017 downgrade), the bits class (L524, equal quality and -4 points in play).
+
+**Queue**: the champion's NETWORK anchor (two 4 000-game samples) -> a replicate of the phase2 accept (pool 10 000, the L529 rule)
+-> `phase3`, the on-policy phase lap: 12 000 games written by this champion, a phase critic on them, one cell.
+
 ## The line
 
 **A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the
