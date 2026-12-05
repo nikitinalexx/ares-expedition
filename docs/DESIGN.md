@@ -56,8 +56,10 @@ lap k:  corpus = play(player_{k-1}, phaseProfile=P, rate=r_k)     # the world, w
   A world is a claim about the games it produces, so it is checked like any other treatment.
 - `phaseProfile=5:0.4,1:0.25,2:0.2,4:0.15` is a **distribution** (`-Dares.agent.phaseProfile`); `preferPhase=5,1,2` is a
   priority list that cycles and starves the economy (critic 01/12, section 3.1).
-- A world can be **conditional on the OPPONENT**: `-Dares.agent.phaseProfileWhen=...` plus
-  `-Dares.agent.phaseProfileCondition=opponentBlueAtLeast:N` switches to a second distribution when the condition holds
+- A world can be **conditional**: `-Dares.agent.phaseProfileWhen=...` plus `-Dares.agent.phaseProfileCondition=` switches to a
+  second distribution when the condition holds. Two conditions exist: `opponentBlueAtLeast:N` (the owner's "leave phase 3 when
+  his engine is stronger") and `myBlueAtLeast:N` (the relative half, "call 3 when MY engine is fatter", 06/12); an unknown
+  condition fails at start-up instead of never firing
   (owner's "leave phase 3 when his engine is stronger"). Generator-only: nothing about the profile is in the observation,
   so the player must have LEARNED the switch. Check that it fires with two short probes (base vs base+when) and compare the
   phase mix; a corpus-wide average is confounded by states where the phase is not even worth taking (04/12: 21.4 % -> 12.3 %
