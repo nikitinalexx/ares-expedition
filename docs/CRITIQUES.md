@@ -342,3 +342,126 @@ and it used twice the world dose. The wife cell did not replace the member L503 
 - Every per-seat instrument uses the 0/1/2/3 marker; a copied foreign-layout brick is a warning, not a clean baseline.
   Fix `phase_gradient --seat our`, the wife row, and the phase1 `RUN.json` provenance before the next night cites
   them.
+
+## Review 7 - 06/12 (external critic: the phase brick pays twice)
+
+Verdict: **the phase brick probably pays, but not for the reason the row gives; the row's central evidence is a
+cross-corpus comparison that reverses on the same rows, the plan-world "replication" swapped the wrong member, and the
+gate was loosened on a calibration that is off by 3-5x.** I re-derived on `fresh20k` PICK_PHASE (20 000 rows, 2 500 games,
+game-clustered paired bootstrap, 2 000 draws) and on `planflat`/`plancond2mix` (packs none of the audited members trained
+on). Nothing here required a JVM.
+
+1. **"The new phase critic reads WORSE on its own corpus" is false on the same rows.** L528/NOTES/KNOWLEDGE compare
+   R2 0.5572/AUC 0.9132 (`phase_plan2_s1`, val rows of `plancond2mix`) with 0.5811/0.9211 (`phase_it3_s1`, val rows of
+   `it3`) - two different corpora, two different validation splits, exactly what Review 5's standing consequence banned.
+   Scored on the same 20 000 PICK_PHASE rows of `fresh20k`: **0.6271 / AUC 0.9142 (replaced) vs 0.6413 / 0.9184
+   (candidate)**, dR2 **+0.0142 [+0.0097, +0.0186]**, dAUC **+0.0041 [+0.0017, +0.0067]**, 2 000/2 000 bootstrap draws
+   positive (10 000 rows: +0.0129 / +0.0031, same sign). The gate printed this same-rows AUC. Consequence: strike the
+   "uncomfortable part" - the phase2 accept is a plain quality upgrade plus a play gain, and it is **evidence that the
+   phase brick's quality does predict its play**, not the "strongest form of L524". The false claim is already on the
+   front page (`KNOWLEDGE.md` line 10) and in the bundle NOTES; it must be corrected before it is cited again.
+
+2. **The accept is one cell, and the day's own later rule forbids adopting on one cell.** L528 (18:06) moved the pointer
+   on as A **50.64 [48.68, 52.60]** (covers 50), as B **53.38 [51.37, 55.38]**, pooled **52.01 [50.63, 53.39]**,
+   z = 2.84, p = 0.0045. At 19:22, L529 wrote: "a single cell above 50 is never a candidate for adoption ... only the pool
+   (or an independent replicate) decides". Over the day's seven cells (plancond2, bits + its hand reverse, aligned,
+   projectbuilds, blueplayout A and B, phase2) the Bonferroni threshold is z = 2.69: the corrected interval is
+   **[50.11, 53.91]** - it survives by 0.11 points, and dies at a twelve-cell family ([49.98, 54.04]). The prior that the
+   phase brick pays is real, but a prior is not this cell. Consequence: either the pointer move is recorded as
+   **provisional** and a pre-declared 2 x 2 500 replicate runs, or L529 is applied retroactively. The "pays twice" pattern
+   is 2/2 with the second test selected after the first paid; it is not a law yet.
+
+3. **The world's contribution to the second payment is unidentified.** `plancond2mix` is 20 000 `it3` games - the replaced
+   critic's own training corpus - plus 14 000 world games (59 %/41 %; `train_metrics.json`: 33 543 games, data
+   `plancond2mix`). The marginal arm is therefore 14k world games, and the cheap control (a phase critic on the same 14k
+   world alone, or on 34k of the champion's own play) was not run. What the cell licenses is "**another refresh of the
+   phase critic pays**", which is a data-volume / on-policy statement, not "the plan world teaches the phase critic".
+   `plancond2mix` is also the corpus that had already failed as a value member (L523) - a second shot at the same
+   corpus, which is legitimate only if the "phase brick owns the plan" logic is stated before the shot (it was, in
+   Review 6), but it must be counted in the family.
+
+4. **L523 swapped the wrong member and is not a replication of L488.** `2026-12-06_plancond2/RUN.json` has value
+   `[phase1.value_1, phase1.value_2, plancond2_s1]`, and `phase1.value_3` is `rot_nocode_s1`: the row says "value_1
+   (`planmix_s1`) replaced" - false, again (the L503 defect, repeated). On `fresh20k` (10k rows) the new member reads
+   **0.6295 against rot's 0.6468: dR2 -0.0173, clustered 95 % [-0.0197, -0.0153], 200/200 negative.** The trio-mean gap
+   is exactly one third of that (-0.0058). So the cell is a **resolvable quality downgrade** (both directions below 50:
+   49.6 and 48.0), and it is not the L488 swap, which replaced `it1_s1` (0.6234) with `planmix_s1` (0.6286), an upgrade.
+   Consequence: "the plan world does not replicate" and "the one positive does not reproduce" are not supported; the +1.2
+   stays *unresolved* (as L523's own last line says) and the row must name the slot and the quality gap.
+
+5. **The trio bar was loosened on the wrong noise, and it dilutes a one-member swap 3x.** The stated calibration
+   ("0.004-0.006 at 10 000 rows: 0.6221 at 5k vs 0.6286 at 10k") is the *level* noise of one member on a nested subsample,
+   not the noise of the paired difference the gate measures. Paired, game-clustered dR2 between two different members at
+   5k rows is ~0.0012 (`it1` vs `it2` +0.0034 [+0.0011, +0.0059]; `planmix` vs `it2` -0.0023 [-0.0046, +0.0001]) - so the
+   -0.0173 above was resolvable, and the 0.005 bar was right. Worse, the gate compares **trio means**, so a one-member
+   swap reports one third of the member gap: a 0.01 trio bar admits a **0.03 member downgrade** - exactly the wife-type
+   downgrade (-0.02) that L518 said the old gate wrongly allowed. Fix: compare the swapped member to the member it
+   *replaces*, paired and clustered; keep the trio mean as a secondary check; derive the bar from the paired SE; and
+   record a bar change as a **protocol deviation** applied to the cell it was blocking and to the accept it now allows.
+
+6. **The layout refusal->warning does not distinguish the inherited defect from the candidate's own.** `same_bytes` is
+   already computed in `same_rows_auc` and is not used for the decision. The correct rule is one line: a brick that is the
+   champion's own bytes (inherited) is a warning; a candidate's **own** brick on a foreign layout is a refusal. As written,
+   a future candidate can ship its own stale-layout brick and pass with a print. The phase2 gate itself is fragile on the
+   same check: with the 27/11 ruler it passes the mulligan by **0.0007** at 10k rows (0.5571 vs 0.5664) and **fails** at
+   2k (0.5420 vs 0.5749) - on a brick whose bytes are identical to the champion's (full pack: 0.576 vs 0.5555, so the
+   gate's 10k head of the pack even has the sign reversed).
+
+7. **The brick audit and the gate's common pack are contaminated by the member that trained on them.** `bits_fresh_s1`
+   has `data: C:/ares/pack/fresh20k` and is ranked on `fresh20k`: 0.6625 (5k) / 0.6671 (10k), "the strongest member".
+   On packs it did not train on the order reverses: `plancond2mix` - planmix **0.6259**, it2 0.6029, bits_fresh 0.6013,
+   it1 0.5980, rot **0.5937**; `planflat` - planmix 0.6136, it2 0.5851, rot 0.5761, bits_fresh 0.5810.
+   "The champion deploys its 5th and 7th strongest critics" (L520) is a property of the pack, not of the members, and the
+   audit's own `data` column showed it. Consequence: `brick_audit`/`same_rows` must read each member's `train_metrics.data`
+   and refuse or flag the common pack (METHOD 4); the queued `bestof` must not be built from this ranking; and "rot is the
+   strongest member" (L518) is a single-pack statement too - on `plancond2mix` it is the weakest of the five.
+
+8. **L524's premise is a tie, and its rule is contradicted by the day's accept.** The bits trio reads 0.6393 vs 0.6336 on
+   `fresh20k` - with the in-sample `bits_fresh` inside it. On neutral packs it is a tie: **0.5920 vs 0.5916** (`planflat`,
+   nobody trained on it) and **0.6095 vs 0.6075** (`plancond2mix`, where `view_bits` is even partly at home). So the bits
+   trio was not "better on the same rows"; it was equal, and the -4 points (45.84/46.16 -> 46.0 [44.6, 47.4]) is "equal
+   corpus quality, worse play", which is still a real finding about the states the search evaluates but is **not** "quality
+   inverted". The phase2 accept is the counterexample: a same-rows quality upgrade that paid. The defensible rule is
+   per-brick: same-rows R2 is a **floor**, equal-quality bricks can differ by 4 points in play when the input view changes
+   what the leaf can see, and the phase brick's quality has predicted its play twice. `NOW.md` rule 3 also still says "the
+   bits class is the deployed form of that" - the deployed trio is `{planmix, it2, rot}`, full model.
+
+9. **The `aligned` link makes the second payment conditional, and the merged headline is not the served seat.** `aligned`
+   is 50.21 [48.82, 51.60]: the link's *level* is +-1.4, so phase2-vs-phase1 is **+2.2 +- 1.0** (not +2.0 +- 0.7), and if
+   `aligned` were at the top of its interval the second payment would be +0.4. The adoption is defensible as correctness
+   (the hash mismatch is real; the fix is one brick), but the ledger must mark the link "level not measured, defect
+   fixed" and not sum it as a gain. And `PLAY.md` says Test = **AGENT_V2** = the strong seat, which serves `phase2` on
+   that seat: the served player's measured number is **53.38 [51.37, 55.38]**, not 52.01; the other seat reads 50.64.
+   Quote the seat in the ledger, the bundle and `PLAY.md`.
+
+10. **`brick_gate.gate()` sends the champion into `allow_extra_mask`, and the "19 checks" is not reproducible.** The
+    documented command `py -3 ml/brick_gate.py <bundle> --champion <models>` calls `gate()` -> `gate_pieces(..., common_pack,
+    max_rows, champion, ...)`; the 7th positional parameter is `allow_extra_mask`. Demonstrated: `check()` receives
+    `allow_extra_mask='MY_CHAMPION_MODELS'` and `champion=<the pinned 27/11 ruler>`, while main prints the champion you
+    asked for. Consequences: `--champion` is a silent no-op, extra masks are always allowed, and any freeze that used the
+    documented command (the only caller of `gate()`) judged the phase2 bundle against the 27/11 phase and the **misaligned
+    27/11 mulligan** - which is why that check passes by 0.0007. `test_brick_gate.py` mocks
+    `gate_pieces`, which is why it cannot see this. This is the fifth silent no-op of the week and it sits in the
+    instrument that decides every accept.
+
+**Standing consequences**
+
+- A brick's quality is quoted **same-rows, on a pack the brick did not train on**, with the pack named; a member whose
+  `train_metrics.data` is the common pack is a leak, not a quality. Own-corpus val numbers of two bricks are never
+  compared (this is L528's defect and it reached `KNOWLEDGE.md`).
+- The value gate compares the **swapped member to the member it replaces**, paired and game-clustered; the trio mean is a
+  secondary check. A change of tolerance is a protocol deviation: state the paired noise it is derived from and apply it to
+  the cell it was blocking.
+- No accept on one cell: pre-declare the replicate (2 x 2 500) or write "provisional, pointer NOT moved". L529 applies to
+  L528 retroactively unless the replicate is already running.
+- A cell that changes four bricks (the bits class) is not a verdict on a class; it bounds. One cell per axis means
+  "bounded below ~1.4" (`projectbuilds` 49.3 [47.9, 50.7]) or "~1.3" (blueplayout pool 50.36 [49.38, 51.33]), not "the
+  axis is closed".
+- `brick_gate.gate()` must be fixed and pinned by a test that `comparable.check` receives the champion it was given;
+  `same_bytes` must separate an inherited layout defect (warn) from the candidate's own (refuse).
+- The plan-world row L523 must be rewritten (slot, replaced member, quality gap), and "does not replicate" withdrawn; the
+  +1.2 remains unresolved.
+- Correct `KNOWLEDGE.md`, `NOW.md` rule 1/3, the phase2 `NOTES.md` and `PLAY.md` (served seat, the false own-corpus
+  comparison, "the bits class is deployed") before the next night cites them.
+- The NETWORK anchor is still missing for `phase2`; at 2 x 4 000 games it resolves only +-1.1, so it can catch a large
+  loss but cannot confirm +2.0. It should be run before the next pointer move, not after.

@@ -38,10 +38,11 @@ TOLERANCE_AUC = 0.05
 # "not worse". The 0.05 tolerance was larger than the whole observable range of the mulligan (0.554-0.578 on 156 128 rows),
 # i.e. the check could not fail (05/12, review 5).
 TOLERANCE_AUC_SAME_ROWS = 0.01
-# The same-rows R2 of one model on 10 000 rows carries about 0.004-0.006 of sampling noise (the same model reads 0.6221 at
-# 5 000 rows and 0.6286 at 10 000 on `fresh20k`), so a bar tighter than that refuses members that are not worse. 0.01 still
-# rejects a real downgrade (the wife member was -0.02). Measured 06/12, L523.
-TRIO_MEAN_TOLERANCE = 0.01
+# Calibration (review 7, 06/12): the 0.004-0.006 I first used was the LEVEL noise of one model on nested subsamples. The
+# quantity a gate needs is the PAIRED, clustered difference between two members, whose noise is ~0.0012 at 5 000 rows. A trio
+# MEAN dilutes a one-slot swap by three, so the mean keeps a loose bar (0.005) and every SLOT gets its own tight one (0.01).
+TRIO_MEAN_TOLERANCE = 0.005
+SLOT_TOLERANCE = 0.01
 VOLUME_SHARE = 0.9          # at least 90 % of the champion's corpus volume per brick
 MIN_LAPS = 3                # the champion is a five-link chain; one link is not a runner
 MAX_GUARD_L1 = 0.30         # the player's phase mix must be CLOSE to its world, not merely closer than the champion's
@@ -81,14 +82,14 @@ def same_rows(candidate_values, common_pack, max_rows=0, champion=CHAMPION):
     and the per-member numbers are still printed.
     """
     champion_reports = []
-    for index in (1, 2, 3):
+    for index in (1, 2, 3, 4):
         directory = os.path.join(champion, f"value_{index}")
         if os.path.isdir(directory):
             champion_reports.append(value_rows.score(common_pack, directory, max_rows=max_rows)["mean_r2"])
     if not champion_reports:
         champion_reports = [value_rows.score(common_pack, os.path.join(champion, "value_1"), max_rows=max_rows)["mean_r2"]]
-    candidate = [value_rows.score(common_pack, directory, max_rows=max_rows) for directory in candidate_values]
-    return sum(champion_reports) / len(champion_reports), [report["mean_r2"] for report in candidate]
+    candidate = [value_rows.score(common_pack, directory, max_rows=max_rows)["mean_r2"] for directory in candidate_values]
+    return sum(champion_reports) / len(champion_reports), champion_reports, candidate
 
 
 def model_hash(directory):
@@ -205,10 +206,23 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
     if common_pack:
         value_dirs = [part.strip() for part in values.split(",") if part.strip()]
         try:
-            champion_r2, candidate_r2 = same_rows(value_dirs, common_pack, max_rows, champion)
+            champion_r2, champion_slots, candidate_r2 = same_rows(value_dirs, common_pack, max_rows, champion)
         except Exception as error:  # noqa: BLE001 - a missing pack or model must fail the gate, not crash it
             failures.append(f"value: the same-rows check failed on {common_pack}: {error}")
         else:
+            # A SLOT is the unit a candidate actually changes: the mean dilutes a one-member swap by three, so a 0.01 bar on the
+            # mean admits a 0.03 member downgrade (review 7). The paired per-slot gap is the resolvable quantity (clustered
+            # dR2 ~0.0012 at 5 000 rows between two members), so each slot gets its own bar, and the mean stays as a summary.
+            slot_failures = []
+            for index, (candidate_slot, champion_slot) in enumerate(zip(candidate_r2, champion_slots), start=1):
+                ok_slot = (candidate_slot - champion_slot) >= -SLOT_TOLERANCE
+                rows.append((f"value[slot {index}]", f"dR2 {candidate_slot - champion_slot:+.4f}",
+                             f">= -{SLOT_TOLERANCE:.3f}", ok_slot))
+                if not ok_slot:
+                    slot_failures.append(f"value[slot {index}]: {candidate_slot:.4f} against the champion's "
+                                         f"{champion_slot:.4f} in the SAME slot - {candidate_slot - champion_slot:+.4f} "
+                                         f"is a downgrade beyond -{SLOT_TOLERANCE:.3f}")
+            failures.extend(slot_failures)
             mean = sum(candidate_r2) / len(candidate_r2) if candidate_r2 else float("nan")
             # The MEAN is the bar now (a slot swap cannot hide behind a weaker neighbour); the worst member is reported and
             # still has a loose floor, so one member cannot be arbitrarily bad while the mean looks fine.

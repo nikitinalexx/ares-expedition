@@ -195,8 +195,10 @@ long list of nulls, most of them confounded. The line from here is four rules, e
    floor and never a reason to expect a gain. The gate stays; the audit chooses bricks; neither predicts play.
 2. **Quality-matched swaps** - a world is tested by replacing a member of EQUAL same-rows quality, otherwise the cell measures
    the quality change (L518: five nulls, every member 0.01-0.02 below the slot it replaced).
-3. **Clean inputs** - the per-card presence bits carry what the aggregates carry and more (bits-only 0.6288 vs counts-only
-   0.6234; the count's unique R2 is 0.0007, L515); the bits class is the deployed form of that.
+3. **Clean inputs - open, and the first form failed** - the per-card presence bits carry what the aggregates carry on the
+   corpus (bits-only 0.6288 vs counts-only 0.6234; the count's unique R2 is 0.0007, L515), but the bits CLASS lost 4 points in
+   play at equal quality on neutral packs (L524 corrected by L530), so the aggregates stay and the bits experiment is closed as a
+   player, not as a measurement.
 4. **Sequence planning is the untested axis** - every menu is ranked one action ahead by V; the only lookaheads are the phase
    round playout and the two-build pair, and the bracket doubling is used greedily today (84.3 % of games use it, L516).
 

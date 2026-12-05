@@ -128,8 +128,11 @@ def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=compa
     or accepted; a past champion used as an OPPONENT is gated with it off (it was built before the rule existed).
     """
     found = parts(bundle)
+    # KEYWORD arguments: the 7th positional of `gate_pieces` is `allow_extra_mask`, so passing `champion` positionally made every
+    # CLI gate (a) judge against the pinned 27/11 ruler instead of the bundle named by --champion, and (b) allow extra masks
+    # always (a non-empty string is truthy) - a silent no-op of exactly the kind this project pays for (review 7, 06/12).
     return gate_pieces(found["policy"], found["value"], found["phase"], found["mulligan"], common_pack, max_rows,
-                       champion, expect_trio=True, members=members,
+                       champion=champion, expect_trio=True, members=members,
                        require_distinct_corpora=require_distinct_corpora)
 
 
