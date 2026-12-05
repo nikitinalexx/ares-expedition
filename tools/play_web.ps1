@@ -5,10 +5,9 @@
 # and the next launch serves it. (A default path written by hand was already three champions behind once; a pointer that is
 # read is the executable check, not a comment.)
 #
-# Today: `2026-12-04_planmix` - the conditional-plan world (phase 3 halves when the opponent holds two blue cards) ADDED to
-# the champion's own corpus: 40 000 games, trio {planmix_s1, it2_s1, rot_nocode}, +1.2 points over `2026-12-02_it2` over
-# 10 000 games, 51.2 % [50.2, 52.2] (L488). The value member is the only thing that changed; policy/phase/mulligan are the
-# champion's.
+# Today: `2026-12-06_phase2` (L528) - the aligned champion with ONLY the phase critic refreshed on `plancond2mix`, +2.0 points
+# over `2026-12-06_aligned` (52.01 % [50.63, 53.39], one cell; the replicate and the NETWORK anchor are in the ledger). Its
+# predecessor `2026-12-06_aligned` is `2026-12-05_phase1` with the mulligan repointed to the current encoder (correctness, L525).
 #
 #   powershell -ExecutionPolicy Bypass -File tools/play_web.ps1
 #   powershell -ExecutionPolicy Bypass -File tools/play_web.ps1 -Value <a,b,c> -Policy <path>   # an override still wins
