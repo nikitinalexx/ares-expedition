@@ -188,9 +188,11 @@ lap is generating. Deferred: the fair four-member saturation test, `determinizeS
 wife anyway"). After two nights the record is simple: one solid lever (the phase critic, +3.1 self-play / +2.8 NETWORK) and a
 long list of nulls, most of them confounded. The line from here is four rules, each with an instrument:
 
-1. **Quality first, per brick** - `ml/brick_audit.py`; the champion did not deploy its strongest members (bits_fresh 0.6625,
-   rot 0.6468 against planmix 0.6221, L520). Every candidate keeps the trio mean within 0.01 of the champion's (the same-rows
-   noise) and the audit decides who plays.
+1. **Quality is a FLOOR, not a predictor** - `ml/brick_audit.py` shows the champion did not deploy its strongest members
+   (bits_fresh 0.6625, rot 0.6468 against planmix 0.6221, L520), and the gate keeps the trio mean within 0.01 of the champion's
+   so a downgrade cannot sneak in. But the bits class then read **46.0 % [44.6, 47.4]** in play while its trio was *above* the
+   champion's on the same rows (L524): same-rows R2 measures the corpus, not the states the search evaluates, so quality is a
+   floor and never a reason to expect a gain. The gate stays; the audit chooses bricks; neither predicts play.
 2. **Quality-matched swaps** - a world is tested by replacing a member of EQUAL same-rows quality, otherwise the cell measures
    the quality change (L518: five nulls, every member 0.01-0.02 below the slot it replaced).
 3. **Clean inputs** - the per-card presence bits carry what the aggregates carry and more (bits-only 0.6288 vs counts-only
