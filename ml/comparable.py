@@ -38,6 +38,10 @@ TOLERANCE_AUC = 0.05
 # "not worse". The 0.05 tolerance was larger than the whole observable range of the mulligan (0.554-0.578 on 156 128 rows),
 # i.e. the check could not fail (05/12, review 5).
 TOLERANCE_AUC_SAME_ROWS = 0.01
+# The same-rows R2 of one model on 10 000 rows carries about 0.004-0.006 of sampling noise (the same model reads 0.6221 at
+# 5 000 rows and 0.6286 at 10 000 on `fresh20k`), so a bar tighter than that refuses members that are not worse. 0.01 still
+# rejects a real downgrade (the wife member was -0.02). Measured 06/12, L523.
+TRIO_MEAN_TOLERANCE = 0.01
 VOLUME_SHARE = 0.9          # at least 90 % of the champion's corpus volume per brick
 MIN_LAPS = 3                # the champion is a five-link chain; one link is not a runner
 MAX_GUARD_L1 = 0.30         # the player's phase mix must be CLOSE to its world, not merely closer than the champion's
@@ -206,16 +210,16 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
             mean = sum(candidate_r2) / len(candidate_r2) if candidate_r2 else float("nan")
             # The MEAN is the bar now (a slot swap cannot hide behind a weaker neighbour); the worst member is reported and
             # still has a loose floor, so one member cannot be arbitrarily bad while the mean looks fine.
-            ok_mean = (mean - champion_r2) >= -0.005
+            ok_mean = (mean - champion_r2) >= -TRIO_MEAN_TOLERANCE
             worst = min(candidate_r2) if candidate_r2 else float("nan")
             ok_worst = (worst - champion_r2) >= -0.03
             rows.append(("value(rows, trio)", f"dR2 {mean - champion_r2:+.4f}",
-                         ">= -0.005", ok_mean))
+                         f">= -{TRIO_MEAN_TOLERANCE:.3f}", ok_mean))
             rows.append(("value(rows, worst)", f"dR2 {worst - champion_r2:+.3f}", ">= -0.030", ok_worst))
             if not ok_mean:
                 failures.append(f"value: on {common_pack} the trio mean reads {mean:.4f} against the champion trio's "
-                                f"{champion_r2:.4f} - a same-rows gap of {mean - champion_r2:+.4f} is beyond -0.005 "
-                                f"(a slot swap must not lower the ensemble's quality)")
+                                f"{champion_r2:.4f} - a same-rows gap of {mean - champion_r2:+.4f} is beyond "
+                                f"-{TRIO_MEAN_TOLERANCE:.3f} (a slot swap must not lower the ensemble's quality)")
             if not ok_worst:
                 failures.append(f"value: on {common_pack} the worst member reads {worst:.3f} against the champion trio's "
                                 f"{champion_r2:.3f} - a gap of {worst - champion_r2:+.3f} is beyond -0.03")
