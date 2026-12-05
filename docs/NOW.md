@@ -196,8 +196,10 @@ neutral: five arms (L471-L474, L481), `projectBuilds` (L526), the blue playout (
 corpus-side is neutral or confounded: five worlds (L503/L510-L513), the plan world's replication attempt (L523, where the member
 was a -0.017 downgrade), the bits class (L524, equal quality and -4 points in play).
 
-**Queue**: the champion's NETWORK anchor (two 4 000-game samples) -> a replicate of the phase2 accept (pool 10 000, the L529 rule)
--> `phase3`, the on-policy phase lap: 12 000 games written by this champion, a phase critic on them, one cell.
+**Queue**: the champion's NETWORK anchor (two 4 000-game samples, **63.00 % [61.94, 64.06]**, L532) -> a replicate of the
+phase2 accept (pool 10 000, the L529 rule) -> `phase3`, the on-policy phase lap: 12 000 games written by this champion, a phase
+critic on them, one cell -> `value3`, the same recipe on the VALUE trio, reusing the `onpolicy3` pack that `phase3` writes (no
+second generation), replacing whichever slot is weakest on a neutral pack.
 
 ## The line
 
