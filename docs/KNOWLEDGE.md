@@ -7,7 +7,7 @@ Last consolidated: **01/12/2026, 15:30**.
 
 ## 0. Bootstrap - the facts that must survive a context reset
 
-1. **The champion is `2026-12-05_phase1`** (frozen 05/12): `2026-12-04_planmix` with **only the phase critic replaced** - trained
+1. **The champion is `2026-12-06_aligned`** (frozen 06/12) - `2026-12-05_phase1` with the mulligan brick repointed from the 18/11 packs (layout `bc449b70`) to one on the current encoder (`99e231bd`): a **correctness release**, measured **neutral** (50.21 % [48.82, 51.60], L525), so every future cell runs on a player whose inputs all match the encoder. Its predecessor, `2026-12-05_phase1`, was `2026-12-04_planmix` with **only the phase critic replaced**
    on `it3`, the 20 000-game corpus written by **`it2`** two days earlier (not by the current player: the record said otherwise
    until review 5 corrected it). Its own-corpus AUC is 0.9211 against the deployed 0.9130, and on the common pack it reads
    **0.9126 vs 0.8826** (fresh20k) and 0.9057 vs 0.8688 (planmix) with half the training rows - so the finding is "an 18/11
