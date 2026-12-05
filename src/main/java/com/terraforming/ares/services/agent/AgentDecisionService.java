@@ -595,16 +595,30 @@ public class AgentDecisionService {
         return conditionHolds(game, player) ? PHASE_PROFILE_WHEN : PHASE_PROFILE;
     }
 
-    /** {@code opponentBlueAtLeast:N}: is the opponent's blue-card count at least N? */
+    /**
+     * {@code opponentBlueAtLeast:N} - the opponent's blue count; {@code myBlueAtLeast:N} - OUR blue count.
+     * <p>
+     * Why the second one (05/12-06/12, L513): the owner's model is RELATIVE - "phase 3 is good when my engine is fatter than his
+     * and he will call it anyway". A condition on the opponent's engine alone can only say "he is dangerous"; the complement,
+     * "I have the engine", is the half that says when calling 3 is worth its cost. Both are evaluated by the same helper, and an
+     * unknown condition still FAILS instead of silently never firing.
+     */
     private boolean conditionHolds(MarsGame game, Player player) {
         String[] parts = PHASE_PROFILE_CONDITION.split(":");
-        if (parts.length != 2 || !"opponentBlueAtLeast".equalsIgnoreCase(parts[0].trim())) {
+        if (parts.length != 2) {
+            throw new IllegalStateException("phaseProfileCondition: '" + PHASE_PROFILE_CONDITION + "' is not 'condition:N'");
+        }
+        String name = parts[0].trim();
+        int threshold = Integer.parseInt(parts[1].trim());
+        if ("myBlueAtLeast".equalsIgnoreCase(name)) {
+            return blueCards(player) >= threshold;
+        }
+        if (!"opponentBlueAtLeast".equalsIgnoreCase(name)) {
             // A condition that cannot be evaluated must FAIL, not silently fall back: a profile that never fires is the
             // class of silent no-op this project pays for (L410/L412/L416).
             throw new IllegalStateException("phaseProfileCondition: unknown condition '" + PHASE_PROFILE_CONDITION
-                    + "' (supported: opponentBlueAtLeast:N)");
+                    + "' (supported: opponentBlueAtLeast:N, myBlueAtLeast:N)");
         }
-        int threshold = Integer.parseInt(parts[1].trim());
         Player opponent = null;
         for (Player seat : game.getPlayerUuidToPlayer().values()) {
             if (!seat.getUuid().equals(player.getUuid())) {
@@ -612,17 +626,19 @@ public class AgentDecisionService {
                 break;
             }
         }
-        if (opponent == null) {
-            return false;
-        }
+        return opponent != null && blueCards(opponent) >= threshold;
+    }
+
+    /** How many blue (action) cards a player has on the table. */
+    private int blueCards(Player player) {
         int blue = 0;
-        for (Integer id : opponent.getPlayed().getCards()) {
+        for (Integer id : player.getPlayed().getCards()) {
             Card card = cardService.getCard(id);
             if (card != null && card.getColor() == CardColor.BLUE) {
                 blue++;
             }
         }
-        return blue >= threshold;
+        return blue;
     }
 
     private int profilePhase(Decision decision, MarsGame game, Player player, Map<Integer, Double> profile) {
