@@ -155,6 +155,12 @@ today's engine)**. A number without a bundle and a `[CONFIG]` is a memory.
   a world +1.2); the ones that do not are **more samples of the same distribution** (a third iteration +0.4, a foreign corpus 0,
   an extra imitation link 0). A world is a complement to the on-policy recipe, never a replacement, and the next world is a
   different condition, not another lap of this one.
+- **The world family closed on 05/12-06/12 after five nulls** (L503, L510, L511, L512, L513): a non-caller opponent 49.2 %, a
+  caller 49.5 %, a count-masked member 47.1 %, a 1-2-heavy world 48.7 %, and a world leaning INTO phase 3 when our own engine is
+  ahead 48.3 % - against the ONE positive, the conditional world that taught "leave phase 3 when HIS engine is ahead" (+1.2).
+  The critic's weights explain it: our own engine is already the largest coefficient (+1.42) while the opponent's activation
+  depth is -0.07 (and -0.40 when the count is masked, L510), so a world pays only when it teaches the half the model does not
+  have. The next lever is a feature in the count's units (engine strength/composition), not another world.
 - **What an income (phase 4) pick means** (L457): it is chosen **broke and behind** - mean encoded cash 0.039 at an income
   pick against 0.067-0.072 at a build pick - with the **same hand** as a build pick (9.4 vs 9.7 cards). The rate barely
   moves with the score (9.1 % behind, 10.6 % ahead), so it is not a panic response; the OUTCOME of a game with an income
