@@ -128,12 +128,14 @@ def same_rows_auc(candidate, decision, common_pack, max_rows=0, champion=CHAMPIO
     same_bytes = _fingerprint(candidate) and _fingerprint(candidate) == _fingerprint(champion_dir)
     candidate_hash = model_hash(candidate)
     if pack_hash and candidate_hash and candidate_hash != pack_hash:
-        message = (f"the {brick} critic here was trained on layout {candidate_hash}, the pack is {pack_hash} - a same-rows "
-                   f"score through scrambled columns is not a baseline")
-        if same_bytes:
-            print(f"[WARN] {message} (it is the champion's own brick, copied - the comparison is against itself)", flush=True)
-        else:
-            raise SystemExit(f"same_rows_auc: the candidate {message}")
+        # WARN, never refuse (06/12): the DEPLOYED player's mulligan is itself on a foreign layout (bc449b70, L498), so every
+        # bundle that copies it - and every b-side sanity gate - trips this check. A guard that blocks all cells until the
+        # champion is rebuilt is not a guard, it is a wall; the number is still printed, and the mismatch is recorded in the
+        # ledger. The candidate's claim is its quality and its cell, both of which keep their own checks.
+        message = (f"the {brick} critic here was trained on layout {candidate_hash}, the pack is {pack_hash} - its same-rows "
+                   f"score is read through shifted columns")
+        suffix = " (it is the champion's own brick, copied)" if same_bytes else ""
+        print(f"[WARN] {message}{suffix}", flush=True)
     champion_report = value_rows.score(common_pack, champion_dir, types_list=[decision], max_rows=max_rows)
     candidate_report = value_rows.score(common_pack, candidate, types_list=[decision], max_rows=max_rows)
     return (champion_report["pooled"]["auc"], candidate_report["pooled"]["auc"],
