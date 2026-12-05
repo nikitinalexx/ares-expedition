@@ -128,7 +128,12 @@ def build_command(args, flags, cp):
         "--mode", "play", "--out", args.out, "--games", str(args.games),
         "--games-per-chunk", str(args.games_per_chunk), "--matchups", args.matchups,
         "--threads", str(args.threads), "--max-rows-per-game-type", str(args.max_rows_per_game_type),
+        # The runner stops itself (exit 5) instead of dying with an IOException at 85 % of a corpus (L521: two disk-fulls).
+        "--min-free-gb", "25",
     ]
+    if getattr(args, "resume", False) and os.path.isdir(args.out):
+        # Continue the chunk NUMBERING from what is already there, so a resumed run appends instead of overwriting chunk 1.
+        command += ["--count-chunks-from", args.out]
     if args.max_seconds:
         command += ["--max-seconds", str(args.max_seconds)]
     return command
@@ -155,6 +160,24 @@ def check_space(out, games, megabytes_per_game):
         raise SystemExit(f"{out}: a {games}-game corpus needs about {needed / 2 ** 30:.0f} GiB "
                          f"({megabytes_per_game} MB/game + 2 GiB), {free / 2 ** 30:.0f} GiB free. "
                          f"Delete a packed corpus or a stale mix first (L521).")
+
+
+def finished_games(out, games_per_chunk):
+    """Games already written to `out`, from the highest chunk index (chunk files are `<TYPE>.NNNNNN.ares`)."""
+    if not os.path.isdir(out):
+        return 0
+    highest = 0
+    for name in os.listdir(out):
+        if not name.endswith(".ares") or name.endswith(".tmp"):
+            continue
+        parts = name.split(".")
+        if len(parts) < 3:
+            continue
+        try:
+            highest = max(highest, int(parts[-2]))
+        except ValueError:
+            continue
+    return highest * games_per_chunk
 
 
 def main():
@@ -213,6 +236,17 @@ def main():
     parser.add_argument("--phase-profile-condition", default="opponentBlueAtLeast:2",
                         help="the condition on the OPPONENT that switches to --phase-profile-when")
     args = parser.parse_args()
+    done = finished_games(args.out, args.games_per_chunk)
+    if done:
+        remaining = args.games - done
+        if remaining <= 0:
+            print(f"[GEN] {args.out} already holds {done} games of {args.games}: nothing to generate")
+            return
+        # A resumed run adds to the existing corpus; the runner's target is a count of games PLAYED, so ask for the remainder
+        # (without this, resuming 10 200 of 12 000 generated another full 12 000 - L521).
+        print(f"[GEN] resuming: {done} games on disk, generating {remaining} more")
+        args.games = remaining
+        args.resume = True
     check_space(args.out, args.games, args.megabytes_per_game)
 
     os.makedirs(args.out, exist_ok=True)
