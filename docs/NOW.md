@@ -184,8 +184,21 @@ lap is generating. Deferred: the fair four-member saturation test, `determinizeS
 
 ## The line
 
-**Can a plan be learned and is it stronger?** A plan is a phase distribution. Testing it means training a player IN a
-world that plays it (L418), not nudging the current player. The loop and its rules are in `DESIGN.md` §3.
+**A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the
+wife anyway"). After two nights the record is simple: one solid lever (the phase critic, +3.1 self-play / +2.8 NETWORK) and a
+long list of nulls, most of them confounded. The line from here is four rules, each with an instrument:
+
+1. **Quality first, per brick** - `ml/brick_audit.py`; the champion did not deploy its strongest members (bits_fresh 0.6625,
+   rot 0.6468 against planmix 0.6221, L520). Every candidate keeps the trio mean within 0.01 of the champion's (the same-rows
+   noise) and the audit decides who plays.
+2. **Quality-matched swaps** - a world is tested by replacing a member of EQUAL same-rows quality, otherwise the cell measures
+   the quality change (L518: five nulls, every member 0.01-0.02 below the slot it replaced).
+3. **Clean inputs** - the per-card presence bits carry what the aggregates carry and more (bits-only 0.6288 vs counts-only
+   0.6234; the count's unique R2 is 0.0007, L515); the bits class is the deployed form of that.
+4. **Sequence planning is the untested axis** - every menu is ranked one action ahead by V; the only lookaheads are the phase
+   round playout and the two-build pair, and the bracket doubling is used greedily today (84.3 % of games use it, L516).
+
+The ruler stays the league (DESIGN 2); NETWORK is an anchor, and the phase critic is the brick most likely to move it.
 
 ## Night 01/12 -> 02/12: the style line closed, a real lever found
 
