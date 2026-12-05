@@ -45,7 +45,9 @@ to `main` or change `system.properties`/pom without an explicit ask.
 5. **The ruler is the league of past selves**, never one matchup. `NETWORK` and `SMART` are anchors (L201: the best
    honest player is 48.8 % [47.3, 50.4] vs NETWORK - a coin flip).
 6. **No external-opponent corpora** (owner, 30/11): self-play only for training data.
-7. **Never delete models or bundles.** Corpora: pack once, keep the pack, delete the raw (`docs/archive/PIPELINE_IO.md`).
+7. **Never delete models or bundles.** Corpora: pack once, keep the pack, delete the raw (`docs/archive/PIPELINE_IO.md`);
+   delete a **mix** as soon as the member it trained exists - mixes are the largest objects on disk and two nights filled it
+   (L521), which now also fails the generator's preflight instead of crashing at 85 %.
 8. **Measure before you build**: one 2 000-game cell carries +-2.5; four identical trios span 42.2-50.9 (L173, L204).
 
 ## The instruments (what to run)

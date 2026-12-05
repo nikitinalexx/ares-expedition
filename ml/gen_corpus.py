@@ -134,6 +134,29 @@ def build_command(args, flags, cp):
     return command
 
 
+def free_bytes(path):
+    """Free space on the volume that holds `path`, or None when it cannot be read."""
+    try:
+        import ctypes
+        value = ctypes.c_ulonglong(0)
+        ctypes.windll.kernel32.GetDiskFreeSpaceExW(ctypes.c_wchar_p(path), None, None, ctypes.byref(value))
+        return value.value
+    except Exception:  # noqa: BLE001 - a non-Windows box or a missing API is not a reason to refuse a run
+        return None
+
+
+def check_space(out, games, megabytes_per_game):
+    """Two disk-fulls in two nights (L521) - refuse before generating instead of crashing at 85 %."""
+    free = free_bytes(out if os.path.isdir(out) else os.path.dirname(out) or ".")
+    if free is None:
+        return
+    needed = int(games * megabytes_per_game * 2 ** 20) + 2 * 2 ** 30
+    if free < needed:
+        raise SystemExit(f"{out}: a {games}-game corpus needs about {needed / 2 ** 30:.0f} GiB "
+                         f"({megabytes_per_game} MB/game + 2 GiB), {free / 2 ** 30:.0f} GiB free. "
+                         f"Delete a packed corpus or a stale mix first (L521).")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
@@ -142,6 +165,9 @@ def main():
     parser.add_argument("--matchups", default="AGENT:AGENT:1")
     parser.add_argument("--threads", type=int, default=24)
     parser.add_argument("--max-seconds", type=int, default=0)
+    parser.add_argument("--megabytes-per-game", type=float, default=2.2,
+                        help="disk budget per game for the raw corpus (measured 1.9 on the played expansions); the generator "
+                             "refuses to start when the free space cannot cover games x this + 2 GiB")
     parser.add_argument("--bundle", default=CHAMPION)
     parser.add_argument("--max-rows-per-game-type", type=int, default=8)
     parser.add_argument("--opponent-code", type=int, default=-1,
@@ -187,6 +213,7 @@ def main():
     parser.add_argument("--phase-profile-condition", default="opponentBlueAtLeast:2",
                         help="the condition on the OPPONENT that switches to --phase-profile-when")
     args = parser.parse_args()
+    check_space(args.out, args.games, args.megabytes_per_game)
 
     os.makedirs(args.out, exist_ok=True)
     flags = json.load(open(os.path.join(args.bundle, "RUN.json"), encoding="utf-8-sig"))["flags"]
