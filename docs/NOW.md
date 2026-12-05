@@ -39,6 +39,14 @@ world that can is the **abuser**: seat B with a fat engine (`--opponent-active-c
 (`--phase-profile2 3:0.55,...`). Predictions: the member beats that abuser more than the champion does, and its own phase-3 rate
 **falls** as the opponent's engine grows (`ml/phase_gradient.py`) - which no champion has done yet.
 
+**Night 05/12 -> 06/12, the opponent-engine family - three nulls and a diagnosis** (L503, L510, L511): a world where the
+opponent REFUSES phase 3 reads **49.2 %**; a world where it CALLS phase 3 in 48.6 % of picks reads **49.5 %**; and a member
+that cannot see the blue count (an ablation, declared gate exception) reads **47.1 %**. The critic's weights explain the family:
+with the count available it puts -0.07 on the opponent's activation depth and -1.36 on the count; with the count masked the same
+corpus trains -0.402 on activation (4.4x), so **behaviour is learnable but never preferred while the count is there**, and the
+count is genuinely informative (masking it costs 2.5 points). What is left is a class change: an observation column that encodes
+the opponent's engine *strength/composition* in the count's units, which touches every brick and is the owner's call.
+
 **The complement the owner named - the INCOME specialist** (queued after the abuser, L504/L505). His reading: the wife can
 afford to skip phase 3 because she plays 1-2 much better, so the player's real deficit is the economy, not the phase rule. A
 world for it: `gen_corpus --phase-profile 1:0.35,2:0.35,4:0.10,3:0.10,5:0.10` (1-2 heavy, every phase kept >= 10 %), a member on
