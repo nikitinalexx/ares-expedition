@@ -49,7 +49,9 @@ the opponent's engine *strength/composition* in the count's units, which touches
 
 **OPEN (owner's decision): the engine-strength column** - the one lever the night did not close. Why a column and not a world:
 behaviour is learnable (-0.402 weight when the count is masked, L510) but loses to the count while the count exists, and the count
-is genuinely informative (masking it costs 2.5 points, L511). Design sketch, to be judged before any code: encode the opponent's
+is genuinely informative (masking it costs 2.5 points, L511). The INCOME world was the other candidate and it is a null too
+(**48.7 % [47.3, 50.1]**, L512, with 1+2 at 60.5 % of picks): 1-2 quality lives in the build/upgrade menus the SEARCH decides,
+so a value member cannot improve it - the lever there is a teacher (a policy corpus), not a corpus for the critic. Design sketch, to be judged before any code: encode the opponent's
 engine in the count's units, e.g. `ctx:opponent_engine_score = sum over their blue cards of (activations last round + 1)` or a
 composition summary (how many of their blues are per-round actions vs one-shot), and add the same for ourselves so the difference
 is representable. The proxy test that must pass before training: in a regression of the VALUE on the new column with the count
