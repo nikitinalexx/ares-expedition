@@ -29,7 +29,25 @@ def main():
     parser.add_argument("--limit", type=int, default=200)
     parser.add_argument("--only", default="",
                         help="comma-separated model directory names to score (a big pack is slow: score only the candidates)")
+    parser.add_argument("--select-slot", default="",
+                        help="score the value slots of this bundle's models dir on --pack and print the weakest slot: the slot a "
+                             "candidate should replace must be chosen on the SAME pack the gate compares on (L537 - choosing it on "
+                             "another pack picked the member the gate considers strongest and designed the cell to fail)")
     args = parser.parse_args()
+
+    if args.select_slot:
+        scores = {}
+        for index in (1, 2, 3, 4):
+            directory = os.path.join(args.select_slot, f"value_{index}")
+            if os.path.isdir(directory):
+                scores[index] = value_rows.score(args.pack, directory, max_rows=args.rows)["mean_r2"]
+        if not scores:
+            raise SystemExit(f"--select-slot: no value_* under {args.select_slot}")
+        for index in sorted(scores):
+            print(f"value_{index}: {scores[index]:.4f}")
+        weakest = min(scores, key=scores.get)
+        print(f"weakest on {args.pack}: value_{weakest} ({scores[weakest]:.4f})")
+        return
 
     if args.only:
         wanted = [part.strip() for part in args.only.split(",") if part.strip()]
