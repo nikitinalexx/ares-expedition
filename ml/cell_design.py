@@ -29,9 +29,30 @@ def _targets_seat_b(flag):
     return any(flag.startswith(prefix) for prefix in SEAT_B_FLAGS)
 
 
-def validate(design, a, b, extra=None):
-    """Failures that forbid the cell. Empty list = the launch matches the declaration."""
+def bundle_name(models_path):
+    """`D:/ares/bundles/2026-12-06_phase2/models/policy` -> `2026-12-06_phase2` (what a declaration names)."""
+    parts = str(models_path).replace("\\", "/").split("/")
+    if "bundles" in parts:
+        return parts[parts.index("bundles") + 1]
+    return ""
+
+
+def validate(design, a, b, extra=None, bundles=None):
+    """Failures that forbid the cell. Empty list = the launch matches the declaration.
+
+    `a`/`b` are member KEYS (`challenger`, `opp`), while a declaration names BUNDLES (`2026-12-07_callerworld`), so the check
+    resolves a key through `bundles` (league_run.BUNDLE_MEMBERS) and accepts either form.
+    """
     extra = list(extra or [])
+    bundles = bundles or {}
+
+    def names(key):
+        entry = bundles.get(key, "")
+        # BUNDLE_MEMBERS maps a key to a PATH STRING; an older call site used a {"models": path} dict. Both are accepted.
+        path = entry.get("models", "") if isinstance(entry, dict) else entry
+        resolved = bundle_name(path)
+        return {key, resolved} - {""}
+
     failures = []
     kind = design.get("kind")
     if kind not in ("mirror", "vs_opponent"):
@@ -46,10 +67,10 @@ def validate(design, a, b, extra=None):
     if candidate == opponent:
         failures.append(f"candidate == opponent ('{candidate}'): a bundle against itself is not a measurement")
     if kind == "vs_opponent":
-        if a != candidate:
+        if candidate not in names(a):
             failures.append(f"seat A is '{a}' but the declaration says the CANDIDATE is '{candidate}' - the judged bundle "
                             f"must sit in the candidate seat")
-        if b != opponent:
+        if opponent not in names(b):
             failures.append(f"seat B is '{b}' but the declaration says the OPPONENT is '{opponent}'")
     behaviour = design.get("opponent_behaviour", "none")
     if behaviour not in ("none", "caller", "noncaller"):

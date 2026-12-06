@@ -166,7 +166,7 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
     """
     if design is not None:
         import cell_design  # noqa: E402 - local: only declared cells need it
-        failures = cell_design.validate(design, a, b, extra)
+        failures = cell_design.validate(design, a, b, extra, bundles=BUNDLE_MEMBERS)
         if failures:
             for failure in failures:
                 print("[DESIGN] REFUSED: " + failure, flush=True)
@@ -233,6 +233,17 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
     for line in result.stderr.splitlines():
         if "Exception" in line or "Error" in line:
             print("  stderr: " + line[:200])
+    # A cell that RAN and produced nothing is worse than a crash: 07/12 a 2 500-game run took 1 189 s, printed no RESULT and
+    # wrote no file, and the chain died 40 minutes later reading it - an hour lost with nothing to diagnose (L553). The JVM's
+    # output is kept next to the cell, and a missing result fails HERE, with the tail of what the JVM said.
+    with open(path + ".log", "w", encoding="utf-8") as handle:
+        handle.write(result.stdout)
+        handle.write("\n--- stderr ---\n")
+        handle.write(result.stderr)
+    if not os.path.exists(path):
+        tail = " | ".join(result.stdout.strip().splitlines()[-6:])
+        fail = " | ".join(line for line in result.stderr.splitlines() if line.strip())[-600:]
+        raise SystemExit(f"the cell produced no result file (exit {result.returncode}); stdout tail: {tail}; stderr: {fail}")
     # The silent no-op guard (L441): a trio that the JVM parsed as one path would play with one critic and still produce
     # a number. The search prints "(N net(s)"; a count the bundles do not name fails the cell. (Count, not identity: the
     # flags come from the bundles' own RUN.json, so identity is fixed by construction - what can break is the parse.)
