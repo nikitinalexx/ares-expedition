@@ -1,6 +1,6 @@
 # NOW - the live line, the queue, and what blocks what
 
-Updated 02/12, 15:35. Older day-notes are in `docs/archive/`.
+Updated 07/12, 17:30. Older day-notes are in `docs/archive/`.
 
 ## 05/12 (afternoon): the wife's exploit was MEASURED WRONG - and review 5 caught it
 
@@ -229,10 +229,11 @@ predicted before the corpus exists.
 **0.9142** (the null's), **0.9138** (the champion's), **0.9136** (`phase2`'s) - equal quality, different behaviour, so the lesson
 is "quality is a floor", not "the winner fitted better" (L544, correcting L535's cross-corpus phrasing).
 
-**The open question**: the champion's own play calls phase 3 at **0.248** against its predecessor's 0.277 (-2.9 pp, clustered),
-while its NETWORK anchor is 62.65 % against 63.00 % - statistically the same (L542). In a mirror, a phase-critic change can move
-an equilibrium rather than strength; the separating test is a 2x2 of the OPPONENT's call rate (clamped caller / non-caller), with
-the prediction that a genuine gain survives both arms.
+**The 2x2 is IN (L545/L546/L549)**: against an opponent clamped to call phase 3 the champion is **+3.56 +- 1.36** over its
+predecessor, and **+1.98 +- 1.36** against a second clamped caller; the clamped non-caller arm read 88-89 % for both sides and is
+**saturated** (uninformative), while NETWORK (a natural non-caller) reads 62.65 against 63.00. So the record says: **better against
+opponents that call phase 3, equal against NETWORK, not generally stronger** - and both clamped opponents are forced-phase
+cripples (they build 0.23 against our 0.41), so this is a difference against cripples, not a measured 'caller skill'.
 
 ## The line
 

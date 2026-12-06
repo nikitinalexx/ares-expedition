@@ -580,3 +580,127 @@ strength gain.** Re-derived from the two bundles' `RUN.json`/`NOTES`, the cell J
   value brick was never tested on a far corpus).
 - Card-shape answers need >= 2 000 games, the cap-free build count, and the same-player resampling null; a 400-game pack
   (half a run) can say "not narrower", not "wider". `world4own` is not a pre-declared corpus.
+
+## Review 9 - 07/12 (external critic: three claims in one day)
+
+Verdict: **the +2.0 mirror result stands; the two readings built on it today do not.** The caller reading rests on two
+forced-phase cripples and one significant arm, and the cell meant to test it trained on callers but was played against the
+champion - so "cannot be manufactured by training against callers" is not what was measured. The build-share table is one
+clean pair plus two confounded points against four incumbents. The frozen NOTES still calls the withdrawn distance rule a
+"mechanism", and the sweep deleted two corpora the live hypothesis rests on. Re-derived from bundles' RUN/NOTES, cell
+JSONs, chain scripts, `onpolicy3`/`it3`/`phaseworld4`/`plancond2` and `disk_audit.py`; no JVM.
+
+1. **L547's cell is a mirror, not a caller: the central sentence is unsupported.** `callerworld_vs_champ/members.json` names
+   `champ = 2026-12-07_phaseworld4`, `caller = 2026-12-07_callerworld`; the chain log reads "CALLERWORLD vs
+   2026-12-07_phaseworld4 ... swapped 0.477 [0.463, 0.491]". The corpus was the champion vs `phase2` clamped to 3 at rate
+   0.85; the *cell* is the caller-trained member against the champion in both seats. No cell has the candidate against a
+   caller. The test is L545's design with the candidate in the candidate slot; what the data say is "a critic trained on
+   caller games and evaluated in the mirror is 2.3 worse, one seed"; the caller matchup is untested. The L173 seed lever is
+   larger than 2.3, so even the mirror loss is one recipe draw.
+
+2. **The "caller" arms are forced-phase cripples, and the pre-declared rule failed before the caller reading was adopted.**
+   `AgentDecisionService.forcedPhase` bypasses the usefulness gate; `preferPhase2=3` forces phase 3 at the given rate, and
+   `callerworld_seat3.json` shows the clamped opponent's mix is 1:0.057, 2:0.175, 3:0.491, 4:0.108, 5:0.169 - it spends half
+   its picks on 3 and 0.232 on build (the champion: 0.413), so it is not the wife's fat-engine caller. The non-caller clamp
+   `1,2` forbids 3, 4 and 5. The 2x2's own verdict says "NOT separated: an advantage in one clamp is a matchup effect";
+   +3.56 against one cripple, -0.78 against another, +1.98 (z 1.45) against a second cripple. The champion's lower phase-3
+   rate (0.248 vs 0.277) is a simpler explanation: when the opponent calls 3 the phase runs anyway, so a low-3 policy is
+   nearly free against a caller and costly against a non-caller. The rescue (the non-caller arm is saturated; NETWORK is the
+   substitute) changes the opponent class and was not pre-declared: a new test, not the failed one.
+
+3. **The 88 % arm and the NETWORK anchor cannot carry "no gain against non-callers".** 88.06 [86.73, 89.27] vs 88.84
+   [87.55, 90.02] is -0.78 +- 0.90 at a ceiling; the clamp removes 3/4/5, so the arm is a manipulation check. NETWORK is a
+   different opponent family (62.65 vs 63.00, -0.35 +- 0.76): it says "the gain does not transfer to NETWORK", not "it is
+   specific to phase-3 callers". The honest statement the record may make: **"the only measured
+   positives are +3.56 and +1.98 against two forced callers, significant only against the first; against NETWORK the champion
+   is indistinguishable from its predecessor; no comparable strategic caller or non-caller arm exists."**
+
+4. **The callerworld corpus is not the wife's shape, and the mechanism offered for the loss is untested.** The opponent
+   builds 0.232 against our 0.413 and was never checked for blue stock at the pick (the `phase3_feeding` check exists); the
+   "wife's shape" label is an assertion, and the pack is now deleted (finding 9). It passed the gate on `fresh20k` (23/0);
+   its own-corpus R2/AUC (0.6055/0.924) is not cross-pack comparable (Review 7), so the loss is behavioural. The offered
+   mechanism - "our call is priced against our engine, the opponent's call changes the payoff of a call already made" - is one
+   story; the free-rider story (the phase runs because the opponent calls it, our call buys only our bonus) is simpler. In
+   `it3` our seat's margin when calling 3 is positive whether or not the opponent calls 3 (+2.90 vs +3.32 conditional;
+   selection uncontrolled), which does not support the claim that the opponent's call reverses the price. The missing
+   observable in every cell today is the candidate's own phase mix: a price change and a rate change are indistinguishable.
+
+5. **The four-point build-share table is not identified: four incumbents, one clean pair, two 5k nulls.** The cells:
+   `onpolicy3mix` vs `phase2` (5k, 49.0), `plancond2mix` vs `aligned` (10k, 52.33), `phaseworld4mix` vs `phase2` (10k,
+   52.01), `phaseworld6mix` vs `phaseworld4` (5k, 49.42) - so the deltas are not on one scale, and the nulls are the later
+   tests against a champion whose phase critic was already world-trained. Mix build shares 0.372/0.395/0.421/0.455; mix
+   phase-3 shares 0.240/0.311/0.232/0.236. **Both** separate the nulls from the winners (phase 3 by 0.004, build by 0.026),
+   so "the only monotone statistic" overstates a four-point table. The clean pair (onpolicy3 vs world4, same incumbent and
+   writer) varies build and phase 3 together; the pair holding phase 3 ~0.24 (world4 vs world6) has different incumbents.
+   Not excluded: phase-3 share, incumbent/saturation ("the first refresh pays, the second does not" predicts the same
+   order), seed, cell size, the member's own phase mix. Excluded: distance, income alone (not monotone), member quality
+   (same-rows AUC 0.9136-0.9142), writer alone (world4 vs world6 pair).
+
+6. **The running buildworld is a fair test of build vs phase 3, but its null is pre-declared too strong and its pay needs
+   the candidate's own phase mix.** The profile gives a mix of about build 0.461, phase 3 0.252, phase 4 0.106: +0.006 above
+   the highest build point (0.455), inside the phase-3 range (between the nulls 0.240 and 0.311) and at the low end of income.
+   So a pay would be evidence against the "low phase-3" reading, which makes this a better test than L543 implied; but it is
+   one cell, one seed, one incumbent, and the pre-declared probe thresholds are on the *world* (`P(1)+P(2) >= 0.45`), not the
+   mix (the L544 lesson). The chain's "if the gain is really about avoiding phase 3 ... this world is a null" is too strong
+   for one cell: a null is also consistent with a seed draw or with saturation. Report the candidate's own phase mix, or a
+   pay is compatible with a rate change, not with a better price.
+
+7. **The frozen record still asserts the withdrawn mechanism, and the index and play page are stale.** `2026-12-07_phaseworld4/
+   NOTES.md` still says "+2.0 here ... was **predicted** by the mechanism the previous two implied, which is why the ledger
+   calls it a mechanism rather than a survivor" and "the world calls phase 3 at 0.068, the champion still calls it" (the
+   champion's rate fell to 0.248, -2.9 pp, toward the world). It has no L545-547 and no "self-play/caller only" caveat.
+   `docs/KNOWLEDGE.md` line 10 still says "the mechanism: the phase brick pays for CONTRAST ... far from the player's own mix
+   (L1 0.461)" - withdrawn by L543/L544 - and "the champion is better exactly where phase-3 calls are contested", citing only
+   +3.6. `docs/PLAY.md` presents the contrast world and +2.0 without the caveat, its "Serving:" example is `phase2`, and it
+   says the new champion's NETWORK measurement is "in the queue" although L542 measured 62.65. `docs/NOW.md` says
+   "Updated 02/12", its 07/12 section presents the 2x2 as the *next* test, and "The line" quotes "+3.1 self-play / +2.8
+   NETWORK" - the phase1 brick's numbers, not the current champion's flat anchor. `RUN.json` is the most honest but has no
+   caller caveat. The artifact a context reset reads asserts the largest version of a claim that shrank twice.
+
+8. **The instruments: round span and select-slot verified; three stale or dead checks and one untested fix.** (a)
+   `world_probe.py` now takes the max round over all types: 25.89 on `phaseworld4mix`, a real span; but `capped_rows` still
+   tests `manifest.chunkLimit`, which is 0 on `phaseworld4` and `fresh20k` (verified), so it can never be true. The default
+   `REFERENCE_PACK` is `onpolicy3`, written by the *predecessor* `phase2` (0.277), while the current champion measures 0.248,
+   and `CHAMPION_CORPUS` is still a hard-coded constant (0.33 phase 3, close to `it3`'s 0.331) printed as
+   `distance_to_champion_corpus`. A stale ruler survived by being renamed; the check cannot fire because the reference is
+   used whenever its manifest exists, with no author/freshness test. (b) `brick_audit.py --select-slot` is real: it scores
+   on `--pack` (default `fresh20k`) and picks the minimum; the 0.6286/0.6255/0.6468 numbers match L537. (c) `forcedPhase` is
+   per-seat by `player.getDifficulty() == AGENT_V2`, not by seat, and has no test (the only phase test is
+   `PhaseForkCaptureTest`): the leak can return silently, and a run seating the candidate as AGENT_V2 in seat A would ignore
+   `preferPhase`. (d) `gen_corpus.check_space` reserves 25 + 2 GiB and estimates 2.2 MB/game: 12 000 games is 52.8 GiB, not
+   the 49 in the commit/L548; if `free_bytes` returns None (non-Windows/unreadable parent) the check returns silently, and
+   the estimate ignores the world's game length. A preflight that can return None is the silent-no-op class.
+
+9. **Retention deleted the live experiment's controls, and the audit cannot see provenance through a mix.** `callerworld` and
+   `callerworldmix` are gone although L547 says "Corpus kept"; `phaseworld6` (the null that defines the build-share table)
+   and `world4own` are gone (L548 lists phaseworld6). The audit reports 6 provenance packs (32.8 GiB), 6 pinned (41.2),
+   0 experiment, 20.6 GiB raw (`buildworld` in progress; `itprobe`, 4 days old, is labelled "in progress" - no age check);
+   L548 says 7/48.0, which does not reproduce. Eighteen referenced pack names are missing - most are
+   mixes, but the non-mix `it1`, `it2`, `div20k`, `plancond` and `1118-*` corpora too: `referenced_packs` reads a member's
+   direct `train_metrics.data`, so for the normal path (train on a *mix*) it sees the mix, which the MIX class deletes by
+   rule 7, and never the constituents. The provenance check cannot fire for most frozen bricks. `PINNED` is hard-coded: the
+   next champion's world will be an EXPERIMENT and deleted after a day, while the old world stays pinned forever. The floor
+   is 74 GiB, of which ~9.2 GiB (`w10-w13`) is for the old `w1` bundle and ~6.5 GiB (`plancond2`) for a historical champion;
+   "every frozen bundle's pack forever" is O(#bundles). Policy that keeps the intent: **models and bundles forever (the
+   bricks); rulers (`fresh20k`, `planflat`, `it3`, `onpolicy3`) pinned by config; the current champion's mix inputs forever
+   and the previous champion's for one generation; every other pack replaced by a manifest (name, rows, sha256, recipe,
+   member) and moved to D: (465 GiB free) or deleted when its row closes; an OPEN-QUESTION class with a TTL tied to the
+   row; raw deleted on verification with a lock/age check; the audit resolves mixes and fails if the champion's inputs are
+   missing.** "Never lose a champion's bricks" is met by the models; the packs are not bricks, and treating them as such is
+   the hard floor.
+
+**Standing consequences**
+
+- L547's sentence is withdrawn to "a caller-trained critic is 2.3 worse in the mirror, one seed; untested against a caller".
+  The next cell is the candidate and the champion each against the clamped caller (2 500 each), not the mirror. A caller arm
+  needs a caller that builds (`engine2`/the wife) and a non-caller that still plays 4/5; every cell logs both seats' phase
+  mixes and the blue stock at the pick.
+- The build-share table reports the incumbent, cell size, seed, and the member's own phase mix; the two nulls are 5k one-cell
+  estimates. The buildworld null is not a refutation unless the member is quality-comparable and the cell replicates.
+- `world_probe` uses the current champion's latest own-play pack as the reference and refuses a pack older than the
+  champion; `CHAMPION_CORPUS` goes, and `capped_rows` is fixed or removed.
+- `forcedPhase` gets an executable two-seat test and keys on the seat, not the difficulty name.
+- The frozen bundle's NOTES/RUN, KNOWLEDGE, PLAY and NOW carry the final claim (self-play +2.0, flat NETWORK, caller arms
+  positive but one significant) and the withdrawn contrast mechanism; L547's "corpus kept" is corrected.
+- Retention gets the OPEN-QUESTION class, provenance through mixes, pins driven by the champion pointer, a raw age/lock
+  check, and an archive on D:; the current-champion provenance is the only pack set that must stay on C:.
