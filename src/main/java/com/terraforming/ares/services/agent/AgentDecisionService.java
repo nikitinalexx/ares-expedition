@@ -418,9 +418,13 @@ public class AgentDecisionService {
      * preference measures whether that is skill or habit; without the flag nothing changes.
      */
     private static int forcedPhase(Decision decision, Player player) {
-        int[] preference = player != null
-                && player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2
-                && PHASE_PREFERENCE2.length > 0 ? PHASE_PREFERENCE2 : PHASE_PREFERENCE;
+        // PER SEAT (review 8, 07/12): this used to fall back to OUR preference for the second seat, so `--prefer-phase` (a
+        // world where OUR seat is forced) silently forced the OPPONENT to the same phase too - the one knob the 05/12 caller
+        // world was built for ("he calls, I do not") worked only because `preferPhase2` is set there, and every world that
+        // set only our side got a mirrored opponent. A preference on one seat must not leak into the other.
+        boolean secondSeat = player != null
+                && player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2;
+        int[] preference = secondSeat ? PHASE_PREFERENCE2 : PHASE_PREFERENCE;
         if (preference.length == 0) {
             return -1;
         }

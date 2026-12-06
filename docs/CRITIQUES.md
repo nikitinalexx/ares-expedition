@@ -465,3 +465,118 @@ on). Nothing here required a JVM.
   comparison, "the bits class is deployed") before the next night cites them.
 - The NETWORK anchor is still missing for `phase2`; at 2 x 4 000 games it resolves only +-1.1, so it can catch a large
   loss but cannot confirm +2.0. It should be run before the next pointer move, not after.
+
+## Review 8 - 07/12 (external critic: the contrast story and the flat anchor)
+
+Verdict: **the +2.0 is a real game-level result (z = 4.0 over 10 000 games) and survives multiplicity, but "contrast" is
+not identified: the L1 statistic is measured on the wrong object against a stale constant, the ordering is not monotone
+in the outcome, the winning and the null critic are tied on the common pack, and the champion's own phase-3 rate fell 2.9
+points. The flat anchor plus that behaviour change is the signature of a matchup/calibration effect, not a general
+strength gain.** Re-derived from the two bundles' `RUN.json`/`NOTES`, the cell JSONs, the chain files, and the packs
+(`world4own`, `onpolicy3`, `phaseworld4/5/6`, `plancond2`, `it3`); `brick_audit --select-slot`, `world_probe.py`,
+`bundle_accept.py`, `DecisionLogs.sampled`, `profilePhase`/`forcedPhase` were read in code. No JVM was run.
+
+1. **The L1 table is wrong by construction, and the on-policy baseline is the instrument's own error.**
+   `ml/world_probe.py` carries `CHAMPION_PLAYER = {1:0.135, 2:0.270, 3:0.223, 4:0.119, 5:0.254}` ("row 373, deployed
+   flags"). The champion (`2026-12-06_phase2`), as measured in `onpolicy3` — 12 000 games it wrote itself, 96 000 picks,
+   `seatphases_onpolicy3.json` — calls phase 3 at **0.277**, not 0.223. The on-policy corpus's "L1 0.109" is exactly the distance between
+   that stale constant and the champion (0.024+0.005+0.054+0.000+0.026); its true distance to the player's mix is
+   **0.000** within sampling. Re-derived against the measured champion mix: **0.000 / 0.364 / 0.539**, not
+   0.109/0.259/0.461 (phaseworld5 0.231, phaseworld6 0.545). The verdicts survive by luck (world4 > 0.35), but every
+   quoted distance and the pre-declared 0.35 bar were calibrated on a reference that is not the champion. This is the
+   silent-no-op class the project fights: the probe is structurally unable to report the player's own mix as 0.
+
+2. **The "dose" is the wrong object, and the ordering is not monotone in the data.**
+   The member is trained on *world + it3*, not on the world. The training mix's phase-3 share is **0.311 / 0.236 / 0.232**
+   (`onpolicy3mix`, `plancond2mix`, `phaseworld4mix`), and its L1 to the champion's mix is **0.105 / 0.158 / 0.184** — not
+   0.109/0.259/0.461. The cells are 49.0 / 52.33 / 52.01: the **farther** world paid **less** than the nearer one, so
+   L538's "the ordering is exactly the hypothesis's" is false. The two paying *mixes* are within 0.004 of each other in
+   phase-3 share and differ by 0.043 in phase 4 and 0.037 in phase 2 (their worlds differ by 0.12 in phase 4: 0.128 vs
+   0.244); the three corpora also differ in writer (plancond2 by `phase1`, the other two by `phase2`) and date. What the
+   three cells license is "a phase critic trained on a mix whose phase-3 share is ~0.23 beats one trained on 0.31" — a
+   calibration statement, not "the worth of the avoided phases". The controls that would separate them are missing: a
+   world at the same mix share with a different phase 4 (`4:0.10` instead of 0.24), and the phase-3-heavy mirror (a
+   demonstrator that calls 3 *more*, the direction `it3`'s 0.331 came from).
+
+3. **The "own-corpus better, plays worse" paradox is the Review 7 error repeated, and the same-rows numbers destroy it.**
+   L535 compares the on-policy critic's own-corpus R2 0.6020/AUC 0.9213 with `phase_plan2_s1`'s 0.5572/0.9132 measured on
+   *its* corpus — the exact cross-corpus comparison Review 7 item 1 banned. On 10 000 `fresh20k` PICK_PHASE rows
+   (`value_rows.score`): **phase1_it3 0.9105, plan2_s1 0.9136, onpolicy3mix_s1 0.9142, world4_s1 0.9138, world6_s1
+   0.9118**. The winner and the null are tied at 0.0004, and the winner is *worse* on its own corpus (0.5687 vs 0.6020).
+   The paradox is an artefact; what is left is a behavioural difference, not an accuracy difference.
+
+4. **The champion's own phase-3 rate moved, and the anchor excludes a transfer.** `world4own` (400 games written by the
+   frozen champion, both seats) calls phase 3 at **0.2484** against `onpolicy3`'s **0.2771**: **-2.85 pp [-4.28, -1.39]**
+   (game-clustered bootstrap, 400 games). The training mix it learned from was 0.232. So the brick did not only "teach the
+   worth of avoided phases": it shifted the induced policy toward the demonstrator's mix. The anchor is
+   **62.65 [61.59, 63.71]** against 63.00 [61.94, 64.06], difference **-0.35 +- 0.76**; if the +2.0 were a general gain the
+   anchor would read 65.0, which is 3.1 SE above what was measured. L542's "(2) the gain is in the region the anchor
+   cannot see" is a rationalisation: the data say the gain is specific to the opponent. The separating experiment is cheap
+   and not run: a 2 x 2 of the opponent's phase-3 call rate (high: `-Dares.agent.phaseProfile2=3:0.6` or
+   `preferPhase2=3`; low: `3:0.05`) x the critic, logging both seats' picks and the winner. If the edge is letting the
+   old seat call 3, it should vanish or reverse against a non-caller (`2026-12-05_wife` is one) and grow against a caller
+   (`engine2`). Quote the served seat too: the cell's seat B reads 53.16 and 52.20, not the pooled 52.01.
+
+5. **The arithmetic survives multiplicity; the replication unit does not.** Pooled 52.005 over 10 000, SE 0.4975,
+   z = 4.03. The night ran six self-play cells (phase2 A/B, phase3, value3b, world4 A/B) plus two anchors; Bonferroni
+   k = 6 (z = 2.64) gives **[50.69, 53.32]**, k = 20 (z = 3.02) gives [50.50, 53.51] — ">= 50" survives, and I withdraw
+   the "multiplicity kills it" attack. The weakness is different: the interval is a **game** interval conditional on one
+   training run (seed 1, one corpus draw). L173's seed lever is ~7-9 points between identically trained trios; no second
+   training seed was run, and two cells on the same member cannot estimate that variance. The prediction was pre-declared
+   (chain docstring at 02:26, before the corpus), but the replicate chain (`phaseworld4b_chain.py`) was written at
+   **04:20:38, 32 s after cell A finished at 04:20:06** — the rule pre-declared a replicate, not a blind second sample.
+
+6. **The two nulls are one corpus, two bricks; and the value "loss" is a null.** `phase_onpolicy3mix_s1` and
+   `ownplay3_s1` are trained on the *same* `onpolicy3mix` (12 000 own + 20 000 it3), against the same champion, in the
+   same night: independent as bricks, not as corpora. The value cell is **48.94 [47.56, 50.32]** — the CI covers 50, so it
+   is a null, not a -1.1 loss, and L539's "the contrast rule holds for the VALUE brick as well" is unsupported because
+   the value brick was never tested on a far corpus. The gate's +0.0058 is a per-slot comparison on the same pack that
+   *chose* the slot (the chain re-implements `--select-slot` inline), a mild winner's curse: the weakest of three slots is
+   identified with noise. Quality remains a floor; it is still not a predictor.
+
+7. **The card-narrowness answer should have been "not measurable at 400 games", not "slightly wider".** Re-derived: HHI
+   **0.00911** (new) against **0.00973** (block SD 0.00022 over 200 four-hundred-game blocks of `onpolicy3`); the
+   correct two-sample z is **-2.0 to -2.4**, not -3.4. Top-10 0.171 vs 0.182 (SD 0.005, z -1.4), top-20 0.316 vs 0.329
+   (SD 0.008, z -1.1), effective cards 109.7 vs 102.9 (SD 2.3, z +2.1). The 8-row cap is not neutral: 33.0 % of the new
+   games and 30.6 % of the old are at exactly 8 builds; on uncapped games only the gap is 0.00925 vs 0.00941 (a quarter of the
+   headline), and *within* capped games the new player is **more** concentrated (0.00980 vs 0.00942). Rank correlation
+   0.946 and top-20 17/20 are at/above the same-player null (0.897, 15-16/20 for old-block vs old-block), i.e. they say
+   "the same ordering", not "wider". Provenance: `world4own` is one chunk of an 800-game run (pack written 09:37:31, run
+   finished 09:44:07; the second 400 games were never packed), generated after the question, with the phase critic changed
+   — which changes the phase mix and therefore which cards are acquired. **Answer: no evidence of narrowing; the apparent
+   widening is within noise and mostly the row cap; it needs >= 2 000 games and a count that is not capped at 8.**
+
+8. **The instrument fixes: two verified, one probe with three silent no-ops, and "cannot be expressed" is false.**
+   `brick_audit --select-slot` runs and picks `value_2` (0.6221/0.6198/0.6425 at 5 000 rows; 0.6286/0.6255/0.6468 at
+   10 000), matching the chain; the per-slot gate is in `comparable.check` (-0.01 slot, -0.005 mean) and
+   `test_gate_review7.py`, and `gate()` now passes `champion` as a keyword. `phaseworld5`'s probe did stop the lap. But the
+   probe is not a playability check: `rounds_per_game = phase_rows/games` is **8.0 for every pack** because
+   `--max-rows-per-game-type 8` samples 8 of ~24 PICK_PHASE rows (`DecisionLogs.sampled`; the generator's own log says
+   rounds mean 26.9, min 17, max 40), so a world that ended at round 8 would pass "rounds >= 7". `capped_rows` reads
+   `chunkLimit`, which is 0 for every full pack, so it is dead. The distance constant is stale (finding 1). There is no
+   seat split, so a seat-B demonstrator is averaged with seat A. And the mirror **is** expressible: `forcedPhase`
+   (`-Dares.agent.preferPhase2`, used on 05/12 for `engine2` at 0.85) bypasses `profilePhase`'s usefulness gate, and
+   `train_value` reads both seats (`--seat` default -1). `3:1.0` on our seat plus `--prefer-cards` (blue action ids)
+   raises our own rate; a seat-B caller is one command: `gen_corpus --bundle champ --opponent-bundle champ
+   --opponent-prefer-phase 3 --opponent-prefer-phase-rate 1.0`, then `world_probe` with a seat split. The 0.242 is not a
+   ceiling: it is *below* the champion's own 0.277, so `phaseworld5` was never a mirror.
+
+**Standing consequences**
+
+- `world_probe.py`'s `CHAMPION_PLAYER`/`CHAMPION_CORPUS` must be measured from the current champion's pack, printed, and
+  refused if the champion's measured mix differs by more than 0.02; a hard-coded reference is a stale ruler.
+- The probe must read the game's rounds (the round column's max, or the generator summary), not sampled rows, and
+  `capped_rows` must test the per-game row cap; a world with < 7 rounds, or whose "mix" is an average of two seats, must
+  fail.
+- Every world claim quotes the **training mix** distance (world + base) and its phase-3 share, not the arm's; a "dose"
+  needs a monotone outcome, and with two paying corpora at the same share the honest statement is "a low-3 mix pays",
+  not "distance orders the gain".
+- A phase-critic claim is a claim about the induced phase policy: report the champion's phase mix on >= 400 fresh games
+  before/after, the opponent's phase-3 rate in the cell, and the seat. A same-rows AUC tie plus a rate shift is a
+  calibration/convention change, and the anchor must move a second fixed opponent before "stronger" is said.
+- The replication unit is the training run: a second seed on the same recipe + one cell. A 10 000-game pool is a game
+  interval, not a recipe interval.
+- A cell whose CI covers 50 is a null; do not write "lost 1.1", and do not extend its verdict to a different brick (the
+  value brick was never tested on a far corpus).
+- Card-shape answers need >= 2 000 games, the cap-free build count, and the same-player resampling null; a 400-game pack
+  (half a run) can say "not narrower", not "wider". `world4own` is not a pre-declared corpus.

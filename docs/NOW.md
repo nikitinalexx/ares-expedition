@@ -201,24 +201,38 @@ phase2 accept (pool 10 000, the L529 rule) -> `phase3`, the on-policy phase lap:
 critic on them, one cell -> `value3`, the same recipe on the VALUE trio, reusing the `onpolicy3` pack that `phase3` writes (no
 second generation), replacing whichever slot is weakest on a neutral pack.
 
-## 06/12 (night): the phase brick pays for CONTRAST, and the world's distance predicts the gain
+## 07/12: what the phase brick pays for - four corpora, and the first rule was wrong
 
 The owner's "power, not point-hunting" line, taken seriously: the phase brick is the only one that has paid, so the night asked
-**what about its corpora makes them pay**. Three corpora, three measurements, one ordering:
+**what about its corpora makes them pay**. Measured on the TRAINING MIX (world + `it3`, the object the member actually fits), with
+the reference mix measured from the player's own play rather than a stale constant (review 8):
 
-| corpus | phase 3 in the demonstrator | L1 from the player's own mix | cell |
-|---|---|---|---|
-| his own fresh play (`onpolicy3` + `it3`) | 0.277 (his own) | 0.109 | **49.0 % [47.6, 50.3]** (L535) |
-| the conditional plan world (`plancond2mix`) | 0.095 | 0.259 | **+2.3** pooled (L533) |
-| the contrast world (`phaseworld4mix`) | **0.068** | **0.461** | **52.41 % [51.03, 53.79]** (L538) |
+| corpus (training mix) | phase 3 | phases 1+2 (player: 0.376) | L1 from own play | cell |
+|---|---|---|---|---|
+| own play + it3 (`onpolicy3mix`) | 0.311 | 0.395 | 0.105 | **49.0 %** (L535) |
+| plan world + it3 (`plancond2mix`) | 0.236 | **0.455** | 0.156 | **+2.3** (L533) |
+| contrast world + it3 (`phaseworld4mix`) | 0.232 | **0.421** | 0.184 | **+2.0** (L540) |
+| income world + it3 (`phaseworld6mix`) | 0.240 | **0.371** | 0.190 | **0.0** (L543) |
 
-On-policy rows fit the critic better (own-val R2 0.6020 against the deployed 0.5572) and play no better, because rows the player
-produced contain nothing about the phases he does not pick. The two corpora that paid carried a **demonstrator whose phase mix is
-far from his** - the world teaches the consequences of the avoided phases, and the player then chooses better without being told to
-imitate the world. The contrast world was built to that rule (L536, pre-declared with its own degeneracy probe) and paid the most.
+**Two rules died and one survived.** (1) "The farther the world, the bigger the gain" is false: the two paying mixes are the
+middle two by distance (0.156, 0.184) and the farthest (0.190) paid nothing - and the original L1 numbers (0.109/0.259/0.461) were
+computed against a **stale hard-coded reference** and on the world instead of the mix (review 8). (2) "Avoid phase 3 and it pays"
+is false: the null mix calls 3 at 0.240, the same as the winner's 0.232. (3) What IS monotone across all four is the share of
+**build-phase decisions** in the corpus: 0.371 -> 0.0, 0.395 -> 0.0, 0.421 -> +2.0, 0.455 -> +2.3. The reading that fits: the phase
+critic learns what a phase is worth from the states a BUILD decision leads into, and a world that spends its mass on income
+(always legal, changes least) teaches it nothing.
 
-**Queue**: the contrast world's pre-declared replicate (pool 10 000) decides whether it is frozen as the champion; the value lap
-on the player's own play (`value3b`, slot chosen on the gate's own pack) runs ahead of it.
+**Four points, one cell each: a hypothesis, not a law**, and its own test is a world with phases 1+2 high and phase 4 NORMAL,
+predicted before the corpus exists.
+
+**The quality side is a tie, not a paradox**: on the same 10 000 `fresh20k` PICK_PHASE rows the three members read AUC
+**0.9142** (the null's), **0.9138** (the champion's), **0.9136** (`phase2`'s) - equal quality, different behaviour, so the lesson
+is "quality is a floor", not "the winner fitted better" (L544, correcting L535's cross-corpus phrasing).
+
+**The open question**: the champion's own play calls phase 3 at **0.248** against its predecessor's 0.277 (-2.9 pp, clustered),
+while its NETWORK anchor is 62.65 % against 63.00 % - statistically the same (L542). In a mirror, a phase-critic change can move
+an equilibrium rather than strength; the separating test is a 2x2 of the OPPONENT's call rate (clamped caller / non-caller), with
+the prediction that a genuine gain survives both arms.
 
 ## The line
 
