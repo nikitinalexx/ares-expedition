@@ -129,7 +129,7 @@ def build_command(args, flags, cp):
         "--games-per-chunk", str(args.games_per_chunk), "--matchups", args.matchups,
         "--threads", str(args.threads), "--max-rows-per-game-type", str(args.max_rows_per_game_type),
         # The runner stops itself (exit 5) instead of dying with an IOException at 85 % of a corpus (L521: two disk-fulls).
-        "--min-free-gb", "25",
+        "--min-free-gb", str(MIN_FREE_GB_DEFAULT),
     ]
     if getattr(args, "resume", False) and os.path.isdir(args.out):
         # Continue the chunk NUMBERING from what is already there, so a resumed run appends instead of overwriting chunk 1.
@@ -137,6 +137,9 @@ def build_command(args, flags, cp):
     if args.max_seconds:
         command += ["--max-seconds", str(args.max_seconds)]
     return command
+
+
+MIN_FREE_GB_DEFAULT = 25     # what the runner keeps free; the preflight must reserve it too
 
 
 def free_bytes(path):
@@ -155,11 +158,17 @@ def check_space(out, games, megabytes_per_game):
     free = free_bytes(out if os.path.isdir(out) else os.path.dirname(out) or ".")
     if free is None:
         return
-    needed = int(games * megabytes_per_game * 2 ** 20) + 2 * 2 ** 30
+    # The generator STOPS when free space falls below `--min-free-gb`, so the space a run really needs is the corpus PLUS
+    # that floor, not the corpus alone. The first version of this check omitted the floor: a 12 000-game run started at
+    # 34 GiB free, was predicted to need 25, and stopped itself at 7 992 games because free reached the 25 GiB floor - a
+    # preflight that says "go" and a generator that then says "stop" is the silent-no-op class this project pays for
+    # (L410/L412/L416). 07/12.
+    floor = MIN_FREE_GB_DEFAULT * 2 ** 30
+    needed = int(games * megabytes_per_game * 2 ** 20) + floor + 2 * 2 ** 30
     if free < needed:
         raise SystemExit(f"{out}: a {games}-game corpus needs about {needed / 2 ** 30:.0f} GiB "
-                         f"({megabytes_per_game} MB/game + 2 GiB), {free / 2 ** 30:.0f} GiB free. "
-                         f"Delete a packed corpus or a stale mix first (L521).")
+                         f"({megabytes_per_game} MB/game + the {floor / 2 ** 30:.0f} GiB the generator keeps free "
+                         f"+ 2 GiB), {free / 2 ** 30:.0f} GiB free. Delete a packed corpus or a stale mix first (L521).")
 
 
 def finished_games(out, games_per_chunk):
