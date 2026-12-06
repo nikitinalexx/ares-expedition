@@ -1,0 +1,163 @@
+"""Disk audit: what a corpus costs, what is still PROVENANCE, and what is only leftovers.
+
+Why (owner, 07/12): free space on C: was ~200 GiB before this work and sits at 60-85 GiB after every cleanup - a floor that keeps
+rising, because rule 7 ("pack once, keep the pack, delete the raw") was applied to EVERY experimental world, not just to the
+corpora that a frozen brick was trained on. 132 GiB of packs, 22 GiB of raw, 8 GiB of old benchmark output: the audit names the
+classes so the answer is a policy, not a manual sweep.
+
+The classes (and why each is safe or not):
+  PROVENANCE  a pack referenced by a frozen bundle's `built_from` (a champion's brick was trained on it) -> never delete.
+  PINNED      a pack an instrument reads as a ruler (`fresh20k` = the gate's common pack, `planflat` = the neutral reference,
+              `onpolicy3` = the measured "own play" reference) -> never delete.
+  EXPERIMENT  a pack no bundle references and no instrument pins: a closed null, or the corpus of a member that exists -> the
+              member keeps the finding, the pack can go (`--delete-packs`).
+  RAW         `C:/ares/data/<name>` whose `C:/ares/pack/<name>` exists -> already packed, safe to delete.
+  IN PROGRESS a data dir with no pack yet.
+
+    py -3 ml/disk_audit.py                 # report only
+    py -3 ml/disk_audit.py --apply         # delete RAW dirs that are already packed
+    py -3 ml/disk_audit.py --apply --delete-packs   # also delete EXPERIMENT packs
+"""
+import argparse
+import glob
+import json
+import os
+import shutil
+import time
+
+BUNDLES = "D:/ares/bundles"
+PACK = "C:/ares/pack"
+DATA = "C:/ares/data"
+TMP = "C:/ares/tmp"
+# Instruments' rulers, plus the worlds a FROZEN champion's mix can be rebuilt from (the mix itself is deleted by rule 7 once
+# its member exists, so the world pack is the only way back to the champion's corpus).
+PINNED = {"fresh20k", "planflat", "onpolicy3", "it3", "phaseworld4", "plancond2"}
+
+
+def size(path):
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.path.getsize(os.path.join(root, name))
+            except OSError:
+                pass
+    return total
+
+
+def referenced_packs():
+    """Every pack a frozen brick was TRAINED ON: read from each member's `train_metrics.json`.
+
+    The first version of this function looked at `built_from` in RUN.json, which holds MODEL directories, so it found zero
+    provenance and would have proposed 103 GiB of deletions - including the corpus of the deployed value member. The chain is
+    bundle -> member dir -> `train_metrics.json.data` -> pack (a comma-separated list for ensembles).
+    """
+    members = set()
+    for run in glob.glob(os.path.join(BUNDLES, "*", "RUN.json")):
+        try:
+            data = json.load(open(run, encoding="utf-8-sig"))
+        except Exception:  # noqa: BLE001 - an unreadable bundle is reported by other tools, not here
+            continue
+        for value in data.get("built_from", {}).values():
+            items = value if isinstance(value, list) else [value]
+            for item in items:
+                if isinstance(item, str):
+                    members.add(item.replace("\\", "/").rstrip("/"))
+    keep = {}
+    for member in members:
+        metrics = os.path.join(member, "train_metrics.json")
+        if not os.path.exists(metrics):
+            continue
+        try:
+            data = json.load(open(metrics, encoding="utf-8-sig")).get("data", "")
+        except Exception:  # noqa: BLE001
+            continue
+        for raw in str(data).split(","):
+            raw = raw.strip().replace("\\", "/")
+            if "/pack/" in raw:
+                name = raw.rsplit("/pack/", 1)[1].split("/")[0]
+                keep.setdefault(name, []).append(os.path.basename(member))
+    return keep
+
+
+def free_gib(letter):
+    try:
+        import ctypes
+        value = ctypes.c_ulonglong(0)
+        ctypes.windll.kernel32.GetDiskFreeSpaceExW(ctypes.c_wchar_p(letter + ":\\"), None, None, ctypes.byref(value))
+        return value.value / 2 ** 30
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--delete-packs", action="store_true")
+    parser.add_argument("--min-age-days", type=float, default=1.0,
+                        help="an EXPERIMENT pack younger than this may belong to a running cell; keep it")
+    args = parser.parse_args()
+
+    keep = referenced_packs()
+    packs = {}
+    for path in sorted(glob.glob(os.path.join(PACK, "*"))):
+        if os.path.isdir(path):
+            packs[os.path.basename(path)] = size(path)
+
+    classes = {"MIX": [], "PROVENANCE": [], "PINNED": [], "EXPERIMENT": []}
+    for name, bytes_ in packs.items():
+        age = (time.time() - os.path.getmtime(os.path.join(PACK, name))) / 86400.0
+        if name.endswith("mix") and name not in keep:
+            # rule 7: a mix is deleted as soon as the member it trained exists. `planmix` is a corpus in its own right (the
+            # deployed value member was trained on it) and is protected by provenance like any other corpus.
+            classes["MIX"].append((name, bytes_, age, "rule 7: member exists"))
+        elif name in PINNED:
+            classes["PINNED"].append((name, bytes_, age, "instrument or a frozen champion's world"))
+        elif name in keep:
+            classes["PROVENANCE"].append((name, bytes_, age, ",".join(keep[name])[:60]))
+        else:
+            classes["EXPERIMENT"].append((name, bytes_, age, "no frozen brick was trained on it"))
+
+    raws = []
+    for path in sorted(glob.glob(os.path.join(DATA, "*"))):
+        if not os.path.isdir(path):
+            continue
+        name = os.path.basename(path)
+        packed = os.path.isdir(os.path.join(PACK, name))
+        raws.append((name, size(path), packed))
+
+    gb = 2 ** 30
+    print("free: C: %.1f GiB, D: %.1f GiB" % (free_gib("C") or 0, free_gib("D") or 0))
+    for label, rows in classes.items():
+        total = sum(row[1] for row in rows) / gb
+        print("\n%s: %d packs, %.1f GiB" % (label, len(rows), total))
+        for name, bytes_, age, note in sorted(rows, key=lambda row: -row[1]):
+            print("  %-24s %7.1f GiB  %5.1f d  %s" % (name, bytes_ / gb, age, note))
+
+    raw_total = sum(row[1] for row in raws if row[2]) / gb
+    print("\nRAW: %d dirs, %.1f GiB total, %.1f GiB already packed" % (
+        len(raws), sum(row[1] for row in raws) / gb, raw_total))
+    for name, bytes_, packed in sorted(raws, key=lambda row: -row[1]):
+        print("  %-24s %7.1f GiB  %s" % (name, bytes_ / gb, "PACKED (safe)" if packed else "in progress"))
+    tmp_total = size(TMP) / gb if os.path.isdir(TMP) else 0.0
+    print("\nTMP: %.1f GiB of experiment output" % tmp_total)
+
+    if args.apply:
+        freed = 0.0
+        for name, bytes_, packed in raws:
+            if packed:
+                shutil.rmtree(os.path.join(DATA, name), ignore_errors=True)
+                freed += bytes_ / gb
+                print("deleted raw %s" % name)
+        if args.delete_packs:
+            for label in ("MIX", "EXPERIMENT"):
+                for name, bytes_, age, _note in classes[label]:
+                    if age >= args.min_age_days:
+                        shutil.rmtree(os.path.join(PACK, name), ignore_errors=True)
+                        freed += bytes_ / gb
+                        print("deleted %s %s" % (label.lower(), name))
+        print("freed %.1f GiB -> C: %.1f GiB free" % (freed, free_gib("C") or 0))
+
+
+if __name__ == "__main__":
+    main()
