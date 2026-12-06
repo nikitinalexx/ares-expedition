@@ -815,7 +815,7 @@ def main():
                              "batch-to-batch swing is how a broken shuffle shows itself")
     parser.add_argument("--balance-outcome", action="store_true",
                         help="keep the same number of GAMES where our seat won and lost (the owner's mix, 23/11; the "
-                             "unbalanced vs-NETWORK corpus was 70% losses and taught 'my positions lose')")
+                             "unbalanced vs-NETWORK corpus was 70 percent losses and taught 'my positions lose')")
     parser.add_argument("--train-eval-games", type=int, default=200,
                         help="a RANDOM sample of this many TRAIN games evaluated as 'seen' at every epoch (the owner's "
                              "challenge 23/11: the corpus tail is ~11 games, not a sample); 0 = off")
