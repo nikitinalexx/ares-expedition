@@ -201,6 +201,25 @@ phase2 accept (pool 10 000, the L529 rule) -> `phase3`, the on-policy phase lap:
 critic on them, one cell -> `value3`, the same recipe on the VALUE trio, reusing the `onpolicy3` pack that `phase3` writes (no
 second generation), replacing whichever slot is weakest on a neutral pack.
 
+## 06/12 (night): the phase brick pays for CONTRAST, and the world's distance predicts the gain
+
+The owner's "power, not point-hunting" line, taken seriously: the phase brick is the only one that has paid, so the night asked
+**what about its corpora makes them pay**. Three corpora, three measurements, one ordering:
+
+| corpus | phase 3 in the demonstrator | L1 from the player's own mix | cell |
+|---|---|---|---|
+| his own fresh play (`onpolicy3` + `it3`) | 0.277 (his own) | 0.109 | **49.0 % [47.6, 50.3]** (L535) |
+| the conditional plan world (`plancond2mix`) | 0.095 | 0.259 | **+2.3** pooled (L533) |
+| the contrast world (`phaseworld4mix`) | **0.068** | **0.461** | **52.41 % [51.03, 53.79]** (L538) |
+
+On-policy rows fit the critic better (own-val R2 0.6020 against the deployed 0.5572) and play no better, because rows the player
+produced contain nothing about the phases he does not pick. The two corpora that paid carried a **demonstrator whose phase mix is
+far from his** - the world teaches the consequences of the avoided phases, and the player then chooses better without being told to
+imitate the world. The contrast world was built to that rule (L536, pre-declared with its own degeneracy probe) and paid the most.
+
+**Queue**: the contrast world's pre-declared replicate (pool 10 000) decides whether it is frozen as the champion; the value lap
+on the player's own play (`value3b`, slot chosen on the gate's own pack) runs ahead of it.
+
 ## The line
 
 **A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the
