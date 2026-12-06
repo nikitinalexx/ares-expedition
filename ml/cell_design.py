@@ -1,0 +1,104 @@
+"""A cell must DECLARE what it means before it runs - and the runner refuses a launch that does not match the declaration.
+
+Why (owner, 07/12, after the fifth review): a cell is always `A vs B`, i.e. a MIRROR of two bundles, but the QUESTION is often
+asymmetric ("does a critic trained against a caller play better AGAINST A CALLER?"). Nothing in the code knew the question, so I
+ran the mirror, saw 47.73 %, and published "the caller ability cannot be manufactured" - a statement the cell never tested
+(L547, caught by review 9). The flag check I did (the clamp fires: 47.7 % vs 25 %) verified the FLAG, not the DESIGN.
+
+The declaration names:
+  question            what is being asked, in words;
+  kind                "mirror" (the two bundles play each other) or "vs_opponent" (a candidate against a fixed opponent);
+  candidate/opponent  WHO is judged and WHO is the fixed opponent;
+  opponent_behaviour  "none" | "caller" | "noncaller": if not "none", the opponent SEAT must carry the clamp that produces it,
+                      otherwise the cell cannot answer a question about that behaviour;
+  rule                the pre-declared verdict rule.
+
+`validate()` returns the failures; `run_cell(design=...)` refuses to launch on any failure and writes `design.json` next to the
+cells, so a later reader (and `audit()`) can check that the members actually played the declared roles.
+"""
+import json
+import os
+
+CALLER_FLAG = "ares.agent.preferPhase2=3"
+NONCALLER_FLAGS = ("ares.agent.preferPhase2=1,2", "ares.agent.preferPhase2=1", "ares.agent.preferPhase2=5")
+SEAT_B_FLAGS = ("ares.agent.preferPhase2=", "ares.agent.phaseProfile2=", "ares.agent.phaseProfile2ByRound=",
+                "ares.agent.preferActiveCards2=", "ares.agent.planCode2=")
+
+
+def _targets_seat_b(flag):
+    return any(flag.startswith(prefix) for prefix in SEAT_B_FLAGS)
+
+
+def validate(design, a, b, extra=None):
+    """Failures that forbid the cell. Empty list = the launch matches the declaration."""
+    extra = list(extra or [])
+    failures = []
+    kind = design.get("kind")
+    if kind not in ("mirror", "vs_opponent"):
+        failures.append(f"kind '{kind}' is not 'mirror' or 'vs_opponent'")
+    if not str(design.get("question", "")).strip():
+        failures.append("the declaration has no question - a cell without a question cannot be read afterwards")
+    if not str(design.get("rule", "")).strip():
+        failures.append("the declaration has no pre-declared verdict rule")
+    candidate, opponent = design.get("candidate"), design.get("opponent")
+    if not candidate or not opponent:
+        failures.append("the declaration must name a candidate and an opponent")
+    if candidate == opponent:
+        failures.append(f"candidate == opponent ('{candidate}'): a bundle against itself is not a measurement")
+    if kind == "vs_opponent":
+        if a != candidate:
+            failures.append(f"seat A is '{a}' but the declaration says the CANDIDATE is '{candidate}' - the judged bundle "
+                            f"must sit in the candidate seat")
+        if b != opponent:
+            failures.append(f"seat B is '{b}' but the declaration says the OPPONENT is '{opponent}'")
+    behaviour = design.get("opponent_behaviour", "none")
+    if behaviour not in ("none", "caller", "noncaller"):
+        failures.append(f"opponent_behaviour '{behaviour}' is not 'none', 'caller' or 'noncaller'")
+    if behaviour == "caller":
+        if CALLER_FLAG not in extra:
+            failures.append("the question is about a CALLER opponent but this cell carries no clamp on the opponent seat "
+                            f"({CALLER_FLAG}) - a mirror of two bundles cannot answer it (L547)")
+        elif not _targets_seat_b(CALLER_FLAG):
+            failures.append("the caller clamp is not a seat-B flag")
+    if behaviour == "noncaller":
+        if not any(flag in extra for flag in NONCALLER_FLAGS):
+            failures.append("the question is about a NON-caller opponent but this cell carries no non-caller clamp on the "
+                            "opponent seat")
+    if behaviour == "none":
+        for flag in extra:
+            if _targets_seat_b(flag):
+                failures.append(f"the declaration says opponent_behaviour 'none' but the cell clamps the opponent with "
+                                f"'{flag}' - declare the behaviour or drop the flag")
+    return failures
+
+
+def write(design, out):
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, "design.json")
+    json.dump(design, open(path, "w", encoding="utf-8"), indent=1)
+    return path
+
+
+def audit(out):
+    """Post-hoc: do the members on disk play the roles the declaration names? Returns a list of failures."""
+    path = os.path.join(out, "design.json")
+    members_path = os.path.join(out, "members.json")
+    if not os.path.exists(path):
+        return [f"{out}: no design.json - this cell was launched without a declaration"]
+    if not os.path.exists(members_path):
+        return [f"{out}: no members.json - who played is unknown"]
+    design = json.load(open(path, encoding="utf-8"))
+    members = json.load(open(members_path, encoding="utf-8"))
+    failures = []
+    candidate, opponent = design.get("candidate"), design.get("opponent")
+
+    def seat_bundle(seat):
+        models = members.get(seat, {}).get("models", "")
+        return os.path.basename(os.path.dirname(os.path.dirname(models.replace("\\", "/"))))
+
+    if design.get("kind") == "vs_opponent":
+        if seat_bundle("a") != candidate:
+            failures.append(f"seat A played '{seat_bundle('a')}', the declaration says '{candidate}'")
+        if seat_bundle("b") != opponent:
+            failures.append(f"seat B played '{seat_bundle('b')}', the declaration says '{opponent}'")
+    return failures

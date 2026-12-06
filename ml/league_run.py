@@ -156,8 +156,25 @@ def shared_critics(axis, a, b):
     return found[0]["phase"], found[1]["phase"], found[0]["mulligan"], found[1]["mulligan"]
 
 
-def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra=None):
-    """`extra` is a list of KEY=VALUE properties added to THIS cell - a search treatment applied to a pair."""
+def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra=None, design=None):
+    """`extra` is a list of KEY=VALUE properties added to THIS cell - a search treatment applied to a pair.
+
+    `design` (ml/cell_design.py) DECLARES what the cell means and is checked before the JVM starts: a question about a
+    behaviour ("does it beat a caller?") must carry the clamp that produces that behaviour on the opponent seat, the judged
+    bundle must sit in the candidate seat, and the verdict rule must be written down. Without it the cell prints a warning -
+    L547 is the case that motivated the gate: a caller question launched as a mirror of two bundles, which the gate now refuses.
+    """
+    if design is not None:
+        import cell_design  # noqa: E402 - local: only declared cells need it
+        failures = cell_design.validate(design, a, b, extra)
+        if failures:
+            for failure in failures:
+                print("[DESIGN] REFUSED: " + failure, flush=True)
+            raise SystemExit("the cell does not match its declaration (ml/cell_design.py)")
+        cell_design.write(design, out)
+    else:
+        print("[DESIGN] WARNING: this cell has no declaration - who is judged and against what is only in the call site",
+              flush=True)
     path = os.path.join(out, f"{a}-vs-{b}.json")
     if os.path.exists(path) and not force:
         print(f"[LEAGUE] skip (done) {a} vs {b}")
