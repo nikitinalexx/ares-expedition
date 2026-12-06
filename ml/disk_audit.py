@@ -103,7 +103,15 @@ def main():
     parser.add_argument("--delete-packs", action="store_true")
     parser.add_argument("--min-age-days", type=float, default=1.0,
                         help="an EXPERIMENT pack younger than this may belong to a running cell; keep it")
+    parser.add_argument("--i-know-it-is-fresh", action="store_true",
+                        help="allow --min-age-days below 1. LOWERING THE COOLING-OFF IS HOW A 3-HOUR-OLD CORPUS WAS DELETED "
+                             "(07/12, L558): the caller world was removed to free space and the owner asked for exactly that "
+                             "corpus two hours later, so it had to be regenerated for 2 hours")
     args = parser.parse_args()
+    if args.apply and args.min_age_days < 1.0 and not args.i_know_it_is_fresh:
+        raise SystemExit("refusing to delete packs younger than a day: a fresh corpus may be needed by a question asked the "
+                         "same day (L558 - the caller world was deleted 2 hours before the owner asked for it). Pass "
+                         "--i-know-it-is-fresh to override, or delete older packs first.")
 
     keep = referenced_packs()
     packs = {}
@@ -157,12 +165,23 @@ def main():
                 freed += bytes_ / gb
                 print("deleted raw %s" % name)
         if args.delete_packs:
+            index_path = os.path.join(PACK, "deleted_packs.json")
+            index = {}
+            if os.path.exists(index_path):
+                try:
+                    index = json.load(open(index_path, encoding="utf-8"))
+                except Exception:  # noqa: BLE001 - a corrupt index is rebuilt, not fatal
+                    index = {}
             for label in ("MIX", "EXPERIMENT"):
                 for name, bytes_, age, _note in classes[label]:
                     if age >= args.min_age_days:
+                        ingredients = [name[:-3], "it3"] if name.endswith("mix") else []
                         shutil.rmtree(os.path.join(PACK, name), ignore_errors=True)
                         freed += bytes_ / gb
-                        print("deleted %s %s" % (label.lower(), name))
+                        index[name] = {"deleted": time.strftime("%Y-%m-%d %H:%M"), "class": label,
+                                       "ingredients": ingredients, "gib": round(bytes_ / gb, 1)}
+                        print("deleted %s %s (ingredients: %s)" % (label.lower(), name, ", ".join(ingredients) or "-"))
+            json.dump(index, open(index_path, "w", encoding="utf-8"), indent=1)
         print("freed %.1f GiB -> C: %.1f GiB free" % (freed, free_gib("C") or 0))
 
 
