@@ -116,14 +116,19 @@ def audit(out, a=None, b=None):
     members = json.load(open(members_path, encoding="utf-8"))
     failures = []
     candidate, opponent = design.get("candidate"), design.get("opponent")
+    # `run_cell(a=..., b=...)` keys the lineup by the MEMBER NAMES it was given (`caller`, `opp`), not by `a`/`b`; reading the
+    # literal keys returned "" and the audit reported both seats as empty (07/12, the callercell audit). The seat is the ORDER.
+    seats = list(members)
 
     def seat_bundle(seat):
-        models = members.get(seat, {}).get("models", "")
-        return os.path.basename(os.path.dirname(os.path.dirname(models.replace("\\", "/"))))
+        path = members.get(seat, {}).get("models", "") if seat in members else ""
+        return bundle_name(path)
 
     if design.get("kind") == "vs_opponent":
-        if seat_bundle("a") != candidate:
-            failures.append(f"seat A played '{seat_bundle('a')}', the declaration says '{candidate}'")
-        if seat_bundle("b") != opponent:
-            failures.append(f"seat B played '{seat_bundle('b')}', the declaration says '{opponent}'")
+        played_a = seat_bundle(seats[0]) if seats else ""
+        played_b = seat_bundle(seats[1]) if len(seats) > 1 else ""
+        if played_a != candidate:
+            failures.append(f"seat A played '{played_a}', the declaration says '{candidate}'")
+        if played_b != opponent:
+            failures.append(f"seat B played '{played_b}', the declaration says '{opponent}'")
     return failures
