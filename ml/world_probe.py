@@ -22,8 +22,10 @@ import ares_data  # noqa: E402
 # champion called phase 3 at 0.223 while the champion measured in `onpolicy3` calls it at 0.277, so every "distance" this file
 # printed was the distance to a stale player - and the L1 table built on it (L536/L538/L543) was wrong twice over (wrong
 # reference AND the world instead of the world+it3 training mix).
+# The default reference is the closest measured pack of the player's own play. It is the PREDECESSOR's (`onpolicy3` was written by
+# `2026-12-06_phase2`), not the current champion's - the field is named `distance_to_reference` for that reason, and a caller who
+# needs the champion's own distance must pass `--reference <its pack>` (review 9).
 REFERENCE_PACK = "C:/ares/pack/onpolicy3"
-CHAMPION_CORPUS = {"1": 0.11, "2": 0.29, "3": 0.33, "4": 0.10, "5": 0.16}  # kept for the corpus-distance field only
 STOP_ID = 0xFFFF
 
 
@@ -61,7 +63,6 @@ def main():
     values, counts = np.unique(picked, return_counts=True)
     mix = {str(int(value)): float(count) / counts.sum() for value, count in zip(values, counts)}
     report["phase_mix"] = {key: round(value, 4) for key, value in sorted(mix.items())}
-    report["distance_to_champion_corpus"] = round(distance(mix, CHAMPION_CORPUS), 4)
     reference = args.reference or REFERENCE_PACK
     if reference and os.path.exists(os.path.join(reference, "manifest.json")):
         report["reference_pack"] = reference

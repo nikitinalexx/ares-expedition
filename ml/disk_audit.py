@@ -29,9 +29,10 @@ BUNDLES = "D:/ares/bundles"
 PACK = "C:/ares/pack"
 DATA = "C:/ares/data"
 TMP = "C:/ares/tmp"
-# Instruments' rulers, plus the worlds a FROZEN champion's mix can be rebuilt from (the mix itself is deleted by rule 7 once
-# its member exists, so the world pack is the only way back to the champion's corpus).
-PINNED = {"fresh20k", "planflat", "onpolicy3", "it3", "phaseworld4", "plancond2"}
+# The RULERS only: the gate's common pack, the neutral reference, the measured own-play pack, the base corpus every mix uses.
+# A champion's world is protected through provenance (it prefixes its mix), not by being listed here - the old list named
+# `phaseworld4`, which would have made the NEXT champion's world deletable (review 9).
+PINNED = {"fresh20k", "planflat", "onpolicy3", "it3"}
 
 
 def size(path):
@@ -77,6 +78,12 @@ def referenced_packs():
             if "/pack/" in raw:
                 name = raw.rsplit("/pack/", 1)[1].split("/")[0]
                 keep.setdefault(name, []).append(os.path.basename(member))
+    # A mix is built from a world + a base corpus (`phaseworld4mix` = `phaseworld4` + `it3`), and rule 7 deletes the mix once
+    # its member exists - so the WORLD is the only way back to a frozen brick's corpus and must count as provenance too. The
+    # project names that pair by convention (`<world>mix`); this reads the convention, and the printout shows the member.
+    for name in list(keep):
+        if name.endswith("mix"):
+            keep.setdefault(name[:-3], keep[name])
     return keep
 
 
