@@ -704,3 +704,104 @@ JSONs, chain scripts, `onpolicy3`/`it3`/`phaseworld4`/`plancond2` and `disk_audi
   positive but one significant) and the withdrawn contrast mechanism; L547's "corpus kept" is corrected.
 - Retention gets the OPEN-QUESTION class, provenance through mixes, pins driven by the champion pointer, a raw age/lock
   check, and an archive on D:; the current-champion provenance is the only pack set that must stay on C:.
+
+## Review 10 - 07/12 (external critic: is the caller test honest?)
+
+Verdict: **the cell is real, the corpus is not the experiment the record says it was.** A phase member trained on
+`callerworldmix` really reads 3.6 points below the champion against the clamped caller, one 2 500-game cell. But that mix
+was 37.5 % callerworld and 62.5 % the champion's own `it3`, and inside callerworld **half the rows are the caller's own
+decisions**, labelled with the caller's losses, because `train_value` ran with the default `--seat -1`. That is a
+mixed-seat pool - the one thing the flag's own help says not to do - not "training against a caller". The owner's
+alternative is queued, but as coded it is self-distillation with an unrelated outcome-balance step. No sentence about "the
+caller ability" can rest on either cell. Re-derived from the stored seat probe, the pack log, `train_metrics.json`,
+`fresh20k`/`it3`/`phaseworld4`/`phaseworld*` rows, both critics' exported weights, and the cell JSONs; no JVM.
+
+1. **What is in the corpus, by seat.** `callerworld` PICK_PHASE = 96 000 rows (11 992 games, 8 rows/game): caller seat 3
+   **48 287** picks (mix .057/.175/**.491**/.108/.169, build .232, score .369), our seat **47 649** (.131/.282/**.241**/.122/.224,
+   build .413, score .631). The training pool was 239 653 rows - callerworld **37.5 %**, `it3` **62.5 %** - so **18.9 % of the
+   critic's training rows are the cripple's own decisions**, and the label is the decision maker's final margin
+   (`ares_data`: "win points of the decision maker minus the opponent"). Under a two-seat mix the phase-3 label is biased by
+   `-0.54 m` (m = our mean margin): **-2.7 to -4.9 points at m = 5..9**, against **+2.9** measured within our own seat in
+   `it3` (+2.00 when calling 3, -0.87 otherwise; selection uncontrolled). The label mean **0.005** (0.1 point) is what an
+   even two-seat mix produces by construction; a our-seat-only pool would have to average < 0.2 points to read that, which
+   the 63.1 % score rules out.
+
+2. **Every other phase critic is single-seat, and this is the only corpus that is not.** `phaseworld4`, `plancond2`,
+   `buildworld`, `buildworldmix`, `onpolicy3`, `phaseworld4seedmix`, `planmix` carry **only seats 0/1** (verified on the
+   packs). So the caller cell varies **two** things: the opponent's behaviour and whether the pool contains the loser's
+   rows. `train_value --seat`'s help says "the critic of the player under training must be read from the player's own seat
+   only"; the run used the default. The paying recipe (L538/L540) moves **our** seat's mix; the caller world moves the
+   **opponent's** - the opposite intervention, and nobody in the record argued for it.
+
+3. **What the critic learned is small and not localised in the opponent's weakness.** Same rows, `fresh20k` PICK_PHASE (160 k):
+   caller member **R2 0.6336 / AUC 0.9158** against the champion **0.6334 / 0.9159** - a quality tie; on `it3`
+   0.6765/0.9270 vs 0.6800/0.9293. The two value functions correlate **0.98**, mean difference -0.05 (-0.9 margin points),
+   sd 0.32 (**6.3 points**), and the difference is flat in the opponent's blue count (-0.04 at 0, -0.07 at 1). So the cell is
+   **not** a worse critic; it is a price change of about one candidate-gap - and the probe does **not** find the
+   "opponent's weakness" term the seat confound predicts. The confound is a defect of the design, not a demonstrated
+   mechanism - and it can no longer be measured: the pack was deleted (L548/L549), so only the stored probe and the
+   train_metrics remain.
+
+4. **"Mirror image, twice as cleanly" is arithmetic, not a second fact.** The candidate's 61.50 is the predecessor's 61.50
+   to four decimals (1522/947/31 vs 1524/949/27; the identical CI is the Wald formula on the identical p), so +3.56/-3.56 is
+   **one number computed twice**. What the cell shows is "the caller-trained critic erases the champion's caller edge and
+   lands on its predecessor", one 2 500-game cell, +-1.36. Nothing about a mechanism follows, and "twice as cleanly" is false:
+   both are 2 500-game cells with the same error.
+
+5. **The owner's alternative is close to the paying recipe, and the queued version is not it.** Restricting to the winner
+   removes the loser's rows (the real defect), but the winner **is the champion**, and 62.5 % of the pool is already its own
+   `it3`: it is self-distillation, which the league measured as a null twice (onpolicy3 49.0, `ownplay3` value 48.94).
+   As coded (`callerwinner_chain.py`) it adds two unrelated changes: `--seat 0` is a **position**, not the player
+   (`seat_phases`: our agent alternates 0/1 every game), so it **halves** our rows; `--balance-outcome` then deletes winning
+   games to match the loss count. It does remove the caller's rows, but a difference could come from any of the three. The
+   one-variable A/B is a `--seat 0,1` (or `--exclude-seat 3`) with the same recipe and no balance: same rows, no confound.
+
+6. **The conclusions (L547/L554).** L547's "the caller ability cannot be manufactured" is still unsupported - and the mirror
+   already read 47.73, so the member is worse everywhere, not specifically against callers. L554's "hurts exactly where it
+   was supposed to help" is weaker than stated and not "where": the record may say "**a phase member trained on
+   callerworld+it3 (37.5 % callerworld, half of it the caller's own rows) reads 61.50 % against the clamped predecessor where
+   the champion reads 65.06 %, one 2 500-game cell, +-1.36; the pool's seat composition is an uncontrolled confound and the
+   corpus was deleted**". The mechanism story ("our call is worth our engine and the round, the opponent's behaviour is not
+   our price") is a just-so story: it fits the loss, and so do the seat confound, self-distillation and a 5 k draw; and no
+   cell logged the candidate's own phase mix, so a price change and a rate change remain indistinguishable (review 9,
+   still open).
+
+7. **The next move is not one seed test.** The running seed test is the declared replication unit and is worth having, but a
+   5 000-game mirror has SE **0.7**, so the rule "|score - 50| <= 2 => seed-dominated; >= 52 reproduces" cannot reject a real
+   +1.5 and would call a 1.4-SE result a reproduction; pre-declare the **CI of the seed-2 mirror against the champion**
+   instead. The six-corpus table is not one distribution either: **five 5 k cells and one 10 k cell against four different
+   incumbents** (the `it3` point is the phase1 era), and a 5.3-point spread across 5 k cells is ~3x what six draws of a
+   common effect give (max-min ~ 2.53 x 0.707 ~ 1.8). So "the +2.0 is one draw" is not what the table shows: something does
+   differ, and the mix does not order it. Cheapest comparable addition: the existing `phase_plan2_s1` member in the champion
+   skeleton against the champion (no training), which puts +2.3 on the champion's frame; and log the member's own mix.
+
+8. **The instruments: three that work, five that cannot fire.** Works: `run_cell` fails on a missing result and keeps the
+   JVM log (verified in code); `members-<a>-vs-<b>.json` is written per cell; `disk_audit` resolves provenance through the
+   mix (`phase_world4_s1`'s `phaseworld4mix` protects `phaseworld4`), `PINNED` holds only rulers. Cannot fire: (a) the gate
+   checks the flag **string** and the audit checks the **bundle name**, never the measured behaviour or the brick under test
+   - a callerworld bundle with the champion's phase critic inside audits clean, and the clamp's firing is evidenced only by
+   the `[PLAN] phase priority for the second seat -> [3] at rate 1.0` line in the cell log. (b) `validate` returns `[]` for a
+   cell that clamps **both** seats (`preferPhase=3` + `preferPhase2=3`): no rule against crippling the candidate.
+   (c) `design.json` is per DIRECTORY - the defect just fixed for members; `retro_designs` writes one design for `caller2`,
+   so `audit('caller2')` now fails ("seat A played phase2, the declaration says phaseworld4") and `audit(out, a, b)` fails
+   for all twelve pre-gate cells (no per-cell members file), and the retrofit declares `opponent_behaviour: "none"` for the
+   one cell that carried `preferPhase2=3`. (d) `callercell2/verdict.json` records a **failing** audit (both seats `''`) while
+   L554 says it passes - it passes only after the post-verdict code fix, so the artifact does not support the sentence.
+   (e) `train_value --seat` takes one integer, so it cannot express "our player" (0 **and** 1); the chain's comment "seat 0
+   is OUR seat" contradicts `seat_phases.py`.
+
+**Standing consequences**
+
+- Withdraw, again: "the caller ability cannot be manufactured", "mirror image", "twice as cleanly", "a negative result with a
+  mechanism", "the opponent's behaviour is not our price". The one cell is: 61.50 vs 65.06 against the same clamp, +-1.36.
+- Re-run the caller member on seats 0 **and** 1 only (drop seat 3), same recipe, no balance, same cell. If it recovers to
+  65+, the loss was the pool; if it stays 61.5, our games against a caller are what hurt. Delete the callerwinner chain's
+  `--seat 0` and `--balance-outcome`; they answer a different question.
+- `gen_corpus`/`pack_dataset` must refuse (or drop) a league member's rows for a single-seat brick; until then a "corpus
+  against X" is a mixed-seat corpus.
+- The design gate and audit compare the measured opponent behaviour (the probe's phase rate) and the **member paths**, not
+  the flag string and the bundle name; `design.json` becomes `design-<a>-vs-<b>.json`.
+- The seed test's rule becomes the CI against the champion; the six-corpus table prints incumbent, size and the member's own
+  phase mix, and is not called six draws.
+- The callerworld pack is regenerated before any further claim; a corpus that a live question depends on is OPEN-QUESTION,
+  not EXPERIMENT.

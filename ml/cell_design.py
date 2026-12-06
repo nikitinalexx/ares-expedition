@@ -90,13 +90,37 @@ def validate(design, a, b, extra=None, bundles=None):
             if _targets_seat_b(flag):
                 failures.append(f"the declaration says opponent_behaviour 'none' but the cell clamps the opponent with "
                                 f"'{flag}' - declare the behaviour or drop the flag")
+    ours = [flag for flag in extra if flag.startswith(("ares.agent.preferPhase=", "ares.agent.phaseProfile=",
+                                                      "ares.agent.phaseProfileWhen="))]
+    theirs = [flag for flag in extra if _targets_seat_b(flag)]
+    if ours and theirs:
+        failures.append(f"the cell clamps BOTH seats ({ours[0]} and {theirs[0]}): neither is the control it claims to be")
     return failures
 
 
-def write(design, out):
+def changed_bricks(candidate_bundle, opponent_bundle, root="D:/ares/bundles"):
+    """Which bricks differ between two bundles (the 'only the critic was substituted' claim, checked rather than asserted)."""
+    import json as _json
+    result = {}
+    for label, name in (("candidate", candidate_bundle), ("opponent", opponent_bundle)):
+        path = os.path.join(root, name, "RUN.json")
+        if not os.path.exists(path):
+            return {"error": f"no RUN.json for {name}"}
+        built = _json.load(open(path, encoding="utf-8-sig")).get("built_from", {})
+        result[label] = {key: (value if isinstance(value, str) else ",".join(str(item) for item in value))
+                         for key, value in built.items()}
+    return {key: (result["candidate"].get(key), result["opponent"].get(key))
+            for key in set(result["candidate"]) | set(result["opponent"])
+            if result["candidate"].get(key) != result["opponent"].get(key)}
+
+
+def write(design, out, a=None, b=None):
+    """Write the declaration; with `a`/`b` also per cell, so a two-cell directory keeps two declarations."""
     os.makedirs(out, exist_ok=True)
     path = os.path.join(out, "design.json")
     json.dump(design, open(path, "w", encoding="utf-8"), indent=1)
+    if a and b:
+        json.dump(design, open(os.path.join(out, f"design-{a}-vs-{b}.json"), "w", encoding="utf-8"), indent=1)
     return path
 
 
@@ -106,7 +130,8 @@ def audit(out, a=None, b=None):
     `a`/`b` select the per-cell `members-<a>-vs-<b>.json` when a directory holds several cells (a `swap=False` pair writes one
     file per candidate); without them the legacy `members.json` is read, which is the LAST pair written.
     """
-    path = os.path.join(out, "design.json")
+    path = (os.path.join(out, f"design-{a}-vs-{b}.json") if a and b and os.path.exists(os.path.join(out, f"design-{a}-vs-{b}.json"))
+            else os.path.join(out, "design.json"))
     members_path = os.path.join(out, f"members-{a}-vs-{b}.json") if a and b else os.path.join(out, "members.json")
     if not os.path.exists(path):
         return [f"{out}: no design.json - this cell was launched without a declaration"]
@@ -124,6 +149,13 @@ def audit(out, a=None, b=None):
         path = members.get(seat, {}).get("models", "") if seat in members else ""
         return bundle_name(path)
 
+    brick = design.get("brick")
+    if brick:
+        diff = changed_bricks(candidate, opponent)
+        if "error" in diff:
+            failures.append(str(diff["error"]))
+        elif set(diff) != {brick}:
+            failures.append(f"the declaration says only '{brick}' changed, but the bundles differ in {sorted(diff)}")
     if design.get("kind") == "vs_opponent":
         played_a = seat_bundle(seats[0]) if seats else ""
         played_b = seat_bundle(seats[1]) if len(seats) > 1 else ""

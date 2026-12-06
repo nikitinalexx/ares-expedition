@@ -171,7 +171,7 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
             for failure in failures:
                 print("[DESIGN] REFUSED: " + failure, flush=True)
             raise SystemExit("the cell does not match its declaration (ml/cell_design.py)")
-        cell_design.write(design, out)
+        cell_design.write(design, out, a, b)
     else:
         print("[DESIGN] WARNING: this cell has no declaration - who is judged and against what is only in the call site",
               flush=True)

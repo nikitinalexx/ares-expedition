@@ -621,8 +621,11 @@ def load_pool(data_dirs, rows_per_game, rng, val_fraction, keep_round=False, dro
         picked = cap_per_game(game, rows_per_game, rng)
     else:
         picked = np.arange(len(obs))
-    if seat_filter is not None and seat_filter >= 0:
-        picked = picked[seat[picked] == seat_filter]
+    if seat_filter is not None:
+        seat_set = (list(seat_filter) if isinstance(seat_filter, (list, tuple, set, frozenset))
+                    else ([seat_filter] if int(seat_filter) >= 0 else []))
+        if seat_set:
+            picked = picked[np.isin(seat[picked], [int(value) for value in seat_set])]
     obs, outcome, margin, game, context, round_no, step, seat = (obs[picked], outcome[picked], margin[picked],
                                                                  game[picked], context[picked], round_no[picked],
                                                                  step[picked], seat[picked])
@@ -707,10 +710,14 @@ def load_packed(directory, rows_per_game, rng, val_fraction, drop_columns=None, 
     label = {field: np.concatenate(values) for field, values in collected.items()}
     keep = np.concatenate(keeps)
     index = np.flatnonzero(keep)  # global row numbers that survive de-duplication
-    if seat_filter is not None and seat_filter >= 0:
+    if (seat_filter is not None and not isinstance(seat_filter, (list, tuple, set, frozenset))
+            and seat_filter >= 0):
         # One seat only: the player under training. The opponent's rows carry the opponent's continuation, and mixing
         # them shifts the label (measured 28/11 on the lineage corpus: -12 points).
         index = index[label["seat"][index] == seat_filter]
+    elif seat_filter is not None and isinstance(seat_filter, (list, tuple, set, frozenset)):
+        # A SET of seats: our agent alternates seats 0/1 between games, the opponent is seat 3, so "our rows" is {0, 1}.
+        index = index[np.isin(label["seat"][index], [int(value) for value in seat_filter])]
     if games_limit:
         # A deterministic, NESTED subset: the first `games_limit` game ids in ascending order, so the 1 000-game run is a
         # strict subset of the 5 000-game run and the only thing that changes between the two volumes is the volume.
@@ -834,6 +841,11 @@ def main():
     parser.add_argument("--games-limit", type=int, default=0,
                         help="keep only the first N game ids (ascending), a NESTED subset: the 1 000-game run is a strict "
                              "subset of the 5 000-game run, so the only variable between two volumes is the volume")
+    parser.add_argument("--seats", default="",
+                        help="comma-separated seat numbers to keep, e.g. `0,1`: OUR rows in a world whose opponent is seat 3. "
+                             "The agent alternates seats 0/1 between games, so `--seat 0` silently halves our data; a caller "
+                             "corpus trained with the default (every seat) put the opponent's own decisions into the critic "
+                             "(review 10, 07/12)")
     parser.add_argument("--seat", type=int, default=-1,
                         help="keep only the rows of one seat (-1 = both). A league corpus records both players; the "
                              "critic of the player under training must be read from the player's own seat only, or the "
@@ -897,6 +909,7 @@ def main():
     parser.add_argument("--margin-scale", type=float, default=20.0,
                         help="margin target is margin/scale; only used with --target margin")
     args = parser.parse_args()
+    seat_filter = ([int(part) for part in args.seats.split(",") if part.strip()] if args.seats.strip() else args.seat)
 
     global TYPES_FILTER
     TYPES_FILTER = {t.strip() for t in args.types.split(",") if t.strip()}
@@ -996,7 +1009,7 @@ def main():
                            drop_columns=drop, score_columns=score_columns,
                            include_afterstates=args.include_afterstates,
                            with_breakdown=args.target == "myscore",
-                           games_limit=args.games_limit, seat_filter=args.seat)
+                           games_limit=args.games_limit, seat_filter=seat_filter)
         print(f"  packed pool: {len(pool['obs'])} rows of {pool['totalRows']} packed, "
               f"{pool['obsSize']} observation features", flush=True)
         megabytes = len(pool["obs"]) * pool["obsSize"] * 2 / 2 ** 20
@@ -1010,7 +1023,7 @@ def main():
     else:
         pool = load_pool(args.data, args.rows_per_game, rng, args.val_fraction, keep_round=True, drop_columns=drop,
                          include_afterstates=args.include_afterstates, score_columns=score_columns,
-                         seat_filter=args.seat)
+                         seat_filter=seat_filter)
     split = pool["validation"]
     row_keep = None
     if getattr(args, "balance_outcome", False):
