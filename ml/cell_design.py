@@ -79,14 +79,18 @@ def write(design, out):
     return path
 
 
-def audit(out):
-    """Post-hoc: do the members on disk play the roles the declaration names? Returns a list of failures."""
+def audit(out, a=None, b=None):
+    """Post-hoc: do the members on disk play the roles the declaration names? Returns a list of failures.
+
+    `a`/`b` select the per-cell `members-<a>-vs-<b>.json` when a directory holds several cells (a `swap=False` pair writes one
+    file per candidate); without them the legacy `members.json` is read, which is the LAST pair written.
+    """
     path = os.path.join(out, "design.json")
-    members_path = os.path.join(out, "members.json")
+    members_path = os.path.join(out, f"members-{a}-vs-{b}.json") if a and b else os.path.join(out, "members.json")
     if not os.path.exists(path):
         return [f"{out}: no design.json - this cell was launched without a declaration"]
     if not os.path.exists(members_path):
-        return [f"{out}: no members.json - who played is unknown"]
+        return [f"{out}: no {os.path.basename(members_path)} - who played is unknown"]
     design = json.load(open(path, encoding="utf-8"))
     members = json.load(open(members_path, encoding="utf-8"))
     failures = []

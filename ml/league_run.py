@@ -215,10 +215,15 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
     # A cell's file name is a member NAME, and names drift (`champion` still means the 27/11 bundle while the champion is
     # `2026-12-02_it1`). Write the name -> path map next to the cells so a later reader cannot misread who played (METHOD 20).
     os.makedirs(out, exist_ok=True)
+    # PER CELL, not per directory: two cells in one directory (a `swap=False` pair, one per candidate) used to overwrite
+    # `members.json`, so a later reader saw only the LAST pair and could not tell who played which cell (07/12: the retrofit
+    # audit of `caller2` read `phase2 vs aligned` for both cells). The plain name is still written for old tools.
+    lineup = {a: {"models": models_a, "value": value_a, "phase": phase_a, "mulligan": mulligan_a},
+              b: {"models": models_b, "value": value_b, "phase": phase_b, "mulligan": mulligan_b}}
+    with open(os.path.join(out, f"members-{a}-vs-{b}.json"), "w", encoding="utf-8") as handle:
+        json.dump(lineup, handle, indent=1)
     with open(os.path.join(out, "members.json"), "w", encoding="utf-8") as handle:
-        json.dump({a: {"models": models_a, "value": value_a, "phase": phase_a, "mulligan": mulligan_a},
-                   b: {"models": models_b, "value": value_b, "phase": phase_b, "mulligan": mulligan_b}},
-                  handle, indent=1)
+        json.dump(lineup, handle, indent=1)
     print(f"[LEAGUE] {a} vs {b}, {games} games", flush=True)
     started = time.time()
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
