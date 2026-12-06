@@ -235,6 +235,29 @@ predecessor, and **+1.98 +- 1.36** against a second clamped caller; the clamped 
 opponents that call phase 3, equal against NETWORK, not generally stronger** - and both clamped opponents are forced-phase
 cripples (they build 0.23 against our 0.41), so this is a difference against cripples, not a measured 'caller skill'.
 
+## 07/12 (night): what the day established, and the plan that follows from it
+
+**Established, with the instruments of the day:**
+
+| fact | evidence |
+|---|---|
+| the phase critic's **corpus effects are inside the seed spread** | same corpus (the champion's), `--seed 2`: **50.22 % [48.84, 51.60]** (L557); six corpora spanned -2.2..+3.1 with no covariate (L552) |
+| the caller test's "-3.56" was a **mixed-seat artefact** | 50.3 % of that corpus's rows were the crippled opponent's own decisions; dropping them returns the member to **64.58 %**, i.e. -0.48 +- 1.35 from the champion (L556/L559) |
+| **the anchor is flat** across two champions | 63.00 (phase2) vs **62.65** (phaseworld4), -0.35 +- 0.76 (L542) |
+| the **mirror is saturated** near 50 | both seats play the same critic; the 10 000-game pools are 49-52 (L535/L540/L543) |
+
+**What that forbids:** a single-cell accept (L529), a corpus claim without seeds (L557), and reading a mirror cell as "strength" (L542/L545). **What it licenses:** the fixed-opponent rulers, which have headroom - NETWORK **62.65-63.00 %** over 8 000 games (+-1.1), a clamped caller **65 %**, a clamped non-caller (saturated at 88-89 %, so a weak ruler).
+
+**The plan, in order, each with its pre-declared rule:**
+
+1. **P1 (running) the four-seed spread** - seeds 3 and 4 on the champion's corpus, one cell each. Rule: if the four scores span >= 2 points, every future corpus accept must be a **k = 3-seed mean** with its spread quoted; a 5 000-game cell alone can no longer accept anything.
+2. **P2 re-state the champion** - with the four seeds, report the mean and the spread. If the mean is <= 50.5, the phase corpus axis is **CLOSED** and `2026-12-07_phaseworld4` is recorded as "not distinguishable from `2026-12-06_phase2`" in `KNOWLEDGE` and the bundle's NOTES. Cost: the cells are already running.
+3. **P3 a power audit by opponent type** - the champion against four fixed opponents: NETWORK (62.65), a clamped caller (65.06), a clamped non-caller, and an age-matched older champion (`2026-12-02_diverse`). The **weakest matchup** is where the next work goes; the winner is not the one with the best mirror number. Cost: 4 cells, ~3 h.
+4. **P4 the value trio on a contrast world** - the trio has never been trained on a world whose phase plan differs (every value member came from own-play corpora), and the three slots are cheap to test. One member on `phaseworld4` + `it3`, replacing the slot the gate calls weakest, **2 seeds**, cell against the champion **and** the anchor. Rule: only a seed-consistent move survives.
+5. **P5 only then, a policy lap** - the policy has never been retrained in this lineage (it is inherited from the 27/11 bundle). `train_policy_ce` on the champion's games is the largest untested surface; it is listed last because it costs the most and its last two attempts were nulls.
+
+**Retired for now:** hunting another corpus for the phase critic (six corpora, no predictor, L552/L557), and any search-side idea (five arms, projectBuilds, playout, tree - all null, L471-L531).
+
 ## The line
 
 **A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the
