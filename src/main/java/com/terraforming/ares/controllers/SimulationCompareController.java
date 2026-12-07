@@ -122,6 +122,7 @@ public class SimulationCompareController {
         // and only a per-game record lets the comparison exploit that (a paired difference has a fraction of the variance of
         // two independent rates). `-Dares.compare.pergame=FILE` writes `index,outcome` (1 = a won, -1 = a lost, 0 = draw).
         int[] perGame = new int[games];
+        java.util.Arrays.fill(perGame, Integer.MIN_VALUE);   // a slot nobody wrote means the game never finished
         String[] deckPerGame = new String[games];
         long seed = Long.parseLong(System.getProperty("ares.compare.seed", "0"));
         Semaphore permits = new Semaphore(Math.max(1, concurrency));
@@ -195,6 +196,7 @@ public class SimulationCompareController {
                     } catch (Throwable t) {
                         com.terraforming.ares.selfplay.FatalErrors.haltIfOutOfMemory(t);
                         failed.increment();
+                        perGame[gameIndex] = 2;   // this game FAILED - it is not a draw (review 14)
                         if (!record.isEmpty() && game != null) {
                             decisionLogs.discard(game);
                         }
@@ -228,7 +230,7 @@ public class SimulationCompareController {
             StringBuilder text = new StringBuilder();
             for (int index = 0; index < games; index++) {
                 // A failed game is 2, a draw is 0: the paired tool must be able to tell them apart (review 13).
-                int outcome = failed.sum() > 0 && perGame[index] == 0 ? 2 : perGame[index];
+                int outcome = perGame[index] == Integer.MIN_VALUE ? 2 : perGame[index];
                 text.append(index).append(',').append(outcome).append(',')
                         .append(deckPerGame[index] == null ? "-" : deckPerGame[index]).append('\n');
             }

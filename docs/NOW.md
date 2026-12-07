@@ -270,10 +270,12 @@ carries a **self-pair test**: the same bundle against itself returns exactly 0.0
    decks, the same seats, the deck fingerprint verified game by game. The dividend is now measurable instead of assumed: a
    self-pair is 0, and a real pair reports its own variance ratio. No bar is set on the dividend (review 13: >2 would be a bug).
 2. **P2 - capacity, ONE knob.** L11 already probed 768x384 and lost ("capacity without data is worse"), so the claim is narrower:
-   width only, **4 epochs** (not 4 -> 6: `best_epoch` is 1 on every 20 000-game member, so more epochs is a no-op or an
-   early-stop surface), a **full trio** (a single net measures seed disagreement, L511/L515), and the rule is
-   **16 000 pooled, delta >= +1.0 with the interval clear of zero, both seeds positive, and the anchor must not fall** (L542: a
-   self-play champion whose anchor moved -0.35).
+   width only (1024-512), **4 epochs for both arms**, a **trio over the champion's THREE CORPORA** (`planmix`, `it2`,
+   `rot/nocode` - not three seeds: `comparable.py` refuses duplicate corpora, L438/L444, and holding the corpora fixed is the
+   point), pre-screened by `ml/arch_probe.py` on one pack (10 minutes before 32 000 games). Rules: accept pair
+   `--a candidate --b champion --opponent champion` (a mirror has one result per game and cannot be paired); **16 000 pooled,
+   delta >= +1.0 with the interval clear of zero, both seeds positive, anchor floor >= champion - 0.5** (L542: a self-play
+   champion whose anchor moved -0.35); the null's bound is +-1.1 at 16 000, so a null is a real null and not "at the ceiling".
 3. **P3 - the offline teacher, as a PILOT.** `RelabelQ` forks 8 whole-game playouts per position; 150 000 positions is ~156 h, so
    the pilot is **300 positions, K >= 10 worlds**: does the label survive its own worlds (reliability), does the argmax differ from
    the deployed search, and can a student fit it at all. Only a pilot that answers those three earns a corpus. No one-day clause:
@@ -281,9 +283,10 @@ carries a **self-pair test**: the same bundle against itself returns exactly 0.0
 4. **P4 - the phase decision: DROPPED.** The axis is closed by four seeds (52.01/50.22/49.40/49.25, L560), the headroom at that
    decision is <= 1.6 points by the oracle test (L49), and a +1.5 bar would sit at the ceiling. Pairing reduces noise; it does not
    create signal.
-5. **P5 - the free corpus (new, from review 13).** `-Dares.compare.record` exists and **no ml runner uses it**: a 16 000-game
-   anchor can write a corpus in the deployment distribution at zero generation cost. That is the cheapest data the project has,
-   and it is the input P2/P3 would need anyway.
+5. **P5 - the free corpus (new, from review 13).** `-Dares.compare.record` exists and **no ml runner uses it**: shipped this
+   session as `bundle_vs_network.py --record DIR` (with `-Dares.compare.seed`), so a 16 000-game anchor writes a corpus in the
+   deployment distribution at zero generation cost. Rules attached: the seat filter (`--seats 0,1`, the L556/L559 lesson) and the
+   pack retirement of rule 7 apply to it like any other corpus.
 
 **What would make us stop** (pre-declared, so the plan cannot drift): if P2's trio does not clear +1.0 on 16 000 with both seeds
 positive, and the P3 pilot does not show a reliable label that the student can fit, then the honest statement is that this

@@ -1054,3 +1054,144 @@ members' `train_metrics.json`, the champion's `RUN.json`/`verdict.json`, `Relabe
   every critic change is celled on **two** fixed opponents (NETWORK and the clamped caller, 65.06), because the anchor
   has been flat through the last two gains. Reproducibility starts with the 1-game/1-thread observation comparison and
   the player-uuid/`HashMap` order, not the chunk flush; a pairing claim quotes a measured rho on 500 paired games.
+
+## Review 13 - 08/12 (external critic: signing the revised plan)
+
+**Re-derived cheaply (no JVM, no cells).** Numbers below are mine unless a row is cited.
+
+- `paired_cell.py` computes what its docstring claims (paired bootstrap over per-game differences, discordance, dividend =
+  var_unpaired/var_paired). **The pairing is not real.** `--seed` reaches `SelfPlayMain` and is dropped: `compare()`
+  (SelfPlayMain:462) reads out/games/a/b/concurrency, and `runCompare` (SimulationCompareController:106-238) never pushes a
+  `ScopedRandom` - decks, dummy hand and planet come from `ThreadLocalRandom` (`DefaultGameFactory:31-41` ->
+  `CardService`/`ShuffleService`). L571 pinned draws *inside a scope*; compare mode has no scope. So two arms at `--seed 7`
+  play different decks, `perGame[i]` lines up by index alone, and the guard that should catch it is dead code: both files
+  always contain 0..games-1, so `len(common) < 0.9*games` can never fire. (The docstring's own `--opponent NETWORK` also
+  exits: `run_arm` makes it `<NETWORK>\models`, which `member_models` rejects.)
+- Two more silences in the same 93 lines: `perGame[i]` is 0 for a DRAW and for a FAILED game (`int[games]` starts zeroed;
+  a failed game never writes), and `score_a` counts wins only (`a[i] > 0`) while the cell scores 0.5 for draws - so
+  `paired.json` will not reproduce the cell beside it, and failures-as-draws shrink `var_paired` and *inflate* the dividend.
+- **Power.** p = 0.65: SE is 0.53 pp at 8 000, so "+1.5 on both seeds (4 SE at 16 000)" is 4.0 SE *pooled* but 2.8 SE per
+  seed. A true +2.0 clears the conjunction 68 % of the time, a true +1.5 only 25 %. "A null closes capacity" is not
+  licensed at 8 000/seed.
+- **How big can the dividend be?** var(diff) = 2p(1-p)(1-rho), so dividend = 1/(1-rho). "A third of the old cost" needs
+  rho = 0.67; "2 500 paired = 16 000 unpaired" (what P4 implies) needs rho = 0.84. The record's only estimate of how much of
+  a game the cards decide is L496 (predicting the margin from the opening, AUC 0.554-0.567): rho = sqrt(2)*Phi^-1(AUC) =
+  0.24 -> **dividend ~1.3**, i.e. 2 500 paired is worth ~3 300 unpaired (SE 0.87 vs 1.00 pp). A 3-5x dividend (L571's
+  wording) is a symptom of coincident failures/draws, not of a cheap ruler.
+- **Costs.** L553: 2 500 games in 1 189 s = 0.48 s/game at 14 threads -> 20 000 games ~2.6 h; 32 000 anchor games ~4.3 h
+  (P2's "~4 h" is honest). `RelabelQ` forks 4 candidates x 2 worlds = **8 whole-game playouts per position**: 150 000
+  positions = 1.2 M games = 60 corpus laps = **~156 h**. `RelabelGreedy` (5 games/position) ~100 h. P3's bar ("cheaper than
+  the 40 h a full corpus") is measured against a phantom: the alternative is a 12 000-20 000-game corpus at 2.6-5 h.
+- **Capacity.** obsSize **1 256**; 512-256 = **777 681** weights (model.json), 1024-512 = **1 812 481** (2.3x); 20 000 games
+  = 1 545 803 train / 171 784 val rows, and `best_epoch` is **1** on every 20 000-game member I opened (it1/it2/it3,
+  fresh20k, fresh50k). With best-checkpoint selection 6 epochs is usually a **no-op**, else early-stop surface: L367
+  measured 8 epochs costing 93 % of the matches. "Never varied" is also false - **L11**: wider 768x384 at 2 000 games read
+  69.55 %, "capacity without data is worse", STANDS; `PLAN_V4` §H posed this exact probe at 10k. What is true is narrower:
+  never on this critic at 20 000 games.
+- **P3's labels.** BUILD_CARD is where the deployed value already ranks at **0.438** (L341), and the only paired set that
+  exists (`C:/ares/runs/pairs/p120`, 96 states / 401 rows) trained to **0.3706 vs the deployed 0.3770** in 3.2 s. A
+  depth-2 teacher whose leaf is that critic cannot label better than the 1-ply ranker (L531's two explanations, and L473's
+  build playout +0.6 +- 0.8 is neutral *as a player*).
+- **P4's ruler.** L560: four seeds of one corpus = 52.01 / 50.22 / 49.40 / 49.25, mean 50.2, spread 2.76. L49: at
+  PICK_PHASE an out-of-sample oracle beats the value by **-0.26 +- 0.79** ("no headroom within ~1.6 points"). Pairing
+  shrinks the evaluation error, not the between-training spread of 2.76.
+
+### P1 - pair the ruler: **CHANGE** (keep it, first)
+The intent is right and it is the only item that lowers the price of everything after it. As written it measures nothing
+new: the seed is dropped on the exact path it is claimed to pin, the lineup guard cannot fire, draw and failure are the
+same code, the score is wins-only, there is no test, and "the champion against the bundle it replaced" describes a
+head-to-head, which can never be paired (one game, one result). The script can only play two arms against a **third**
+bundle. Name the design and the fixes (below); pre-register the dividend at 1.2-1.4 and treat >2 as a bug hunt.
+
+### P2 - capacity: **CHANGE** (keep, it is cheap and it is the last structural knob)
+Four things must change. (1) The premise: "never varied" is contradicted by L11 - say "never probed on this critic at
+20 000 games; the one probe was the old line at 2 000 games and it lost 3.6 points". (2) One knob at a time: width at 4
+epochs; run the 6-epoch arm only if width pays, because 6 epochs is a near-no-op under best-checkpoint selection. (3) A
+whole **trio** of 1024-512, not one member - L511/L515: one member with a different view cost 2.5 points at equal quality,
+and a single larger slot measures ensemble disagreement, not capacity. (4) The rule: pool 16 000, delta >= +1.0 with the
+interval clear of zero and both seeds positive (power 0.68 at +2.0 instead of 0.25), and accept on **both** rulers -
+L542 is a +2.0 self-play champion whose anchor did not move (-0.35 +- 0.76). Expect same-rows R2 to rise; if it does not,
+capacity is inert and the anchor is uninformative.
+
+### P3 - an offline teacher: **CHANGE** (a 300-position pilot, not 150 000 relabels)
+The mechanism is the one that has paid (the policy lap, L564/L570), which is why it deserves a stage - but not this one.
+150 000 positions is 100-156 h, i.e. 20-50x the corpus it claims to undercut, and the student's fit on exactly these
+labels is already measured at 0.438 deployed / 0.371 after the only pairwise training. And "depth-2" names three different
+instruments (a 2-ply opponent-reply lookahead: cheap, untested; a per-candidate round playout: L473, neutral as a player;
+the line tree: L531, 49.37). With a 0.438 leaf the first two cannot beat the 1-ply ranker. The one-day clause is an escape
+hatch as written: it must say what the day buys *and* what runs if the knob is not built (the pilot, not nothing).
+
+### P4 - the phase decision: **CHANGE, to DROP**
+Three independent kills. (i) The axis is closed by L560 and the plan names no seventh corpus. (ii) The decision has <=1.6
+points of headroom against an oracle (L49), so a bar of +1.5 sits **at the ceiling**: even a perfect corpus is a coin flip.
+(iii) "A third of the old cost" needs rho = 0.67 and the spread that closed the axis (2.76) is training-side, which pairing
+does not touch.
+
+**What I would sign**
+
+1. **P1, as an instrument, with six fixes.** Push the game seed into `runCompare` the way `SelfPlayRunner.gameRandom` does
+   (`Random(seed*1_000_003 + i)` per game index); write a deck fingerprint (the player uuid is already derived from the
+   pinned stream) into each per-game line and pair on **that** so a mis-pair fails the run; distinguish draw (0) from
+   failure; score 0.5*draws so `paired.json` matches the cell; add the self-pair test (same bundle twice, 200 games: zero
+   discordant, dividend `None`; and bundle vs same bundle at a second seed: delta ~0, dividend ~1.0) plus a
+   `test_paired_cell.py`; state the design (`--a champion --b predecessor --opponent predecessor`, so arm B is the
+   same-deck mirror control) and pre-register dividend 1.2-1.4. Deliverable: "a 2 500-game paired cell resolves X", nothing
+   accepted on it.
+2. **P2, bounded:** full trio 1024-512, 4 epochs, 2 seeds, pooled 16 000, both rulers, both seeds same sign, pooled
+   >= +1.0. 5-6 h. A null is recorded as "capacity at 20k is inert", not as "capacity closed".
+3. **P3, gated by one evening:** 300 positions, K >= 10, three prints - label reliability across worlds (>= 0.8), does the
+   K-averaged argmax differ from the deployed argmax, and can the student fit it (`train_pairs` pairwise accuracy against
+   the 0.438 incumbent). Only then a costed relabel, with its own number (not "40 h").
+4. **Drop P4.** Its corpus axis is closed, its headroom is 1.6, its cost claim is the one review 12 forbade.
+5. **Add: the free corpus from the ruler.** `-Dares.compare.record=DIR` exists in the controller (126-133) and **no ml
+   runner uses it**; the 32 000 anchor games P2 buys can write the player's decisions in the exact deployment distribution
+   at no extra generation - the lever class that has paid (+2.4 / +2.8) from states self-play never visits. Two conditions:
+   filter seats (L556/L559) and check that the recorder's draws do not come out of the game's stream, otherwise it
+   perturbs the cell it annotates; and retire the pack per rule 7.
+6. **Keep it at three lines plus one instrument.** The opponent-engine column is the best structural idea in NOW, but it
+   retrains every brick: it gets its own night with the proxy test in NOW as its admission ticket, not a corner of this one.
+
+**Verdict: I would sign 1, 2, 3 (gated), 5, and the drop of P4 - i.e. the plan with P2 reframed, P3 demoted to a pilot and
+P4 deleted. As written (P1 with a false pairing claim, P2 on a false premise with two knobs, P3 at 100-156 h, P4 on a closed
+axis) I would not sign it.**
+
+## Review 14 - 08/12 (external critic: SIGNED plan v3)
+
+**Verified on disk, not from the hand-off.** `C:/ares/tmp/selfpair`: 300 games, seed 31, the two per-game files are
+byte-identical (sha256 `17891b7b308a978d`), **300/300 distinct deck fingerprints**, 6 draws written as 0, `discordant 0/0`,
+`games_needed_ratio null`. That is the evidence review 13 asked for: `league_run:219` sets `-Dares.compare.seed` and the
+compare path pins `Random(seed*1_000_003+i)`; the fingerprint varies per game (a constant hash is dead); two runs at one
+seed are identical game for game. **The pairing is real**, and `paired_cell` filters on (failure, fingerprint) and scores
+draws 0.5, matching the cell beside it.
+
+Three defects, two of them one edit each, none of them a change of shape:
+
+- **A cell-wide count reads a per-game zero.** `int outcome = failed.sum() > 0 && perGame[index] == 0 ? 2 : perGame[index]`:
+  one failure anywhere turns **every draw in the cell** into "failed" and drops it from the paired set. The self-pair
+  survived only because it had 0 failures (its 6 draws are the proof the draw path itself works). Fix: sentinel-initialise
+  `perGame` and write `2` explicitly in the `catch`.
+- **The calibration now running cannot report a dividend.** Arm A's `pergame_a.csv` (16:35) has **2 columns**: its JVM was
+  launched 16:07, before the 16:29 rebuild; arm B was launched 16:36 and writes 3. The intersection is empty, so the tool
+  will print "the pairing is not real" - the wrong diagnosis - then divide by zero on `sum([])`. Re-run from one clean
+  build, and make `paired_cell` count fingerprint-less lines per arm and exit with a reason instead.
+- **P2's trio cannot be "three seeds".** `comparable.py` refuses duplicate corpora ("adds a seed, not a sample", L438/L444),
+  so the gate stops the cell before a game: train the champion's **three corpora** at 1024-512, which also holds the corpus
+  fixed - the only thing a capacity probe may vary. `ml/arch_probe.py` already A/Bs architectures on one packed corpus at one
+  split and seed: a 10-minute pre-screen before the 32 000-game spend. Give "the anchor must not fall" a number
+  (>= champion - 0.5), and let the null quote its bound (<= +1.1 at 16 000) rather than "at its ceiling".
+- **P5 is a plan line, not a runner.** `git grep compare.record` finds the controller, one Java test, NOW and CRITIQUES and
+  no ml file (NOW says so honestly; the hand-off does not). The edit belongs in `bundle_vs_network.py` - the NETWORK anchor
+  path, which also passes no `-Dares.compare.seed` - not `paired_cell.py`. Recording cannot disturb the cell it annotates:
+  `decisionLogs.finish` runs after `processSimulation`, so no game draw is perturbed.
+
+P3 (300 positions, K >= 10, three questions) and the P4 deletion are as demanded. **SIGNED**, two conditions:
+
+1. **Instrument, before any cell is quoted.** The sentinel fix above; `paired_cell` exits with a reason (and the per-arm
+   count of fingerprint-less lines) instead of dividing by zero; the self-pair stays the acceptance gate, read as
+   `discordant 0/0` and 300/300 distinct fingerprints; the dividend is read off a calibration re-run from one build - it is
+   a measurement (expect ~1.2-1.4 from the deck share), never a claimed saving.
+2. **P2/P5 specification.** Trio over the champion's three corpora (not three seeds); `arch_probe.py` pre-screen, drop the
+   arm if held-out fit does not improve; anchor floor named as a number; the ACCEPT pair named - a mirror has one result per
+   game and cannot be paired, so it is `--a candidate --b champion --opponent champion`, arm B being the same-deck mirror
+   control; P5 shipped as `--record DIR` plus `-Dares.compare.seed` in `bundle_vs_network.py`, with the seat filter named
+   (L556/L559) and the pack retired per rule 7.

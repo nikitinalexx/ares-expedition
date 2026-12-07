@@ -51,17 +51,28 @@ def main():
     cell_b = run_arm(args.b, args.opponent, args.games, args.seed, args.out, pergame_b)
 
     def outcomes(path):
-        """index -> (outcome, deck fingerprint). Outcome: 1 win, -1 loss, 0 draw, 2 failed."""
-        table = {}
+        """index -> (outcome, deck fingerprint). Outcome: 1 win, -1 loss, 0 draw, 2 failed.
+
+        A 2-column line is a file written by an older build (no fingerprint): it cannot prove the pairing, so it is counted and
+        the run exits with a reason instead of dividing by an empty intersection (review 14).
+        """
+        table, legacy = {}, 0
         with open(path, encoding="utf-8") as handle:
             for line in handle:
                 if not line.strip():
                     continue
                 parts = line.strip().split(",")
+                if len(parts) < 3:
+                    legacy += 1
                 table[int(parts[0])] = (int(parts[1]), parts[2] if len(parts) > 2 else "-")
-        return table
+        return table, legacy
 
-    a, b = outcomes(pergame_a), outcomes(pergame_b)
+    a, legacy_a = outcomes(pergame_a)
+    b, legacy_b = outcomes(pergame_b)
+    if legacy_a or legacy_b:
+        print("[PAIRED] REFUSED: %d and %d lines carry no deck fingerprint - these files predate the pinned build, so the pairing "
+              "cannot be verified. Re-run both arms from one build." % (legacy_a, legacy_b))
+        sys.exit(1)
     common = [index for index in sorted(set(a) & set(b))
               if a[index][0] != 2 and b[index][0] != 2 and a[index][1] == b[index][1] and a[index][1] != "-"]
     if len(common) < args.games * 0.9:

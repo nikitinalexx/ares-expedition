@@ -26,6 +26,14 @@ def main():
     parser.add_argument("--expect-current", action="store_true",
                         help="fail unless this bundle IS the recorded current champion - for every cell that claims to "
                              "measure today's player")
+    parser.add_argument("--record", default="",
+                        help="also write the anchor games as a CORPUS in the deployment distribution (the compare path already "
+                             "records decisions: `-Dares.compare.record`). The cheapest data the project has - a 16 000-game "
+                             "anchor becomes training data at no generation cost (review 13). Pack it, filter the seats "
+                             "(`train_value --seats 0,1`) and retire the pack with rule 7 like any other.")
+    parser.add_argument("--seed", type=int, default=0,
+                        help="pin every game's draws (game i = Random(seed*1_000_003+i)); required for a PAIRED comparison and "
+                             "for a reproducible recorded corpus")
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                         help="override or add one -D property for THIS cell (e.g. "
                              "ares.agent.search.phaseBias=4:0.5); the bundle's own flags stay the baseline")
@@ -53,6 +61,10 @@ def main():
     with open(os.path.join(ROOT, "target", "cp.txt"), encoding="utf-8") as handle:
         classpath = "target/classes" + os.pathsep + handle.read().strip()
     command = ["java", "-Xmx12g"]
+    if getattr(args, "record", ""):
+        command.append(f"-Dares.compare.record={args.record}")
+    if getattr(args, "seed", 0):
+        command.append(f"-Dares.compare.seed={args.seed}")
     for key, value in flags.items():
         command.append(f"-D{key}={value}")
     command += ["-cp", classpath, "com.terraforming.ares.selfplay.SelfPlayMain",
