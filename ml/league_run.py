@@ -156,7 +156,7 @@ def shared_critics(axis, a, b):
     return found[0]["phase"], found[1]["phase"], found[0]["mulligan"], found[1]["mulligan"]
 
 
-def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra=None, design=None):
+def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra=None, design=None, seed=0):
     """`extra` is a list of KEY=VALUE properties added to THIS cell - a search treatment applied to a pair.
 
     `design` (ml/cell_design.py) DECLARES what the cell means and is checked before the JVM starts: a question about a
@@ -213,6 +213,9 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
         "--mode", "compare", "--a", "AGENT", "--b", "AGENT_V2",
         "--games", str(games), "--concurrency", str(concurrency), "--out", path,
     ]
+    if seed:
+        # A seeded cell is REPRODUCIBLE game for game (L571), so two arms of a paired comparison see the same decks.
+        command += ["--seed", str(seed)]
     for setting in (extra or []):
         command.insert(command.index("-cp"), "-D" + setting)
     # A cell's file name is a member NAME, and names drift (`champion` still means the 27/11 bundle while the champion is
@@ -281,7 +284,7 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
         # drop it, so `run_cell(..., swap=True, extra=...)` silently measured a treated side against an untreated one).
         # `design` must travel with the reverse direction too: the recursive call dropped it, so the second cell printed
         # "no declaration" and wrote no per-cell design file - the same class as `extra` being dropped before 05/12 (L565).
-        run_cell(axis, b, a, out, games, concurrency, swap=False, force=force, extra=extra, design=design)
+        run_cell(axis, b, a, out, games, concurrency, swap=False, force=force, extra=extra, design=design, seed=seed)
         return path
 
 

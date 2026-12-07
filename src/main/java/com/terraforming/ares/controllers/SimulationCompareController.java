@@ -118,6 +118,10 @@ public class SimulationCompareController {
         AtomicInteger done = new AtomicInteger();
         AtomicLong lastLog = new AtomicLong(System.currentTimeMillis());
         long start = System.currentTimeMillis();
+        // Per-GAME outcomes, so two arms can be compared PAIRED: with the same --seed both arms see the same deck for game i,
+        // and only a per-game record lets the comparison exploit that (a paired difference has a fraction of the variance of
+        // two independent rates). `-Dares.compare.pergame=FILE` writes `index,outcome` (1 = a won, -1 = a lost, 0 = draw).
+        int[] perGame = new int[games];
         Semaphore permits = new Semaphore(Math.max(1, concurrency));
         // The benchmark games are the exact distribution the critic is deployed on (our player against this opponent), so
         // they can be recorded as a corpus at no extra generation cost: -Dares.compare.record=DIR writes the agent's
@@ -130,6 +134,7 @@ public class SimulationCompareController {
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < games; i++) {
                 final boolean aFirst = i % 2 == 0; // alternate seats
+                final int gameIndex = i;            // the loop variable is not effectively final inside the lambda
                 permits.acquire();
                 executor.submit(() -> {
                     MarsGame game = null;
@@ -160,6 +165,8 @@ public class SimulationCompareController {
                         if (aWp < 0 || bWp < 0) {
                             throw new IllegalStateException("Could not identify players by difficulty");
                         }
+                        // `i` is the game index, so both arms of a paired comparison store the outcome of the SAME deck here.
+                        perGame[gameIndex] = Integer.compare(aWp, bWp);
 
                         aPoints.add(aWp);
                         bPoints.add(bWp);
@@ -204,6 +211,18 @@ public class SimulationCompareController {
         double[] ci = wilson(score, played);
         double z = played == 0 ? 0 : (score - 0.5) / Math.sqrt(0.25 / played);
 
+        String perGamePath = System.getProperty("ares.compare.pergame", "").trim();
+        if (!perGamePath.isEmpty()) {
+            StringBuilder text = new StringBuilder();
+            for (int index = 0; index < games; index++) {
+                text.append(index).append(',').append(perGame[index]).append('\n');
+            }
+            try {
+                java.nio.file.Files.writeString(java.nio.file.Path.of(perGamePath), text.toString());
+            } catch (java.io.IOException error) {
+                System.out.println("[COMPARE] could not write " + perGamePath + ": " + error);
+            }
+        }
         CompareResult result = new CompareResult(
                 a.name(), b.name(), played, (int) failed.sum(),
                 (int) aWins.sum(), (int) bWins.sum(), (int) draws.sum(),

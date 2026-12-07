@@ -924,3 +924,133 @@ bundles' weights, `it3`'s rows scored against both policies, `train_policy_ce.py
   first game. The anchor cells get the same record: `members-<a>-vs-<b>.json`, a design, and the runner's log.
 - Retention does not delete `C:/ares/tmp` cell output: a cell is the primary evidence of a row, and every cell before 06/12 is
   already gone (L487's included), so the twin fact of finding 1 survives only as prose.
+
+## Review 12 - 08/12 (external critic: the plan before the work)
+
+Verdict: **the order is defensible, the sizes are not: two of the four items ask a question the record has already
+answered, at lower power, and P9's stated mechanism does not exist in the code.** P6 is a real (small) question - P4's
+-2.4 leaves "was it the foreign half?" open - but its rule cannot be met by the effect it looks for, and the corpus it
+would write is already on disk twice. P7 repeats a measured null on a brick whose model has a *negative* R2. P9, at
+corpus scale, costs a week and labels with the teacher it claims to replace. Re-derived from the packs, the three
+members' `train_metrics.json`, the champion's `RUN.json`/`verdict.json`, `RelabelQ`/`SelfPlayRunner`/`DecisionLogs`/
+`SimulationProcessorService`/`MarsGame` and the ledger's power numbers; no JVM, no cells.
+
+1. **P6's "fresh" corpus is a copy of two packs already on disk, and the LABEL - not the states - is what changed.**
+   `policy_it6` (12 000 games by `policyit5_s2`, 96 000 `PICK_PHASE` rows) reads phase mix 0.117/0.266/0.263/0.133/0.221;
+   `onpolicy3` (the corpus of L539) reads 0.111/0.265/0.277/0.119/0.228, **L1 0.041** (round distribution 0.013), where
+   every corpus pair that has ever produced a difference is 3-16x farther apart (`it3`-`planmix` 0.234,
+   `phaseworld4`-`planmix` 0.467). At the state level nothing separates them: median nearest-neighbour distance over
+   2 000 sampled `PICK_PHASE` observations is **9.33 within** a pack and 9.34-9.44 across packs (1 %), so the record's
+   "distance" language has no state-level metric at all. The label does differ: margin sd **38.8** for the champion's
+   games against 42.4 (`it3`) and 43.7 (`planmix`) - a fresh corpus predicts better and plays the same (L524).
+
+2. **P6 is the sixth draw of an axis whose last three draws read 0, -1.1 and -2.4.** The member it replaces is `value_2`,
+   trained on `it2` (own play of `it1`, 20 000 games, own-rows R2 0.6155) - the trio already carries an own-play member,
+   so P6 swaps own play for own play. It trains on `corpus + it3`, i.e. **62.5 % `it3`** - the same base as P4
+   (`phaseworld4mix` = 12 000 foreign + 20 000 `it3`, slot 2, **60.34/60.05**, L562) and as `ownplay3mix` (12 000 own play
+   + 20 000 `it3`, slot 2, **48.94 [47.56, 50.32]**, L539). The only new ingredient is the writer's strength, one
+   distillation step (+0.86). The best reading P6 can support is "the -2.4 was the foreign half", i.e. a *recovery to the
+   incumbent's level* - worth saying before the 5 h, not after.
+
+3. **The bar is not "deliberately demanding", it is undecidable at the n it is measured on.** 65.70 is the incumbent's
+   95 % upper bound; against a fresh 8 000-game seed (SE 0.53) it sits **1.39 SE above 64.96**. Exact power: a null member
+   passes both seeds with probability **0.7 %**, a true +0.5 with **10.6 %**, +0.75 with **25.8 %**, +1.0 with **47 %**.
+   At 80 % power an 8 000-game sample resolves only +1.33; +0.75 needs 25 000 games and +0.5 needs **56 000**. The rule
+   therefore rejects a real half-point nine times in ten and, when it passes, is a coin flip at +1.0 - the selection
+   review 11 found on the mirror, one size smaller. The 5 000-game mirror (SE 0.71) cannot see anything under 1.4, and
+   the mirror is the ruler the record calls saturated (L535/L540).
+
+4. **One slot of three is a dilute instrument, and the oracle bound says the ranking has little left to give.** The
+   members' value functions correlate **0.98** (L556) and the ensemble averages the three, so a member's change reaches
+   the decision at 1/3 weight against a within-menu candidate spread of 19-22 points (L341): a member must differ by a
+   dozen points of prediction to flip a third of the menus. The record's upper bound is direct: at `PICK_PHASE` an
+   **out-of-sample outcome judge** - an oracle that knows the end of the game - beats the deployed value by
+   **-0.26 +/- 0.79** game points ("no headroom within ~1.6 points", L49); at `BUILD_CARD` the arms are statistically
+   indistinguishable (F 0.881, true between-arm SD <= 4.5 at 95 %, L344/L354) and the deployed pairwise accuracy on them
+   is **0.438 [0.373, 0.503]** (L341). The ranking is worth +15.5 over *uniform* (L227); a *better* ranking on those
+   menus is not what the labels can teach. That is the number that sizes P6, not "would a perfect critic help".
+
+5. **Every critic change that ever paid moved a PRICE, not an accuracy - and P6 has no disagreement to exploit.** The
+   phase brick's +3.1/+2.8 is a change in the price of calling 3: visible only against a caller (L545 +3.56, L546 +1.98,
+   L542 anchor flat), taught by a demonstrator that *avoided* phase 3 (L552/L560). A corpus written by the player agrees
+   with the player by construction - L539's sentence ("rows the player produced teach a critic nothing the player does not
+   already know") now has three instances: L539, L484's past-champion sample 50.6, L562. P6 is in that family; the plan
+   calls it "the ranking" and treats it as new.
+
+6. **P7 is a second draw of a measured null on a brick whose model has a negative R2.** The deployed mulligan is
+   `mull_it3_s1` (`it3`, 19 999 games, 98 839 rows, **val R2 -0.2144**, AUC 0.5788, trained 04/12): the target (final
+   margin from an opening hand) carries no signal, and L496 says so (AUC 0.554/0.552/0.558 on three packs). The last
+   same-family refresh read **50.7 [49.3, 52.1]** (L495). P7 re-asks it on the same fresh corpus. Its reach is small - the
+   opening hand decides once per player per game, and the deployed `junkGate` screens builds with the same critic at a
+   fixed margin 50 - against 1 151 value rows a game (L568). The worst buy in the plan.
+
+7. **P9's mechanism does not exist as written.** `RelabelQ`'s continuation is `-Dares.relabelq.difficulty` (default
+   AGENT = the deployed one-ply search, the rest weaker rule-based players) - **no depth or budget knob**
+   (`RelabelQ.java` 308-319), so "relabel with a deeper/higher-budget search" is either the same teacher averaged over
+   more worlds (a *variance* reducer) or a teacher that must be built out of parts the record closed (depth-2 line is
+   dead code, L279; depth-3 worse, L271; both sequence instruments null, L531). It labels afterstate Q: one
+   terminal-margin playout per (arm, world), K worlds, one seed per state. **Cost**: 12 000 positions x 4 arms x 2 worlds
+   = 96 000 search-enabled playouts = 8x a 12 000-game corpus (~40 h) before training or a cell, and the policy half
+   needs the argmax, not the Q. **And the label is the weak object**: within-arm SD across worlds 20.1 points (L344), K=4
+   gives reliability 0.80 (L354), so resolving a 4.5-point true arm difference needs ~40 worlds per arm (~800 h at corpus
+   scale). The record has run the relabel-vs-original comparison once: **51.1 % vs 48.9 % (z 0.98, 2 100 rows, L259)** - a
+   null the plan must exceed 50x in rows to overturn, with the teacher it says it is replacing.
+
+8. **The order spends the two nights before P9 on the two axes with the most prior nulls.** 12.5 h (5 + 2.5 + 5), and
+   P8's target (+0.5 on 16 000) is below the resolution of the 16 000 that measured +0.86, so a positive P8 cannot be read;
+   making the sequence depend on P6's 10 %-power coin flip adds a path that cannot be interpreted. Instead: (a) P6 as a
+   **bounded probe with a decidable rule** - pool both seeds to 16 000, pre-declare "delta >= +0.75, one-sided z >= 1.65,
+   both seeds the same sign", drop the 5 000-game mirror (saves ~1.2 h and cannot see the effect); (b) a **2-look futility
+   boundary** on every null cell (measure 4 000, stop if below the incumbent: expected 6 000 instead of 8 000, -25 %, power
+   loss 3 % at +1.0); (c) P7 dropped; (d) P9 re-scoped to a 300-position pilot at K >= 10 whose only questions are "does
+   the K-averaged argmax differ from the deployed argmax" and "is the label's reliability >= 0.8" - one evening that
+   decides whether 40 h of corpus is worth anything.
+
+9. **What the plan does not have: a positive screen, and a ruler that can see the change.** (a) The gate cannot fail a
+   value member (same-rows R2 is a floor, L524/L530 - the champion's own trio passes at +0.006), and P6 has no pre-check.
+   The record owns the instrument and never uses it for acceptance: **paired-arm accuracy** on `RelabelQ` labels at
+   120-300 states (`pair_check.py`, 2 h, incumbent **0.438**), the object the search actually consumes (argmax inside a
+   menu). A member that does not beat 0.438 + noise on the menus it will rank should not buy an 8 000-game cell - that
+   screen alone would have saved P4's two seeds. (b) P6/P7 are graded on NETWORK, the ruler blind to the last two gains
+   (L542: +2.0 self-play, -0.35 anchor), and on a saturated mirror. The one arm where a critic change has ever been
+   *visible* is the clamped phase-3 caller (champion **65.06**, L545): 2 500 games, ~40 min, and a ranking change should
+   show there first if anywhere. (c) Nothing tests the ranking **as a ranking**: `ml/train_pairs.py` (state-split,
+   pairwise softplus, export-validated, L335) has never produced a deployed member while all three are pointwise margin
+   MSE - and `best_epoch` is **1 of 4** in every `train_metrics.json`, so the "4 epochs" recipe is early stopping at
+   epoch 1. That is the one untested change to the thing the plan calls the ceiling, and it costs two minutes.
+
+10. **The pairing item: the named suspect is contradicted by the code path.** Row sampling runs inside the game's own
+    pinned scope: `DecisionLogs.finish` is called on the game's virtual thread (`SelfPlayRunner` 183) and calls
+    `sampled(...)` there (`DecisionLogs` 370/394), drawing from `ScopedRandom.current()` (481); `processSimulation` is a
+    synchronous loop on the calling thread (`SimulationProcessorService` 85-103), and there are **no parallel arms** in the
+    search (no pool/`parallelStream` in `services/agent`), so L567's "thread-local scope does not cross into worker
+    threads" has no worker thread to cross into. A differing corpus fingerprint therefore implies differing *games*, and
+    L569's `--max-rows-per-game-type 0` test will not make two runs match - it will (usefully) kill its own hypothesis.
+    Cheaper and decisive: **one game, one thread, cap 0, seed 7, twice**, comparing the first `PICK_PHASE` observation
+    vector (1 256 floats), then the same at 2 threads; a difference at one thread localises the leak to the game, not the
+    writer. The unseeded source never named is **player identity**: `MarsGame.java:89` builds uuids with
+    `UUID.randomUUID()` (`SecureRandom`, outside `ScopedRandom`) and `playerUuidToPlayer` is a `HashMap` keyed by them
+    (104), whose `values()` order drives `assignMilestones`/`assignAwards` (307/315-322) - the tie-break between two
+    simultaneously qualifying players changes every run. Two lines (`new UUID(ScopedRandom.nextLong(), ScopedRandom
+    .nextLong())`, or a `LinkedHashMap` in seat order) plus the existing test. Even then, two *different* policies diverge
+    within a few decisions (L29, "pairing does not survive divergence"), so the cut is 1/(1-rho): 3-5x needs
+    rho 0.67-0.80, which nothing measures. Measure rho on 500 paired games before quoting a saving.
+
+**Standing consequences**
+
+- P6's rule becomes "pooled 16 000, delta >= +0.75, one-sided z >= 1.65, both seeds the same sign"; the 8 000-game
+  "both >= 65.70" rule is withdrawn as undecidable at that n (0.7 % under the null, 10.6 % at a true +0.5), and the
+  5 000-game mirror is not run for sub-point questions.
+- P6 is recorded before it starts as "the own-play half of P4's mix, on the slot that already holds own play", with the
+  expectation "at most a recovery to 64.96"; a null is read as a bound on the own-play corpus's value for a critic, not
+  as a fact about the ranking.
+- P7 is dropped until the mulligan's *target* is fixed: its deployed model reads val R2 -0.2144 / AUC 0.5788 on `it3`
+  and L495's same-family refresh was 50.7 [49.3, 52.1] - a corpus is not the missing ingredient for a brick whose label
+  is not predictable.
+- P9 is re-scoped to a 300-position, K >= 10 pilot printing (a) the agreement between the K-averaged argmax and the
+  deployed argmax and (b) the label's reliability; "deeper/higher-budget search" is deleted until a teacher with a
+  horizon or a budget exists (`RelabelQ` has only `-Dares.relabelq.difficulty`; the depth-2 line is dead code, L279).
+- Every value/mulligan member is screened on paired-arm accuracy (`pair_check.py`, incumbent 0.438) before any cell, and
+  every critic change is celled on **two** fixed opponents (NETWORK and the clamped caller, 65.06), because the anchor
+  has been flat through the last two gains. Reproducibility starts with the 1-game/1-thread observation comparison and
+  the player-uuid/`HashMap` order, not the chunk flush; a pairing claim quotes a measured rho on 500 paired games.
