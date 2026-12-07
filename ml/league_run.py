@@ -269,8 +269,10 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
         # cells are both written, and league.py fits them together. `extra` must travel with BOTH directions: a treatment
         # applied to one side only is the one-directional cell this swap exists to prevent (05/12: the reverse call used to
         # drop it, so `run_cell(..., swap=True, extra=...)` silently measured a treated side against an untreated one).
-        run_cell(axis, b, a, out, games, concurrency, swap=False, force=force, extra=extra)
-    return path
+        # `design` must travel with the reverse direction too: the recursive call dropped it, so the second cell printed
+        # "no declaration" and wrote no per-cell design file - the same class as `extra` being dropped before 05/12 (L565).
+        run_cell(axis, b, a, out, games, concurrency, swap=False, force=force, extra=extra, design=design)
+        return path
 
 
 def main():
