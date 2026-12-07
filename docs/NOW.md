@@ -258,33 +258,33 @@ cripples (they build 0.23 against our 0.41), so this is a difference against cri
 
 **Retired for now:** hunting another corpus for the phase critic (six corpora, no predictor, L552/L557), and any search-side idea (five arms, projectBuilds, playout, tree - all null, L471-L531).
 
-## 08/12: the plan after the policy champion (64.96 % on the anchor, 52.6 in the mirror)
+## 08/12 (revised plan, after review 12): the ceiling is not corpus volume
 
-**What the record now says.** The policy loop paid twice and is saturating (+1.45 then +0.86): the policy is approaching what its
-teacher can express. The teacher is the **one-ply search over the unchanged value critics**, and those critics are the oldest part
-of the player - the trio's members were trained on `planmix`, `it2` and `rot/nocode` between 04/12 and 05/12. So the ceiling of the
-next gain is the **ranking**, not the proposal set. The closed axes stay closed: phase corpora (L560), value-on-contrast-world
-(L562), every search-side idea (L471-L531), the caller corpus (L559).
+**Review 12 killed the first version** and the record agrees with it: a fresh value corpus would be the sixth draw of an axis whose
+last three read 0 / -1.1 / -2.4 (the champion's own corpus and `onpolicy3` differ by **L1 0.041**, states indistinguishable); an
+out-of-sample oracle beats the deployed value by only **-0.26 +- 0.79** ("no headroom within ~1.6 points", L49); the policy loop is
+inside its bar (+1.45 then +0.86); and `RelabelQ` has no depth or budget knob, so "a deeper offline teacher" is not available
+without building it. What follows keeps only the lines the record leaves open, and each one names what would falsify it.
 
-**The order, each with its pre-declared rule and its cost:**
+1. **P1 - pair the ruler (running).** `ml/paired_cell.py` plays two arms on the SAME decks (`--seed`, per-game outcomes, L571) and
+   reports the paired difference and the variance dividend. First use: the champion against the bundle it replaced, 2 500 games,
+   to measure how much cheaper a cell becomes. Nothing else in this plan is worth running at the old per-cell cost.
+2. **P2 - capacity, not data.** The one thing about the value that the record never varied is the network: 512-256, 4 epochs, the
+   same recipe for every critic since 27/11. Probe: the same corpus and recipe with **1024-512** and 6 epochs, two seeds, its own
+   8 000-game anchor each. Rule: the anchor must move by **>= +1.5** on BOTH seeds (4 SE at 16 000); a null closes capacity as a
+   lever and is cheap to run (~4 h). This is not a search idea and not a corpus idea, which is why it survived the review.
+3. **P3 - an offline teacher, built deliberately.** Relabel ~150 000 positions with a **depth-2** search over the largest menus
+   only (`BUILD_CARD`, `DRAFT_CARDS`), then distil the policy onto those labels. It requires adding a depth/budget knob to the
+   relabel mode (it has none), and it is the only line that keeps the "gains came from the teacher, never from the volume" pattern.
+   Rule: the distilled policy must show **>= +1.5** on a 16 000-game anchor with two seeds, and the relabel must be cheaper than
+   the 40 h a full corpus would cost (a subset, not a corpus). If the knob cannot be built in a day, the line is dropped rather
+   than half-run.
+4. **P4 - the phase decision, only under the paired ruler.** The phase critic's one big move (56.7 -> 63.0) has never been
+   reproduced; with paired cells a corpus that moves the phase distribution can be tested at a third of the old cost. Rule: a
+   paired 2 500-game cell against the champion, then a 16 000-game anchor on two seeds.
 
-1. **P6 - a fresh value refresh on the champion's own states.** Corpus: 12 000 games written by `policyit6` (its own flags);
-   member: the trio's recipe (`--target margin`, 4 epochs, 512-256) on corpus + `it3`, **two seeds**, replacing the weakest slot on
-   the gate's pack; ruler: **its own 8 000-game anchor per seed** plus one 5 000-game mirror. Rule: accepted only if **both seeds
-   clear the champion's anchor interval** (>= 65.70 %), deliberately demanding, because the policy ceiling is near and a better
-   ranking is the only thing that can buy a point. Cost ~5 h.
-2. **P7 - the mulligan**, the only brick never measured on the anchor since its correctness fix (L525). Train on the same fresh
-   corpus, two seeds, same ruler. Cheap (~2.5 h), runs after P6 only because the anchor cells serialize.
-3. **P8 - policy iteration 3**, on the corpus written by `policyit6` - *only if* P6 fails and the iteration's expected gain is
-   >= +0.5 on 16 000. The loop is at +0.86 per iteration and shrinking: a filler, not a lever. Cost ~5 h.
-4. **P9 - a stronger OFFLINE teacher (relabel).** The one lever that attacks the ceiling from the other side: relabel positions
-   with a deeper/higher-budget search offline (`RelabelQ`-style; the deployed player stays cheap), then distil the policy onto
-   those labels. This is the only proposal that breaks the "teacher = deployed search" identity. Cost: a relabel budget plus a
-   distillation plus an anchor - the expensive item of the week, so it waits for P6/P7 to report.
-
-**The pipeline item, in the background:** make a run reproducible (`--seed` reaches the engine's draws; the remaining hop is the
-corpus writer's sampler, L569) - then cells become **paired** and the verification bill drops 3-5x. The definition of done is
-already committed: two seeded runs, identical game fingerprints.
+**Dropped from the plan**: a fresh value corpus (P6 of the old plan), the mulligan (P7), a third policy iteration as a lever (P8),
+and relabel-with-a-deeper-deployed-search (P9). All four are measured nulls or unavailable instruments, and the record says so.
 
 ## The line
 
