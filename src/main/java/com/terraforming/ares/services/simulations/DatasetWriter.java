@@ -21,7 +21,12 @@ public class DatasetWriter implements Runnable {
     private final List<float[]> featureBuffer = new ArrayList<>(TARGET_FILE_ROWS);
     private final List<Float> labelBuffer = new ArrayList<>(TARGET_FILE_ROWS);
 
-    private final Random rnd = new Random();
+    // The row sampler must draw from the SAME pinned source as the game: with `new Random()` two runs of the same --seed
+    // produced identical games but different sampled rows, so a corpus was not reproducible and no cell could be paired
+    // (08/12). ScopedRandom falls back to the thread random outside a seeded scope, so production behaviour is unchanged.
+    private java.util.Random rnd() {
+        return com.terraforming.ares.services.ScopedRandom.current();
+    }
     private static final AtomicInteger FILE_INDEX = new AtomicInteger(158);
 
     private static final String FULL_DATA_DIR;
@@ -102,7 +107,7 @@ public class DatasetWriter implements Runnable {
 
     private void shuffleInUnison(List<float[]> features, List<Float> labels) {
         for (int i = features.size() - 1; i > 0; i--) {
-            int j = rnd.nextInt(i + 1);
+            int j = rnd().nextInt(i + 1);
 
             float[] tf = features.get(i);
             features.set(i, features.get(j));

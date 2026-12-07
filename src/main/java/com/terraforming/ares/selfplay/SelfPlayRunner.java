@@ -57,10 +57,16 @@ public class SelfPlayRunner {
      */
     public record Options(Path out, int games, int threads, List<Matchup> matchups, int gamesPerChunk,
                           long maxSeconds, Path stopFile, double maxFailureRatio, double minFreeGb,
-                          Path countChunksFrom) {
+                          Path countChunksFrom, long seed) {
         public Options(Path out, int games, int threads, List<Matchup> matchups, int gamesPerChunk,
                        long maxSeconds, Path stopFile, double maxFailureRatio, double minFreeGb) {
-            this(out, games, threads, matchups, gamesPerChunk, maxSeconds, stopFile, maxFailureRatio, minFreeGb, null);
+            this(out, games, threads, matchups, gamesPerChunk, maxSeconds, stopFile, maxFailureRatio, minFreeGb, null, 0L);
+        }
+
+        /** Game i draws every random number from {@code new Random(seed * 1_000_003 + i)}, so two runs with the same seed see
+         *  the same decks, the same mulligans and the same scoped playouts - the precondition for a PAIRED comparison. */
+        public java.util.Random gameRandom(int index) {
+            return seed > 0 ? new java.util.Random(seed * 1_000_003L + index) : null;
         }
     }
 
@@ -149,7 +155,14 @@ public class SelfPlayRunner {
                 }
                 inFlight.acquire();
                 attempted.incrementAndGet();
+                final int gameIndex = i;
                 pool.submit(() -> {
+                    // Pinned BEFORE any draw of the game (matchup pick, seat swap, decks). No pop: the scope is thread-local and
+                    // each task owns a fresh virtual thread, so it dies with the task.
+                    java.util.Random pinned = options.gameRandom(gameIndex);
+                    if (pinned != null) {
+                        com.terraforming.ares.services.ScopedRandom.push(pinned);
+                    }
                     Matchup matchup = pick(options.matchups());
                     boolean swap = ScopedRandom.nextBoolean();
                     PlayerDifficulty first = swap ? matchup.b() : matchup.a();

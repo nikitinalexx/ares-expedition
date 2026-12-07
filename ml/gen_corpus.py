@@ -131,6 +131,8 @@ def build_command(args, flags, cp):
         # The runner stops itself (exit 5) instead of dying with an IOException at 85 % of a corpus (L521: two disk-fulls).
         "--min-free-gb", str(MIN_FREE_GB_DEFAULT),
     ]
+    if getattr(args, "seed", 0):
+        command += ["--seed", str(args.seed)]
     if getattr(args, "resume", False) and os.path.isdir(args.out):
         # Continue the chunk NUMBERING from what is already there, so a resumed run appends instead of overwriting chunk 1.
         command += ["--count-chunks-from", args.out]
@@ -244,6 +246,9 @@ def main():
                              "'3:0.05,1:0.25,2:0.35,5:0.25,4:0.10'")
     parser.add_argument("--phase-profile-condition", default="opponentBlueAtLeast:2",
                         help="the condition on the OPPONENT that switches to --phase-profile-when")
+    parser.add_argument("--seed", type=int, default=0,
+                        help="make the run reproducible game for game (game i draws from Random(seed * 1_000_003 + i)), so two "
+                             "runs with the same seed see the same decks and can be compared PAIRED; 0 = off")
     args = parser.parse_args()
     done = finished_games(args.out, args.games_per_chunk)
     if done:

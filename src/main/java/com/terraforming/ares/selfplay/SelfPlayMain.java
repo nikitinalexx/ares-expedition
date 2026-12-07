@@ -201,7 +201,10 @@ public final class SelfPlayMain {
                 a.containsKey("stop-file") ? Path.of(a.get("stop-file")) : null,
                 Double.parseDouble(a.getOrDefault("max-failure-ratio", "0.05")),
                 Double.parseDouble(a.getOrDefault("min-free-gb", "0")),
-                a.containsKey("count-chunks-from") ? Path.of(a.get("count-chunks-from")) : null);
+                a.containsKey("count-chunks-from") ? Path.of(a.get("count-chunks-from")) : null,
+                // --seed makes a run reproducible game for game (game i draws from Random(seed * 1_000_003 + i)), so two runs
+                // with the same seed can be compared PAIRED: the same decks, the same dummy hand, the same scoped playouts.
+                Long.parseLong(a.getOrDefault("seed", "0")));
 
         context.getBean(com.terraforming.ares.services.agent.DecisionLogs.class)
                 .setMaxRowsPerGameType(Integer.parseInt(a.getOrDefault("max-rows-per-game-type", "0")));
