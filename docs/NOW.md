@@ -266,9 +266,12 @@ Done: the compare path pushes `Random(seed * 1_000_003 + i)` per game, writes th
 deck fingerprint** per game, and `ml/paired_cell.py` pairs only games with the same deck and no failure, scores draws 0.5, and
 carries a **self-pair test**: the same bundle against itself returns exactly 0.000. That test passes (300 games, seed 31).
 
-1. **P1 - the paired ruler (done, keep warm).** Every future cell of the value/policy work goes through `paired_cell.py`: the same
-   decks, the same seats, the deck fingerprint verified game by game. The dividend is now measurable instead of assumed: a
-   self-pair is 0, and a real pair reports its own variance ratio. No bar is set on the dividend (review 13: >2 would be a bug).
+1. **P1 - the paired ruler: real, but it does NOT make cells cheaper (measured).** The same-deck design is verified (deck
+   fingerprint per game, self-pair exactly 0.000) and every cell records per-game outcomes, but the calibration on a real pair
+   gives a variance dividend of **0.33**: the arms' outcomes on one deck are negatively correlated (980 discordant of 2 500),
+   so a paired 2 500-game cell is no sharper than an unpaired one. What survives is the **record** (reproducibility, discordant
+   counts, a verifiable who-played), not a cheaper ruler. A 1-1.5 point question still costs 2 500-4 000 games; the honest
+   levers on that are reuse (already used) and sequential stopping (not built).
 2. **P2 - capacity, ONE knob.** L11 already probed 768x384 and lost ("capacity without data is worse"), so the claim is narrower:
    width only (1024-512), **4 epochs for both arms**, a **trio over the champion's THREE CORPORA** (`planmix`, `it2`,
    `rot/nocode` - not three seeds: `comparable.py` refuses duplicate corpora, L438/L444, and holding the corpora fixed is the
