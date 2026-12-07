@@ -1195,3 +1195,150 @@ P3 (300 positions, K >= 10, three questions) and the P4 deletion are as demanded
    game and cannot be paired, so it is `--a candidate --b champion --opponent champion`, arm B being the same-deck mirror
    control; P5 shipped as `--record DIR` plus `-Dares.compare.seed` in `bundle_vs_network.py`, with the seat filter named
    (L556/L559) and the pack retired per rule 7.
+
+## Review 15 - 08/12 (external critic: plan v4, the representation)
+
+**Re-derived on disk, not taken from the hand-off** (champion `2026-12-08_policyit6`).
+
+- **L208 reproduces, and the inversion survives four weeks of training.** `card_value_check.py --pack it3 --source table`
+  on `models/value_1`, 12 000 rows: corr(printed points, dV of the table bit) = **+0.148** (L208: +0.093); a 0-point card
+  **+0.01261** (n=62) against a scoring one **+0.01211** (n=21) - the same n and the same sign of inversion as L208.
+- **The hand mask is literal.** `--source hand`: dV = **+0.00000** for all 268 `cards:in_my_hand_*` columns (mean V 0.3985).
+- **The hand's printed points are already computable from the pack.** 64 of 268 cards (24 %) print points, max 4;
+  `sum` over the pack's own hand bits has mean 3.87, sd 2.33, 94.9 % of rows nonzero.
+
+**A. The feature: real mechanism, wrong half, and the chosen half is the one the record warns against.**
+The **table** columns are not information. `score:my_winning_points` is TR + forests + Σ`getWinningPoints` + resource
+points + milestones + awards (`WinPointsService` 26-48), and `OnePlySearch` reads V on the **one-action afterstate** - so a
+candidate's printed points are *already* in the score column the search compares, in the same vector, per candidate. A
+decomposition of a column that is already there cannot repair an attribution error; if it could, the score column would have.
+The **hand** columns are genuinely missing, and the code says so: `ObservationBuilder` 168-176 promises the block carries
+"printed points (sum and max)", while `HAND_SUMMARY_SIZE = 20 = 1+4+11+3+1` and `names()` writes counts, colours, tags,
+prices and affordability - **the owner's design of 16/11 was never written**. That half is a debt, not a hypothesis.
+But it is the most dangerous form of the hand's un-mask: L239's mechanism is *exactly* "holding looks better than building"
+(+29 points in the product config), the mask is a measured win (+1.6 own decisions, L195/L416), and "sum of printed points
+in my hand" is the most direct hoarding feature in the catalogue. **Prediction to pre-register: hoarding rises.** If the
+hypothesis is the hand's wording, the test was designed on 29/11 and never run - L298's program (sell-floor decay target,
+`symmetric=false` arm, 3 unmasked + 3 masked seeds on one pack, 10 000 games, 1.5 margin). The aggregate is a weaker,
+untargeted version of it, and L524 is the warning that hand visibility at equal quality cost 4 points in play.
+Reach, measured on the pack's candidate one-hots: **46.6 % of BUILD_CARD menus have every candidate at 0 printed points**;
+where cards score, the chosen card is the menu's max-points card in **46.0 %** of menus against **42.5 %** for a uniform pick.
+
+**B. The probe size: the bar is inside the noise and the closure is a coin flip.**
+A 4 000-game anchor carries SE 0.75 (the record's own: `60.34 [58.81, 61.84]`, L562), i.e. +-1.47 at 95 %: a true +1.0
+clears a +1.0 bar **half** the time, and as a test against zero it has **26 % power** (L572's own model gives 47 % at 8 000).
+Worse, the declared headroom is *smaller than the bar*: L49/L50 put the one-step oracle at PICK_PHASE at -0.26 +- 0.79 and
+at **BUILD_CARD at +0.01 +- 0.62** - "no headroom within ~1.6 points". Plan v3 dropped P4 for that very sentence ("a +1.5
+bar would sit at the ceiling"); v4 sets +1.0 on the same critic one day later. A null at 4 000 cannot close a 1.6-point axis,
+and "anything else closes the representation line" would close it on that coin flip. **Require:** the offline A/B first, and
+play only at 16 000 pooled over two seeds, each with its own anchor, bar = the interval clear of the champion's *re-measured*
+anchor in the same session, plus the sentence that a 4 000-game null is not a closure.
+
+**C. Regeneration: avoidable, and the plan's order is inverted.**
+The hand columns are an exact function of columns every pack already carries (268 one-hot hand bits;
+`hand_block_check.py` depends on them). Built in minutes, fitted as a linear read on it3's BUILD_CARD rows: R² **0.2598**
+(existing hand block + scores + round) -> **0.2616** (+sum) -> **0.2643** (+sum, count, max), against **+0.0000** for a
+random column of the same scale. So the signal is real and small: 0.4 % of a variance whose margin sd is 42 points;
+corr(hand sum points, margin) **+0.071**, while corr(**hand cards**, margin) is **+0.106** - the count of cards says more
+than their points. Therefore the 4 000-game corpus, the 3 h and the layout-hash argument buy nothing a probe needs: train the
+same recipe on the same pack, with and without derived columns, at the same seed - the only form that isolates a
+representation. The hash is for deployment. The layout change also carries a live hazard: `buildPublic` zeroes private
+columns by a hard-coded window (`obs.length - PLAN_SIZE - HAND_SUMMARY_SIZE`, 645-659), so columns appended after the plan
+region are **not** zeroed, which is the 2026-11-15 peek in its exact shape.
+
+**D. What is missing.** (1) The two measurements that bear directly are not cited: **L228** (a printed-points decision rule
+reads 64.45 % where the critic reads 75.45 % - the feature's ceiling as a *rule* is +4.5 over random and 11 points below the
+critic) and **L50** (BUILD_CARD one-step oracle +0.01 +- 0.62). (2) The competing representation is still OPEN in NOW
+(51-61, the engine-strength column) with a pre-registered proxy test; v4 picks the other candidate without a reason and
+gives its own no proxy test. (3) No usage check: nothing forces the new columns to be *read* (nonzero weight, sensitivity in
+the predicted direction) - the silent-no-op class, METHOD 4; `hand_decay.py` is the instrument. (4) Isolation: one member on
+a fresh corpus moves representation, corpus freshness and one-of-three dilution at once - L518/L523/L524 all three have
+burned this record. (5) Two instrument bugs found on the way: `card_value_check` exits 1 with `correlation +nan` when the
+masked columns have zero spread (a true result reported as a failure), and `card_usage.py` 4-5 still calls the last
+candidate feature "the card's own points/10" - it is the STOP flag (`CardFeatures` 26-31), so its "printed points per game"
+has been wrong since 16/11.
+
+**What I would sign** (the line, not this shape):
+
+1. **Hand only, and as a debt paid.** Ship the printed-points summary the javadoc already promises (`sum`, `max`, count of
+   scoring cards), computed as *points the card would score now* from `WinPointsService` - not a static literal, which reads
+   Livestock as 0 for a card that scores per animal. Drop the table half or justify it over `score:*` with a measurement.
+2. **Derive, don't generate.** The columns as offline functions of the pack; the seven columns' R², a real-state sensitivity
+   test (`hand_decay.py` style: toggle the hand-points column, require dV in the predicted direction), and a hoarding check
+   on build-vs-hold afterstates. Only if all three pass does a corpus or a layout change get written.
+3. **The A/B is the experiment:** one pack (`it3`), one recipe, one seed pair, columns on/off. The play cell is confirmation,
+   at 16 000 pooled, two seeds, own anchors, interval clear of a re-measured champion anchor; a 4 000-game null is recorded
+   as "underpowered", never as a closure.
+4. **Pre-register the hoarding prediction and the rival:** if the hand-visibility gain needs the sell-floor target and
+   `symmetric=false` (L298), the aggregate fails the hypothesis and the line continues with L298; and say whether the
+   engine-strength column (still OPEN) is before or after this, with its proxy test.
+5. **Fix the two instruments above, and the public-column window contract test.**
+
+**Verdict: REFUSED as written.** The mechanism is real and reproduces (I measured it), but half the feature is a column
+that is already in the vector, the probe's +1.0 bar sits inside its own noise *and* above the axis's measured headroom, the
+corpus it pays 3 h for is derivable in minutes, and the half that is genuinely missing is the one L239 measured at -29 points
+and L298 designed a test for. Signed with 1-5 above, this is a cheap and honest night; as written it is a 4 h bet whose null
+could not be distinguished from a win of the size the record says is the most the critic is worth.
+
+## Review 16 - 08/12 (external critic: the economy probe)
+
+**What I verified in the code and on `it3`** (the label arithmetic is from the pack's own `breakdown`).
+
+- **The gap the probe attacks cannot be read from the corpus it trains on.** `it3` holds exactly **8.0 PICK_PHASE and 8.0
+  BUILD_CARD rows per game** - the `--max-rows-per-game-type 8` cap of L387, not a rate - and my count of build decisions is
+  6.50 rows/game both seats, i.e. 81 % of the cap. The honest rates (24.6 vs 41.7 builds/player, L232) come from the uncapped
+  scorecard. **The phase half of the premise does not reproduce at all:** the ledger's own mix (L54) has NETWORK on phases 2+3
+  at **39.7 %** and the champion at **69.2 %** - the opposite of "41 % against NETWORK's 72 %" - and `it3` reads 61.7 %.
+- **The myscore label is real, and bigger than the margin label.** Final own score mean **84.60, sd 23.98, max 208**; margin sd
+  **42.34**; corr(self_score, margin) **+0.883**. At `--score-scale 20`: target sd **1.10** against the margin's **1.88**, i.e.
+  **0.58x**, and **7.5 %** of rows sit above 120 points and are clipped at 6 (the deployed margin target clips **15 %** at
+  +-3, so both recipes truncate).
+- **The stop baseline is in V units while every candidate is in milli-units.** `bestOfStop = logit(stopObs)` (OnePlySearch
+  1677) returns V, and `score(...)` returns `round(V * 1000)` (2139); the horizon branch converts (`1692`), the plain one does
+  not. It is harmless only because a margin critic's *level* is ~0 (mean margin 1.93/20 = 0.10) - so "candidate vs stop" is
+  today really "candidate vs zero". A myscore critic's level is **+4.23** (84.60/20): the comparison stays degenerate, and
+  every milli threshold changes meaning by the scale factor below. **Any target swap lands on the one comparison in the search
+  that is already uncalibrated.**
+
+**A. The AUC gate - legitimate as a floor, insufficient as the quality claim.** `same_rows(metric="auc")` re-scores the
+champion's trio on the same pack with the same metric (`comparable.py` 227-231), the tolerance is *tighter* than the R2 one
+(0.005/0.0025 vs 0.01/0.005), and the metric choice is recorded in the candidate's own `train_metrics.json`: not a bar
+lowered to admit the idea. But pooled AUC ranks across games while the search ranks **inside one state**, and the record has
+measured that gap (L524: same-rows quality up, 4 points of play down). Require on top: `pair_check.py`'s within-state
+|dM|-weighted pairwise accuracy and argmax regret on the probe's own type against the champion's, with the world-to-world
+reliability ceiling it prints; `value_rows.score` already prints per-type AUC, so a pooled-only pass is not enough either.
+
+**B. The scale is wrong in both directions, and `symmetric=true` is what breaks it.** `symmetricScore` averages
+`(V(me) - V(opp))/2`. For a margin critic that is `margin/20` by construction; for a myscore critic it is `(my - opp)/40` -
+**half**, and 0.58 x before that, i.e. **0.29x** of the tuned candidate scale (a one-slot swap: 0.76x). So `junkMargin=50`
+(1 point of margin today) becomes 1.3-3.4 points, silently; `stopMargins` likewise. And the mechanism cannot do what the
+design says: the champion's flags (`rank=true` default, `fullTypes` empty, no `stopMargin`) make `rankThis` true for every
+type, so **V only re-ranks cards - the build-or-stop decision is the policy's**. A target swap can change *which* card is
+built, and (indirectly, via draft/keep/sell) what is in hand; it cannot raise builds per game to NETWORK's 42.
+
+**C. The anchor is the wrong primary endpoint.** The claim is about the economy, and the anchor is the noisiest quantity
+available (`+-1.1` at 8 000) for a claim that is cheap and precise: builds/player and the phase mix are per-game counts, and
+the record already pairs per game (`-Dares.compare.seed` + `-Dares.compare.record`). Read builds/player, phase mix, cards
+drafted/sold and printed points/game from the **same games** on an **uncapped** corpus; the anchor is a guard ("not below the
+champion - 0.5"), not the accept bar - 65.9 at 8 000 is 1.8 SE, a coin flip for a true +1.0 (L572's power model).
+
+**D. If this is null, the two next things.** (1) **The build-heavy teacher, distilled.** The only lever that has paid twice
+is policy CE on the searcher's own rows (+1.45, L564). Generate ~12 000 games with the search's *stop dial* on
+(`-Dares.agent.search.stopMargins=BUILD_CARD:N`, N swept in a 1 000-game pre-screen until builds/player moves by >= +5),
+then `train_policy_ce` on those rows. Pre-register: builds/player up, printed points/game up, anchor >= champion - 0.5 (2
+seeds, mirror). This attacks the economy at the decision that owns it, with the lever that pays. (2) **A hand-visible critic
+for the card menus** (`DRAFT_CARDS`, `BLUE_INPUT`) on the mulligan recipe - the one brick that already sees the hand (L296) -
+aimed at L232's second number, **0.24 vs 0.42 printed points per built card**; measure draft-to-build conversion and printed
+points/game on uncapped games, then the gate and the anchor.
+
+**What I would sign:** the same probe with four edits. (i) Fix the unit bug first (`bestOfStop = round(logit(stopObs)*1000)`,
+plus a shift-invariance test: a critic with V+K must produce identical decisions and identical junk/stop gaps), then re-read
+`junkMargin` under the fix - its 50 was tuned under a zero baseline. (ii) Declare the scale, not just the divisor: |dV| per +1
+printed point on 200 fixed states, candidate against champion, within 10 %, else recalibrate every milli threshold by the
+measured ratio; state the 7.5 % clip. (iii) Full trio or none - a one-slot myscore member makes the ensemble a mixture of two
+quantities that no AUC can see. (iv) Primary endpoint = the economy on uncapped, paired games; anchor as a guard; `pair_check`
+on top of the AUC floor.
+
+**Verdict: REFUSED as designed** - the gate change is fair, but the probe as specified would spend its evening on a scale
+change, a truncated top tail and a decision the value does not make, and would file a null as evidence about the economy.
+Edits (i)-(iv) make it signable tonight.

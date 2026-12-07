@@ -1674,7 +1674,10 @@ public class OnePlySearch {
         if (judgeAudit && judgeTypes.contains(decision.type())) {
             auditEndJudge(game, player, decision, options, seed);
         }
-        float bestOfStop = logit(stopObs);
+        // The stop's value must be on the SAME scale as the candidates (`score()` returns round(V*1000)); the plain branch used
+        // raw V units while the horizon branch converted, so the comparison was "candidate vs ~0" - harmless only while the
+        // critic's level is near zero, which is true for a margin critic and false for any other target (review 16, 08/12).
+        float bestOfStop = Math.round(logit(stopObs) * 1000f);
         boolean horizonHere = horizonTurns > 0 && treatedSeat(player)
                 && (horizonTypes.isEmpty() || horizonTypes.contains(decision.type()));
         if (horizonHere && horizonStop) {
