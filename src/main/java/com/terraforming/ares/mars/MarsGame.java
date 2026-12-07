@@ -86,7 +86,10 @@ public class MarsGame {
 
         for (int i = 0; i < playerNames.size(); i++) {
             Player player = Player.builder()
-                    .uuid(UUID.randomUUID().toString() + i)
+                    // A DETERMINISTIC id from the pinned source, not `UUID.randomUUID()` (SecureRandom): the uuid keys the player
+                    // map, its HashMap iteration order drives the milestone/award tie-break, and a random uuid made a seeded run
+                    // irreproducible - so no cell could ever be paired (review 12, 08/12).
+                    .uuid(new UUID(random.nextLong(), random.nextLong()).toString() + i)
                     .name(playerNames.get(i))
 //                            .hand(Deck.builder().cards(new LinkedList<>(List.of(374))).build())
                     .hand(projectsDeck.dealCardsDeck(playerHandSize))
