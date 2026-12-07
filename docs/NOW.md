@@ -295,6 +295,37 @@ carries a **self-pair test**: the same bundle against itself returns exactly 0.0
 positive, and the P3 pilot does not show a reliable label that the student can fit, then the honest statement is that this
 architecture is at its ceiling for the levers measured, and the next conversation is a representation change, not a night of cells.
 
+## 08/12 (plan v4): the stop condition fired - the next line is the REPRESENTATION
+
+Plan v3's own stop rule was: if P2's trio does not clear +1.0 and the P3 pilot shows no reliable label, then this architecture is at
+its ceiling for the levers measured. Both happened, in one evening:
+
+- **P2 refuted by its pre-screen** (4 minutes): 1024-512 is worse offline than 512-256 (val 0.3438 vs 0.3344, both best at epoch 1).
+- **P1 demoted by its own calibration**: the paired ruler is real but its variance dividend is **0.33**, so pairing does not make a
+  cell cheaper; the champion is not distinguishable from its predecessor in the paired mirror either (+2.5 points, interval through
+  zero).
+- **P3 closed by its pilot** (5 minutes): at BUILD_CARD with K = 10 worlds the per-world argmax agrees with the mean only **39.6 %**
+  (chance 33 %), the best-vs-second gap is **2.5 points** against a **20-point** world sd - the counterfactual label is noise, so
+  no corpus of it can teach a critic.
+
+**What is left, and why it is a representation and not another experiment**: the record already names the hole - the deployed critic's
+card valuation correlates **+0.093** with what a card scores, and a 0-point card is valued ABOVE a scoring one (L208); the hand's
+card-identity block is masked to zero on purpose (L211, worth +29 points as a workaround, L239). The critic cannot see the one thing
+the owner says decides the game. The levers tried so far (corpus, target, capacity, search, policy, teacher) all sit downstream of
+that blindness.
+
+**P6 - the representation probe, in two steps.**
+
+1. **The feature (Java, ~1 h).** Add to the observation, for the TABLE and the HAND: the sum of printed victory points, the count of
+   scoring cards, and the max printed point (six columns, normalised), next to the existing `win_points`/`score:*`. The layout hash
+   changes, which is the point: the pack records it, so a corpus trained on the new columns cannot be confused with the old one.
+2. **The probe (one seed, ~3 h).** A 4 000-game self-play corpus written by the champion with the new columns, one masked critic
+   trained on it + `it3`, its own **4 000-game anchor** against NETWORK. Rule: a first signal (>= +1.0 over the champion's 64.96 %)
+   licenses a two-seed confirmation at 16 000; anything else closes the representation line the same way P2 and P3 closed.
+
+**Why this is not "another corpus"**: the corpus is the vehicle, the change is what the network can SEE. If the critic still cannot
+price a card with the points in front of it, the conclusion is about the learning target or the game's variance, not about the data.
+
 ## The line
 
 **A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the
