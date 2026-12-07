@@ -326,42 +326,51 @@ that blindness.
 **Why this is not "another corpus"**: the corpus is the vehicle, the change is what the network can SEE. If the critic still cannot
 price a card with the points in front of it, the conclusion is about the learning target or the game's variance, not about the data.
 
-## 08/12 (plan v5): plugs now, three serious lines, and what each would falsify
+## 08/12 (plan v5.1, after review 18): pre-screen first, judges instead of cells, and the fresher teacher
 
-The owner's framing: the last hours were plugs; the project needs a global plan that contains both, ordered, with a stated reason
-why each item could matter and what would kill it. Three serious lines follow from the record's own gaps, not from taste.
+Review 18 refused v5 and named why: three of six items would have spent a night measuring a threshold re-tune as "a level move",
+a difference-in-choices as "a better choice", and a corpus statistic as "a better player". The edits are in. **Every item now has a
+pre-screen that costs an hour or less; a cell is a guard, never the primary readout.**
 
-**PLUGS (hours, flags and instruments, no new bricks)**
+**PLUGS**
 
-1. **Re-probe the policy-dependent search levers at the current player.** The player moved by +2.3 through the POLICY, and the
-   search dials rank the policy's proposals, so their old nulls were measured against a player that no longer exists. Order by cost:
-   `playout=PERFORM_BLUE_ACTION` (running), `projectBuilds=true`, `pairs`+`junkGate`, then the blue tree. Rule: a lever revives only
-   above 50 + 2 SE (about 52.0 at 5 000 games); a null is recorded as "this lever is player-independent", never as "levers are".
-2. **Re-measure the champion after the stop-baseline fix** (`bestOfStop` was in V units against candidates in `round(V*1000)`):
-   400 games against NETWORK, and if the level moved, the last cells are re-read with the fix in place.
-3. **Use the free corpus** (`bundle_vs_network --record`): the 8 000-game anchor of the next candidate writes a corpus in the
-   deployment distribution at zero generation cost; `--seats 0,1` filters it, rule 7 retires the pack.
+0. **The opening question is answered** (L584): at K = 200 worlds the deployed critic orders the early build candidates the way the
+   worlds do **62.8 %** of the time - the owner was right, the choice is skilled, and the critic partly knows it. Teaching it this
+   way is too expensive (275 rows per 60 000 playouts), so the instrument is kept and the lever is not pursued.
+1. **Re-probe only the POLICY-DEPENDENT levers** - the ones with a policy term inside: the blue round playout (running), the blue
+   tree, `projectBuilds` (`projectToNextDecision` plays with the policy), and `playoutOpponent` against a frozen self (the one that
+   was never tested with the current league). `pairs` and `junkGate` are **out**: they are value-and-threshold levers with no policy
+   term, and `junkGate=MULLIGAN` is already on in the champion. Primary readout: **decision divergence + the judge** on the states
+   where the lever changes the choice; the cell is a guard. A revive needs > **51.4** (50 + 2 SE at 5 000, not 52.0).
+2. **After the stop-baseline fix, re-tune `junkMargin` - do not re-cell.** The fix shifts the stop-vs-candidate gap by about
+   `1000 * V(stop)` (~+50 milli), which is exactly the tuned `junkMargin=50`: the threshold now means something else. Readout: the
+   **decision-change count** on fixed states and a re-tune, not 400 games (SE 2.5).
+3. **The free corpus, gated.** `bundle_vs_network --record` writes the anchor games in the deployment distribution; but the anchor is
+   65/35, **more lopsided** than L203's corpus, and lopsided labels are the mechanism that closed that axis. Gate: `--seats 0,1`
+   **and** `--balance-outcome`, label spread reported against `it3`'s sd **42.3** before any training; if the spread is wider, the
+   corpus is cut.
 
-**SERIOUS (days, each with a mechanism the record has not tested)**
+**SERIOUS**
 
-S1. **Repair the line tree and measure depth 2 honestly.** The record's "tree is null" verdict (49.37, L531) was measured on the
-   **flat PUCT**, because `treeTurn` builds a new driver per iteration and the line is effectively dead code (L279). So a real
-   depth-2 line over the build menu has never been measured, while the value it would search is now different (the phase critic and
-   the policy both moved). Mechanism: a 2-deep read of "build A now, B next" is exactly the plan the value cannot see (L211's
-   sufficiency hole). Falsifier: a line that is verified to run (a state-level test: the line must choose differently from the flat
-   PUCT on the same states) and still reads <= 50 +- 1.0 on 5 000 games.
-S2. **A hand-visible card critic as a per-type brick** (`valueModel.draft`, the twin of `valueModel.mulligan`, which already sees
-   the hand, L296). Mechanism: the deployed trio's hand-identity block is masked to zero on purpose (L211) - the critic cannot see
-   which cards it holds when it chooses a draft; the mulligan recipe proves the layout works. The metric is the **realised card
-   advantage** (`card_advantage.py`: split-half +0.415, sd 3.39), never printed points (the owner: "points are one attribute of a
-   card"). Falsifier: the draft critic's realised-advantage ranking is no better than the masked trio's, or the anchor falls.
-S3. **A value refresh on the deployment distribution, using the free corpus (plug 3) at scale.** The record closed the value's data
-   axis on policy corpora and on one deployment corpus (L203), but never with the *current* player's own anchor games and the
-   realised-advantage metric. Mechanism: the trio is the oldest brick; a critic trained where the search actually queries is the
-   only version of that axis the record has not measured at this player. Falsifier: both seeds inside the champion's interval.
-
-**What this plan refuses to do**: another phase corpus (closed by four seeds), another target swap (AUC-closed), capacity (pre-screen
-closed), the economy through the value (no channel: the policy decides build-or-stop), and any hand rule.
+S1. **Repair the line tree - it is two bugs, not one.** `TreeDriver.root()` returns `pathList.get(0)` while `backup()` clears the
+   list (-> -1), **and** a new driver is built per iteration so no visits accumulate. Repair: hoist the driver, keep the root, seed
+   unvisited candidates with `V(afterstate)` rather than `V(now)`, report the **pruned share** (breadth-by-prior can only confirm the
+   policy's top 3), and read the leaf with `projectToNextDecision` (the code's own comment calls the mid-turn afterstate
+   off-distribution). Falsifier: the **judge** on the states where the repaired line diverges from the flat PUCT - not a 5 000-game
+   mirror, which cannot resolve +-1.0.
+S2. **A hand-visible draft critic, as a per-type brick.** DRAFT_CARDS is the one menu where the search (not the policy) picks -
+   4 candidates and **zero stop choices in 159 990 rows** - so a per-type critic is load-bearing there. Plumbing:
+   `valueModel.types=DRAFT_CARDS:DIR` (the general per-type slot), not a new `valueModel.draft` property. Pre-screen:
+   `judgeAudit=true`, `judgeTypes=DRAFT_CARDS`, 200-400 decisions (resolution ~2.5-3 margin points at 400 states, ~2 500 states for
+   1 point). Falsifier: the judge on DRAFT states shows no gain over the masked trio. `card_advantage` is demoted to a **corpus
+   diagnostic** - its per-card advantage is defined by the critic under judgement (L524's lesson).
+S3. **The fresher teacher - the one line that extends the lever that has paid twice.** `determinizeSamples=2` has been deferred
+   since 02/12: the search averages two determinized worlds before ranking, which is a *teacher* change (the distillation target),
+   not a search-depth change. Mechanism: the policy loop paid +1.45 then +0.86 as it approached its teacher's ceiling; a better
+   teacher moves the ceiling. Falsifier: the divergence between the two-world teacher and the current one is negligible on fixed
+   states, or the distilled policy does not clear the anchor guard (>= champion - 0.5) with two seeds.
+S4 (cut by review 18): the value refresh on the deployment corpus - a repetition of L203 under a worse confound, unless the plug-3
+   gate passes and the spread is comparable.
 
 ## The line
 
