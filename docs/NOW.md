@@ -258,6 +258,34 @@ cripples (they build 0.23 against our 0.41), so this is a difference against cri
 
 **Retired for now:** hunting another corpus for the phase critic (six corpora, no predictor, L552/L557), and any search-side idea (five arms, projectBuilds, playout, tree - all null, L471-L531).
 
+## 08/12: the plan after the policy champion (64.96 % on the anchor, 52.6 in the mirror)
+
+**What the record now says.** The policy loop paid twice and is saturating (+1.45 then +0.86): the policy is approaching what its
+teacher can express. The teacher is the **one-ply search over the unchanged value critics**, and those critics are the oldest part
+of the player - the trio's members were trained on `planmix`, `it2` and `rot/nocode` between 04/12 and 05/12. So the ceiling of the
+next gain is the **ranking**, not the proposal set. The closed axes stay closed: phase corpora (L560), value-on-contrast-world
+(L562), every search-side idea (L471-L531), the caller corpus (L559).
+
+**The order, each with its pre-declared rule and its cost:**
+
+1. **P6 - a fresh value refresh on the champion's own states.** Corpus: 12 000 games written by `policyit6` (its own flags);
+   member: the trio's recipe (`--target margin`, 4 epochs, 512-256) on corpus + `it3`, **two seeds**, replacing the weakest slot on
+   the gate's pack; ruler: **its own 8 000-game anchor per seed** plus one 5 000-game mirror. Rule: accepted only if **both seeds
+   clear the champion's anchor interval** (>= 65.70 %), deliberately demanding, because the policy ceiling is near and a better
+   ranking is the only thing that can buy a point. Cost ~5 h.
+2. **P7 - the mulligan**, the only brick never measured on the anchor since its correctness fix (L525). Train on the same fresh
+   corpus, two seeds, same ruler. Cheap (~2.5 h), runs after P6 only because the anchor cells serialize.
+3. **P8 - policy iteration 3**, on the corpus written by `policyit6` - *only if* P6 fails and the iteration's expected gain is
+   >= +0.5 on 16 000. The loop is at +0.86 per iteration and shrinking: a filler, not a lever. Cost ~5 h.
+4. **P9 - a stronger OFFLINE teacher (relabel).** The one lever that attacks the ceiling from the other side: relabel positions
+   with a deeper/higher-budget search offline (`RelabelQ`-style; the deployed player stays cheap), then distil the policy onto
+   those labels. This is the only proposal that breaks the "teacher = deployed search" identity. Cost: a relabel budget plus a
+   distillation plus an anchor - the expensive item of the week, so it waits for P6/P7 to report.
+
+**The pipeline item, in the background:** make a run reproducible (`--seed` reaches the engine's draws; the remaining hop is the
+corpus writer's sampler, L569) - then cells become **paired** and the verification bill drops 3-5x. The definition of done is
+already committed: two seeded runs, identical game fingerprints.
+
 ## The line
 
 **A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the
