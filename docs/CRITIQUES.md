@@ -805,3 +805,122 @@ caller ability" can rest on either cell. Re-derived from the stored seat probe, 
   phase mix, and is not called six draws.
 - The callerworld pack is regenerated before any further claim; a corpus that a live question depends on is OPEN-QUESTION,
   not EXPERIMENT.
+
+## Review 11 - 08/12 (external critic: the swap and its pre-declarations)
+
+Verdict: **the lever is real, the bundle is the best-evidenced artifact in the record, and the promotion's paperwork is still
+wrong.** A teacher that disagrees with the policy in 34-47 % of decisions and a student that moves toward it is a mechanism,
+not a story; the mirror is significant (z 3.4); P4's loss stands. But the number the champion is frozen on is a mean over two
+seeds, one of which is a **byte-identical copy of `link1`, rejected in the mirror on 04/12 (49.2 %)**; the frozen seed's own
+anchor difference is **z 1.85**; the mirror verdict printed a failing audit and said ACCEPT anyway; and the anchor cells carry
+no declaration, no members file and no log. Re-derived from the cell JSONs, the 14 policy heads of five runs (sha256), both
+bundles' weights, `it3`'s rows scored against both policies, `train_policy_ce.py`, `cell_design.py`, `league_run.py`; no JVM.
+
+1. **The frozen champion's twin is a candidate the record already rejected, and it is inside the number that froze it.**
+   `C:/ares/runs/policy/policy_it5_seed1` and `C:/ares/runs/policy/it4_ce` (the policy of `2026-12-04_link1`) are
+   **identical in all 14 heads** (sha256), and `2026-12-02_it2`'s policy is identical to `2026-12-07_phaseworld4`'s - so the
+   champion's policy has not been retrained since 02/12, and "seed 1" of P5 *is* L487's bundle. L487 reads **49.24 %
+   [47.9, 50.6] in the mirror, REJECT, "imitation of the champion's own choices is a fixed point"**. Today the same recipe,
+   seed 2, reads **52.41 % [51.03, 53.79]** in the mirror. Two readings of one artifact: the lever's mirror estimate is
+   **50.8 +- 0.5 (z 1.65)** and the seed-to-seed difference is **3.17 +- 1.00 (z 3.2)** - larger than the +2.4 that was
+   promoted. L564/L565 never mention that seed 1's mirror was already known and negative, and `NOTES` says "both rulers
+   agree ... the first time in this record", which is true only of the seed that was frozen.
+
+2. **The pre-declared rule was met as written - the sin is the statistic, and the sequence.** L563 pre-declared "the pooled
+   difference >= +1.0 with its interval clear of zero": +1.45, CI **[0.15, 2.74]**, met. L564's restatement ("the interval
+   excludes the champion") is met too, literally: 63.35 > 62.65. The user's worry that the strict interval-overlap form
+   failed is not the rule that was written, so this is *not* arithmetic cheating. What is wrong is which object the number
+   belongs to: **the frozen bundle never produced 64.10 %.** Its own 8 000-game anchor is **64.06 [63.01, 65.11]**, delta
+   **+1.41 +- 1.49, z 1.85, CI [-0.08, +2.91]** - it includes zero. The promotion of *this* artifact is carried by the
+   mirror, not by the anchor, and `RUN.json.measurement.against_network` must not be read as "this model's level". The
+   sequence violation is real and costs more than it looks: the next corpus is written by a model whose anchor gain is
+   1.85 sigma and whose twin loses the mirror, and every future corpus inherits that.
+
+3. **What the NOTES may carry: not 64.62, not 66.09.** Those are one 4 000-game sample and its upper bound. The seeds pool
+   to **64.13 (seed 1) and 64.06 (seed 2)** over 8 000 each - **a tie, with seed 1 nominally ahead** - so on the anchor the
+   freeze did not pick the better seed at all; it picked the better **mirror**, and the mirror was measured after the choice.
+   The selection bias on the anchor is therefore **~0.04 points** (harmless), while on the mirror it is the whole +2.4 (the
+   max of 49.24 and 52.41). NOTES may say: "the recipe (2 seeds, 16 000 games) reads 64.10 [63.35, 64.84]; the frozen
+   artifact reads 64.06 [63.01, 65.11]; the other seed, byte-identical to `link1`, read 49.2 in the 04/12 mirror." Anything
+   phrased as "the champion is 64.1 %" borrows a mean of a seed that was not deployed.
+
+4. **What was distilled: one search-distillation step from a fixed policy, with a four-day-old teacher - and not 58 %.**
+   For `--objective ce` (the default used) `--prev` only warm-starts and copies untouched heads; the label is `chosen` and
+   every row weighs 1.0 (`outcome_weight` 0). Since the corpus's generating policy, the `--prev` argument and the parent are
+   the same weights, the only thing that differs between "distil the old player" and "distil the current one" is the search's
+   critic - so the user's caveat is right about the teacher and **wrong about the player**, and the "the policy drifted from
+   the searcher's data" rescue is false: nothing drifted, the policy never moved. Measured on `it3`'s own rows (strided
+   sample, 10-12 k rows per type, parent vs student top1 against the recorded action): **PICK_PHASE 0.533 -> 0.589 (teacher
+   disagrees in 47 %), BUILD_CARD 0.659 -> 0.756 (34 %), MULLIGAN 0.531 -> 0.583 (47 %)**. So the labels are not the
+   policy's argmax (L487's premise is refuted by the artifact) and the distillation really works - but the **"58 %" is in no
+   artifact**: the only 0.578 in the record is the CE *agreement* (`ce_metrics`, PICK_PHASE top1), the opposite quantity, and
+   the pack does not record the flags it was generated with. The behaviour change is real and in the search's direction:
+   the student's PICK_PHASE argmax moves phase 3 **0.478 -> 0.435** and phase 5 **0.086 -> 0.121** (the labels: 0.329 /
+   0.156). "Policy iteration" is the wrong name until a corpus is written by the improved policy; one distillation from a
+   frozen generation policy is AlphaZero's improvement step, and that is what was measured.
+
+5. **The mirror: the gate-off is defensible, the record of it is not.** `p5_mirror/verdict.json` says
+   `"verdict": "ACCEPT"` and carries `audit: ["the declaration says only 'policy' changed, but the bundles differ in
+   ['mulligan','phase','policy','value']"]`. The five "differing" bricks are **byte-identical** (sha256, verified): the audit
+   compares `built_from` path strings, so it fires for every bundle whose `RUN.json` lists its own member copies - a check
+   that always fires carries as little information as one that cannot fire, and here it was overruled by a verdict nobody
+   recorded the rule of. What the mirror measures is sound (identical critics, both seats search on, so the only difference is
+   the proposal the search sorts): **52.41 [51.03, 53.79], z 3.41**, but the two directions are **53.66 and 51.16** - 2.5
+   apart, 1.25 sigma of their difference - so the honest line is "pooled 52.4, direction-dependent, one seed".
+
+6. **A cell declared "not promotable on its own" produced an ACCEPT and was then used as a ruler.** That is the same move as
+   L547/L561 with better hygiene: the declaration text itself says "recorded with the anchor of L564, not promotable on its
+   own", and it was one of the two agreeing rulers that promoted. A league cell with the gate off may be *evidence*, but the
+   promotion rule must then name it as the carrier (finding 2), not present the two rulers as independent confirmations of
+   each other when one is a seed-selected mirror and the other a seed-pooled anchor.
+
+7. **The instruments: what was added, and what can still never fire.** Verified in code: `run_cell` refuses a declared cell
+   that mismatches and writes `design-<a>-vs-<b>.json`; the reverse leg now carries `design` (commit 2415092c - *after*
+   `p5_mirror` ran, which is why that directory has `design-cand-vs-champ.json` and **no `design-champ-vs-cand.json`**, so
+   L565's "declaration attached" is true for one of two cells); the JVM log is kept and a missing result raises inside
+   `run_cell`; `disk_audit` refuses `--min-age-days < 1` without `--i-know-it-is-fresh` and classifies
+   PROVENANCE/PINNED/EXPERIMENT; `train_value --seats` takes a set; `cell_design`'s 9 tests pass. Still dead: (a)
+   `cell_design.audit` checks the seats **only for `kind == "vs_opponent"`** - a mirror, which every league cell is, can never
+   fail on who played; (b) nothing calls `audit` except a printed instruction in `retro_designs`; (c) `league_run`'s CLI has
+   **no `--design`**, so the documented way to launch a cell cannot declare one and gets a warning, not a refusal - the gate is
+   opt-in and the default path is the L547 path; (d) `validate` refuses `swap=True` + `vs_opponent` on the reverse leg, i.e.
+   *after* the forward 2 500 games have run; (e) `retro_designs` still writes one design per directory, so the twelve
+   pre-gate cells still cannot be audited per cell; (f) `changed_bricks` is path-based, which is finding 5.
+
+8. **The anchor has none of the instruments.** `C:/ares/tmp/p5_policy` holds four `SelfPlayMain --mode compare` JSONs and a
+   hand-written `verdict.json`: **no members file, no design, no log**, and the JSONs name the seats only as "AGENT"/"NETWORK".
+   The 16 000 games the champion is promoted on are the least recorded measurement of the day, produced by the one path
+   (raw SelfPlayMain) that the gate, the declaration and the audit do not cover. A bundle is not a brick until the cell that
+   froze it can be re-read.
+
+9. **The day's only robust result is the one that was closed.** P4 is the one seed-consistent effect: 60.34 (z -2.45) and
+   60.05 (z -2.75) against the champion's 62.65, both intervals clear; the same corpus as a phase critic sits at 0.0. That
+   is the strongest sentence in L560-L565 and it is a loss. Meanwhile the two "wins" are a pooled anchor (finding 2) and a
+   seed-selected mirror (finding 1). The record should say so in that order.
+
+10. **The plan and the acceptance rule.** With `it3`'s teacher four days old and the critic that grades a move unchanged, a
+    second lap on a corpus written by the champion is the right next step - but accept it on the **frozen artifact's own
+    anchor difference (both errors, z >= 2)**, not on a pooled mean over seeds, with **k = 3 seeds, 8 000 games each**,
+    reported as mean and spread, and with the mirror reported **per seed** (the 3.2-point seed spread in the mirror must be
+    visible, not averaged away). The bar "65.10" is 64.10 + 1.0, i.e. it inherits the pooled mean: state it as "the frozen
+    seed's 64.06 + 1.0" or the next candidate is measured against a number no model produced. On "the better of two seeds":
+    name the seed before the cell (or freeze the mean and quote the max-of-k bias, ~0.3 points at 8 000 for k = 2). As long
+    as the freeze is the best of k, every later bar is one selection wide, and the record's headline is a maximum of noisy
+    draws - the L173 lesson, applied to the deployment pointer instead of to a cell.
+
+**Standing consequences**
+
+- The champion's headline becomes "the recipe reads 64.10 [63.35, 64.84] over 16 000 (2 seeds, tied at 64.13/64.06); the
+  frozen artifact reads 64.06 [63.01, 65.11]; the mirror is 52.41 [51.03, 53.79], one seed, 53.66/51.16 by direction; the
+  other seed is `link1`, 49.24 in the 04/12 mirror". `RUN.json`, `NOTES`, `KNOWLEDGE`, `PLAY`, `NOW`, L564/L565 corrected.
+- L487's premise ("the labels are the champion's own choices, a fixed point") is withdrawn and re-stated as "the labels are
+  the 03/12 searcher's, and they differ from the policy in 34-47 % of decisions (measured)"; the "58 %" is deleted everywhere
+  until an instrument prints it, and `gen_corpus` records the flags a pack was generated with.
+- A promotion names **which seed** and quotes **that seed's** anchor with both errors; the pooled mean may be quoted only as
+  "the recipe", never as "the champion".
+- `cell_design.audit` checks the seats for mirrors too, compares **content** (sha256 of the heads) instead of `built_from`
+  paths, is called by `run_cell`/chains rather than by advice, and `league_run` gains `--design` so the CLI cannot launch an
+  undeclared cell. `validate` accepts a `swap=True` `vs_opponent` pair by flipping the declaration, or refuses before the
+  first game. The anchor cells get the same record: `members-<a>-vs-<b>.json`, a design, and the runner's log.
+- Retention does not delete `C:/ares/tmp` cell output: a cell is the primary evidence of a row, and every cell before 06/12 is
+  already gone (L487's included), so the twin fact of finding 1 survives only as prose.
