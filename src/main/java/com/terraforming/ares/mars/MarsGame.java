@@ -213,6 +213,11 @@ public class MarsGame {
         return otherMilestones;
     }
 
+    /** The projects deck's fingerprint, for a paired cell to verify that both arms saw the same deck. */
+    public String deckFingerprint() {
+        return projectsDeck.fingerprint();
+    }
+
     public Player getPlayerByUuid(String playerUuid) {
         return getPlayerUuidToPlayer().get(playerUuid);
     }

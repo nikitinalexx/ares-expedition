@@ -51,15 +51,23 @@ def main():
     cell_b = run_arm(args.b, args.opponent, args.games, args.seed, args.out, pergame_b)
 
     def outcomes(path):
+        """index -> (outcome, deck fingerprint). Outcome: 1 win, -1 loss, 0 draw, 2 failed."""
+        table = {}
         with open(path, encoding="utf-8") as handle:
-            return {int(line.split(",")[0]): int(line.split(",")[1]) for line in handle if line.strip()}
+            for line in handle:
+                if not line.strip():
+                    continue
+                parts = line.strip().split(",")
+                table[int(parts[0])] = (int(parts[1]), parts[2] if len(parts) > 2 else "-")
+        return table
 
     a, b = outcomes(pergame_a), outcomes(pergame_b)
-    common = sorted(set(a) & set(b))
+    common = [index for index in sorted(set(a) & set(b))
+              if a[index][0] != 2 and b[index][0] != 2 and a[index][1] == b[index][1] and a[index][1] != "-"]
     if len(common) < args.games * 0.9:
-        print("[PAIRED] WARNING: only %d of %d games line up - the two runs did not see the same decks" % (
+        print("[PAIRED] WARNING: only %d of %d games have the same deck and no failure - the pairing is not real" % (
             len(common), args.games))
-    diffs = [a[index] - b[index] for index in common]
+    diffs = [a[index][0] - b[index][0] for index in common]
     mean_diff = sum(diffs) / len(diffs)
     # paired bootstrap over games
     random.seed(1)
@@ -70,8 +78,9 @@ def main():
     boots.sort()
     low, high = boots[int(0.025 * len(boots))], boots[int(0.975 * len(boots))]
     # unpaired variance of the two arms, for the dividend
-    score_a = sum(1 for index in common if a[index] > 0) / len(common)
-    score_b = sum(1 for index in common if b[index] > 0) / len(common)
+    # draws count 0.5, as the cell itself scores them (review 13: a wins-only rate disagrees with the cell beside it)
+    score_a = sum(0.5 if a[index][0] == 0 else (1.0 if a[index][0] > 0 else 0.0) for index in common) / len(common)
+    score_b = sum(0.5 if b[index][0] == 0 else (1.0 if b[index][0] > 0 else 0.0) for index in common) / len(common)
     var_paired = (sum((d - mean_diff) ** 2 for d in diffs) / (len(diffs) - 1)) / len(diffs)
     var_unpaired = (score_a * (1 - score_a) + score_b * (1 - score_b)) / len(common)
     dividend = (var_unpaired / var_paired) if var_paired > 0 else None

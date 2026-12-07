@@ -74,6 +74,16 @@ public class Deck {
         this.cards.addAll(cards);
     }
 
+    /** An order-sensitive fingerprint of the remaining cards: two runs of the same seed must report the same number. */
+    public String fingerprint() {
+        long hash = 1125899906842597L;
+        int limit = Math.min(cards.size(), 80);
+        for (int index = 0; index < limit; index++) {
+            hash = 31L * hash + cards.get(index);
+        }
+        return Long.toHexString(hash);
+    }
+
     public int size() {
         return cards.size();
     }

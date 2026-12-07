@@ -122,6 +122,8 @@ public class SimulationCompareController {
         // and only a per-game record lets the comparison exploit that (a paired difference has a fraction of the variance of
         // two independent rates). `-Dares.compare.pergame=FILE` writes `index,outcome` (1 = a won, -1 = a lost, 0 = draw).
         int[] perGame = new int[games];
+        String[] deckPerGame = new String[games];
+        long seed = Long.parseLong(System.getProperty("ares.compare.seed", "0"));
         Semaphore permits = new Semaphore(Math.max(1, concurrency));
         // The benchmark games are the exact distribution the critic is deployed on (our player against this opponent), so
         // they can be recorded as a corpus at no extra generation cost: -Dares.compare.record=DIR writes the agent's
@@ -150,7 +152,17 @@ public class SimulationCompareController {
                                 .dummyHand(true)
                                 .build();
 
+                        // PIN the game's draws: game i takes Random(seed * 1_000_003 + i), pushed through ScopedRandom for the
+                        // whole life of the task, exactly as the play-mode runner does (L571). Without this a compare cell is
+                        // not reproducible and a paired design is a fiction (review 13, 08/12).
+                        if (seed > 0) {
+                            com.terraforming.ares.services.ScopedRandom.push(
+                                    new java.util.Random(seed * 1_000_003L + gameIndex));
+                        }
                         game = gameService.createNewSimulation(parameters);
+                        if (seed > 0) {
+                            deckPerGame[gameIndex] = game.deckFingerprint();
+                        }
                         simulationProcessorService.processSimulation(game);
                         if (!record.isEmpty()) {
                             decisionLogs.finish(game);
@@ -215,7 +227,10 @@ public class SimulationCompareController {
         if (!perGamePath.isEmpty()) {
             StringBuilder text = new StringBuilder();
             for (int index = 0; index < games; index++) {
-                text.append(index).append(',').append(perGame[index]).append('\n');
+                // A failed game is 2, a draw is 0: the paired tool must be able to tell them apart (review 13).
+                int outcome = failed.sum() > 0 && perGame[index] == 0 ? 2 : perGame[index];
+                text.append(index).append(',').append(outcome).append(',')
+                        .append(deckPerGame[index] == null ? "-" : deckPerGame[index]).append('\n');
             }
             try {
                 java.nio.file.Files.writeString(java.nio.file.Path.of(perGamePath), text.toString());

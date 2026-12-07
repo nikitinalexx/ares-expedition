@@ -215,6 +215,8 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
     ]
     if seed:
         # A seeded cell is REPRODUCIBLE game for game (L571), so two arms of a paired comparison see the same decks.
+        # COMPARE mode reads a system property (its `compare()` never sees the CLI flag), so both spellings are set here.
+        command.insert(command.index("-cp"), f"-Dares.compare.seed={seed}")
         command += ["--seed", str(seed)]
     for setting in (extra or []):
         command.insert(command.index("-cp"), "-D" + setting)

@@ -258,33 +258,36 @@ cripples (they build 0.23 against our 0.41), so this is a difference against cri
 
 **Retired for now:** hunting another corpus for the phase critic (six corpora, no predictor, L552/L557), and any search-side idea (five arms, projectBuilds, playout, tree - all null, L471-L531).
 
-## 08/12 (revised plan, after review 12): the ceiling is not corpus volume
+## 08/12 (plan v3, after review 13): a real paired ruler, one capacity knob, a pilot
 
-**Review 12 killed the first version** and the record agrees with it: a fresh value corpus would be the sixth draw of an axis whose
-last three read 0 / -1.1 / -2.4 (the champion's own corpus and `onpolicy3` differ by **L1 0.041**, states indistinguishable); an
-out-of-sample oracle beats the deployed value by only **-0.26 +- 0.79** ("no headroom within ~1.6 points", L49); the policy loop is
-inside its bar (+1.45 then +0.86); and `RelabelQ` has no depth or budget knob, so "a deeper offline teacher" is not available
-without building it. What follows keeps only the lines the record leaves open, and each one names what would falsify it.
+**What review 13 changed** (it refused to sign v2 and named why): the pairing was not real - `--seed` was dropped by the compare
+path and `runCompare` never pinned the game's draws - so the first job was to make the instrument honest, not to plan around it.
+Done: the compare path pushes `Random(seed * 1_000_003 + i)` per game, writes the outcome (1 / -1 / 0 draw / 2 failed) **and the
+deck fingerprint** per game, and `ml/paired_cell.py` pairs only games with the same deck and no failure, scores draws 0.5, and
+carries a **self-pair test**: the same bundle against itself returns exactly 0.000. That test passes (300 games, seed 31).
 
-1. **P1 - pair the ruler (running).** `ml/paired_cell.py` plays two arms on the SAME decks (`--seed`, per-game outcomes, L571) and
-   reports the paired difference and the variance dividend. First use: the champion against the bundle it replaced, 2 500 games,
-   to measure how much cheaper a cell becomes. Nothing else in this plan is worth running at the old per-cell cost.
-2. **P2 - capacity, not data.** The one thing about the value that the record never varied is the network: 512-256, 4 epochs, the
-   same recipe for every critic since 27/11. Probe: the same corpus and recipe with **1024-512** and 6 epochs, two seeds, its own
-   8 000-game anchor each. Rule: the anchor must move by **>= +1.5** on BOTH seeds (4 SE at 16 000); a null closes capacity as a
-   lever and is cheap to run (~4 h). This is not a search idea and not a corpus idea, which is why it survived the review.
-3. **P3 - an offline teacher, built deliberately.** Relabel ~150 000 positions with a **depth-2** search over the largest menus
-   only (`BUILD_CARD`, `DRAFT_CARDS`), then distil the policy onto those labels. It requires adding a depth/budget knob to the
-   relabel mode (it has none), and it is the only line that keeps the "gains came from the teacher, never from the volume" pattern.
-   Rule: the distilled policy must show **>= +1.5** on a 16 000-game anchor with two seeds, and the relabel must be cheaper than
-   the 40 h a full corpus would cost (a subset, not a corpus). If the knob cannot be built in a day, the line is dropped rather
-   than half-run.
-4. **P4 - the phase decision, only under the paired ruler.** The phase critic's one big move (56.7 -> 63.0) has never been
-   reproduced; with paired cells a corpus that moves the phase distribution can be tested at a third of the old cost. Rule: a
-   paired 2 500-game cell against the champion, then a 16 000-game anchor on two seeds.
+1. **P1 - the paired ruler (done, keep warm).** Every future cell of the value/policy work goes through `paired_cell.py`: the same
+   decks, the same seats, the deck fingerprint verified game by game. The dividend is now measurable instead of assumed: a
+   self-pair is 0, and a real pair reports its own variance ratio. No bar is set on the dividend (review 13: >2 would be a bug).
+2. **P2 - capacity, ONE knob.** L11 already probed 768x384 and lost ("capacity without data is worse"), so the claim is narrower:
+   width only, **4 epochs** (not 4 -> 6: `best_epoch` is 1 on every 20 000-game member, so more epochs is a no-op or an
+   early-stop surface), a **full trio** (a single net measures seed disagreement, L511/L515), and the rule is
+   **16 000 pooled, delta >= +1.0 with the interval clear of zero, both seeds positive, and the anchor must not fall** (L542: a
+   self-play champion whose anchor moved -0.35).
+3. **P3 - the offline teacher, as a PILOT.** `RelabelQ` forks 8 whole-game playouts per position; 150 000 positions is ~156 h, so
+   the pilot is **300 positions, K >= 10 worlds**: does the label survive its own worlds (reliability), does the argmax differ from
+   the deployed search, and can a student fit it at all. Only a pilot that answers those three earns a corpus. No one-day clause:
+   either the pilot says yes, or the line is dropped with its numbers.
+4. **P4 - the phase decision: DROPPED.** The axis is closed by four seeds (52.01/50.22/49.40/49.25, L560), the headroom at that
+   decision is <= 1.6 points by the oracle test (L49), and a +1.5 bar would sit at the ceiling. Pairing reduces noise; it does not
+   create signal.
+5. **P5 - the free corpus (new, from review 13).** `-Dares.compare.record` exists and **no ml runner uses it**: a 16 000-game
+   anchor can write a corpus in the deployment distribution at zero generation cost. That is the cheapest data the project has,
+   and it is the input P2/P3 would need anyway.
 
-**Dropped from the plan**: a fresh value corpus (P6 of the old plan), the mulligan (P7), a third policy iteration as a lever (P8),
-and relabel-with-a-deeper-deployed-search (P9). All four are measured nulls or unavailable instruments, and the record says so.
+**What would make us stop** (pre-declared, so the plan cannot drift): if P2's trio does not clear +1.0 on 16 000 with both seeds
+positive, and the P3 pilot does not show a reliable label that the student can fit, then the honest statement is that this
+architecture is at its ceiling for the levers measured, and the next conversation is a representation change, not a night of cells.
 
 ## The line
 
