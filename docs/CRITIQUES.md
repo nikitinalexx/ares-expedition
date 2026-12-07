@@ -1342,3 +1342,66 @@ on top of the AUC floor.
 **Verdict: REFUSED as designed** - the gate change is fair, but the probe as specified would spend its evening on a scale
 change, a truncated top tail and a decision the value does not make, and would file a null as evidence about the economy.
 Edits (i)-(iv) make it signable tonight.
+
+## Review 17 - 08/12 (external critic: the build-heavy world and the opening)
+
+**(1) The build-heavy world as a VALUE corpus: REFUSED.** Two independent reasons, both from the code and the record.
+
+- **The channel does not exist.** `rank=true` is the default (`OnePlySearch` 504) and `fullTypes` is empty, so `rankThis` is
+  true for BUILD_CARD: V orders the cards in the menu and `neuralPolicy.choose` decides **build-or-stop** (1838-1852). The
+  champion's `RUN.json` sets no `stopMargins`, no `mustBuild`, no `fullTypes`. So "the critic values a big engine better and
+  **the search builds more on its own**" is not a possible outcome of a value member; the only channel is draft/keep/sell
+  changing what is *available and affordable*, whose sign is unknown and whose size is second-order. A critic cannot move a
+  variable it never reads.
+- **The directly analogous measurement is on the record with the sign against it.** The contrast world as a **value** member
+  was a seed-consistent **loss: 60.34 / 60.05 against 62.65** (L562) - from the *same* corpus that was the phase critic's
+  world, and the record's own sentence names the mechanism this proposal repeats: a forced world distorts the outcome labels
+  for every other decision in its games. States vs mistakes: L114 is the criterion case (imitating a preference-driven player
+  teaches the plan's incompetence), and L203 shows even an **honest** generated corpus teaches "who snowballed" rather than
+  "what a position is worth". What entitled the phase world is not a general licence: it changed the distribution of rows at
+  the **one decision its critic owns** (phasePlayout). The value owns *which card*, not *whether* - so the analogous world is
+  one whose demonstrator **chooses different cards**, and the analogous readout is printed points per built card
+  (**0.24 against 0.42**, L232), the share of the 64 scoring cards built, and within-state pairwise accuracy - not builds.
+- A build-heavy world would move the *table composition* distribution, which is an input to the value; it would not move the
+  decision the value makes, and its labels come from a player forced into a style the critic cannot price - the owner's own
+  objection to distilling the same forcing applies to the value rows, because the value's label is that player's margin.
+- **What would make it legitimate:** the forcing must be *free* - L378's precedent (-0.03 [-5.97, +7.09]) - and must move the
+  demonstrator's *choices*, not just their count. The running build-count pre-screen answers the first half of "did it move";
+  the missing half is the **margin cost of the forcing on 1 000 paired games**, and it must come before any corpus.
+- **The accept rule is a coin flip.** "Two seeds, 8 000-game anchor each, both clear of 64.96" asks for about +1.0 at 8 000:
+  ~47 % power for a true +1.0 (L572's own model), against a value axis whose one-step headroom at BUILD_CARD is **+0.01 +-
+  0.62** (L50) and whose last four worlds read 0, -1.1, -2.4 and null (L503/L510-L513/L562). The value's own readout must be
+  primary; the anchor is a guard (>= champion - 0.5).
+
+**(2) The opening: the AUC is the wrong question, and the cheap numbers answer it anyway - the state is empty, not the data.**
+On `it3`, five types, 350 k rows (round from the pack, label and summaries from the observation):
+
+| band | rows | sd(label) | sd(score diff) | mean abs diff | AUC(diff alone) | coarse-state ceiling R2 |
+|---|---|---|---|---|---|---|
+| 1-3 | 34 546 | 42.4 | **1.42** | 0.95 | **0.408** | **0.090** |
+| 4-6 | 34 873 | 42.0 | 2.32 | 1.75 | 0.348 | 0.149 |
+| 7-10 | 49 493 | 42.1 | 3.36 | 2.56 | 0.402 | 0.130 |
+| 11+ | 230 981 | 42.4 | **16.83** | 11.43 | **0.834** | 0.460 |
+
+The critic reads R2 **0.10** in rounds 1-3; the ceiling of **four visible summaries alone** is **0.090**. The whole scored
+difference in the opening is **1.4 points wide against a 42-point label**, and the points leader at round 2 is *less* likely
+to win (AUC 0.408). So the early error is not a row count: 34 k rows is 15 % of the sample for ~15 % of the rounds, and
+up-weighting them would fit the corporation and the hand harder than the result. But "irreducible" is not proven either - my
+ceiling uses four summaries, not 1 256 columns, and AUC/R2 are cross-game numbers, while the search only ranks **inside one
+state**. The record's own measurement of "how much of this decision is already decided" is the world reliability (L575: 300
+positions, K = 10, 5 minutes). That is the separator, per band:
+
+- `SelfPlayMain --mode relabelq --type BUILD_CARD --positions 300 --candidates 3 --worlds 10` on **rounds 1-3** and again on
+  **11+**, same seeds; read the median within-candidate world sd of the margin and the best-vs-second gap.
+- Pre-registered: early world sd **>= 1.5x** late **and** gap/sd **<= 0.2** (L575's pooled value was 0.125) -> the opening is
+  decided *after* the decision, the early error is the game's, the opening closes as a **critic** lever and the lever there is
+  the policy. If the early sd is comparable to late and gap/sd >= 0.4, the early error is the model's and **one** round-weighted
+  arm is worth training - not before.
+- Cost: ~10 minutes of the existing pilot mode, no corpus, no cell, no new instrument.
+
+**What I would run first: (2).** It costs ten minutes and its answer decides whether the opening is a lever at all - and
+whether a world should aim mid-game rather than at the build count. (1) as designed needs a redesign (card choice instead of
+build count) and a 1 000-game forcing-cost cell before it can produce anything worth training on.
+
+**Verdict: (1) REFUSED - the value cannot move the variable it is aimed at, and the analogous experiment is already a
+seed-consistent loss. (2) SIGNED as the pilot above, with its rule declared before the numbers land.**
