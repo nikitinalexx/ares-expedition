@@ -34,6 +34,13 @@ def build_command(args, flags, cp):
     command = ["java", "-Xmx12g"]
     for key, value in flags.items():
         command.append(f"-D{key}={value}")
+    for setting in getattr(args, "set", []) or []:
+        # `--set KEY=VALUE`: one extra -D property for THIS world (e.g. ares.agent.search.stopMargins=BUILD_CARD:-400). Without it
+        # a corpus could only be built from flags some argument had already wrapped, so a "build-heavy teacher" was not
+        # expressible (review 16, 08/12).
+        if "=" not in setting:
+            raise SystemExit(f"--set needs KEY=VALUE, got '{setting}'")
+        command.append(f"-D{setting}")
     if getattr(args, "explore", ""):
         # Generator exploration (e.g. BUILD_CARD:0.1): a deterministic teacher makes the imitation a fixed
         # point by construction (critic 01/12, B-7), so a corpus meant to teach a NEW habit needs some.
@@ -246,6 +253,9 @@ def main():
                              "'3:0.05,1:0.25,2:0.35,5:0.25,4:0.10'")
     parser.add_argument("--phase-profile-condition", default="opponentBlueAtLeast:2",
                         help="the condition on the OPPONENT that switches to --phase-profile-when")
+    parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                        help="one extra -D property for this world, e.g. ares.agent.search.stopMargins=BUILD_CARD:-400 - the way "
+                             "a corpus is written in a region the player does not visit")
     parser.add_argument("--seed", type=int, default=0,
                         help="make the run reproducible game for game (game i draws from Random(seed * 1_000_003 + i)), so two "
                              "runs with the same seed see the same decks and can be compared PAIRED; 0 = off")
