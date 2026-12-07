@@ -326,6 +326,43 @@ that blindness.
 **Why this is not "another corpus"**: the corpus is the vehicle, the change is what the network can SEE. If the critic still cannot
 price a card with the points in front of it, the conclusion is about the learning target or the game's variance, not about the data.
 
+## 08/12 (plan v5): plugs now, three serious lines, and what each would falsify
+
+The owner's framing: the last hours were plugs; the project needs a global plan that contains both, ordered, with a stated reason
+why each item could matter and what would kill it. Three serious lines follow from the record's own gaps, not from taste.
+
+**PLUGS (hours, flags and instruments, no new bricks)**
+
+1. **Re-probe the policy-dependent search levers at the current player.** The player moved by +2.3 through the POLICY, and the
+   search dials rank the policy's proposals, so their old nulls were measured against a player that no longer exists. Order by cost:
+   `playout=PERFORM_BLUE_ACTION` (running), `projectBuilds=true`, `pairs`+`junkGate`, then the blue tree. Rule: a lever revives only
+   above 50 + 2 SE (about 52.0 at 5 000 games); a null is recorded as "this lever is player-independent", never as "levers are".
+2. **Re-measure the champion after the stop-baseline fix** (`bestOfStop` was in V units against candidates in `round(V*1000)`):
+   400 games against NETWORK, and if the level moved, the last cells are re-read with the fix in place.
+3. **Use the free corpus** (`bundle_vs_network --record`): the 8 000-game anchor of the next candidate writes a corpus in the
+   deployment distribution at zero generation cost; `--seats 0,1` filters it, rule 7 retires the pack.
+
+**SERIOUS (days, each with a mechanism the record has not tested)**
+
+S1. **Repair the line tree and measure depth 2 honestly.** The record's "tree is null" verdict (49.37, L531) was measured on the
+   **flat PUCT**, because `treeTurn` builds a new driver per iteration and the line is effectively dead code (L279). So a real
+   depth-2 line over the build menu has never been measured, while the value it would search is now different (the phase critic and
+   the policy both moved). Mechanism: a 2-deep read of "build A now, B next" is exactly the plan the value cannot see (L211's
+   sufficiency hole). Falsifier: a line that is verified to run (a state-level test: the line must choose differently from the flat
+   PUCT on the same states) and still reads <= 50 +- 1.0 on 5 000 games.
+S2. **A hand-visible card critic as a per-type brick** (`valueModel.draft`, the twin of `valueModel.mulligan`, which already sees
+   the hand, L296). Mechanism: the deployed trio's hand-identity block is masked to zero on purpose (L211) - the critic cannot see
+   which cards it holds when it chooses a draft; the mulligan recipe proves the layout works. The metric is the **realised card
+   advantage** (`card_advantage.py`: split-half +0.415, sd 3.39), never printed points (the owner: "points are one attribute of a
+   card"). Falsifier: the draft critic's realised-advantage ranking is no better than the masked trio's, or the anchor falls.
+S3. **A value refresh on the deployment distribution, using the free corpus (plug 3) at scale.** The record closed the value's data
+   axis on policy corpora and on one deployment corpus (L203), but never with the *current* player's own anchor games and the
+   realised-advantage metric. Mechanism: the trio is the oldest brick; a critic trained where the search actually queries is the
+   only version of that axis the record has not measured at this player. Falsifier: both seeds inside the champion's interval.
+
+**What this plan refuses to do**: another phase corpus (closed by four seeds), another target swap (AUC-closed), capacity (pre-screen
+closed), the economy through the value (no channel: the policy decides build-or-stop), and any hand rule.
+
 ## The line
 
 **A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the

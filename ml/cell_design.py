@@ -55,8 +55,8 @@ def validate(design, a, b, extra=None, bundles=None):
 
     failures = []
     kind = design.get("kind")
-    if kind not in ("mirror", "vs_opponent"):
-        failures.append(f"kind '{kind}' is not 'mirror' or 'vs_opponent'")
+    if kind not in ("mirror", "vs_opponent", "flag"):
+        failures.append(f"kind '{kind}' is not 'mirror', 'vs_opponent' or 'flag'")
     if not str(design.get("question", "")).strip():
         failures.append("the declaration has no question - a cell without a question cannot be read afterwards")
     if not str(design.get("rule", "")).strip():
@@ -64,8 +64,12 @@ def validate(design, a, b, extra=None, bundles=None):
     candidate, opponent = design.get("candidate"), design.get("opponent")
     if not candidate or not opponent:
         failures.append("the declaration must name a candidate and an opponent")
-    if candidate == opponent:
+    if candidate == opponent and kind != "flag":
+        # A FLAG cell is the one legitimate self-pair: the arm is the flag, not the bundle (e.g. a search dial switched on for both
+        # seats, compared with the same bundle without it). Any other self-pair measures nothing.
         failures.append(f"candidate == opponent ('{candidate}'): a bundle against itself is not a measurement")
+    if kind == "flag" and not extra:
+        failures.append("a flag cell must carry the flag it tests (extra is empty)")
     if kind == "vs_opponent":
         if candidate not in names(a):
             failures.append(f"seat A is '{a}' but the declaration says the CANDIDATE is '{candidate}' - the judged bundle "
