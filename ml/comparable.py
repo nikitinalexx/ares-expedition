@@ -43,6 +43,7 @@ TOLERANCE_AUC_SAME_ROWS = 0.01
 # MEAN dilutes a one-slot swap by three, so the mean keeps a loose bar (0.005) and every SLOT gets its own tight one (0.01).
 TRIO_MEAN_TOLERANCE = 0.005
 SLOT_TOLERANCE = 0.01
+AUC_SLOT_TOLERANCE = 0.005   # AUC gaps are smaller than R2 gaps; used when a candidate is trained on another label
 VOLUME_SHARE = 0.9          # at least 90 % of the champion's corpus volume per brick
 MIN_LAPS = 3                # the champion is a five-link chain; one link is not a runner
 MAX_GUARD_L1 = 0.30         # the player's phase mix must be CLOSE to its world, not merely closer than the champion's
@@ -73,7 +74,7 @@ def metrics(directory, kind):
             "target": blob.get("target")}
 
 
-def same_rows(candidate_values, common_pack, max_rows=0, champion=CHAMPION):
+def same_rows(candidate_values, common_pack, max_rows=0, champion=CHAMPION, metric="r2"):
     """(champion_TRIO_mean_r2, [candidate_mean_r2...]) on ONE pack: the only fair quality number (critic 01/12, finding 1).
 
     Why the trio and not `value_1` (06/12, review 6): the baseline was the opponent's FIRST member, while the candidate replaces
@@ -81,14 +82,21 @@ def same_rows(candidate_values, common_pack, max_rows=0, champion=CHAMPION):
     candidate of 05/12 did) passed a gate that compared it to a different, weaker brick. A trio mean cannot be gamed by the slot,
     and the per-member numbers are still printed.
     """
+    def score_of(directory):
+        report = value_rows.score(common_pack, directory, max_rows=max_rows)
+        # `metric="auc"` is for a candidate trained on a DIFFERENT label (e.g. `--target myscore`): its R2 against the margin
+        # label is meaningless (it predicts another quantity), while AUC is scale-free and answers the only question that
+        # matters for the search - does it rank a winning state above a losing one (review 15's economy probe, 08/12).
+        return report["pooled"]["auc"] if metric == "auc" else report["mean_r2"]
+
     champion_reports = []
     for index in (1, 2, 3, 4):
         directory = os.path.join(champion, f"value_{index}")
         if os.path.isdir(directory):
-            champion_reports.append(value_rows.score(common_pack, directory, max_rows=max_rows)["mean_r2"])
+            champion_reports.append(score_of(directory))
     if not champion_reports:
-        champion_reports = [value_rows.score(common_pack, os.path.join(champion, "value_1"), max_rows=max_rows)["mean_r2"]]
-    candidate = [value_rows.score(common_pack, directory, max_rows=max_rows)["mean_r2"] for directory in candidate_values]
+        champion_reports = [score_of(os.path.join(champion, "value_1"))]
+    candidate = [score_of(directory) for directory in candidate_values]
     return sum(champion_reports) / len(champion_reports), champion_reports, candidate
 
 
@@ -205,8 +213,22 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
 
     if common_pack:
         value_dirs = [part.strip() for part in values.split(",") if part.strip()]
+        # A candidate trained on a DIFFERENT label (e.g. `--target myscore`) cannot be scored on the margin's R2: it predicts
+        # another quantity. AUC is scale-free and asks the only question the search cares about - does it rank a winning state
+        # above a losing one - so a target-swapped candidate is gated on AUC with a tighter tolerance (AUC gaps are smaller).
+        def trained_target(directory):
+            path = os.path.join(directory, "train_metrics.json")
+            try:
+                with open(path, encoding="utf-8-sig") as handle:
+                    return json.load(handle).get("target", "margin")
+            except (OSError, ValueError):
+                return "margin"
+
+        metric = "auc" if any(trained_target(directory) != "margin" for directory in value_dirs) else "r2"
+        tolerance = AUC_SLOT_TOLERANCE if metric == "auc" else SLOT_TOLERANCE
+        label = "dAUC" if metric == "auc" else "dR2"
         try:
-            champion_r2, champion_slots, candidate_r2 = same_rows(value_dirs, common_pack, max_rows, champion)
+            champion_r2, champion_slots, candidate_r2 = same_rows(value_dirs, common_pack, max_rows, champion, metric=metric)
         except Exception as error:  # noqa: BLE001 - a missing pack or model must fail the gate, not crash it
             failures.append(f"value: the same-rows check failed on {common_pack}: {error}")
         else:
@@ -215,27 +237,28 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
             # dR2 ~0.0012 at 5 000 rows between two members), so each slot gets its own bar, and the mean stays as a summary.
             slot_failures = []
             for index, (candidate_slot, champion_slot) in enumerate(zip(candidate_r2, champion_slots), start=1):
-                ok_slot = (candidate_slot - champion_slot) >= -SLOT_TOLERANCE
-                rows.append((f"value[slot {index}]", f"dR2 {candidate_slot - champion_slot:+.4f}",
-                             f">= -{SLOT_TOLERANCE:.3f}", ok_slot))
+                ok_slot = (candidate_slot - champion_slot) >= -tolerance
+                rows.append((f"value[slot {index}]", f"{label} {candidate_slot - champion_slot:+.4f}",
+                             f">= -{tolerance:.3f}", ok_slot))
                 if not ok_slot:
                     slot_failures.append(f"value[slot {index}]: {candidate_slot:.4f} against the champion's "
                                          f"{champion_slot:.4f} in the SAME slot - {candidate_slot - champion_slot:+.4f} "
-                                         f"is a downgrade beyond -{SLOT_TOLERANCE:.3f}")
+                                         f"is a downgrade beyond -{tolerance:.3f}")
             failures.extend(slot_failures)
             mean = sum(candidate_r2) / len(candidate_r2) if candidate_r2 else float("nan")
             # The MEAN is the bar now (a slot swap cannot hide behind a weaker neighbour); the worst member is reported and
             # still has a loose floor, so one member cannot be arbitrarily bad while the mean looks fine.
-            ok_mean = (mean - champion_r2) >= -TRIO_MEAN_TOLERANCE
+            mean_tolerance = AUC_SLOT_TOLERANCE / 2 if metric == "auc" else TRIO_MEAN_TOLERANCE
+            ok_mean = (mean - champion_r2) >= -mean_tolerance
             worst = min(candidate_r2) if candidate_r2 else float("nan")
             ok_worst = (worst - champion_r2) >= -0.03
-            rows.append(("value(rows, trio)", f"dR2 {mean - champion_r2:+.4f}",
-                         f">= -{TRIO_MEAN_TOLERANCE:.3f}", ok_mean))
-            rows.append(("value(rows, worst)", f"dR2 {worst - champion_r2:+.3f}", ">= -0.030", ok_worst))
+            rows.append(("value(rows, trio)", f"{label} {mean - champion_r2:+.4f}",
+                         f">= -{mean_tolerance:.3f}", ok_mean))
+            rows.append(("value(rows, worst)", f"{label} {worst - champion_r2:+.3f}", ">= -0.030", ok_worst))
             if not ok_mean:
                 failures.append(f"value: on {common_pack} the trio mean reads {mean:.4f} against the champion trio's "
                                 f"{champion_r2:.4f} - a same-rows gap of {mean - champion_r2:+.4f} is beyond "
-                                f"-{TRIO_MEAN_TOLERANCE:.3f} (a slot swap must not lower the ensemble's quality)")
+                                f"-{mean_tolerance:.3f} (a slot swap must not lower the ensemble's quality)")
             if not ok_worst:
                 failures.append(f"value: on {common_pack} the worst member reads {worst:.3f} against the champion trio's "
                                 f"{champion_r2:.3f} - a gap of {worst - champion_r2:+.3f} is beyond -0.03")

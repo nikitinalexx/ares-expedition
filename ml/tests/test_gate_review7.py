@@ -58,7 +58,7 @@ class SlotBarTest(unittest.TestCase):
         def fake_metrics(directory, kind):
             return {"auc": 0.95, "dropped": 0, "games": 20000, "r2": 0.64, "target": "margin"}
 
-        def fake_same_rows(candidate_values, pack, max_rows, champion):
+        def fake_same_rows(candidate_values, pack, max_rows, champion, metric="r2"):
             return 0.640, [0.64, 0.63, 0.65], [0.64, 0.63, 0.62]
 
         original = (comparable.metrics, comparable.same_rows)
