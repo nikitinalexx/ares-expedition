@@ -107,11 +107,33 @@ def changed_bricks(candidate_bundle, opponent_bundle, root="D:/ares/bundles"):
         if not os.path.exists(path):
             return {"error": f"no RUN.json for {name}"}
         built = _json.load(open(path, encoding="utf-8-sig")).get("built_from", {})
-        result[label] = {key: (value if isinstance(value, str) else ",".join(str(item) for item in value))
-                         for key, value in built.items()}
+        digests = {}
+        for key, value in built.items():
+            paths = value if isinstance(value, list) else [value]
+            digests[key] = "|".join(directory_digest(item) for item in paths)
+        result[label] = digests
+    # A brick "differs" only when its CONTENT differs. Comparing the recorded PATHS fired on every bundle (each lists its own
+    # copy of the previous champion's models), which made the check useless and produced a failing audit next to an ACCEPT
+    # (review 11, 08/12).
     return {key: (result["candidate"].get(key), result["opponent"].get(key))
             for key in set(result["candidate"]) | set(result["opponent"])
             if result["candidate"].get(key) != result["opponent"].get(key)}
+
+
+def directory_digest(path):
+    """sha256 over every file under a model directory (order-independent enough: names are included)."""
+    import hashlib
+    path = str(path).replace("\\", "/")
+    if not os.path.isdir(path):
+        return "missing"
+    digest = hashlib.sha256()
+    for root, dirs, files in os.walk(path):
+        dirs.sort()
+        for name in sorted(files):
+            full = os.path.join(root, name)
+            digest.update(os.path.relpath(full, path).replace("\\", "/").encode())
+            digest.update(open(full, "rb").read())
+    return digest.hexdigest()[:16]
 
 
 def write(design, out, a=None, b=None):
@@ -156,11 +178,18 @@ def audit(out, a=None, b=None):
             failures.append(str(diff["error"]))
         elif set(diff) != {brick}:
             failures.append(f"the declaration says only '{brick}' changed, but the bundles differ in {sorted(diff)}")
+    played_a = seat_bundle(seats[0]) if seats else ""
+    played_b = seat_bundle(seats[1]) if len(seats) > 1 else ""
+    # For a MIRROR either order is legitimate (the swap plays the pair both ways), so the pair must match, not the seats; for a
+    # `vs_opponent` cell the judged bundle must be in seat A. The old code checked seats only for `vs_opponent`, so a mirror could
+    # never fail (review 11).
     if design.get("kind") == "vs_opponent":
-        played_a = seat_bundle(seats[0]) if seats else ""
-        played_b = seat_bundle(seats[1]) if len(seats) > 1 else ""
         if played_a != candidate:
             failures.append(f"seat A played '{played_a}', the declaration says '{candidate}'")
         if played_b != opponent:
             failures.append(f"seat B played '{played_b}', the declaration says '{opponent}'")
+    else:
+        if {played_a, played_b} != {candidate, opponent}:
+            failures.append(f"the pair played was '{played_a}' vs '{played_b}', the declaration says "
+                            f"'{candidate}' vs '{opponent}'")
     return failures

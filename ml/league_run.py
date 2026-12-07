@@ -164,6 +164,9 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
     bundle must sit in the candidate seat, and the verdict rule must be written down. Without it the cell prints a warning -
     L547 is the case that motivated the gate: a caller question launched as a mirror of two bundles, which the gate now refuses.
     """
+    if design is not None and design.get("kind") == "vs_opponent" and swap:
+        raise SystemExit("a vs_opponent cell cannot be swapped: the reverse leg puts the candidate in the opponent seat, which "
+                         "the declaration forbids - use swap=False (review 11)")
     if design is not None:
         import cell_design  # noqa: E402 - local: only declared cells need it
         failures = cell_design.validate(design, a, b, extra, bundles=BUNDLE_MEMBERS)
@@ -264,6 +267,13 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
         raise SystemExit("[LEAGUE] " + a + " vs " + b + ": " + "; ".join(log_failures))
     print(f"  [LEAGUE] net counts {sizes} as expected {sorted(expected)}", flush=True)
     print(f"[LEAGUE] done in {time.time() - started:.0f} s", flush=True)
+    if design is not None:
+        import cell_design  # noqa: E402
+        problems = cell_design.audit(out, a, b)
+        for problem in problems:
+            print("[DESIGN] AUDIT FAILED: " + problem, flush=True)
+        if problems:
+            raise SystemExit("the cell does not match its declaration (audit) - the number is not evidence")
     if swap:
         # METHOD 29: the seat effect is cancelled by playing the pair both ways, not estimated from a mirror. The two
         # cells are both written, and league.py fits them together. `extra` must travel with BOTH directions: a treatment
