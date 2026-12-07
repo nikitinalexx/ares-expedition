@@ -2058,6 +2058,13 @@ public class OnePlySearch {
             applyBuild(copy, me, id);
             return true;
         }
+        if (type == DecisionType.DRAFT_CARDS) {
+            // The draft was the ONE menu the judge audit could not see: `applyOn` had no branch for it, so every candidate came
+            // back NaN and the audit printed `na` (08/12). Taking the card into the hand is the whole difference between the
+            // candidates - the cards not taken are discarded in every world.
+            me.getHand().addCard(id);
+            return true;
+        }
         return false;
     }
 

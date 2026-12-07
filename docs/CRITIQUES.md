@@ -1405,3 +1405,107 @@ build count) and a 1 000-game forcing-cost cell before it can produce anything w
 
 **Verdict: (1) REFUSED - the value cannot move the variable it is aimed at, and the analogous experiment is already a
 seed-consistent loss. (2) SIGNED as the pilot above, with its rule declared before the numbers land.**
+
+## Review 18 - 08/12 (external critic: plan v5)
+
+**Verified in the code.** (a) The line tree is still dead, and by **two** bugs: `TreeDriver.root()` returns
+`pathList.get(0).node` and `backup()` clears `pathList` (159-167), so after the last backup `treeTurnChoice` returns -1; and a
+**new** `TreeDriver` per iteration (1176) means no visit statistics survive the loop either. (b) `DRAFT_CARDS` rows in `it3`:
+**4 candidates, no stop chosen in 159 990 rows** - so the search, not the policy, picks the card: the draft is the one menu
+where a per-type critic is load-bearing (a value aimed at *builds* is not, Review 16/17). (c) The hand-visible precedent is
+weaker than S2 claims: the deployed mulligan reads **AUC 0.5664** on current rows (L493), its refresh was a **REJECT at
+50.68** (L495), and it is the one brick on a different layout hash (`bc449b70`). (d) Plug 2's arithmetic: the fix shifts the
+stop-vs-candidate gap by about `+1000*V(stop)` ~ **+50 milli, i.e. exactly `junkMargin`** - so the fix re-values a *tuned*
+threshold, and **400 games carries SE 2.5**, so it can only report noise and will "re-open" the last cells on a coin flip.
+(e) Plug 1's bar: SE at 5 000 is **0.71**, so 50 + 2 SE is **51.4**, not "about 52.0".
+
+**A. Plug 1 - the filter is sound; it is applied to the wrong levers.** A lever can be revived by a policy shift only if the
+policy is *inside* it: the blue round playout (continuation played by the policy), `projectBuilds` (`projectToNextDecision`
+plays with the policy), the blue tree (`neuralPolicy.probabilities` is the prior and the opponent). **`pairs` + `junkGate` are
+V-and-threshold levers with no policy term** (1838-1863), and `junkGate=MULLIGAN` is already on in the champion - re-probing
+them is a repetition of L526 under a new opponent, not a revival. Unnamed in the plan and genuinely policy/opponent-dependent:
+`playoutOpponent` with a frozen past self (L471's +0.5 +- 0.8 was measured against the *old* league; two newer frozen selves now
+exist). **Mirror or anchor: neither resolves 1 point** - the mirror is saturated (L574: +2.5 through zero) and the anchor is
++-1.1 at 8 000. So the primary readout must be the **decision divergence** (how often the flag changes the search's pick on
+1 000 recorded states) plus the judge on the divergent ones; the cell is a guard. A "player-independent" null without a
+divergence number is a label, not a measurement.
+
+**B. S1 is real, and the liveness test is not sufficient.** "Repairing the line" means four things, not one: hoist the driver
+out of the loop; keep the root node across `backup`; seed unvisited candidates with `V(afterstate)` instead of `V(now)` (the
+current code gives every unvisited child the same mean, so the exploration bonus decides); and **report the pruned share**,
+because breadth-by-prior means the line can only ever confirm the policy's top 3 - a search whose purpose is to correct the
+policy. The substantive design point: the depth-2 leaf today is the **mid-turn afterstate**, which the code's own comment
+(1839-1841) calls off-distribution - use `projectToNextDecision`. And "chooses differently from the flat PUCT" is necessary,
+not sufficient: different is not better. **Falsifier as written is undecidable**: a 5 000-game mirror cannot resolve +-1.0
+(L574). Required instead: driver decisions > 0, divergence on 400 real states, and on those states the **judge** (L49/L50
+protocol, K = 8 worlds) says the line's pick is better, paired; the cell confirms.
+
+**C. S2 is the right brick aimed with the wrong ruler.** `card_advantage.py` computes `margin - V(decision)` (line 41), so its
+per-card advantage is **defined by the critic under judgement** - a new critic gets a new yardstick, and its +0.415 split-half
+is a property of the corpus, not of the picker. Using it as S2's falsifier repeats L524's error (same-rows quality up, 4 points
+of play down). The right ruler is the one that closed PICK_PHASE and BUILD_CARD: `-Dares.agent.search.judgeAudit=true
+-Dares.agent.search.judgeTypes=DRAFT_CARDS` + `judge_report.py`, 200-400 decisions, split-sample as L49 demands. Power at 400
+states: the judge's per-state sd is ~20 margin points (L575), so the resolution is **~2.5-3 margin points**; a 1-point effect
+needs ~2 500 states. And the plumbing is `-Dares.agent.valueModel.types=DRAFT_CARDS:DIR`, not a `valueModel.draft` property.
+
+**D. S3 is a repetition under a worse confound.** L203's stated mechanism is that a generated corpus is **more lopsided, so the
+critic learns who snowballed**. The free corpus is the anchor's games against NETWORK at **65/35** - *more* lopsided than
+L203's self-play corpus whose label spread was already 3.59 against 3.22. Nothing about the current player changes that
+mechanism; only the states are fresher. If kept: `--seats 0,1` **and** `--balance-outcome` are mandatory (L555/L559), the label
+spread must be reported against `it3`'s sd **42.3** before training, and the anchor is a guard, not the readout.
+
+**E. Missing, and what I would cut.** Missing: (1) **the opening pilot** signed in Review 17 (relabelq by round band, ~10
+minutes) - the owner's question, absent from the plan, and it decides whether a world should aim mid-game at all; (2) **a
+pre-screen for every item**: the plan still buys a cell first, and at 2 500-4 000 games per 1-1.5 point question (L574) six
+items is a week - the divergence/judge/oracle pre-screens would kill two of them in an hour; (3) **the fresher teacher**
+(`determinizeSamples=2`, deferred since 02/12) - the only line that extends the one lever that paid twice (L564/L570), and it is
+a flag. Cut: S3, `pairs`+`junkGate` from plug 1, and plug 2's 400-game smoke test.
+
+**What would make me sign:** plug 1 without `pairs`/`junkGate`, with the 51.4 bar and a divergence pre-screen as the primary
+readout; plug 2 as an offline decision-change count at 1 000 states plus a `junkMargin` re-tune, then one 8 000-game cell if
+material; S1 with the four repairs, the `projectToNextDecision` leaf and the judge as its falsifier; S2 with the judge audit
+at DRAFT_CARDS as its pre-screen and the anchor as a guard; S3 cut (or kept only with seat+balance+spread); and the opening
+pilot added as plug 0.
+
+**Verdict: REFUSED as written** - the plan's shape is right (plugs, then three lines with mechanisms and falsifiers) and S1/S2
+are the best-aimed items on the record, but three of six items would spend their night measuring the wrong quantity: a
+threshold re-tune as "a level move", a difference-in-choices as "a better choice", and a corpus statistic as "a better player".
+Edits A-E make it signable; with them it is the first plan of the week I would sign in one pass.
+
+## Review 19 - 08/12 (external critic: SIGNED plan v5.1)
+
+**Verified.** (1) Both tree bugs are real as stated: `TreeDriver.root()` returns `pathList.get(0).node` and `backup()` clears
+`pathList` (159-167), and a new driver is built per iteration (OnePlySearch 1176) so no visits survive either; the
+`projectToNextDecision` leaf is the right replacement. (2) `DRAFT_CARDS` on `it3`: **159 990 rows, 4 candidates, zero stop
+choices** - the search, not the policy, picks, and since the opponent's term of `symmetricScore` is constant across a draft's
+candidates, the hand-visible model's level shift **cancels**: S2 is well-posed at that menu. (3) `valueModel.types`,
+`judgeTypes`, `playoutOpponent` (phase playout only) and `determinizeSamples` all exist where the plan says. (4) `L583/L584`
+support plug 0 (early-build gap 4.85 in a 32-point world sd; the critic agrees with K=200 worlds **62.8 %**). (5) **Plug 2's
+number is wrong, and it changes the edit.** Measured from `it3` with the deployed trio, `1000*V(stop)` - the offset the fix
+introduces - is **-67 milli on MULLIGAN** (the only junk-gated menu), **+186 on BUILD_CARD**, **+375 SELL**, **+437 DISCARD**:
+the gate moves from `junkMargin=50` to `50 + offset`, i.e. **looser** on the one menu it governs and 4-9x stiffer elsewhere.
+Not one re-tune, and not "about +50".
+
+**The plan as signed.** Plug 0 as written (the opening is skilled, the teaching path is too expensive, the instrument stays).
+Plug 1 as written - the four levers are policy-dependent, `pairs`/`junkGate` out, bar 51.4, divergence + judge primary, cell as
+guard. Plug 3 as written - gated on `--seats 0,1` + `--balance-outcome` + spread against `it3`'s **42.3**. S1 as written (five
+repairs, pruned-share report, judge falsifier). S2 as written (`valueModel.types=DRAFT_CARDS:DIR`, judge pre-screen,
+`card_advantage` demoted to a diagnostic). S3 as written except condition 2. S4 cut.
+
+**Order** (the plan lists items but no sequence): the running playout cell is a **guard** and must report its divergence count
+when it lands; then plug 2 (condition 1); then **S2's judge audit** - it needs no code and its brick trains on rows that
+already exist, so it is the cheapest serious item; then S1's repair (a day of Java); then S3 (a night).
+
+**The two conditions**
+
+1. **Plug 2 is per-type and ships as a candidate.** The offset is -67 (MULLIGAN) to +437 (DISCARD) milli, so the re-tune must
+   be per menu (`stopMargins` is per-type; `junkMargin` is global) and its readout is the **removal rate** on fixed states
+   under both thresholds, not a divergence count alone. It must ship **inside a candidate**, never silently under the frozen
+   champion, or 64.96 stops being a baseline: on MULLIGAN the gate gets looser by 1.3 junk-margins, i.e. the deployed player's
+   pre-game discards change.
+2. **S3's pre-screen is a 200-game recorded diff at `determinizeSamples` 1 vs 2**, reporting the share of *deal-sensitive*
+   decisions. `determinizeSamples` only bites where the candidate's action deals cards (1729-1756: `drew = dealMark() > 0`),
+   so a divergence count over all fixed states is a test that cannot pass - the line would die of a silent no-op (METHOD 4),
+   not of a null.
+
+**SIGNED** - plugs 0/1/3, S1, S2, S3 with the two conditions, S4 cut, and the order above.
