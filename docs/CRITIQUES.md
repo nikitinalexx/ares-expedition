@@ -1768,3 +1768,43 @@ B/C as written (redundant feature; wrong menus/premise). 3) Hold the build-heavy
 its own anchor and on C making its labels better.
 
 **FUND C (corrected); REFUSE A, D, E, and B/C as written.**
+
+## Review 26 - 09/12 (external critic: SIGNED plan v6.5)
+**Verified.** `applyOn` (2219-2295) has no BLUE_INPUT/BUILD_INPUT branch, and adding one is unsafe: those menus are slot
+sequences inside a pending action, so the candidate needs the card and the partial input map, which `applyOn` does not
+carry. The correct path exists - `rankBlueSlot` (1749) / `scoreBuildWith` (1717) apply the choice to the partial input,
+fill the rest, perform the action and read V - and the audit must reuse it, not add a branch that returns false or removes a
+card without the action. `valueModel.types2` does not exist; `typeModels` is read at 1493/1589 without a seat, while
+`netsFor` (868) / `SeatCritics` (878) pick one for the other critics; add `typeModels2` + `typeNetsFor(player,type)` and the
+liveness test. `card_value_check.py` hardcodes PICK_PHASE/COLLECT_INCOME (75-85) and only knows printed points, so Step 3 is
+not runnable on BLUE_INPUT and cannot measure "what the card does". BLUE_INPUT is a sequence of slots (heat, phase, tag,
+target, discard, stop); the audit must log the slot kind, filter to the card slots, and split 4/4 worlds on the same slot.
+
+**The bar.** The DRAFT audit at 174 decisions read +0.04 (median 0.0, positive 27 %); resolution at 200-400 states is
+~2.5-3 margin points (plan v5.1 S2) against a 0.2-0.4-point target. "No headroom -> close" at 200-400 slots would close a
+real 0.3-point effect: state the MDE, and do not close on a null below 2.5 (or enlarge to ~2,500 slots; or make the cell
+the readout and the audit a sanity check).
+
+**The decay.** Pack-only: flip each `cards:in_my_hand_X` bit on the BLUE_INPUT rows, read dV from the hand-visible model,
+group by `round/40`; pre-declare the late-round mean (last 25 %) <= 10 % of the early mean with an interval that includes 0.
+Extend `card_value_check` with `--types BLUE_INPUT` and `--by-round`; printed points is a floor (beat +0.093), and "what the
+card does" needs a non-circular target or is struck.
+
+**Order.** Offline first (train + decay/card check, minutes), audit second (hours, underpowered), then `types2`, then the
+cell. Step 4's `valueModel.types=...` is global; the cell must use `valueModel.types2=BLUE_INPUT:<dir>` on the **strong
+seat** with `types` empty, and the other seat must be unchanged - otherwise it is the sixth L588/L590 mirror.
+
+**Two conditions.** 1) The audit is slot-level, carries the slot kind, and states its MDE: no `applyOn` branch; reuse
+`rankBlueSlot`/`scoreBuildWith`, audit only card slots, split 4/4, and do not close on a null below 2.5 points. 2) Step 3
+is executable and the cell is per-seat: extend `card_value_check` to BLUE_INPUT and `--by-round` with the decay bar and the
+printed-points floor; use `types2` on the strong seat; move Step 2 after Step 3 passes.
+
+**First command.**
+```
+py -3 ml/train_value.py --packed C:/ares/pack/it3 --out C:/ares/tmp/handvis_blue \
+  --types BLUE_INPUT --target margin --names C:/ares/tmp/obs_names.json
+```
+Then the extended `card_value_check` (BLUE_INPUT, `--by-round`). The audit liveness run is second: today it prints `na`,
+which is the instrument gap, not a null.
+**SIGNED with the two conditions** - Step 1's `applyOn` branch and Step 4's global `types` are the two edits, and the
+audit's stop rule carries its MDE.

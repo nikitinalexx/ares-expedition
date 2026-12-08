@@ -486,42 +486,47 @@ then follows L370: two fresh seeds, its own anchor clearing 65.8's interval, a m
 critic (L585), the fresher teacher (L598), the per-decision build line (L602), `playoutOpponent` as a bench lever (this row),
 and any hand rule.
 
-## 09/12 (plan v6.5, after review 25): the critic's own open line - a critic that can SEE the hand, on one menu at a time
+## 09/12 (plan v6.6, signed by review 26): the hand-visible critic, measured offline first
 
-Review 25 chose the direction after every named axis closed, and its corrections are the plan: the phase critic is **blind**
-(L296 - only the mulligan reads the hand), so the hand is the candidate on the **card-selection** menus (`BLUE_INPUT` first,
-then `BUILD_INPUT`; not `BUILD_CARD`, whose card is on the table, and not `DRAFT`, closed by L585). The GENERAL hand-visible value
-lost ~29 points (L239), so the fix must be **per-type** and must pass the decay property: the marginal value of an unbuilt hand
-card tends to zero by the last round (L211). The mechanism is measured, not asserted: card value against printed points reads
-**+0.093** (a 0-point card valued above a scoring one, L208), and the card-choice gap is **0.24 vs 0.42** points per built card
-(L232).
+Review 26 SIGNED the direction and rewrote two steps so they are executable. The order is now offline -> audit -> per-seat ->
+cell, because the plan's audit-first order spent the long pole before the cheap mechanism check.
 
-**Step 1 - the instrument the audit needs (hours).** `applyOn` has no `BLUE_INPUT`/`BUILD_INPUT` branch, so the judge audit
-prints `na` there - exactly the silent gap L585 found on `DRAFT_CARDS`. Add the branches, then a held-out judge audit at
-`BLUE_INPUT` on the current player. If the oracle has no headroom there, the item closes before any training.
+**Step 1 (minutes) - train the critic and check what it does to card value.** `train_value --packed it3 --out
+C:/ares/tmp/handvis_blue --types BLUE_INPUT --target margin --names <obs names>` (the mulligan recipe: it sees the hand). Then two
+offline checks, both from the pack, no games:
+- **card value**: flip each `cards:in_my_hand_X` bit on the BLUE_INPUT rows and read dV from the hand-visible model. Printed
+  points are the floor (the deployed critic reads **+0.093**, L208), and a card that scores nothing must not outrank a scoring
+  one.
+- **decay**: the same dV grouped by `round/40`. Pre-declared bar: the mean of the last quarter of the game is **<= 10 % of the
+  early mean**, interval including 0 - an unbuilt hand card must be worth nothing by the last round (L211).
+`ml/card_value_check.py` needs `--types BLUE_INPUT` and `--by-round` (it hardcodes `PICK_PHASE`/`COLLECT_INCOME` today and only
+targets printed points), and "values a card by what it does" must be measured against a non-circular target or struck.
 
-**Step 2 - the per-seat twin of the type slot.** `ares.agent.valueModel.types` exists but has no `types2`: a bundle cell with a
-per-type critic would give it to BOTH seats (the L588/L590 class, sixth time). Add `valueModel.types2` with the
-`aTreatmentKeyedToTheOtherSeatChangesNothing`-style test before any cell.
+**Step 2 (hours, underpowered by design) - the slot-level judge audit.** No `applyOn` branch: `BLUE_INPUT`/`BUILD_INPUT` are
+**slot sequences inside a pending action**, the candidate is a value in the partial input map, and the action runs only after the
+remaining slots are filled with the card - `applyOn` has neither. The audit reuses `rankBlueSlot` (resp. `scoreBuildWith`), so
+the log carries the **slot kind**, the analysis filters to card slots, `judgeWorlds=8` with a 4/4 held-out split per slot, and
+the MDE is stated: **a null below 2.5 margin points closes "no effect above 2.5", not the item** - the card effect is 0.2-0.4
+points, so the audit is a sanity check and the CELL is the readout.
 
-**Step 3 - the critic, by the mulligan recipe.** `train_value --types BLUE_INPUT --target margin` (the mulligan's layout, which
-already sees the hand), then the two checks the reviewer named: `ml/card_value_check.py` on the BLUE_INPUT rows (does the model
-value a card by what it does, not by its printed points) and the decay property (an unheld-by-the-end card valued at zero).
+**Step 3 - the per-seat twin.** `typeModels` is read with no seat (1493/1589); add `typeModels2` +
+`typeNetsFor(player, type)` in both score paths and the seat-gate liveness test. The cell then uses
+**`valueModel.types2=BLUE_INPUT:<dir>` on the strong seat** with `types` empty - `valueModel.types` is global and would treat
+both seats (the L588/L590 class, sixth time).
 
-**Step 4 - one cell.** `valueModel.types=BLUE_INPUT:<dir>` on ONE seat, swapped, 5 000 games; then the champion cell with L370's
-acceptance (two fresh seeds, own anchor against 65.8 [64.3, 67.2], mirror above 50).
+**Step 4 - one cell**, 5 000 games swapped on one seat; then the champion cell with L370's acceptance (two fresh seeds, own
+anchor against 65.8 [64.3, 67.2], mirror above 50).
 
-**Stop rules.** Step 1 no headroom -> close. Step 3 fails the decay or the card-value check -> close. Step 4 inside 50 +- 1.4 ->
-the menu is not a lever.
+**Stop rules.** Step 1: the decay bar or the printed-points floor fails -> close the menu, try `BUILD_INPUT` only if the
+mechanism check passes there. Step 2: no readout above the MDE, and the cell decides. Step 4: inside 50 +- 1.4 -> the menu is
+not a lever.
 
-**Second, not tonight**: the hand-visible critic on `BUILD_INPUT`/`DISCARD`/`SELL` if BLUE_INPUT pays, and the build-heavy
-teacher (L579/L580: 25 vs 42 builds) - its only live arm lost ~3 points (L95) and a corpus inherits its generator's strength (L48),
-so the teacher's card judgement is what must move first, which is exactly this item.
+**Second**: `BUILD_INPUT`/`DISCARD`/`SELL` after BLUE_INPUT, and the build-heavy teacher only once the teacher's card judgement
+moves (L579/L580, L95, L48).
 
-**Refused**: more compute on the policy loop (L570/L573/L572: the teacher is the ceiling), a new observation column before the fit
-is fixed (L511: the count's unique R2 over the bits is 0.0007), a fourth ensemble member from an existing pack (another seed of a
-closed distribution; the fair test is quality-matched, L451/L452), the league as a lever (it is the ruler, L574), and everything
-v5.1-v6.4 closed.
+**Refused**: more compute on the policy loop (L570/L573/L572), a new observation column before the fit is fixed (L511), a 4th
+member from an existing pack (L451/L452), the league as a lever (L574), an `applyOn` branch for the slot menus (review 26), and
+everything v5.1-v6.4 closed.
 
 ## 09/12 (plan v6.4 WITHDRAWN): the plan-code channel is inert, so there is no night to spend
 
