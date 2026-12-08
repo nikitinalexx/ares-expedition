@@ -443,52 +443,48 @@ game. At that price the judge pre-screen dies with an OOM after two games, as a 
 4 000 games, compared with the champion's **65.8 [64.3, 67.2]**. If the flag pays, it ships with no corpus and no training; if it
 is a null, distillation from that teacher is much less likely to pay either, and the night's finding is written with its number.
 
-## 09/12 (plan v6.2, after review 21): the screens need no code, so the screens go first
+## 09/12 (plan v6.3, after review 22): one item, its denominator measured, and two readouts fixed
 
-Review 21 refused v6.1 with four edits, all code-grounded. They are in, and the order changed: **the first command needs no
-engine work**, because the two plugs are screens.
+Review 22 cut the item v6.2 put first and measured the denominator of the one that remains. The plan is now one line and one
+gate, in the order the measurements dictate.
 
-**P2 first - `playoutOpponent` against a NAMED frozen self.** The property names a `PlayerDifficulty`, and its bricks come from
-that difficulty's model set, so a `treatment_cell.py` cell cannot carry it (the four `*2` overrides would replace the LIVE seat-B
-bricks in both legs, and the reverse leg would treat no seat - the L588/L590 class a sixth time). The valid instrument is
-`ml/bundle_vs_network.py --set` (champion vs NETWORK, no AGENT_V2 seat, so `models2` is free): flags
-`playoutOpponent=AGENT_V2` + `models2`, `valueModel2`, `valueModel.phase2`, `valueModel.mulligan2` naming
-**`2026-12-07_phaseworld4`**, the strongest distinct past self. Bar = the champion's own anchor, **65.8 [64.3, 67.2]**: 51.4 is
-the mirror bar and means nothing against NETWORK; it ships only above 67.2 and holds only above 64.3. First a divergence
-screen that costs no cell: two 200-game corpora of j117 on one seed, arm B carrying the five flags, joined by
-`ml/teacher_divergence.py --tag playoutopp --override ...` (generalised tonight, pointer-fixed). Note the caveat the review
-found: with the flag on, `makeSeatsPlayable` also drives the judge's continuation, so the judge is not an independent referee
-under this flag.
+**P1 - the sale-menu gate.** The denominator is MEASURED (`C:/ares/pack/onpolicy3`, 12 000 games, PINNED): the sale menu has
+96 000 rows (8 a game), only **19 330 (1.61 a game) offer a STOP**, and **19 330 of 19 330 take it - 100 %**; the chain is N = 12
+median / 17 p90 / 34 max, so the sale's stop is a CHAIN the policy exits at the first opportunity. The gate's effect is therefore
+not an "override share": it is a new stopping point in that chain (sell k more cards, +3 MC each), and the readout is **STOP
+offers per game, the share taken, the chain length, and cards sold / MC raised per game**. Drop rule: fewer than 0.2 sale
+decisions changed per seat per game. The thresholds come from the gap distribution on THIS menu (N ~ 12-34), not the mulligan's
++0.18 at ~10, and they need `ares.agent.search.junkMargins=TYPE:N` (`parseMargins`) plus per-type `[JUNK]` counters, because
+`junkMargin` is one global float and the counters are named after the mulligan. Work: (a) `junkMargins`, (b) per-type counters
+or an isolated-gate run declared as such, (c) a seat-gate test on SELL menus - then the pre-screen, then a cell only if the
+denominator moves.
 
-**P1 - the sale-menu gate, instrument first.** `junkGateExtra` exists (L601's pattern, pinned by a dead-flag test). What it
-still lacks: (a) `ares.agent.search.junkMargins=TYPE:N` via the existing `parseMargins` (the `stopMargins` pattern) - with one
-global float, "the threshold derived for THIS menu" has nowhere to live and sweeping it moves MULLIGAN's 117; (b) per-type
-`[JUNK]` counters, or an isolated-gate run declared as such, because the counters are global and the print says "mulligan"; (c) a
-seat-gate test on SELL menus. The threshold is derived from the gap distribution at `junkMargin=0`, offset by the measured
-max-of-N bias (+0.18 logit at ~10 candidates; a sale offers up to 65), and the run states its N. Stop rule: an override share
-below ~1 % of sale decisions drops it.
+**P2 - cut, with the reason written down.** `playoutOpponent` bites only where no live `AGENT_V2` seat exists, i.e. the NETWORK
+anchor, the one opponent with an empty engine (L475) - and there it was read twice: **+0.5 +- 0.8** (L471) and **+0.2** in the
+pair (L474). Where a live second bundle exists, the simulated opponent IS that bundle, so the flag is a no-op (L466); the
+design that would bite and have a live engine - live clone, simulated frozen self - needs a third model set, which L466 says
+does not exist. What remains is a **browser-only flag**: the owner's human opponents build engines, and no cell can express
+that. If it ships, it ships DECLARED as browser-only with no bench claim, and the settings refuse `playoutOpponent=AGENT_V2`
+with an empty `models2` (an AGENT_V2 seat with no policy path is a fallback at best).
 
-**L2 - search INSIDE the round.** The round boundary is `playRound`'s predicate, and it must carry
-`driver.decisionsMade() > 0` - without it the line stops before applying the root candidate, `root()` is null and the flag
-becomes a silent no-op that looks like a null. The negative control: at depth 1 the line must answer NO intra-round menu.
-`tree.depth` comes from a MEASURED decisions-per-round (~11-15 from 714 build offers and ~52 picks a game), not the default 4.
-The judge must be reachable where the readout needs it: the intra-round menus are answered inside `TreeDriver.chooseIndex`,
-which has no audit call - either a driver->audit callback is added, or the readout is divergence only and the judge is declared
-a separate pass that does not exist. Cost gate: budget 6, and the 20-game judge pre-screen must finish in ONE JVM (L596),
-with the ratio reported.
+**L2 - search INSIDE the round, units corrected.** `PICK_PHASE` is 46.79 a game for BOTH seats = **23.4 per seat**, so the cost
+estimate halves - good news. The round boundary is `playRound`'s predicate with `driver.decisionsMade() > 0` (without it the line
+stops before applying the root candidate and the flag becomes a silent no-op that looks like a null), the negative control is
+depth 1 answering no intra-round menu, and `tree.depth` comes from `ml/decision_profile.py` with `--max-rows-per-game-type 0`,
+divided by seat and by rounds. The judge must be reachable where the readout needs it (a driver->audit callback) or the readout
+is divergence-only with the judge declared as a separate pass. Cost gate: budget 6, and the 20-game judge pre-screen must finish
+in ONE JVM.
 
-**L3 - a 30-minute gated pre-screen.** Refused unless `ml/corpus_audit.py --base <it3 pack>` passes its own defaults
-(`--max-type-delta 0.15`, `--min-close`, `--min-close-ratio 0.5`) and `marginStd` is not wider than **42.3**, plus
-`ml/balance_pack.py` per type (L262's defect was per type). Any candidate then follows L370: two fresh seeds, its own anchor
-clearing 65.8's interval, a mirror above 50.
+**L3 - a 30-minute gated pre-screen.** `ml/corpus_audit.py --base <it3 pack>` with its own defaults (`--max-type-delta 0.15`,
+`--min-close`, `--min-close-ratio 0.5`) and `marginStd` not wider than **42.3**, plus `ml/balance_pack.py` per type. Any candidate
+then follows L370: two fresh seeds, its own anchor clearing 65.8's interval, a mirror above 50.
 
-**Order.** P2 divergence screen (no code) -> P2 anchor (4 000, `--set`, seed 103) -> P1's instrument (a, b, c) -> P1 pre-screen ->
-P1 cell if material -> L2's engine work, its cost, its readout. Each line states the number that closes it.
+**Order.** P1's instrument (a, b, c) -> P1 pre-screen on fixed states at two thresholds -> P1 cell only if the denominator moves
+-> L2's engine work, its cost, its readout. Each line states the number that closes it.
 
-**Rule 7**: any new corpus is packed at once, the raw deleted, and `disk_audit.py` names its class before anything is deleted.
-
-**Refused**: L1 (L203 + L437/L560 + L572), L3 as a line, plug (b) (it is L2's readout restated), another phase corpus, the target
-swap, capacity, the draft critic (L585), the fresher teacher (L598), the per-decision build line (L602), and any hand rule.
+**Refused**: L1 (L203 + L437/L560 + L572), L3 as a line, plug (b), another phase corpus, the target swap, capacity, the draft
+critic (L585), the fresher teacher (L598), the per-decision build line (L602), `playoutOpponent` as a bench lever (this row),
+and any hand rule.
 
 ## 09/12 (morning): where the night landed
 
