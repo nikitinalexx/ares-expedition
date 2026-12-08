@@ -42,16 +42,24 @@ def run_arm(samples, games, seed, threads, out):
 
 
 def choices(pack, decision):
+    """chosen candidate id per (game ORDINAL, step, seat).
+
+    The game id is a timestamp-based u64, so two runs of the same seed carry DIFFERENT ids for the same game (measured 08/12:
+    15939...86016 against 15386...608192, both 200 contiguous values). The join therefore uses the ordinal inside the run, which
+    is the same game when the seed and the chunking are the same - and the row counts (138 913 in both arms) confirm that they
+    played the same games.
+    """
     block = ares_data.open_packed_type(pack, decision)
     ids = block["ids"]
     chosen = block["chosen"]
-    games = block["game"]
+    games = [int(value) for value in block["game"]]
     steps = block["step"]
     seats = block["seat"]
+    low = min(games) if games else 0
     out = {}
     for index in range(len(chosen)):
         pick = int(ids[index][int(chosen[index])])
-        out[(int(games[index]), int(steps[index]), int(seats[index]))] = pick
+        out[((games[index] - low), int(steps[index]), int(seats[index]))] = pick
     return out
 
 
@@ -101,6 +109,11 @@ def main():
     if not types:
         types = sorted(os.listdir(os.path.join(arms[1], "decisions")))
     report = compare(arms[1], arms[2], types)
+    if not report["_all"]["rows"]:
+        # A divergence screen that compares nothing reads as "the teacher changes nothing" - the silent-no-op class. The two
+        # arms must play the SAME games (same --seed) for a decision-by-decision comparison to exist at all.
+        raise SystemExit("no shared decisions between the two arms: they did not play the same games (check --seed), so the "
+                         "divergence cannot be measured")
     payload = {"games": args.games, "seed": args.seed, "by_type": report,
                "reading": ("the fresher teacher changes a meaningful share of decisions: a distillation night is worth it"
                            if report["_all"]["share"] and report["_all"]["share"] > 0.02
