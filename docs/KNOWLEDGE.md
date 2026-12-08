@@ -35,6 +35,16 @@ Last consolidated: **01/12/2026, 15:30**.
    therefore **PROVISIONAL**.
 8. **The ruler is the league** (`DESIGN.md` §2): past selves + held-out selves + exploiters, cross-play matrix.
    NETWORK and SMART are anchors, never the ruler. Every acceptance is an A/B swap, not a borrowed mirror (METHOD 29).
+9. **09/12, the night's closures (keep these before reopening anything)**: the draft critic died on a held-out judge split
+   (+0.04, the winner's curse, L585); the fresher teacher `determinizeSamples=2` is a DIFFERENT teacher, not a better one -
+   64.9 % [63.4, 66.4] against the champion's 65.8 (L598); the per-decision line tree is **unaffordable by the game's interface**
+   (`BUILD_CARD` is offered ~700 times a game; 12.8x per game, no game finished in 5.4 min, L597/L602) though its three defects
+   were fixed and pinned (L593/L599); and the two search treatments that had been measured against VOID cells are nulls when
+   measured properly - `projectBuilds` 49.4 % [48.0, 50.8] (L600) and the blue-action playout 50.5 % [49.1, 51.9] (L601).
+   **The instrument rule this bought**: a treatment must be shown to reach ONE seat and the ONE menu it is asked about before
+   any number is read - `ml/treatment_cell.py` (the champion's weights at a second path + `treatPolicy`, swapped),
+   `ares.agent.search.playoutExtra` (the one-seated additive playout set), `cell_design` refusing self-pair flag cells, and
+   `TreeDriver` pinning its root decision.
 
 
 > **02/12 (fixed, kept for the era): the NETWORK benchmark crashed on ~50 % of games on this build** (a two-upgrade card applies the same upgrade twice and the 29/11 rule throws, L433/BUGS.md). Every NETWORK number measured since 29/11 is computed on the survivors, and the 48.8 % bar itself is from 27/11 - before the rule. SMART and RANDOM are clean. Treat absolute levels as unmeasured until the benchmark is fixed.
@@ -43,7 +53,7 @@ Last consolidated: **01/12/2026, 15:30**.
 
 | what | value | source |
 |---|---|---|
-| the champion (05/12) | `2026-12-05_phase1`: `planmix` with **only the phase critic replaced** by one trained on `it3` (`it2`'s 20 000 games; same-rows AUC **0.9126 vs 0.8826**); **53.1 % [51.8, 54.5]** over `planmix` (5 000 games, per-seat critics) | L491, L500 |
+| the champion (09/12) | `2026-12-09_j117`: the bricks of `2026-12-08_policyit6` (the policy chain `it5 -> it6`, the phase critic of `phase2`, the masked trio) with **one flag**: `junkMargin=117`, the gate the 64.96 record was measured with. **65.8 % [64.3, 67.2]** vs NETWORK over 4 000; the same bricks at the post-fix gate (50) read 63.68 over 8 000 - the stop-baseline fix had loosened the mulligan gate by 1.3 junk-margins | L591, L594 |
 | the previous champion (04/12) | `2026-12-04_planmix`: `it2` with one value member trained on a **conditional plan world + the champion's own play** (40 000 games); **51.2 % [50.2, 52.2]** over `it2` (10 000 games, two cells), **53.9 % [52.8, 55.0]** vs NETWORK (8 000 games) | L488, L489 |
 | the previous champion (02/12) | `2026-12-02_it2`: the same policy/phase/mulligan, trio `{it2_s1 (20 000 games written by it1), it1_s1, rot_nocode_s1}`; **52.4 % [51.0, 53.8]** against `2026-12-02_it1` over a swap, **while the trio's same-rows quality fell** (0.6319 vs 0.6455); 52.0 % [50.9, 53.1] vs NETWORK | L460, L469 |
 | best NETWORK number, measured | **56.7 % [55.6, 57.8]** vs NETWORK, 8 000 games (two samples), `2026-12-05_phase1` | L507 |
