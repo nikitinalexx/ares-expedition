@@ -19,7 +19,7 @@ def main():
     games = int(sys.argv[1]) if len(sys.argv) > 1 else 60
     threads = int(sys.argv[2]) if len(sys.argv) > 2 else 10
     data = json.load(open(os.path.join(CHAMPION, "RUN.json"), encoding="utf-8-sig"))
-    command = ["java", "-Xmx12g"]
+    command = ["java", "-Xmx6g"]   # two 12g JVMs on a 32 GiB box OOM (08/12): a cell run beside the corpus must fit
     for key, value in data["flags"].items():
         command.append(f"-D{key}={value}")
     command += ["-Dares.agent.search.pairs=false",          # the line returns before the pairs block (the guard refuses both)
@@ -31,7 +31,7 @@ def main():
                 "-Dares.agent.search.judgeAudit=true",
                 "-Dares.agent.search.judgeTypes=BUILD_CARD",
                 "-Dares.agent.search.judgeWorlds=4",
-                "-Dares.agent.search.judgeMax=30"]
+                "-Dares.agent.search.judgeMax=60"]
     command += ["-cp", gen_corpus.classpath(), "com.terraforming.ares.selfplay.SelfPlayMain", "--mode", "play",
                 "--out", "C:/ares/data/treejudge", "--games", str(games), "--games-per-chunk", str(games),
                 "--threads", str(threads), "--seed", "95", "--max-rows-per-game-type", "1"]
