@@ -38,13 +38,37 @@ Consequences that matter for the agent:
 - A player has **~1 build opportunity per build phase per round** (+1 if they picked it). Building is therefore a
   frequent, small decision, and *declining* to build is a real choice (the search countermeasures measure exactly that:
   ~40% of build opportunities are declined by the policy).
-- **Production pays from the round after the card is built** (income resolves in phase 4). A card built in round *r*
-  pays `23 − r` times, so the same card is worth much more early — the timing argument that motivated the situational
-  value function.
+- **Production pays from the round after the card is built, and ONLY in rounds where phase 4 RESOLVES** - which is not every
+  round. `StateTransitionService:200-207` builds the picked set from the two players' choices **plus the dummy's current hand**;
+  phase 4 resolves if that set contains 4. Measured on the champion's own uncapped self-play corpus (200 games, 23.7 rounds): the
+  two seats between them pick phase 4 in **24.9 % of rounds = 5.9 rounds a game**, and the dummy's share of the public pool brings
+  the true number of income collections to **~8-9 a game**. So a card's income pays ~8-9 times, NOT `23 - r` times - the earlier
+  sentence in this file was wrong by a factor of ~3 and is corrected here (L620).
 - **The phase pick is a first-class decision** (an extra build, a −6 discount, an extra income, an extra draft card) and
   the search does not touch it at all. It is one of the largest levers left.
 - Builds are limited by `player.getBuilds()` — a list of `BuildDto(type, discount)`, rebuilt at the start of every build
   phase. That list *is* the candidate set for a BUILD_CARD decision.
+
+## Income collection, verified against the code (09/12)
+
+`CollectIncomeTurnProcessor:39-58`, when phase 4 resolves:
+
+```
+MC    += mcIncome + terraformingRating + extraForThePicker
+heat  += heatIncome
+plants+= plantsIncome
+cards += cardIncome drawn
++ every played card's collectExtraIncome(...)
+```
+
+The picker's `extraForThePicker` is **4 MC by default**, **7 MC** with the extra-MC upgrade, or **1 MC plus a replay of one
+green card's production** with the double-produce upgrade. So picking phase 4 is worth ~4 MC plus the income for everyone, and
+declining it denies everyone (including the picker) that collection - the owner's 20/11 point, and the reason a 12 % pick rate is
+not a degeneracy.
+
+Consequence for the economics in `DIRECTION.md`: an income unit is worth **~8-9 collections a game**, not 23; a green card's income
+is about a third of what the `23 - r` law implied, and point/resource cards are correspondingly more valuable than that law made
+them look.
 
 ## Resources and scoring
 
