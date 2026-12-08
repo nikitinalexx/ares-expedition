@@ -389,6 +389,23 @@ against 12.85 at 117. An 8 000-game anchor of the current champion is running (s
 **Queue.** Tree cost gate -> the flag cell (2 500 + 2 500, `ml/tree_line_cell.py`) -> S3's divergence screen
 (`ml/teacher_divergence.py`, samples 1 vs 2 on the same seeds, a strict upper bound on the deal-sensitive share).
 
+## 08/12 (night, corrected): four treatments were never measured, because the gate did not reach them
+
+Two instrument findings changed what the plan may claim.
+
+1. **The flag cell was a symmetric mirror (L588).** `run_cell` passes `extra` as JVM-wide `-D` properties: with the same bundle
+   on both seats a global search flag treats BOTH players, and the cell must read ~50 % whatever the lever does. **L586 (blue
+   playout) is void**, not a null. `cell_design` now refuses a self-pair flag cell whose flag is not a seat-B flag.
+2. **The seat gate did not reach the treatments it claimed to gate (L590).** `search.seat` / `treatPolicy` gated only `horizon`,
+   `playoutOpponent` and the leaf models; `playout` and `projectBuilds` were applied to both seats, and the tree honoured only
+   `tree.seat`. So **L526 (`projectBuilds`), L527/L529 (blue playout) and L531 (the blue line) are void** - three of the rows
+   behind "all search-side levers are neutral". Fixed in the engine (both branches and `treeAllowed` now require the gate),
+   pinned by a test (a treatment keyed to the other seat leaves our choices identical, 6 of 6), and wrapped in
+   `ml/treatment_cell.py` (the champion's weights at a second path + `treatPolicy`, swapped).
+
+The plan's plug 1 is therefore not a re-probe of measured nulls: the playout, the projection and the line have **never** been
+measured one-seated. S1 (the repaired line) is the first cell through the corrected instrument.
+
 ## The line
 
 **A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the
