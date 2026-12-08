@@ -377,6 +377,12 @@ public class OnePlySearch {
      * symmetric mirror of L588/L590 (review 20). This adds menus for one seat, exactly like `playoutExtra`.
      */
     private final java.util.Set<DecisionType> junkGateExtraTypes;
+    /**
+     * Per-menu override of {@code junkMargin}: {@code -Dares.agent.search.junkMargins=SELL_CARDS_LAST_ROUND:300}. The sale menu
+     * needs its OWN threshold (review 22: a sale is "money for a card", not "removal costs nothing"), and one global float has
+     * nowhere to put it - sweeping it would move the mulligan's tuned 117 as well.
+     */
+    private final java.util.Map<DecisionType, Float> junkMargins;
 
     /** The models path this seat plays with: the first set for AGENT, the second for AGENT_V2. */
     private static String policyOf(Player player) {
@@ -563,6 +569,7 @@ public class OnePlySearch {
             this.stopMargins = new java.util.EnumMap<>(DecisionType.class);
             this.junkGateTypes = EnumSet.noneOf(DecisionType.class);
             this.junkGateExtraTypes = EnumSet.noneOf(DecisionType.class);
+            this.junkMargins = new java.util.EnumMap<>(DecisionType.class);
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.horizonTypes = EnumSet.noneOf(DecisionType.class);
             this.treeTypes = EnumSet.noneOf(DecisionType.class);
@@ -597,6 +604,7 @@ public class OnePlySearch {
         this.stopMargins = parseMargins(System.getProperty("ares.agent.search.stopMargins", ""));
         this.junkGateTypes = parseTypes(System.getProperty("ares.agent.search.junkGate", ""));
         this.junkGateExtraTypes = parseTypes(System.getProperty("ares.agent.search.junkGateExtra", ""));
+        this.junkMargins = parseMargins(System.getProperty("ares.agent.search.junkMargins", ""));
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.horizonTypes = parseTypes(System.getProperty("ares.agent.search.horizonTypes", ""));
         this.treeTypes = parseTypes(System.getProperty("ares.agent.search.tree", ""));
@@ -669,6 +677,14 @@ public class OnePlySearch {
         }
         java.util.Set<DecisionType> configuredGateExtra =
                 parseTypes(System.getProperty("ares.agent.search.junkGateExtra", ""));
+        java.util.Map<DecisionType, Float> configuredJunkMargins =
+                parseMargins(System.getProperty("ares.agent.search.junkMargins", ""));
+        for (DecisionType type : configuredJunkMargins.keySet()) {
+            if (!configuredJunkMargins.isEmpty() && !junkGateTypes.contains(type)
+                    && !configuredGateExtra.contains(type)) {
+                dead.add("junkMargins=" + type + " but the gate does not govern that menu (junkGate + junkGateExtra)");
+            }
+        }
         if (!configuredRank && (!junkGateTypes.isEmpty() || !configuredGateExtra.isEmpty())) {
             dead.add("junkGate=" + junkGateTypes + " junkGateExtra=" + configuredGateExtra
                     + " with rank=false (the gate is decided inside the rank block)");
@@ -701,6 +717,12 @@ public class OnePlySearch {
             System.out.println("[SEARCH] treatments apply to the policy under " + TREAT_POLICY + " only");
         }
         if (!PLAYOUT_OPPONENT.isEmpty()) {
+            // Review 22: the property names a PlayerDifficulty whose bricks come from the SECOND model set. With an empty
+            // `models2` the "frozen self" would play as a fallback engine and every cell reading it would be a lie.
+            if (System.getProperty("ares.agent.models2", "").trim().isEmpty()) {
+                dead.add("playoutOpponent=" + PLAYOUT_OPPONENT + " with an empty ares.agent.models2 (the opponent's bricks "
+                        + "come from the second model set; without it the rollout plays a fallback, not the named self)");
+            }
             System.out.println("[SEARCH] playout opponent: " + PLAYOUT_OPPONENT
                     + " (the other seat in every rollout is that player, not our clone)");
         }
@@ -2012,7 +2034,8 @@ public class OnePlySearch {
                 // baseline, and a maximum of ten noisy estimates is biased upward (measured mean +0.18 logit at zero true
                 // effect), so a threshold of 0 fires almost always. A negative margin would accept a removal that costs
                 // that much; the default 0 is the owner's literal rule "it costs me nothing".
-                boolean freeRemoval = gated && bestCardScore >= bestOfStop + junkMargin;
+                float menuMargin = junkMargins.getOrDefault(decision.type(), junkMargin);
+                boolean freeRemoval = gated && bestCardScore >= bestOfStop + menuMargin;
                 if (gated && debugJunk) {
                     long gap = Math.round(bestCardScore - bestOfStop);
                     junkSamples.incrementAndGet();
