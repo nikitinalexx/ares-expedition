@@ -1,4 +1,4 @@
-# Independent critiques: what an adversarial reviewer said, and what was done
+﻿# Independent critiques: what an adversarial reviewer said, and what was done
 
 METHOD 27/28: every change of plan gets an independent, adversarial critic with a fresh context, and a direction closes
 only by its verdict. Full dossiers are in `docs/archive/CRITIC_3011.md` and `docs/archive/CRITIC_BRICKS.md`.
@@ -478,8 +478,8 @@ strength gain.** Re-derived from the two bundles' `RUN.json`/`NOTES`, the cell J
 
 1. **The L1 table is wrong by construction, and the on-policy baseline is the instrument's own error.**
    `ml/world_probe.py` carries `CHAMPION_PLAYER = {1:0.135, 2:0.270, 3:0.223, 4:0.119, 5:0.254}` ("row 373, deployed
-   flags"). The champion (`2026-12-06_phase2`), as measured in `onpolicy3` — 12 000 games it wrote itself, 96 000 picks,
-   `seatphases_onpolicy3.json` — calls phase 3 at **0.277**, not 0.223. The on-policy corpus's "L1 0.109" is exactly the distance between
+   flags"). The champion (`2026-12-06_phase2`), as measured in `onpolicy3` вЂ” 12 000 games it wrote itself, 96 000 picks,
+   `seatphases_onpolicy3.json` вЂ” calls phase 3 at **0.277**, not 0.223. The on-policy corpus's "L1 0.109" is exactly the distance between
    that stale constant and the champion (0.024+0.005+0.054+0.000+0.026); its true distance to the player's mix is
    **0.000** within sampling. Re-derived against the measured champion mix: **0.000 / 0.364 / 0.539**, not
    0.109/0.259/0.461 (phaseworld5 0.231, phaseworld6 0.545). The verdicts survive by luck (world4 > 0.35), but every
@@ -488,19 +488,19 @@ strength gain.** Re-derived from the two bundles' `RUN.json`/`NOTES`, the cell J
 
 2. **The "dose" is the wrong object, and the ordering is not monotone in the data.**
    The member is trained on *world + it3*, not on the world. The training mix's phase-3 share is **0.311 / 0.236 / 0.232**
-   (`onpolicy3mix`, `plancond2mix`, `phaseworld4mix`), and its L1 to the champion's mix is **0.105 / 0.158 / 0.184** — not
+   (`onpolicy3mix`, `plancond2mix`, `phaseworld4mix`), and its L1 to the champion's mix is **0.105 / 0.158 / 0.184** вЂ” not
    0.109/0.259/0.461. The cells are 49.0 / 52.33 / 52.01: the **farther** world paid **less** than the nearer one, so
    L538's "the ordering is exactly the hypothesis's" is false. The two paying *mixes* are within 0.004 of each other in
    phase-3 share and differ by 0.043 in phase 4 and 0.037 in phase 2 (their worlds differ by 0.12 in phase 4: 0.128 vs
    0.244); the three corpora also differ in writer (plancond2 by `phase1`, the other two by `phase2`) and date. What the
-   three cells license is "a phase critic trained on a mix whose phase-3 share is ~0.23 beats one trained on 0.31" — a
+   three cells license is "a phase critic trained on a mix whose phase-3 share is ~0.23 beats one trained on 0.31" вЂ” a
    calibration statement, not "the worth of the avoided phases". The controls that would separate them are missing: a
    world at the same mix share with a different phase 4 (`4:0.10` instead of 0.24), and the phase-3-heavy mirror (a
    demonstrator that calls 3 *more*, the direction `it3`'s 0.331 came from).
 
 3. **The "own-corpus better, plays worse" paradox is the Review 7 error repeated, and the same-rows numbers destroy it.**
    L535 compares the on-policy critic's own-corpus R2 0.6020/AUC 0.9213 with `phase_plan2_s1`'s 0.5572/0.9132 measured on
-   *its* corpus — the exact cross-corpus comparison Review 7 item 1 banned. On 10 000 `fresh20k` PICK_PHASE rows
+   *its* corpus вЂ” the exact cross-corpus comparison Review 7 item 1 banned. On 10 000 `fresh20k` PICK_PHASE rows
    (`value_rows.score`): **phase1_it3 0.9105, plan2_s1 0.9136, onpolicy3mix_s1 0.9142, world4_s1 0.9138, world6_s1
    0.9118**. The winner and the null are tied at 0.0004, and the winner is *worse* on its own corpus (0.5687 vs 0.6020).
    The paradox is an artefact; what is left is a behavioural difference, not an accuracy difference.
@@ -519,16 +519,16 @@ strength gain.** Re-derived from the two bundles' `RUN.json`/`NOTES`, the cell J
 
 5. **The arithmetic survives multiplicity; the replication unit does not.** Pooled 52.005 over 10 000, SE 0.4975,
    z = 4.03. The night ran six self-play cells (phase2 A/B, phase3, value3b, world4 A/B) plus two anchors; Bonferroni
-   k = 6 (z = 2.64) gives **[50.69, 53.32]**, k = 20 (z = 3.02) gives [50.50, 53.51] — ">= 50" survives, and I withdraw
+   k = 6 (z = 2.64) gives **[50.69, 53.32]**, k = 20 (z = 3.02) gives [50.50, 53.51] вЂ” ">= 50" survives, and I withdraw
    the "multiplicity kills it" attack. The weakness is different: the interval is a **game** interval conditional on one
    training run (seed 1, one corpus draw). L173's seed lever is ~7-9 points between identically trained trios; no second
    training seed was run, and two cells on the same member cannot estimate that variance. The prediction was pre-declared
    (chain docstring at 02:26, before the corpus), but the replicate chain (`phaseworld4b_chain.py`) was written at
-   **04:20:38, 32 s after cell A finished at 04:20:06** — the rule pre-declared a replicate, not a blind second sample.
+   **04:20:38, 32 s after cell A finished at 04:20:06** вЂ” the rule pre-declared a replicate, not a blind second sample.
 
 6. **The two nulls are one corpus, two bricks; and the value "loss" is a null.** `phase_onpolicy3mix_s1` and
    `ownplay3_s1` are trained on the *same* `onpolicy3mix` (12 000 own + 20 000 it3), against the same champion, in the
-   same night: independent as bricks, not as corpora. The value cell is **48.94 [47.56, 50.32]** — the CI covers 50, so it
+   same night: independent as bricks, not as corpora. The value cell is **48.94 [47.56, 50.32]** вЂ” the CI covers 50, so it
    is a null, not a -1.1 loss, and L539's "the contrast rule holds for the VALUE brick as well" is unsupported because
    the value brick was never tested on a far corpus. The gate's +0.0058 is a per-slot comparison on the same pack that
    *chose* the slot (the chain re-implements `--select-slot` inline), a mild winner's curse: the weakest of three slots is
@@ -543,7 +543,7 @@ strength gain.** Re-derived from the two bundles' `RUN.json`/`NOTES`, the cell J
    0.946 and top-20 17/20 are at/above the same-player null (0.897, 15-16/20 for old-block vs old-block), i.e. they say
    "the same ordering", not "wider". Provenance: `world4own` is one chunk of an 800-game run (pack written 09:37:31, run
    finished 09:44:07; the second 400 games were never packed), generated after the question, with the phase critic changed
-   — which changes the phase mix and therefore which cards are acquired. **Answer: no evidence of narrowing; the apparent
+   вЂ” which changes the phase mix and therefore which cards are acquired. **Answer: no evidence of narrowing; the apparent
    widening is within noise and mostly the row cap; it needs >= 2 000 games and a count that is not capped at 8.**
 
 8. **The instrument fixes: two verified, one probe with three silent no-ops, and "cannot be expressed" is false.**
@@ -1086,7 +1086,7 @@ members' `train_metrics.json`, the champion's `RUN.json`/`verdict.json`, `Relabe
   = 1 545 803 train / 171 784 val rows, and `best_epoch` is **1** on every 20 000-game member I opened (it1/it2/it3,
   fresh20k, fresh50k). With best-checkpoint selection 6 epochs is usually a **no-op**, else early-stop surface: L367
   measured 8 epochs costing 93 % of the matches. "Never varied" is also false - **L11**: wider 768x384 at 2 000 games read
-  69.55 %, "capacity without data is worse", STANDS; `PLAN_V4` §H posed this exact probe at 10k. What is true is narrower:
+  69.55 %, "capacity without data is worse", STANDS; `PLAN_V4` В§H posed this exact probe at 10k. What is true is narrower:
   never on this critic at 20 000 games.
 - **P3's labels.** BUILD_CARD is where the deployed value already ranks at **0.438** (L341), and the only paired set that
   exists (`C:/ares/runs/pairs/p120`, 96 states / 401 rows) trained to **0.3706 vs the deployed 0.3770** in 3.2 s. A
@@ -1208,7 +1208,7 @@ P3 (300 positions, K >= 10, three questions) and the P4 deletion are as demanded
   `sum` over the pack's own hand bits has mean 3.87, sd 2.33, 94.9 % of rows nonzero.
 
 **A. The feature: real mechanism, wrong half, and the chosen half is the one the record warns against.**
-The **table** columns are not information. `score:my_winning_points` is TR + forests + Σ`getWinningPoints` + resource
+The **table** columns are not information. `score:my_winning_points` is TR + forests + ОЈ`getWinningPoints` + resource
 points + milestones + awards (`WinPointsService` 26-48), and `OnePlySearch` reads V on the **one-action afterstate** - so a
 candidate's printed points are *already* in the score column the search compares, in the same vector, per candidate. A
 decomposition of a column that is already there cannot repair an attribution error; if it could, the score column would have.
@@ -1236,7 +1236,7 @@ anchor in the same session, plus the sentence that a 4 000-game null is not a cl
 
 **C. Regeneration: avoidable, and the plan's order is inverted.**
 The hand columns are an exact function of columns every pack already carries (268 one-hot hand bits;
-`hand_block_check.py` depends on them). Built in minutes, fitted as a linear read on it3's BUILD_CARD rows: R² **0.2598**
+`hand_block_check.py` depends on them). Built in minutes, fitted as a linear read on it3's BUILD_CARD rows: RВІ **0.2598**
 (existing hand block + scores + round) -> **0.2616** (+sum) -> **0.2643** (+sum, count, max), against **+0.0000** for a
 random column of the same scale. So the signal is real and small: 0.4 % of a variance whose margin sd is 42 points;
 corr(hand sum points, margin) **+0.071**, while corr(**hand cards**, margin) is **+0.106** - the count of cards says more
@@ -1263,7 +1263,7 @@ has been wrong since 16/11.
 1. **Hand only, and as a debt paid.** Ship the printed-points summary the javadoc already promises (`sum`, `max`, count of
    scoring cards), computed as *points the card would score now* from `WinPointsService` - not a static literal, which reads
    Livestock as 0 for a card that scores per animal. Drop the table half or justify it over `score:*` with a measurement.
-2. **Derive, don't generate.** The columns as offline functions of the pack; the seven columns' R², a real-state sensitivity
+2. **Derive, don't generate.** The columns as offline functions of the pack; the seven columns' RВІ, a real-state sensitivity
    test (`hand_decay.py` style: toggle the hand-points column, require dV in the predicted direction), and a hoarding check
    on build-vs-hold afterstates. Only if all three pass does a corpus or a layout change get written.
 3. **The A/B is the experiment:** one pack (`it3`), one recipe, one seed pair, columns on/off. The play cell is confirmation,
@@ -1509,3 +1509,78 @@ already exist, so it is the cheapest serious item; then S1's repair (a day of Ja
    not of a null.
 
 **SIGNED** - plugs 0/1/3, S1, S2, S3 with the two conditions, S4 cut, and the order above.
+## Review 20 - 09/12 (external critic: plan v6)
+
+**Verified in the code.** (1) `gen_corpus --opponent-bundle` sets ONLY four model paths (gen_corpus.py:124-127): seat B runs
+today's GLOBAL flags (`pairs`, `phasePlayout`, `junkMargin=117`) with a past self's bricks, so the "past champion" is a
+chimera whose level nobody measured. (2) `--bundle` defaults to **2026-11-27_five_it1** (gen_corpus.py:17,224), not the
+pointer: the plan's first command writes a corpus by a 41.8 % player. (3) The junk gate's `gated` has no seat term
+(OnePlySearch:1997; `rankThis` 1792) and `junkGateTypes` is ONE global set - no `junkGateExtra` exists. (4) The round
+primitive is DEPLOYED: `playRound` stops at the next `PICK_PHASE` (2800-2814), `roundScore`/`phasePlayout=true` already price
+each phase candidate's round, and after the root exists `TreeDriver.chooseIndex` expands ANY of our decisions (137). (5)
+`--seats 0,1` is right: `seatOf` keeps our seat 0/1 and a non-agent opponent 2 (DecisionLogs:325-333). (6) `--balance-outcome`
+is `train_value`, not `bundle_vs_network`; it keeps n won + n lost GAMES (train_value:1029-1046), 70 % of a 65/35 corpus, and
+leaves every margin untouched.
+
+**A. L1 is L203 under a new name, and its one novelty was measured neutral.** It IS self-play by rule 6 (both seats ours), so
+the plan is right about the rule and wrong about the bound. L471 is not an opponent corpus at all - it is
+`playoutOpponent=AGENT_V2` in the search - so "closed only for the OLD league (L471)" rests on a miscitation. L1 is a corpus
+written by the deployed search player whose games are MORE lopsided than a mirror: L203's stated mechanism (lopsided labels,
+learns who snowballed; 39.2 % in play), the content axis closed twice (L437 "the corpus's content does not matter"; L560 four
+seeds 52.01/50.22/49.40/49.25) and the last three corpus draws reading 0, -1.1, -2.4 (L572). The pre-screen as written is
+invalid: "AUC on the league rows against fresh20k's" compares two row sets - the error `comparable.py` refuses (113-120, L578:
+both sides on ONE pack) - and same-rows quality does not predict play (L524); L500 says staleness did the work, not freshness.
+The executable gate for the named mechanism is `ml/corpus_audit.py --base it3` (marginStd, closeShare, per-type delta), and
+the plan's own "wider -> cut" will very probably REFUSE L1 (a weaker opponent is more lopsided). Say that in advance: L1 is a
+30-minute check that closes on L203, not a line.
+
+**B. L2 is real, but the novel part is three lines and the falsifier is aimed at a menu the record closed.** Not S1 renamed:
+the round playout exists and is on, so what is new is SEARCH inside the round (the builds chosen by the tree, not the policy).
+The engine offers it - add a round-boundary stop to the tree's stop lambda (the `playRound` predicate, 2804-2806) and let
+`tree.depth` cover the round's decisions; the driver expands those already. The cost claim is wrong twice: a phase pick is
+offered ~52 times a game, not ~23 (10 462 PICK_PHASE rows / 200 games, L399), and "~30x" divides by the menu count while
+ignoring that a line now spans a round; measure it (`ml/tree_cost.py` - whose `CHAMPION` is hardcoded to
+`2026-12-08_policyit6`; fix to the pointer before using it as a gate). The `PICK_PHASE` judge is affordable (5 candidates x 8
+worlds, policy continuation; L585 read 174 decisions in ~10 min) but NOT a gain test: L49/L50 measured that menu's oracle
+headroom with a split sample as -0.26 +- 0.79 and +0.56 +- 0.75. A null there says nothing about the line. Read divergence and
+the judge at the intra-round decisions the line CHANGES, or a held-out round-end comparison.
+
+**C. L3's gate is insufficient and its bar is looser than L1's.** (i) `--balance-outcome` equalises GAME classes by deleting
+majority games; it does not touch the margin spread that is L203's mechanism. (ii) The measured selection defect in a
+vs-NETWORK corpus was PER TYPE (L262: 85 % of BLUE_INPUT rows were winners) and the instrument is `ml/balance_pack.py` -
+unnamed. (iii) A NETWORK corpus is also the wrong opponent for the engine axis: L475 measured that NETWORK builds almost no
+action cards, so its phase 3 has no engine to price. (iv) "`bundle_vs_network --record` + `--seats 0,1` +
+`--balance-outcome`" is not a command (the last two are `train_value` flags). (v) "both seeds inside the champion's interval"
+is not a gain bar and is ~1.4 points looser than L1's ">= champion - 0.5"; use L370's acceptance (two fresh seeds, own anchor
+clearing 65.8's interval, mirror > 50). (vi) At 65/35 the balanced corpus is ~2 800 games against the recipe's 20 000 (L572).
+Name the column: L203's 3.59 and it3's 42.3 are different units and the gate as written compares two quantities.
+
+**D. The gate reaches the sale, but a one-seat cell is invalid as written.** The path exists: `fullTypes` is empty in the
+champion, so `rankThis` is true for SELL; STOP is offered once the hand limit is reached (HandCardDecisions:112-114) and
+`applyOn` credits the +3 MC (2180-2188). But `gated` does not read `treatedSeat`, so `treatment_cell.py` (champion copy +
+`treatPolicy` + `junkGate=MULLIGAN,SELL_CARDS_LAST_ROUND`) treats BOTH seats; `cell_design.validate` will not refuse it (the
+bundle names differ) and the cell reads ~50 % by construction - the L588/L590 class, a fifth time. `treatedSeat` on `gated`
+is not the fix either: it would strip MULLIGAN from the control, which is the champion's own behaviour - the reason L601
+introduced `playoutExtra`. Plug (a) needs `ares.agent.search.junkGateExtra` (additive, one-seated) plus the
+`aTreatmentKeyedToTheOtherSeatChangesNothing` test BEFORE the cell. +375 is a threshold fact, not the quantity: at
+`junkMargin=117` the sale needs 117 milli in the corrected units (~492 vs the old zero baseline), and a sale ("money for a
+card") is not a mulligan ("removal costs nothing"), so the threshold must be derived for THIS menu. Pre-screen: override
+count and sale rate on fixed states at two thresholds, then a cell only if material.
+
+**E. Missing, and what I would cut.** Missing: (1) the lever review 18 named and v5.1 never ran - `playoutOpponent` against a
+NEW frozen self (L471 used `2026-12-02_diverse`; the seat gate now reaches it, 2778). The plan's opening ("every plug is
+measured") is false, and this is a 5 000-game `treatment_cell.py` cell with a valid instrument. (2) L1's command hygiene:
+`--bundle` (pointer), `--seats 0,1` for the value, `--drop-seat 3` for the policy, and the named opponent(s) with their
+measured levels. (3) An order and a stop rule per line. (4) Rule 7 for the new corpus (L548): `disk_audit.py` first,
+pack-and-delete, class named. Cut: L1; L3 as a line (demote to the gated pre-screen with a pre-declared cut); plug (b) (it is
+L2's falsifier restated); plug (a) until `junkGateExtra` exists.
+
+**Top 3.** 1) Replace L1 with `playoutOpponent` against a new frozen self (one seat, swapped, 5 000, divergence count) and
+correct "every plug is measured". 2) L2: mechanism = intra-round search; round-boundary stop + test; read divergence and the
+judge at the intra-round menus the line changes, not at PICK_PHASE; replace "~30x" with a measured, pointer-fixed cost. 3)
+Plug (a): `junkGateExtra` + liveness test + a two-threshold pre-screen; make L3's gate an executable `corpus_audit --base`
+with a pre-declared cut and the standard acceptance bar.
+
+**REFUSED** - the shape is right and L2 is the one item with a real mechanism, but L1 is a measured axis renamed and its
+pre-screen cannot answer the question it is asked, L3 is a nightly brick behind a gate the record predicts will cut, plug (a)
+is a symmetric mirror as written, and "every plug is measured" is false on the one plug review 18 named.

@@ -443,37 +443,54 @@ game. At that price the judge pre-screen dies with an OOM after two games, as a 
 4 000 games, compared with the champion's **65.8 [64.3, 67.2]**. If the flag pays, it ships with no corpus and no training; if it
 is a null, distillation from that teacher is much less likely to pay either, and the night's finding is written with its number.
 
-## 09/12 (plan v6): three lines from the gaps the closed ones leave, plus two plugs
+## 09/12 (plan v6.1, after review 20): the one real mechanism, the plug nobody ran, and the instrument first
 
-Plan v5.1 is exhausted: S2 (winner's curse), S3 (fresher teacher) and S1 (cost) are closed, and every plug is measured. The
-record's own gaps point at three families it has not touched.
+Review 20 refused v6 and named why: L1 (a league corpus) is L203 under a new name - `--opponent-bundle` sets four model paths, so
+seat B runs TODAY's global flags with an old self's bricks, a chimera nobody anchored - and its pre-screen compared two row
+sets, the error `comparable.py` refuses; L3 is a nightly brick behind a gate the record predicts will cut; plug (a) was a
+symmetric mirror as written (`gated` has no seat term); and "every plug is measured" was false on the one plug review 18 named.
+The edits are in.
 
-**L1 - a LEAGUE corpus for the value and the policy.** `gen_corpus --opponent-bundle DIR` writes games where seat B is a past
-champion: still self-play (rule 6), but the one distribution the mirror never contains - what a position is worth against a
-weaker engine. The record closed opponent corpora only for the OLD league (`it3`'s opponents, L471) and for the caller clamp.
-Mechanism: the trio is trained on positions against ITSELF, so a plan that only wins by outlasting a strong opponent is invisible.
-Falsifier: the brick must clear its own gate and the anchor guard (>= champion - 0.5 on two seeds); pre-screen (<= 1 h): the
-candidate critic's AUC on the league rows against `fresh20k`'s, and the label spread.
+**P1 - `junkGateExtra`, the sale-menu gate (hours, instrument first).** The champion's junk gate exists only for `MULLIGAN`.
+Extending it to `SELL_CARDS_LAST_ROUND` is a behavioural question, but the gate is one GLOBAL set and `gated` has no seat term,
+so the cell would treat both seats - the L588/L590 class, fifth time. Build the additive, one-seated property
+(`ares.agent.search.junkGateExtra`, the `playoutExtra` pattern) and the liveness test (a gate keyed to the other seat changes
+nothing) BEFORE any cell. Pre-screen: override count and sale rate on fixed states at two thresholds - 117 milli is the
+mulligan's number, and a sale is "money for a card", not "removal costs nothing", so the threshold is derived for THIS menu.
+Stop rule: an override share below ~1 % of sale decisions drops the item; the +375 offset is a threshold fact, not a readout.
 
-**L2 - a ROUND-spanning line (the S1 successor).** The per-decision line died on the engine's interface: a build is offered per
-card per turn (~700 offers a game), so a line per offer costs 12.8x-100x (L597/L602). A round is offered ONCE per round (~23 a
-game): a line that scores "this round's phase + its builds + its activations" as one package is ~30x cheaper and asks the
-question the value cannot answer (L211: "build A now, B next"). Mechanism: the phase pick already prices a whole round
-(`phasePlayout`), but the builds inside the round are chosen greedily afterwards. Falsifier: the same judge protocol applied at
-`PICK_PHASE` - the line's round choice against the ranking's, on held-out worlds; a null closes the family.
+**P2 - `playoutOpponent` against a NEW frozen self (hours).** The lever review 18 named and v5.1 never ran: the search's
+rollout opponent is our clone unless told otherwise, and L471 tested it against `2026-12-02_diverse` - an older league. Two
+newer frozen selves exist, and the seat gate now reaches the property. One seat (`treatment_cell.py`), swapped, 2 500 + 2 500,
+plus a divergence count on fixed states. Stop rule: below 51.4 it is closed for the current league.
 
-**L3 - the value's DEPLOYMENT axis, gated.** The plan's cut S4, kept only if its gate passes: the 8 000-game anchor of the next
-candidate writes a corpus in the deployment distribution at zero cost (`bundle_vs_network --record`), but the anchor is 65/35
-lopsided, and lopsided labels are the mechanism that closed L203. Gate: `--seats 0,1` AND `--balance-outcome`, label spread
-reported against `it3`'s sd 42.3 before training; wider -> cut. Falsifier: both seeds inside the champion's interval.
+**L2 - search INSIDE the round (the one mechanism the record has not tested).** The round primitive is already deployed:
+`phasePlayout` prices each phase candidate's round. What is new is the tree choosing the round's BUILDS and ACTIVATIONS instead
+of the policy. Engine: add the round boundary (`playRound`'s stop predicate) to the tree's stop lambda and let `tree.depth`
+cover the round's decisions - the driver already expands our decisions after the root. A state-level test first (the line must
+change intra-round choices). Readout: divergence at the intra-round menus the line CHANGES plus the judge there - never at
+`PICK_PHASE`, whose oracle headroom is already -0.26 +- 0.79 / +0.56 +- 0.75 (L49/L50), so a null there would say nothing.
+Cost: `ml/tree_cost.py` fixed to read the pointer (it is hardcoded to `2026-12-08_policyit6`); a phase pick is offered ~52
+times a game (10 462 rows / 200, L399), not 23, and the line is longer, so the number is measured, not divided. Stop rule:
+cost above ~3x, or a judge gain at the changed menus <= 0, closes the family.
 
-**Plugs (hours).** (a) The junk gate exists only for MULLIGAN; the stop-baseline offsets are per menu (SELL +375, DISCARD +437
-milli), so extending the gate to `SELL_CARDS_LAST_ROUND` is a real behavioural question, not a re-tune - a one-seat cell.
-(b) After L2's verdict, re-run the tree's judge at `PICK_PHASE` once, because the repaired line is now cheap enough there to
-answer the headroom question the build menu could not.
+**L3 demoted to a gated pre-screen (30 minutes, not a line).** The deployment value is refused unless
+`ml/corpus_audit.py --base it3` passes its pre-declared cut - a weaker opponent makes a MORE lopsided corpus, so the cut will
+probably fire (L203's mechanism) - plus per-type balance (`ml/balance_pack.py`, L262's defect was per type: 85 % of BLUE_INPUT
+rows were winners). Any candidate then follows L370's acceptance: two fresh seeds, its own anchor clearing 65.8's interval, a
+mirror above 50.
 
-**Refused**: another phase corpus (four seeds), another target swap (AUC), capacity (pre-screen), the draft critic (winner's
-curse, L585), the fresher teacher (L598), and any hand rule.
+**Order and stops.** P1 instrument -> P1 pre-screen -> P1 cell only if material; then P2; then L2's engine work, its cost, its
+judge, and a cell only if both gates pass. Each line states the number that closes it, so a null is written and the next item
+starts without renegotiation.
+
+**Rule 7**: any new corpus is packed at once, the raw deleted, and `disk_audit.py` names its class (PROVENANCE / PINNED /
+EXPERIMENT) before anything is deleted.
+
+**Refused, with the row that closed it**: L1 (L203 + L437/L560 + L572: the content axis is closed twice and the last three draws
+read 0, -1.1, -2.4), L3 as a line, plug (b) (it is L2's falsifier restated), another phase corpus (four seeds), the target swap
+(AUC), capacity (pre-screen), the draft critic (winner's curse L585), the fresher teacher (L598), the per-decision build line
+(cost, L602), and any hand rule.
 
 ## 09/12 (morning): where the night landed
 
