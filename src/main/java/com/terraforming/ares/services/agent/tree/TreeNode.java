@@ -1,5 +1,7 @@
 package com.terraforming.ares.services.agent.tree;
 
+import com.terraforming.ares.services.agent.Decision;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,6 +20,8 @@ public final class TreeNode {
 
     /** The candidate indices this node may expand, already pruned by the policy's prior. */
     private final int[] candidates;
+    /** The engine's id of each candidate, or null when the node does not care (tests, a menu without ids). */
+    private final int[] ids;
     /** The prior of each candidate, renormalised over the pruned set. */
     private final float[] prior;
     private final int[] visits;
@@ -26,14 +30,41 @@ public final class TreeNode {
     private final TreeNode[] children;
 
     public TreeNode(int[] candidates, float[] prior) {
+        this(candidates, prior, null);
+    }
+
+    public TreeNode(int[] candidates, float[] prior, int[] ids) {
         if (candidates.length != prior.length) {
             throw new IllegalArgumentException("candidates " + candidates.length + " against prior " + prior.length);
         }
         this.candidates = candidates;
+        this.ids = ids;
         this.prior = prior;
         this.visits = new int[candidates.length];
         this.valueSum = new float[candidates.length];
         this.children = new TreeNode[candidates.length];
+    }
+
+    /**
+     * Is this node still the same menu? A node built in one determinised world is reused on later lines, and the menu below
+     * the root can differ between worlds (the hand, the money, the dummies): an index taken from the old menu would then point
+     * at a different candidate, or past the end - the engine rejected exactly that on 08/12 ("Agent chose 10 out of 6
+     * candidates of BUILD_CARD"). A node without ids matches everything (the pure bookkeeping tests).
+     */
+    public boolean matches(Decision decision) {
+        if (ids == null) {
+            return true;
+        }
+        if (decision.candidates().size() < candidates.length) {
+            return false;
+        }
+        for (int i = 0; i < candidates.length; i++) {
+            if (candidates[i] >= decision.candidates().size()
+                    || decision.candidates().get(candidates[i]).id() != ids[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public int size() {

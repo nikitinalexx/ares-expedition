@@ -61,6 +61,8 @@ public final class TreeDriver {
     private TreeNode pendingParent;
     private int pendingIndex = -1;
     private int decisions;
+    /** A line whose menu changed under the tree: from then on the policy plays it, so no index can point at another menu. */
+    private boolean stopped;
 
     public TreeDriver(Function<Decision, float[]> prior, String seat, int maxDepth, int maxCandidates, float exploration,
                       float parentValue) {
@@ -98,7 +100,7 @@ public final class TreeDriver {
         if (seat != null && player.getUuid() != null && !seat.equals(player.getUuid())) {
             return -1;   // the opponent plays by the policy; the tree grows only on our decisions
         }
-        if (decisions >= maxDepth) {
+        if (decisions >= maxDepth || stopped) {
             return -1;
         }
         TreeNode node = nodeFor(decision);
@@ -124,10 +126,18 @@ public final class TreeDriver {
             return rootFor(decision);
         }
         TreeNode child = pendingParent.childAt(pendingIndex);
-        if (child == null) {
-            child = expand(decision);
-            pendingParent.setChild(pendingIndex, child);
+        if (child != null) {
+            // A child built in another determinised world may be a DIFFERENT menu (the hand, the money, the dummies). Reusing
+            // it would return an index that points at another candidate or past the end - the engine rejected exactly that on
+            // 08/12. A mismatch means the policy plays the rest of this line; no visit is credited to the wrong node.
+            if (!child.matches(decision)) {
+                stopped = true;
+                return null;
+            }
+            return child;
         }
+        child = expand(decision);
+        pendingParent.setChild(pendingIndex, child);
         return child;
     }
 
@@ -151,13 +161,10 @@ public final class TreeDriver {
             seedRoot(decision);
             return root;
         }
-        if (rootMenuSize != count || root.size() != Math.min(maxCandidates, count)) {
+        // The shared root is valid only for the same menu: same count, same ids. A menu that changed between lines (a
+        // determinised world with a different hand) is left to the policy instead of crediting values to the wrong candidates.
+        if (!root.matches(decision)) {
             return null;
-        }
-        for (int i = 0; i < root.size(); i++) {
-            if (decision.candidates().get(root.candidateAt(i)).id() != rootCandidateIds[i]) {
-                return null;
-            }
         }
         return root;
     }
@@ -203,10 +210,12 @@ public final class TreeDriver {
             order[best] = swap;
         }
         int[] candidates = new int[keep];
+        int[] ids = new int[keep];
         float[] prior = new float[keep];
         float total = 0;
         for (int i = 0; i < keep; i++) {
             candidates[i] = order[i];
+            ids[i] = decision.candidates().get(order[i]).id();
             prior[i] = probabilities[order[i]];
             total += prior[i];
         }
@@ -215,7 +224,7 @@ public final class TreeDriver {
                 prior[i] /= total;
             }
         }
-        return new TreeNode(candidates, prior);
+        return new TreeNode(candidates, prior, ids);
     }
 
     /** Adds the leaf value to every expansion on this line. The root survives: the next line must see these visits. */
@@ -228,6 +237,7 @@ public final class TreeDriver {
         pendingParent = null;
         pendingIndex = -1;
         decisions = 0;
+        stopped = false;
     }
 
     /** Marks the LAST expansion as unusable (the engine rejected the applied candidate). */
@@ -241,6 +251,7 @@ public final class TreeDriver {
         pendingParent = null;
         pendingIndex = -1;
         decisions = 0;
+        stopped = false;
     }
 
     /** The root node: the menu the whole line was built from. Null when the driver never expanded anything. */

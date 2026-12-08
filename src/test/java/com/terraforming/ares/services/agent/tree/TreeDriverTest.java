@@ -85,6 +85,28 @@ class TreeDriverTest {
     }
 
     @Test
+    void aChildMenuThatChangedBetweenLinesIsLeftToThePolicy() {
+        // The crash of 08/12: a child node was built from one determinised world (six build candidates) and reused on a later
+        // line whose menu was a different one (four candidates), so the driver returned an index past the end of the menu and
+        // the engine refused the game ("Agent chose 10 out of 6 candidates of BUILD_CARD"). A changed menu must stop the line.
+        float[] prior = {0.5f, 0.3f, 0.2f};
+        TreeDriver driver = new TreeDriver(d -> prior, "u", 2, 3, 0.5f, 0f);
+        int first = driver.chooseIndex(menu(1, 2, 3), ME);
+        assertTrue(first >= 0);
+        int child = driver.chooseIndex(menu(10, 11, 20, 21, 30, 31), ME);
+        assertTrue(child >= 0 && child < 6, "the child's own menu: " + child);
+        driver.backup(0.4f);
+
+        int again = driver.chooseIndex(menu(1, 2, 3), ME);
+        assertTrue(again >= 0);
+        // The same child id would now be asked about a DIFFERENT menu (four candidates, different ids).
+        int changed = driver.chooseIndex(menu(10, 11, 30, 31), ME);
+        assertEquals(-1, changed, "a child node from another world must not answer for this menu");
+        assertEquals(-1, driver.chooseIndex(menu(10, 11, 30, 31), ME),
+                "once the line's menu has changed, the rest of it is the policy's");
+    }
+
+    @Test
     void aMenuThatWasNeverExpandedHasNoRoot() {
         TreeDriver driver = new TreeDriver(d -> null, "u", 2, 3, 0.5f, 0f);
         assertNull(driver.root());
