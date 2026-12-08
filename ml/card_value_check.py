@@ -50,6 +50,11 @@ def main():
     parser.add_argument("--names", default="D:/ares/tmp/names_now.json")
     parser.add_argument("--rows", type=int, default=20_000)
     parser.add_argument("--top", type=int, default=12)
+    parser.add_argument("--types", default="PICK_PHASE,COLLECT_INCOME",
+                        help="comma-separated decision types to read (e.g. BLUE_INPUT for a hand-card critic)")
+    parser.add_argument("--by-round", action="store_true",
+                        help="also report dV by quarter of the game (the DECAY property: an unbuilt hand card must be worth "
+                             "nothing by the last round, L211). Late-quarter mean <= 10 %% of the early mean is the bar.")
     parser.add_argument("--source", choices=("table", "hand"), default="table",
                         help="which block to perturb: `table` = cards:my_blue_X (a built card), `hand` = "
                              "cards:in_my_hand_X (a card held). The hand is dealt at random, so its coefficient is not "
@@ -63,7 +68,7 @@ def main():
     column = {name: i for i, name in enumerate(names)}
     manifest = ares_data.open_pack(args.pack)
     obs = []
-    for decision in ("PICK_PHASE", "COLLECT_INCOME"):
+    for decision in [part.strip() for part in args.types.split(",") if part.strip()]:
         if decision not in manifest["types"]:
             continue
         data = ares_data.open_packed_type(args.pack, decision, manifest)
@@ -109,6 +114,39 @@ def main():
     print("most OVERVALUED (no or few points, high dV):")
     for i in order[::-1][:args.top]:
         print(f"  {measured[i][0]:32s} printed {measured[i][1]:3d}  dV {measured[i][2]:+.5f}")
+
+    if args.by_round:
+        # The decay property (plan v6.6, L211): the marginal value of a card held in hand must fall to ~0 by the last round,
+        # because an unbuilt card scores nothing. Pack-only: no games, no playouts.
+        round_column = column.get("extra:round/40")
+        if round_column is None:
+            raise SystemExit("--by-round needs the `extra:round/40` feature in the names file")
+        fractions = obs[:, round_column].astype(np.float64)
+        card_columns = [(name, index) for name, index in column.items()
+                        if name.startswith("cards:in_my_hand_") and name[len("cards:in_my_hand_"):] in points]
+        if not card_columns:
+            raise SystemExit("--by-round needs --source hand: the decay is a property of a HELD card")
+        # Four quarters of the game by the round feature (the observation carries round/40).
+        edges = [0.0, 0.25, 0.5, 0.75, 1.01]
+        buckets = [[] for _ in range(4)]
+        for card_name, index in card_columns:
+            probe = obs.copy()
+            probe[:, index] = 1.0
+            dv_rows = (value_of(torch.from_numpy(probe), value) - value_of(torch.from_numpy(obs), value)).detach().numpy()
+            for quarter in range(4):
+                mask = (fractions >= edges[quarter]) & (fractions < edges[quarter + 1])
+                if mask.any():
+                    buckets[quarter].append(float(dv_rows[mask].mean()))
+        means = [float(np.mean(bucket)) if bucket else float("nan") for bucket in buckets]
+        print()
+        print("decay of the dV of a HELD card by quarter of the game:")
+        for quarter, mean in enumerate(means):
+            print(f"  quarter {quarter + 1} (round {edges[quarter]:.2f}-{edges[quarter + 1]:.2f}): {mean:+.6f}")
+        early, late = means[0], means[-1]
+        if early and not np.isnan(early) and not np.isnan(late):
+            ratio = late / early if early != 0 else float("nan")
+            bar = abs(ratio) <= 0.10 if early > 0 else float("nan")
+            print(f"  late/early = {ratio:+.3f}  (bar: |ratio| <= 0.10 -> {'PASS' if bar else 'FAIL'})")
 
 
 if __name__ == "__main__":
