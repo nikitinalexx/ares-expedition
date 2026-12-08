@@ -106,7 +106,34 @@ policy, or a belief conditioned on the opponent's style, tested against a **best
 distribution** - not the existing clamped caller, and not the owner's wife (no external corpora, rule 6). Falsifier: the
 best-response opponent's exploit rate falls and our anchor against it rises, or the pick entropy rises without losing the anchor.
 
-## 6. What the document still owes a reader (Review 28's missing pieces)
+## 6. The cards themselves, parsed from the sources (the catalogue the owner asked for)
+
+`ml/card_catalogue.py` reads all 367 card classes (the income figures include `payAgain` effects and are therefore an upper bound
+for cards that replay production rather than adding a permanent channel - the parser says so):
+
+| colour | cards | mean price | mean printed points | share with an income channel | share that IS a blue action |
+|---|---|---|---|---|---|
+| GREEN | 181 | 14.3 | 0.26 | **81 %** | 5 % |
+| BLUE | 98 | 11.7 | 0.29 | 6 % | **100 %** |
+| RED | 53 | 12.0 | 0.43 | 62 % | 0 % |
+| CORPORATION | 35 | 34.7 | 0 | 0 % | 100 % |
+
+The structure that falls out and that the whole direction has to respect:
+
+- **Green is the economy** (four fifths of it carries an income channel), blue is the **action engine** (every blue card is an
+  action, almost none has automatic income), red is **events and one-shot effects**.
+- Therefore the `23 - r` law bites hardest on green: a green card built in round 3 pays **20** collections, in round 8 **15**, in
+  round 15 **8**, in round 20 **3**. The same card is an engine early and a rounding error late - and the phase-1 upgrade (a
+  second green at -12) is the only way to buy two of them in one round.
+- **Points are not the currency of the catalogue**: the mean printed points per card is 0.26 (green) to 0.43 (red), while a single
+  income unit over fifteen collections is worth several times that. The 0.24-vs-0.42 "printed points per built card" gap the
+  record quotes is therefore a **small** part of the score; the resources-on-cards channel (4.1 vs 16.8) is the one that moves the
+  final score, and it is invisible to both the printed-points metric and to `CardYieldWriter`.
+- **The blue engine is a phase-3 plan, not a degeneracy**: 98 blue cards, all actions, and our player takes phase 3 far more often
+  than NETWORK (26 % against 2 % in the record's profile). Whether that is strength against NETWORK and a leak against an
+  engine-builder is exactly the asymmetry the wife-exploit measures and the league cannot.
+
+## 7. What the document still owes a reader (Review 28's missing pieces)
 
 1. **The card catalogue table**: class (production engine / point card / resource bank / converter / blue action / event), price,
    printed points, incomes, resources, the `23 - r` value at rounds 3/8/15/20, deck share (192 green / 101 blue / 55 red), hand
@@ -119,7 +146,7 @@ best-response opponent's exploit rate falls and our anchor against it rises, or 
 5. **The ruler per chapter**: chapter 1 measures the distribution itself; chapter 2 is judged against the champion by a swap;
    chapter 3 is judged against a best-response caller with the NETWORK anchor as the guard.
 
-## 7. The order, as signed by Review 28
+## 8. The order, as signed by Review 28
 
 **Chapter 1 only, and only as a census**: reconcile the build definition (played deck vs chosen decisions on the same games),
 add the offered set, final card VP including resources on cards, affordability, sold-to-the-limit and the reason for a stop, and
@@ -127,7 +154,7 @@ demote the correlations to associations with pre-treatment/opportunity controls 
 the three-way fork, and each outcome buys a different chapter: acquisition -> draft/phase-3/income/denial; unaffordability ->
 the economy; valuation -> the card head, and only after the exploration-corpus or structural-yield problem is solved.
 
-## 8. What this document refuses
+## 9. What this document refuses
 
 More compute on the policy loop (three points: +1.45, +0.86, -0.17/-0.03); another corpus of the same content; any accounting
 label for a card; any pairwise teacher; any off-policy head built on the existing corpus (positivity fails); any search lever (the
