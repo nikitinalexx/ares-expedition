@@ -406,6 +406,21 @@ Two instrument findings changed what the plan may claim.
 The plan's plug 1 is therefore not a re-probe of measured nulls: the playout, the projection and the line have **never** been
 measured one-seated. S1 (the repaired line) is the first cell through the corrected instrument.
 
+## 08/12 (night): the anchor moved, the line is alive and expensive, the judge decides next
+
+**The champion's level dropped by 1.3 points and the record's rule fired (L591).** Post-fix anchor: **63.68 % over 8 000**
+(seeds 91/92: 63.52, 63.84) against the recorded **64.96 [64.22, 65.70]** - just outside the pre-declared band. `2026-12-09_j117`
+is frozen: the same bricks, `junkMargin=117`, the gate the record was measured with. It is anchoring now (4 000, seed 96)
+against 63.68. If 117 does not recover the level, the `applyOn` DRAFT_CARDS branch (the draft menu became scorable for the
+first time) is the next suspect.
+
+**S1: the line is alive, honest and expensive (L592).** 12.8x the champion per game at depth 2 / breadth 3 / 12 iterations
+(44.7 s against 3.55 s for 10 games, 0 failed). The cost run also found two defects that no test and no earlier cell had:
+a child node built in one determinised world was reused on a different menu (the engine refused an out-of-range choice), and
+a line that stopped answering let the simulation play the game out (the 30x of 20/11, now bounded). Both fixed, both pinned.
+The falsifier runs on 6 iterations: 40 audited BUILD_CARD menus with the end-of-game judge, the line's pick scored against the
+ranking's pick on **held-out** worlds (`ml/tree_judge_run.py` -> `ml/tree_judge.py`).
+
 ## The line
 
 **A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the
