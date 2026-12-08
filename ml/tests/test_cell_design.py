@@ -47,6 +47,21 @@ class TheMistakeCannotLaunchTest(unittest.TestCase):
                                         extra=["ares.agent.preferPhase2=3"])
         self.assertTrue(any("against itself" in failure for failure in failures), failures)
 
+    def test_a_global_flag_on_a_self_pair_is_refused(self):
+        # 08/12: the blue-playout re-probe ran this shape and measured a symmetric mirror, not the lever (L586 -> L588).
+        design = {"question": "does the blue round playout pay?", "kind": "flag", "candidate": "2026-12-06_phase2",
+                  "opponent": "2026-12-06_phase2", "opponent_behaviour": "none", "rule": "> 50 + 2 SE"}
+        failures = cell_design.validate(design, "champ", "champ",
+                                        extra=["ares.agent.search.playout=PERFORM_BLUE_ACTION"])
+        self.assertTrue(any("SYMMETRIC" in failure for failure in failures), failures)
+
+    def test_a_seat_b_flag_on_a_self_pair_is_allowed(self):
+        design = {"question": "does a caller-clamped seat B beat an unclamped one?", "kind": "flag",
+                  "candidate": "2026-12-06_phase2", "opponent": "2026-12-06_phase2",
+                  "opponent_behaviour": "caller", "rule": "> 50 + 2 SE"}
+        failures = cell_design.validate(design, "champ", "champ", extra=["ares.agent.preferPhase2=3"])
+        self.assertEqual(failures, [])
+
     def test_a_mirror_needs_no_clamp_but_needs_a_rule(self):
         design = {"question": "does the new phase critic beat the champion?", "kind": "mirror",
                   "candidate": "2026-12-07_phaseworld4", "opponent": "2026-12-06_phase2",

@@ -70,6 +70,16 @@ def validate(design, a, b, extra=None, bundles=None):
         failures.append(f"candidate == opponent ('{candidate}'): a bundle against itself is not a measurement")
     if kind == "flag" and not extra:
         failures.append("a flag cell must carry the flag it tests (extra is empty)")
+    if kind == "flag" and candidate == opponent:
+        # 08/12: `extra` is inserted as a JVM-wide -D property, so a GLOBAL search flag applies to BOTH seats. With the same
+        # bundle on both seats that makes the two players identical and the cell reads ~50 % whatever the lever does - the
+        # blue-playout re-probe spent 2 h 20 m this way (L586, corrected by L588). A self-pair flag cell must treat ONE seat.
+        symmetric = [flag for flag in extra if not _targets_seat_b(flag)]
+        if symmetric:
+            failures.append(
+                f"a self-pair flag cell with '{symmetric[0]}' is SYMMETRIC: the flag is JVM-wide, both seats get it, and the "
+                f"cell must read ~50 % whatever the lever does. Apply it to one seat (a seat-B flag) or measure it against a "
+                f"fixed opponent (`ml/bundle_vs_network.py --set {symmetric[0]}` against the anchor)")
     if kind == "vs_opponent":
         if candidate not in names(a):
             failures.append(f"seat A is '{a}' but the declaration says the CANDIDATE is '{candidate}' - the judged bundle "
