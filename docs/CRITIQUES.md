@@ -1808,3 +1808,151 @@ Then the extended `card_value_check` (BLUE_INPUT, `--by-round`). The audit liven
 which is the instrument gap, not a null.
 **SIGNED with the two conditions** - Step 1's `applyOn` branch and Step 4's global `types` are the two edits, and the
 audit's stop rule carries its MDE.
+
+## Review 27 - 09/12 (external critic: the frame for a deep direction)
+
+**The frame must answer six questions, in this order; each answer changes the next.**
+1. **Who is the opponent?** "Global" is undefined: 65.8 vs NETWORK, ~53 vs past selves, 65 vs a clamped caller, and the
+   owner's actual losses are to a human who builds a phase-3 engine and lets us call it. Name the target distribution and
+   which matchups may regress; the wife is the opponent with the measured asymmetry (L501), not in the league.
+2. **Is 25 vs 42 builds supply, money, or choice?** Decompose per round and player: cards seen (draft, phase-3 reveal, card
+   income), kept, sold to the 10-hand limit, affordable, built; MC in/out; points per built card (0.24 vs 0.42, L232). The
+   hand limit is a hard constraint. If supply, the lever is draft/denial/phase mix; if money, the economy; if choice, the
+   policy/value. The sale gate measured the choice, not the flow.
+3. **Is the phase pick a simultaneous game or a state value?** One of five, simultaneous, no repeat, public dummy pool,
+   picker's upgrade, every player in every picked phase. The phase critic scores a round; does it model the opponent's pick
+   and the dummy? The wife exploit is a phase-pick interaction, not a corpus.
+4. **Is the opponent's hand uniform?** The determinizer shuffles unseen cards uniformly; the wife telegraphs phase-3 cards by
+   building blue. A belief-weighted determinization is neither a new column nor a deeper search - it changes the uncertainty
+   model. If it moves no phase/blue decision, close; if it moves the call against an engine, it is the exploit's mechanism.
+5. **What are the game's exchange rates, and is the phase mix optimal under them?** MC/heat/plants/steel/titanium/card/TR/VP;
+   the marginal value of each pick by state; the score channels (printed 6.0 vs 17.5, resources 4.1 vs 16.8, TR 28.9 vs 35,
+   L230/L232). The record's prices are plan-conditional; the reasoning must separate the game's rates from the model's.
+6. **Is the card-quality gap acquisition or valuation?** The hand-visible critic is closed, yet 0.24 vs 0.42 points/card
+   remains. Where do the high-value cards go: not seen, not kept, not affordable, or not chosen? 192 green / 101 blue / 55
+   red; the phase-3 reveal keeps only blue/red and removes ~1.6 cards from the shared deck (GAME_RULES 93-94). If
+   acquisition, the lever is draft/denial; if valuation, the critic axis is not as closed as it looks.
+
+**The traps, as failure modes (not incidents).**
+1. **Liveness** - the treatment never reaches the seat/menu/state, so a null is a no-op (both-seat flag, dead tree, seat
+   gate with no treatment). Prove the exact seat, menu and state before measuring.
+2. **Variance** - the premise has no variance in the data (a constant plan code). Measure the variable before designing
+   around it.
+3. **Channel** - the metric is one channel of the objective, or a feature collinear with an existing one (accounting label;
+   printed points; the engine column hidden behind the count, L505/L511). Demand a decomposition and unique weight.
+4. **Symmetry** - both sides get the treatment, so the comparison is a mirror by construction (two nulls). One seat, one
+   menu, a swap.
+5. **Resolution** - a null below the MDE is not closure (DRAFT +0.04 at 174 decisions against a 2.5-3 point resolution).
+6. **Distribution** - the evaluation sample is not the state the search reads (same-rows quality vs afterstates; bits trio
+   better offline, -4 in play, L524). Measure at the decision.
+7. **Source** - the corpus/teacher inherits its generator's strength (build-heavy teacher -3, L95/L48), or the candidate's
+   data selection moves with the lever. Match quality and generator.
+8. **Selection** - the effect is chosen and reported on the same sample (+11.2 draft became +0.04 held-out, L585). Split
+   before believing a max.
+
+**What a credible direction must contain.** A mechanism from a game rule to a decision, with the exact state where it
+bites, the predicted sign/size, and the quantity it changes; a falsifier at the decision level with a pre-declared MDE and
+the sample that can resolve it; a <=1h pre-screen that shows liveness and a **positive control** (a known-live treatment
+moves the same readout); a cost per bit of resolution (2,500-4,000 games per 1-1.5 points); and the ledger row that would
+close it. When measurement is the hard part, the instrument is the experiment: one seat, one menu, the search's
+afterstates, same-deck/seed pairing, a split sample, a swap for the seat, and the generator/opponent anchor. "Does it help?"
+is not askable until "can the instrument see it?" has a positive answer.
+
+**Game-mechanics questions the reasoning must answer from the rules.**
+- **Phase economy**: the marginal value of each pick by round and state - extra build/-6, extra blue activation/draw-3-blue-
+  red, extra income/double production, extra draft/keep - with simultaneity, the no-repeat rule and the public dummy pool;
+  phase 4 is shared and declining it can be correct (GAME_RULES 65-79).
+- **Currencies**: 3 MC per sold card; steel 2 MC on buildings, titanium 3 MC on space (no stock); 8 heat/8 plants to
+  temperature/forest; 1 TR = 1 VP; ocean/forest placement bonuses; the MC-equivalent of a card, heat, plant, TR and VP by
+  round.
+- **Scoring**: TR + forests + card VP + milestones + awards + resources on cards; the player's 6.0/4.1/28.9 against
+  NETWORK's 17.5/16.8/35; which channel is the deficit and which is addressable by a decision.
+- **Hand limit**: >10 at the end of a round must be sold down; a hand of 10 is an asset (L608); the player holds 5.13 greens
+  at the last round and builds 10.6 vs 16.2 (L58). Card throughput is a constraint; the draft/phase-3/income mix sets it.
+- **"Strong play"**: NETWORK's 42 builds at 0.42 points/card vs ours 25 at 0.24; the product is the gap. Is the 25-build blue
+  engine a valid counter to NETWORK or a leak to an engine-builder? 26% phase-3 vs 2% (L581) is a plan, not a degeneracy;
+  the wife is the test.
+- **The dummy/opponent**: the dummy pool is public and drawn without replacement; the opponent's table and picks are
+  visible, its hand is not. The belief about its hand is a game input; the phase pick is a game, not a state average.
+
+**The frame's first chapter is a census, not a lever.** Before any candidate: cards seen/kept/sold/built per round by class
+and points, for both players, on 200 uncapped games of the current champion vs NETWORK and vs a phase-3 engine. That table
+decides Q2, Q5 and Q6; without it, every build-count, phase-mix or card-quality proposal guesses which constraint binds.
+
+## Review 28 - 09/12 (external critic: the direction document)
+
+**Verdict: the questions are signed; the document is refused as written. Chapter 1 is signed only with the edits below; Chapters
+2 and 3 are refused.** The frame is right; the evidence and two of the three instruments are not.
+
+**1. The census is not yet evidence.** `builds_vs_margin.py` counts chosen non-STOP BUILD_CARD rows per seat-game and
+correlates them with the realised margin; `builds_by_phase_vs_margin.py` does the same for early/late. Both are
+selection-on-the-outcome: a winning position has the money and the cards to build, so +0.503/+0.446 is a marker, not a cause.
+The timing split does not fix it - early builds are chosen in good positions, late builds in comebacks; the `23-r` law is a
+rule, +0.377 is an association. **The proposed control, the score at round 8, is a post-treatment control** (the builds
+caused that score), so it would attenuate the very effect. Use pre-treatment controls (corporation, starting hand, the
+round-1 state) and the opportunity set (cards drawn in the first third, build slots), or instrument build timing with
+**draw timing** (the deck shuffle is exogenous; a card drawn early is more likely built early). The bar: the early-build
+coefficient survives those controls or the instrument with a 95 % interval clear of zero; otherwise the text says
+"consistent with the `23-r` law", not "the law showing up". A within-game same-round comparison cannot compare the same card
+early and late; the cheap version is the cross-game same-card design with card fixed effects.
+
+**The 34.8/34.9 correction is half a correction.** The new instrument counts BUILD_CARD chosen non-STOP; the old 25/42 is a
+scorecard count. The document says "we already out-build NETWORK (34.8 against 34.9)" - 34.8 is **below** 34.9, and the two
+definitions are not reconciled. Print the same 120 games under both definitions (project builds, standard actions,
+duplicates, per seat) before using the count to close the build axis. If the old 25/42 is right, the count is a gap; if the
+new 34.8/34.9 is right, it is parity. "Build COUNT is not the binding constraint" depends on which is true.
+
+**The 0.24/0.42 is printed points per built card, not final card VP.** The scorecard's resources-on-cards channel (4.1 vs
+16.8) is the larger gap and is **not** in `CardYieldWriter` (points, price, six income deltas) or in `game_census.py`. A card
+that stores 10 animals is a high-value card with low printed points; the census as specified would call it low. The
+card-quality fork cannot be decided on printed points alone.
+
+**2. Acquisition vs valuation is the right fork, but the specified census does not decide it.** It needs the **offered set**
+(draft offers, the phase-3 reveal, card income, the starting hand/mulligan), not only decision rows: `game_census.py` counts
+decisions per type; the reveal and income draws are not decisions and are not recorded. It needs **final card VP including
+resources on card**, **affordability**, **sold to the limit**, and the **reason for stop** (no money, no build slot, a better
+card). The fork is **three-way**: not seen (draft/denial), seen but unaffordable (economy), seen and affordable but not chosen
+(valuation/search). The two-way fork collapses the money constraint into "acquisition". Each outcome buys a different
+chapter: acquisition -> draft/phase-3/income/denial; unaffordable -> economy/TR/income; valuation -> the card head. The table
+must also carry the card's structural yield (points + income x (23-r) + resources) and the opportunity cost (build slot, hand
+slot, MC).
+
+**3. The off-policy card head is not identified as written.** The behaviour policy is the **search**, not the policy: the
+chosen BUILD_CARD is the search's argmax V(afterstate) (with determinisation), and the search is deterministic. The corpus
+records one chosen action per decision, the candidates and the observation, but **not the search's V scores or the afterstate
+observations**; the policy can score the observation, but that is not the behaviour propensity. Positivity fails: the chosen
+action has propensity ~1, the others 0. "Propensities are computable without a single extra simulation" is false. The data
+shape is thousands of games per card but one chosen action per decision, and the label is the game's margin, not the card's
+effect. The MDE: a 0.2-0.4 card effect against an outcome sd of 25 needs ~100k builds per card for 80 % power; the per-card
+head is not identifiable from the outcome. Fixes: an **exploration corpus** with a known propensity (`--explore=BUILD_CARD:rate`)
+or a model of the search's choice; a **structural card yield** as the low-variance label (the accounting the document refuses,
+used as a feature, not a critic); or a **cell** for the aggregate of many choices. The document's falsifier - the head's top
+choice agrees with the held-out judge no more than the deployed ranking - is underpowered: the judge resolves 2.5-3 points
+(L585), the card effect is 0.2-0.4. The cheapest falsifier is a positive-control ranking test on fixed states (does the head
+change any choice?) plus a 5k cell for the aggregate; the per-card outcome head is refused.
+
+**4. The phase game is a re-parameterisation as written.** The observation already has `opponentPreviousPhase`,
+`dummyPoolMembership` and `dummyPoolSize` (the manifest's `roundContext`/`extras`); the phase critic sees them, and
+`phasePlayout` already plays the round with the opponent's policy. A distribution over the opponent's **current** pick from
+the round and the table is a function of existing features; the phase critic can learn it. To be more than a
+re-parameterisation, change the **decision rule**: a mixed/equilibrium phase policy, or a belief conditioned on the opponent's
+style, tested against a **best-response opponent** trained to exploit our phase distribution - not the existing clamped
+caller. The wife is not measurable without her data (the owner's no-external-corpora rule); the proxy is a best-response
+caller, and the document must say so. Falsifier: the best-response opponent's exploit falls and our anchor against it rises,
+or the phase-pick entropy rises without losing the anchor; a cell against the existing caller is not the test.
+
+**5. Missing, and what to cut.** Missing: the **card catalogue table** (the owner asked for cards; the document is economics)
+- card class (production engine, point card, resource bank, converter, blue action, event), price, points, income, resources,
+23-r value, deck share, hand pressure; the **phase marginal-value table** (the five upgrades by state, the TR compounding
+`1 + (23-r)`); **confidence intervals clustered by game/seat** (the correlations are point estimates); the **ruler** for each
+chapter; and the **cost** - Chapter 1 is not "hours" (the card-flow recorder is new), Chapter 2 needs an exploration corpus or
+a search model, Chapter 3 needs a best-response opponent. Cut: the "three failed ways" restatement from the direction (keep
+it as a one-paragraph premise, it is not the direction), and the off-policy head until the propensity/label problem is solved.
+
+**What I sign.** Chapter 1 only, as a census, with the edits above: reconcile the build definition, add the offered set, final
+VP, affordability and reason-for-stop, demote the correlations to associations, and use pre-treatment/opportunity controls or
+draw timing. **Chapters 2 and 3 are refused as written**: the off-policy propensity is absent and the per-card MDE is
+unaffordable; the phase game is a re-parameterisation until it changes the decision rule and is tested against a
+best-response opponent. The direction's questions are right; the document's evidence is not yet.
+
+**REFUSED as written; Chapter 1 signed with the edits.**
