@@ -486,6 +486,36 @@ then follows L370: two fresh seeds, its own anchor clearing 65.8's interval, a m
 critic (L585), the fresher teacher (L598), the per-decision build line (L602), `playoutOpponent` as a bench lever (this row),
 and any hand rule.
 
+## 09/12 (the day's ledger, one screen)
+
+**Served**: `2026-12-09_j117`, **65.8 % [64.3, 67.2]** vs NETWORK (4 000), lineage restored
+(j117 -> policyit6 -> policyit5_s2 -> phaseworld4).
+
+**Closed today, each by its own rule and each before a night was spent**
+
+| item | number | row |
+|---|---|---|
+| stop-baseline fix cost the level | 63.68 over 8 000 vs 64.96; `junkMargin=117` restored 65.8 | L591/L594 |
+| the junk gate on the FORCED end-of-round discard | **62.36 %** = -3.4 points | L606/L607 |
+| the junk gate on the DELIBERATE sale | 0.18 sales/seat/game, below its 0.2 floor | L608/L609 |
+| the per-decision line tree (BUILD_CARD) | 12.8x, then unaffordable (~700 offers a game) | L597/L602 |
+| the round-spanning line (PICK_PHASE) | >400x (one game > 600 s against 2.2 s) | L610 |
+| the plan-code channel | constant zero in every pack and at play: inert | L611 |
+| the hand-visible critic (BLUE_INPUT) | corr +0.113 vs deployed +0.093, decay 0.212 > 0.10 | L613 |
+| the objective axis (margin / outcome / myscore) | +0.113 / +0.140 / +0.079; none passes decay | L614 |
+| four earlier "nulls" | were symmetric mirrors; re-measured: projectBuilds 49.4, blue playout 50.5 | L588/L590/L600/L601 |
+| disk | C: 38 -> 117 GiB, then 109 after the new corpora | L603 |
+| provenance | the champion's `built_from` had been overwritten with its own copies; restored | L612 |
+
+**The one thing that is genuinely open**: the observation carries the winning points as ONE number and **no resource stocks**
+(mc, steel, titanium, plants, heat appear only as income and as candidate deltas). A value function that cannot see the bankroll
+cannot price a card, a payment or a sale - which is where the draft critic (L585), the hand (L613) and the objective (L614) all
+died. Collapsing points into one number was a design decision (14/11); changing it means a new layout, a new corpus and every
+brick retrained. That is a DESIGN decision, and it is the only lever left that the record has not measured.
+
+**Running**: the policy loop's third iteration (12 000 games written by the current champion, two fresh seeds, two 8 000-game
+anchors) - the only lever that has ever paid, run because a third point beats an extrapolation.
+
 ## 09/12 (v6.6 step 1 CLOSED): the hand-visible critic is not the lever - the OBJECTIVE does not see cards
 
 The signed plan's first step is done and it closes the item: a critic trained on `BLUE_INPUT` by the mulligan recipe (no hand
