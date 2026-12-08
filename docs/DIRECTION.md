@@ -74,14 +74,33 @@ games".
 
 ## 3. The card-quality gap, and the three-way fork that replaces my two-way one
 
-The record's numbers: **0.24 against 0.42 printed points per built card**, and the resources-on-cards channel **4.1 against
-16.8** - which the 0.24/0.42 pair does not contain and which is the larger gap. The critic's ratio **+0.093** (re-measured
-+0.113 / +0.140 with other targets, L613/L614) says the trio cannot price a card.
+**The census says the record was looking at the wrong channel.** 200 games against NETWORK, both seats, uncapped, with the
+draw and score recorders this chapter needed (the phase-3 reveal and card income leave **no decision row**, so no earlier corpus
+could see them):
+
+| channel | our player | NETWORK |
+|---|---|---|
+| TR | 32.8 | 30.1 |
+| forests | 11.1 | 9.7 |
+| **printed card VP** | **13.9** | **16.1** |
+| **resources on cards** | **31.2** | **15.6** |
+| milestones | 3.8 | 5.4 |
+| awards | 10.1 | 11.0 |
+| **total** | **102.9** | **87.9** |
+
+We **lose** the printed-points channel (0.24 against 0.42 per built card is real) and **win the largest channel in the table by
+two to one** - stored resources, 31.2 against 15.6. The flow explains the plan: builds **35.8 against 39.9**, the phase-3 reveal
+deals us **51.4 cards a game (24.9 kept)** against NETWORK's 0.06, and card income draws **73 against 89**.
+
+So the card-quality question is not "which card scores" - it is **"which card STORES"**, and every instrument the project has used
+for card quality (printed points, the hand mask, the draft critic) measured the channel we already lose. The critic's ratio
+**+0.093** (re-measured +0.113 / +0.140, L613/L614) still says the trio cannot price a card; the census says which half matters.
 
 My fork was "acquisition or valuation". It must be **three-way**, because money collapses into "acquisition" otherwise:
 
 1. **Not seen** - the card never entered the hand (draft offers, the phase-3 reveal that keeps only blue/red and removes ~1.6 cards
-   from the shared deck, card income, the starting hand and the mulligan). *Lever: draft, reveal, denial, income.*
+   from the shared deck, card income, the starting hand and the mulligan). The census now counts these: the reveal alone hands us
+   **51 cards a game** and we keep half. *Lever: draft, reveal, denial, income.*
 2. **Seen but unaffordable** - in hand, no money or no build slot at the moment. *Lever: the economy, TR, income, phase 1's
    discount.*
 3. **Seen and affordable, not chosen** - the valuation/search question. *Lever: the card head.*
