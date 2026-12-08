@@ -107,6 +107,17 @@ class TreeDriverTest {
     }
 
     @Test
+    void depthOneAnswersExactlyOneDecision() {
+        // The negative control for the round line (plan v6.3): at depth 1 the tree answers the ROOT and nothing inside the
+        // round. If it answered a second decision, the line would be pricing a partial round while claiming to compare rounds.
+        float[] prior = {0.5f, 0.3f, 0.2f};
+        TreeDriver driver = new TreeDriver(d -> prior, "u", 1, 3, 0.5f, 0f);
+        assertTrue(driver.chooseIndex(menu(1, 2, 3), ME) >= 0);
+        assertEquals(-1, driver.chooseIndex(menu(10, 11, 20, 21), ME),
+                "depth 1 must answer the root only: an intra-round menu here would mean the round line is unbounded");
+    }
+
+    @Test
     void aMenuThatWasNeverExpandedHasNoRoot() {
         TreeDriver driver = new TreeDriver(d -> null, "u", 2, 3, 0.5f, 0f);
         assertNull(driver.root());

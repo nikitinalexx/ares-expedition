@@ -486,6 +486,25 @@ then follows L370: two fresh seeds, its own anchor clearing 65.8's interval, a m
 critic (L585), the fresher teacher (L598), the per-decision build line (L602), `playoutOpponent` as a bench lever (this row),
 and any hand rule.
 
+## 09/12 (day): P1 closed on both sale menus; L2 is the last item and is measuring its cost
+
+**P1, the junk gate beyond the mulligan - CLOSED, twice, without a candidate.**
+- The FORCED end-of-round discard (`SELL_CARDS_LAST_ROUND`, a hand above 10 at the end of a round - the owner's rule, L607):
+  extending the gate there at the threshold the sweep derived (500, the gate as selective as the mulligan's 30 %) reads
+  **62.36 % [60.85, 63.85] against the champion's 65.8** - **-3.4 points**. A forced discard is not an opportunity: the gate
+  widened the choice of WHICH cards to drop and sold cards that still had value.
+- The DELIBERATE sale (`SELL_CARDS`, offered next to a build in phases 1-3, 123 times a game per seat): at threshold 0 the
+  gate would sell on 83.9 % of them, and the filter that keeps the tail (1000) moves only **0.18 sale decisions per seat per
+  game** - below the plan's own 0.2 floor. **The stop rule fired** (L608/L609). The owner's framing is recorded with the row:
+  a hand of ten cards is an asset, and aggressive selling lowers both the score and the number of cards built.
+- The gate stays a mulligan instrument; the champion is unchanged. Both experiments cost one 4 000-game cell and two sweeps.
+
+**L2 - search INSIDE a round (the plan's last item).** Instruments in place: the round-boundary stop in `treeTurnChoice`
+(`tree.round=true`, pinned to `decisionsMade() > 0`), the depth-1 negative control in `TreeDriverTest`, and the measured depth
+of **~16 decisions per round per seat** (uncapped profile of 200 games: 377 intra-round decisions a game per seat against 23.7
+phase picks). The first step is the cost gate (`ml/round_line_cost.py`, budget 6): a lever that cannot finish a game is not a
+lever (L602).
+
 ## 09/12 (morning): where the night landed
 
 | line | verdict |

@@ -213,6 +213,14 @@ public class OnePlySearch {
     /** {@code -Dares.agent.search.tree.budget=N} is shared: iterations per decision for the line tree too. */
     private final int treeTurnBudget;
     /**
+     * {@code -Dares.agent.search.tree.round=true}: the line spans a ROUND - it ends at the next phase pick, not at the depth cap.
+     * <p>
+     * Why (plan v6.3, L602): a per-decision line on `BUILD_CARD` multiplies by the ~700 build offers a game and is unaffordable.
+     * A round is offered once per round, and the deployed `phasePlayout` already prices a round's payoff - what it does NOT do
+     * is choose the round's builds and activations; that is the mechanism the line adds here.
+     */
+    private final boolean treeTurnRound;
+    /**
      * {@code -Dares.agent.search.tree.seat=AGENT_V2}: the tree runs on one seat only, so a mirror can compare the 1-ply
      * search against the tree in the same match (same value, same opponent). Empty = every seat.
      */
@@ -585,6 +593,7 @@ public class OnePlySearch {
             this.treeTurnDepth = 4;
             this.treeTurnBreadth = 4;
             this.treeTurnBudget = 32;
+        this.treeTurnRound = false;
             this.junkMargin = JUNK_EPSILON;
             this.opponentWeight = 1f;
             this.phaseBias = java.util.Map.of();
@@ -620,6 +629,7 @@ public class OnePlySearch {
         this.treeTurnDepth = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.tree.depth", "4")));
         this.treeTurnBreadth = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.tree.breadth", "4")));
         this.treeTurnBudget = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.tree.iterations", "32")));
+        this.treeTurnRound = Boolean.parseBoolean(System.getProperty("ares.agent.search.tree.round", "false"));
         this.junkMargin = configuredJunkMargin;
         this.opponentWeight = Float.parseFloat(System.getProperty("ares.agent.search.opponentWeight", "1"));
         this.phaseBias = parsePhaseBias(System.getProperty("ares.agent.search.phaseBias", ""));
@@ -1251,8 +1261,16 @@ public class OnePlySearch {
             Determinizer.shuffle(copy, player.getUuid(), baseSeed + i);
             beginHypothetical();
             com.terraforming.ares.services.agent.tree.TreeDriver.set(driver);
+            int lineStartTurns = copy.getTurns();
             try {
                 simulationProcessorService.processSimulation(copy, g -> {
+                    // A ROUND line ends where `playRound` ends: at the next phase pick, and only AFTER the root candidate has
+                    // been applied (`decisionsMade() > 0`) - without that clause the line stops before applying the root, the
+                    // root is never visited, and the flag becomes a silent no-op that reads like a null (review 23).
+                    if (treeTurnRound && driver.decisionsMade() > 0
+                            && g.getStateType() == StateType.PICK_PHASE && g.getTurns() > lineStartTurns) {
+                        throw new StopPlayout();
+                    }
                     // Stop at the depth cap AND when the line cannot answer any more (its menu changed between worlds): a
                     // driver that has stopped must not leave the simulation to run to the end of the game, which is the 30x
                     // slowdown the record measured on 20/11 and the cost this repair would otherwise re-introduce.
