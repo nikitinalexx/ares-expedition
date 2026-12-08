@@ -1178,8 +1178,11 @@ public class OnePlySearch {
         // The judge audit lives inside the rank block, and the line RETURNS before that block: without this call the audit
         // printed nothing while the tree answered 8 081 menus (08/12), which is the silent-no-op class again. The audit is
         // self-contained (it applies every candidate itself), so it belongs on this path too.
+        long auditId = -1;
         if (judgeAudit && judgeTypes.contains(decision.type())) {
-            auditEndJudge(game, player, decision, decision.candidates(), baseSeed);
+            // The id must be the one THIS decision's audit printed: `judgeDone.get()` after the call returns another
+            // thread's number when four games run at once (08/12 - the join paired nothing at all).
+            auditId = auditEndJudge(game, player, decision, decision.candidates(), baseSeed);
         }
         Map<Integer, Float> seeds = rootSeeds(decision, game, player, baseSeed);
         com.terraforming.ares.services.agent.tree.TreeDriver driver =
@@ -1266,7 +1269,7 @@ public class OnePlySearch {
                 }
                 ids.append(candidate.id());
             }
-            System.out.println("[TREE-PICK] type=" + decision.type() + " ids=" + ids + " line="
+            System.out.println("[TREE-PICK #" + auditId + "] type=" + decision.type() + " ids=" + ids + " line="
                     + decision.candidates().get(root.candidateAt(best)).id());
         }
         if (debug > 0) {
@@ -2526,9 +2529,10 @@ public class OnePlySearch {
      * difference. If sd(paired difference) is close to sd(level) (~25 points here) then no affordable number of worlds
      * resolves a 3-5 point effect, and the path is closed for a measured reason instead of being rescaled later.
      */
-    private void auditEndJudge(MarsGame game, Player player, Decision decision, List<Candidate> options, long seed) {
-        if (judgeDone.incrementAndGet() > judgeMax) {
-            return;
+    private long auditEndJudge(MarsGame game, Player player, Decision decision, List<Candidate> options, long seed) {
+        long auditId = judgeDone.incrementAndGet();
+        if (auditId > judgeMax) {
+            return -1L;
         }
         int count = options.size();
         float[][] margins = new float[judgeWorlds][count];
@@ -2565,7 +2569,9 @@ public class OnePlySearch {
                 margins[k][c] = endMargin(copy, player.getUuid(), seed + k);
             }
         }
-        StringBuilder line = new StringBuilder("[JUDGE] type=").append(decision.type())
+        // The number is the JOIN KEY with `[TREE-PICK]`: the two lines are printed by different threads and games, so the
+        // candidate ids alone paired the wrong menus (8 pairs out of 30 audited, 08/12).
+        StringBuilder line = new StringBuilder("[JUDGE #").append(auditId).append("] type=").append(decision.type())
                 .append(" turns=").append(game.getTurns())
                 .append(" cands=").append(count).append(" worlds=").append(judgeWorlds);
         for (int k = 0; k < judgeWorlds; k++) {
@@ -2622,6 +2628,7 @@ public class OnePlySearch {
             .append(" opani=").append(animals)
             .append(" oceans=").append(feature(obs, "oceans_left"));
         System.out.println(line);
+        return auditId;
     }
 
     /**

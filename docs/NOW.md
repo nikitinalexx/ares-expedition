@@ -421,6 +421,16 @@ a line that stopped answering let the simulation play the game out (the 30x of 2
 The falsifier runs on 6 iterations: 40 audited BUILD_CARD menus with the end-of-game judge, the line's pick scored against the
 ranking's pick on **held-out** worlds (`ml/tree_judge_run.py` -> `ml/tree_judge.py`).
 
+## 09/12 (00:xx): the served player is `2026-12-09_j117` - the gate was the whole story
+
+Post-fix anchor of the champion's bricks: **63.68 % over 8 000** against the recorded 64.96 - outside the pre-declared band.
+`2026-12-09_j117` (the same bricks, `junkMargin=117`) reads **65.8 % [64.3, 67.2] over 4 000** against NETWORK: **+2.1 points**
+over the same bricks at 50, level with the record. So the stop-baseline fix loosened the mulligan gate by 1.3 junk-margins and
+that was the whole drop; the `applyOn` DRAFT_CARDS branch is cleared. The pointer moved (`L594`), `docs/PLAY.md` updated.
+
+**What this costs the next candidate**: the league's current anchor is 65.8 [64.3, 67.2] at 4 000, not 64.96 at 16 000. A new
+bundle must clear that number with its own anchor, and the record's older cells stay as history with their own gates stated.
+
 ## The line
 
 **A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the
