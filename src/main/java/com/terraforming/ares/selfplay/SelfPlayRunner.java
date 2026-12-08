@@ -118,6 +118,8 @@ public class SelfPlayRunner {
     private final SimulationProcessorService simulationProcessorService;
     private final DecisionLogs decisionLogs;
     private final com.terraforming.ares.services.agent.NetDataWriter netDataWriter;
+    /** Per-card realised yield: the label a card critic needs (L615/L616). Written next to the corpus. */
+    private final com.terraforming.ares.services.CardService cardService;
 
     public Summary run(Options options) throws IOException, InterruptedException {
         Files.createDirectories(options.out());
@@ -129,6 +131,8 @@ public class SelfPlayRunner {
             decisionLogs.startRecordingAfterExisting(options.out(), options.gamesPerChunk());
         }
         AgentPerfStats.reset();
+        CardYieldWriter cardYields = new CardYieldWriter(Path.of(options.out()), cardService);
+        System.out.println("[SELFPLAY] card yields -> " + cardYields.describe());
 
         long start = System.nanoTime();
         AtomicInteger played = new AtomicInteger();
@@ -180,6 +184,7 @@ public class SelfPlayRunner {
                                 netDataWriter.enabled() ? netDataWriter::afterStep : null);
                         netDataWriter.finish(game);
                         rounds.add(game.getTurns());
+                        cardYields.record(game);
                         decisionLogs.finish(game);
                         perMatchup.get(label(matchup)).incrementAndGet();
                         played.incrementAndGet();
@@ -207,6 +212,7 @@ public class SelfPlayRunner {
                 });
             }
         } finally {
+            cardYields.close();
             decisionLogs.stopRecording(); // finishes the last chunk
             netDataWriter.close();
             if (netDataWriter.enabled()) {
