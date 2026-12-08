@@ -1695,3 +1695,76 @@ deployed trio was trained on (L611, reproduced here by direct reads), so the two
 screen cannot see a difference that is identically zero (L524), the 5 000-game swap is 50 by construction, and the champion
 cell would additionally replace the champion's three corpora with three seeds of one. The plan is also written against a
 KNOWLEDGE line already corrected on 09/12 (L611); that is a documentation defect in NOW, not an experiment.
+
+## Review 25 - 09/12 (external critic: direction after the closures)
+
+**One fact in the brief is wrong and it changes C.** L296 says `value_1..3` **and the phase critic** are blind to the hand;
+only the mulligan critic sees it. So "keep the hand masked on the phase critic" is already the deployed state.
+
+**A - closed.** L570: the policy loop moved +1.45 then +0.86, below its own +1.0 bar; L414: one CE iteration is 50.7; L573:
+both architectures stop at epoch 1, so 4 -> 6 epochs is a no-op; L572: the corpus distance L1 is 0.041, the same
+distribution. More compute on the same teacher is the closed axis; the teacher is the ceiling (L570), not the corpus.
+
+**B - not closed, but as written it re-parameterises information the critic already has.** `ctx:opponent_activated_blue_cards`
+and the 83 blue identity bits are in the observation (L505); the trio weights activation depth **-0.06** against **-1.36** on
+the count, while the same count with a deeper engine is worth 7-9 pp (L505). The count's unique R2 over the bits is
+**0.0007** (L511), so this is a fit problem, not a missing column. Mechanism: an explicit engine-strength column the count
+cannot substitute for. Falsifier: derive the column from the pack, regress/ablate with and without the count, and require
+the L511 result (-0.40 without the count) to reproduce **with** it; if the column adds nothing, close. If it passes, the
+full test is Java + a new corpus + every brick retrained, and the cell must be an anchor against NETWORK - a new layout fed
+to the champion's old models is the silent-shift class (L495). Second priority, not the night.
+
+**C - not closed, and it is the record's own last open line (L583), but the brief's version is aimed at the wrong menus.**
+The hand is the candidate on the card-selection menus - **BLUE_INPUT** and **BUILD_INPUT** (L296); the mulligan recipe sees
+it and proves it is trainable. BUILD_CARD's built card is on the table, BUILD_PAYMENT/STANDARD_ACTION are not card choices,
+and DRAFT is closed by L585. The general hand-visible value lost **~29 points** in the product config (L239), so the fix
+must be per-type and must pass the owner's decay property: dV of an unbuilt hand card -> 0 by the last round (L211), or the
+model hoards. The mechanism is measured: the critic's card value correlates **+0.093** with printed points and a 0-point
+card is valued above a scoring one (L208); the card-choice gap is **0.24 vs 0.42** printed points per built card (L232).
+The per-type slot exists (`valueModel.types=TYPE:DIR`, `OnePlySearch` 675-683) but has **no per-seat twin**, so a bundle
+cell would treat both seats (L588/L590); add `valueModel.types2` + a liveness test that the model reaches the type and ONE
+seat before the cell. And `applyOn` has no
+BLUE_INPUT/BUILD_INPUT branch (2219-2295), so the L585 judge audit prints `na` there - fix that instrument (or declare the
+judge unavailable) before reading a null.
+
+**D - not closed, low prior.** The only 4th-member cell added the **worst** member on both packs (L452) and read 49.2; the
+fair test is a quality-matched swap, not a count (L451), and the ensemble gains saturate (L430/L431). Mechanism: ensemble
+variance + bias diversity. Falsifier: train a 4th member at the trio's mean quality from a 4th distinct corpus (the gate
+allows 4, L454); if it is below the trio mean or correlates > 0.98 with the trio, do not cell. A 4th member from an existing
+pack is another seed of the same distribution; the value data axis is closed (L203/L437/L560/L572).
+
+**E - the ruler, not a lever.** The league is DESIGN 2's ruler; the mirror is saturated (+2.5 through zero, L574) and the
+league corpus is closed as training (L203/L437/L560/L572). A fresh league of past selves will read ~53 and will not say
+where the 25-vs-42 build gap is. Keep it as the guard on a candidate; the headroom is in the fixed opponents (NETWORK 65.8,
+the clamped caller 65.06, L545/L546), which are already measured.
+
+**Funded: C, corrected.** Hand-visible per-type critics for the card-selection menus (BLUE_INPUT first; BUILD_INPUT, DISCARD
+and SELL only if the audit shows headroom), the mulligan recipe, the general trio and the phase critic unchanged (masked).
+Why: it adds information the critic genuinely cannot see (L211/L296), it is the record's own open line (L583), it needs no
+new corpus, and it improves the teacher the policy loop distils - the only paid levers are critic bricks and the policy
+loop, and the loop is saturating on the current critic. The unlisted direction the record also names is the **build-heavy
+teacher** (L579/L580, aimed at 25 vs 42 builds); it is second because its only live arm lost ~3 points (L95) and "a corpus
+inherits the strength of its generator" (L48). Fix the teacher's card judgement first.
+
+**Falsifier (<= 1 h, then one cell).** (1) Check `applyOn` for the type; if absent, add the branch and a test that the audit
+prints a number, not `na` (L585's lesson). (2) Held-out judge audit, 200-400 BLUE_INPUT decisions, 8 worlds, 4/4 split
+(`judgeAudit`, `judgeTypes`, `ml/judge_headroom_holdout.py`); a held-out gain of ~0 closes it before training. (3) Train one
+hand-visible per-type critic on `it3`'s BLUE_INPUT rows and check the mechanism: dV of a hand card nonzero, correlation with
+printed points above the blind trio's +0.093, and the by-round decay to ~0. If it hoards or cannot separate a scoring from
+an income card, close. (4) Only then: `valueModel.types` (and `types2`), one A/B cell with L370's acceptance (two fresh
+seeds, anchor 65.8, mirror > 50).
+
+**First command.**
+```
+py -3 ml/train_value.py --packed C:/ares/pack/it3 --out C:/ares/tmp/handvis_blue \
+  --types BLUE_INPUT --target margin --names C:/ares/tmp/obs_names.json
+```
+Then `py -3 ml/card_value_check.py --pack C:/ares/pack/it3 --model C:/ares/tmp/handvis_blue --source hand` (adapt its row
+types to BLUE_INPUT). The judge audit is the second gate: `applyOn` is exactly where L585 found the silent `na`.
+
+**Top 3.** 1) Fund C corrected: hand-visible per-type card critics, BLUE_INPUT first; judge audit + card-value/decay as the
+pre-screen; `types2` before the cell. 2) Refuse A (saturation), D (dilution; quality-matched swap first), E (ruler), and
+B/C as written (redundant feature; wrong menus/premise). 3) Hold the build-heavy teacher as the second investment, gated on
+its own anchor and on C making its labels better.
+
+**FUND C (corrected); REFUSE A, D, E, and B/C as written.**

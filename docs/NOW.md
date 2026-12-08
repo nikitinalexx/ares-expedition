@@ -486,6 +486,43 @@ then follows L370: two fresh seeds, its own anchor clearing 65.8's interval, a m
 critic (L585), the fresher teacher (L598), the per-decision build line (L602), `playoutOpponent` as a bench lever (this row),
 and any hand rule.
 
+## 09/12 (plan v6.5, after review 25): the critic's own open line - a critic that can SEE the hand, on one menu at a time
+
+Review 25 chose the direction after every named axis closed, and its corrections are the plan: the phase critic is **blind**
+(L296 - only the mulligan reads the hand), so the hand is the candidate on the **card-selection** menus (`BLUE_INPUT` first,
+then `BUILD_INPUT`; not `BUILD_CARD`, whose card is on the table, and not `DRAFT`, closed by L585). The GENERAL hand-visible value
+lost ~29 points (L239), so the fix must be **per-type** and must pass the decay property: the marginal value of an unbuilt hand
+card tends to zero by the last round (L211). The mechanism is measured, not asserted: card value against printed points reads
+**+0.093** (a 0-point card valued above a scoring one, L208), and the card-choice gap is **0.24 vs 0.42** points per built card
+(L232).
+
+**Step 1 - the instrument the audit needs (hours).** `applyOn` has no `BLUE_INPUT`/`BUILD_INPUT` branch, so the judge audit
+prints `na` there - exactly the silent gap L585 found on `DRAFT_CARDS`. Add the branches, then a held-out judge audit at
+`BLUE_INPUT` on the current player. If the oracle has no headroom there, the item closes before any training.
+
+**Step 2 - the per-seat twin of the type slot.** `ares.agent.valueModel.types` exists but has no `types2`: a bundle cell with a
+per-type critic would give it to BOTH seats (the L588/L590 class, sixth time). Add `valueModel.types2` with the
+`aTreatmentKeyedToTheOtherSeatChangesNothing`-style test before any cell.
+
+**Step 3 - the critic, by the mulligan recipe.** `train_value --types BLUE_INPUT --target margin` (the mulligan's layout, which
+already sees the hand), then the two checks the reviewer named: `ml/card_value_check.py` on the BLUE_INPUT rows (does the model
+value a card by what it does, not by its printed points) and the decay property (an unheld-by-the-end card valued at zero).
+
+**Step 4 - one cell.** `valueModel.types=BLUE_INPUT:<dir>` on ONE seat, swapped, 5 000 games; then the champion cell with L370's
+acceptance (two fresh seeds, own anchor against 65.8 [64.3, 67.2], mirror above 50).
+
+**Stop rules.** Step 1 no headroom -> close. Step 3 fails the decay or the card-value check -> close. Step 4 inside 50 +- 1.4 ->
+the menu is not a lever.
+
+**Second, not tonight**: the hand-visible critic on `BUILD_INPUT`/`DISCARD`/`SELL` if BLUE_INPUT pays, and the build-heavy
+teacher (L579/L580: 25 vs 42 builds) - its only live arm lost ~3 points (L95) and a corpus inherits its generator's strength (L48),
+so the teacher's card judgement is what must move first, which is exactly this item.
+
+**Refused**: more compute on the policy loop (L570/L573/L572: the teacher is the ceiling), a new observation column before the fit
+is fixed (L511: the count's unique R2 over the bits is 0.0007), a fourth ensemble member from an existing pack (another seed of a
+closed distribution; the fair test is quality-matched, L451/L452), the league as a lever (it is the ruler, L574), and everything
+v5.1-v6.4 closed.
+
 ## 09/12 (plan v6.4 WITHDRAWN): the plan-code channel is inert, so there is no night to spend
 
 The item was "drop the four `plan:my_code_bit_*` columns from the critic and measure the swap". Its mechanism rested on KNOWLEDGE
