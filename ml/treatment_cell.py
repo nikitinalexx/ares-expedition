@@ -23,18 +23,29 @@ sys.path.insert(0, HERE)
 import bundle_accept  # noqa: E402
 import league_run  # noqa: E402
 
-CHAMPION = "D:/ares/bundles/2026-12-08_policyit6"
-TREAT = "D:/ares/bundles/2026-12-08_policyit6_treat"
+import current_champion  # noqa: E402
+
+# The rule is "never quietly measure the previous player" (current_champion.run_cell's docstring): the treatment is applied to
+# the SERVED champion, read from the pointer, so a cell can never describe a player that is no longer deployed.
+CHAMPION = os.path.join("D:/ares/bundles", current_champion.read() or "2026-12-09_j117")
+TREAT = CHAMPION + "_treat"
 TREAT_MODELS = os.path.join(TREAT, "models")
 
 
 def ensure_copy():
     source = os.path.join(CHAMPION, "models")
     target = TREAT_MODELS
-    if os.path.isdir(target):
-        return
-    os.makedirs(TREAT, exist_ok=True)
-    shutil.copytree(source, target)
+    if not os.path.isdir(target):
+        os.makedirs(TREAT, exist_ok=True)
+        shutil.copytree(source, target)
+    # The gate reads a bundle's bricks from its RUN.json (`brick_gate.parts`), so the instrument carries the champion's recipe
+    # verbatim: the same bricks, byte for byte, at a second path. Without it the cell is refused before the JVM starts.
+    recipe = os.path.join(TREAT, "RUN.json")
+    if not os.path.exists(recipe):
+        shutil.copyfile(os.path.join(CHAMPION, "RUN.json"), recipe)
+    interior = os.path.join(target, "RUN.json")
+    if not os.path.exists(interior):
+        shutil.copyfile(os.path.join(CHAMPION, "RUN.json"), interior)
     notes = os.path.join(TREAT, "NOTES.md")
     with open(notes, "w", encoding="utf-8") as handle:
         handle.write(
@@ -63,18 +74,18 @@ def main():
     design = {
         "question": args.question or ("does " + args.name + " pay when applied to ONE seat only?"),
         "kind": "flag",
-        "candidate": "2026-12-08_policyit6_treat",
-        "opponent": "2026-12-08_policyit6",
+        "candidate": os.path.basename(TREAT),
+        "opponent": os.path.basename(CHAMPION),
         "opponent_behaviour": "none",
         "rule": args.rule,
     }
     extra = ["ares.agent.search.treatPolicy=" + TREAT_MODELS + "/policy"] + list(args.flag)
     league_run.BUNDLE_MEMBERS["treat"] = TREAT_MODELS
-    league_run.BUNDLE_MEMBERS["policyit6"] = os.path.join(CHAMPION, "models")
-    league_run.run_cell("bundle", "treat", "policyit6", out, args.games, args.concurrency, swap=True, force=True,
+    league_run.BUNDLE_MEMBERS["champion"] = os.path.join(CHAMPION, "models")
+    league_run.run_cell("bundle", "treat", "champion", out, args.games, args.concurrency, swap=True, force=True,
                         extra=extra, design=design, seed=args.seed)
-    forward = json.load(open(os.path.join(out, "treat-vs-policyit6.json"), encoding="utf-8"))
-    reverse = json.load(open(os.path.join(out, "policyit6-vs-treat.json"), encoding="utf-8"))
+    forward = json.load(open(os.path.join(out, "treat-vs-champion.json"), encoding="utf-8"))
+    reverse = json.load(open(os.path.join(out, "champion-vs-treat.json"), encoding="utf-8"))
     result = bundle_accept.swapped(forward, reverse)
     payload = {"name": args.name, "flags": args.flag, "as_a": result["as_a"], "as_b": result["as_b"],
                "score": result["score"], "ci": list(result["ci"]), "verdict": result["verdict"],

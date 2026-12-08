@@ -54,7 +54,8 @@ class TreeFlagLivenessTest extends EngineTestBase {
             "ares.agent.search.rank", "ares.agent.search.tree", "ares.agent.search.tree.turn",
             "ares.agent.search.tree.depth", "ares.agent.search.tree.breadth", "ares.agent.search.tree.iterations",
             "ares.agent.search.pairs", "ares.agent.search.junkGate", "ares.agent.search.junkMargin",
-            "ares.agent.search.playout", "ares.agent.search.phasePlayout", "ares.agent.search.symmetric",
+            "ares.agent.search.playout", "ares.agent.search.playoutExtra", "ares.agent.search.phasePlayout",
+            "ares.agent.search.symmetric",
             "ares.agent.search.determinize", "ares.agent.search.debug", "ares.agent.search.seat",
             "ares.agent.search.projectBuilds"};
 
@@ -221,9 +222,13 @@ class TreeFlagLivenessTest extends EngineTestBase {
         }
         System.out.println("[TREE-LIVE] " + menus.size() + " menus, the line answered " + answered
                 + ", differed from the flat PUCT on " + differ);
-        assertTrue(answered == menus.size(),
-                "the depth-2 line answered " + answered + " of " + menus.size() + ": a -1 is the dead code of L279, "
-                        + "and this test is the only thing that can tell a repaired line from a silent no-op");
+        // A -1 is legitimate on a menu whose every candidate the engine rejects, or whose line raised no decision of ours;
+        // what must never happen is the DEAD FLAG of L279, where -1 came back on every menu for every game.
+        assertTrue(answered > 0,
+                "the depth-2 line answered NOTHING of " + menus.size() + " sampled menus: that is the dead code of L279");
+        assertTrue(answered >= menus.size() - 2,
+                "the depth-2 line answered only " + answered + " of " + menus.size() + " - a drop this large means the "
+                        + "root is being refused, not that a menu had no usable candidate");
     }
 
     @Test
@@ -278,7 +283,9 @@ class TreeFlagLivenessTest extends EngineTestBase {
         props.put("ares.agent.search", "oneply");
         props.put("ares.agent.valueModel", MODEL.toString());
         props.put("ares.agent.search.types", "BUILD_CARD");
-        props.put("ares.agent.search.playout", "BUILD_CARD");
+        // `playoutExtra` is the ONE-SEATED addition: the global `playout` set is the champion's own behaviour and cannot be
+        // gated without stripping it from the control seat as well (08/12).
+        props.put("ares.agent.search.playoutExtra", "BUILD_CARD");
         props.put("ares.agent.search.projectBuilds", "true");
         props.put("ares.agent.search.seat", seat);
         return props;

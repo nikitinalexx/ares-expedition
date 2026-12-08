@@ -2,6 +2,7 @@ package com.terraforming.ares.services.agent.tree;
 
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.services.agent.Decision;
+import com.terraforming.ares.services.agent.DecisionType;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -51,6 +52,10 @@ public final class TreeDriver {
     private final float parentValue;
     /** V(after the candidate) for the root menu, by candidate id: the first sample of a line, not a blank visit. */
     private final Map<Integer, Float> rootSeeds;
+    /** The menu the tree is FOR: the decision the caller asked about. Without it the first decision the simulation happens to
+     * raise becomes the root, which can be a different menu entirely (a payment or an input raised before the build). */
+    private final DecisionType rootType;
+    private final int[] expectedRootIds;
     private final Deque<Step> path = new ArrayDeque<>();
     private final List<Step> pathList = new ArrayList<>();
     /** The menu the tree was built from: kept across lines so the visits of one decision add up. */
@@ -71,6 +76,11 @@ public final class TreeDriver {
 
     public TreeDriver(Function<Decision, float[]> prior, String seat, int maxDepth, int maxCandidates, float exploration,
                       float parentValue, Map<Integer, Float> rootSeeds) {
+        this(prior, seat, maxDepth, maxCandidates, exploration, parentValue, rootSeeds, null, null);
+    }
+
+    public TreeDriver(Function<Decision, float[]> prior, String seat, int maxDepth, int maxCandidates, float exploration,
+                      float parentValue, Map<Integer, Float> rootSeeds, DecisionType rootType, int[] expectedRootIds) {
         this.prior = prior;
         this.seat = seat;
         this.maxDepth = maxDepth;
@@ -78,6 +88,27 @@ public final class TreeDriver {
         this.exploration = exploration;
         this.parentValue = parentValue;
         this.rootSeeds = rootSeeds;
+        this.rootType = rootType;
+        this.expectedRootIds = expectedRootIds;
+    }
+
+    /** Is this the decision the tree is for? Until the root is created, any other decision is left to the policy. */
+    private boolean isRootMenu(Decision decision) {
+        if (expectedRootIds == null) {
+            return true;
+        }
+        if (rootType != null && decision.type() != rootType) {
+            return false;
+        }
+        if (decision.candidates().size() < expectedRootIds.length) {
+            return false;
+        }
+        for (int i = 0; i < expectedRootIds.length; i++) {
+            if (decision.candidates().get(i).id() != expectedRootIds[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static TreeDriver current() {
@@ -102,6 +133,9 @@ public final class TreeDriver {
         }
         if (decisions >= maxDepth || stopped) {
             return -1;
+        }
+        if (root == null && !isRootMenu(decision)) {
+            return -1;   // not the menu the tree is for: the policy plays this decision, no node is created
         }
         TreeNode node = nodeFor(decision);
         if (node == null || node.size() == 0) {

@@ -360,6 +360,16 @@ public class OnePlySearch {
      * it. Keyed on the policy, the same bundle is treated in BOTH directions and the swap cancels the seat effect.
      */
     private static final String TREAT_POLICY = System.getProperty("ares.agent.search.treatPolicy", "").trim();
+    /**
+     * {@code -Dares.agent.search.playoutExtra=TYPE,...}: types whose candidates are played out on the TREATED SEAT ONLY.
+     * <p>
+     * Why a second set instead of overriding `playout` (08/12): the champion already carries `playout=MULLIGAN`, and a seat gate
+     * on the whole property strips the mulligan playout from the CONTROL seat too - so a cell "blue playout added" would really
+     * compare "blue + mulligan" against "neither" (the confound that voided L526/L527/L529). This set ADDS to the champion's
+     * own behaviour on one seat, which is the treatment the cells meant to test.
+     */
+    private static final java.util.Set<DecisionType> PLAYOUT_EXTRA = parseTypes(
+            System.getProperty("ares.agent.search.playoutExtra", ""));
 
     /** The models path this seat plays with: the first set for AGENT, the second for AGENT_V2. */
     private static String policyOf(Player player) {
@@ -1178,17 +1188,18 @@ public class OnePlySearch {
         // The judge audit lives inside the rank block, and the line RETURNS before that block: without this call the audit
         // printed nothing while the tree answered 8 081 menus (08/12), which is the silent-no-op class again. The audit is
         // self-contained (it applies every candidate itself), so it belongs on this path too.
-        long auditId = -1;
-        if (judgeAudit && judgeTypes.contains(decision.type())) {
-            // The id must be the one THIS decision's audit printed: `judgeDone.get()` after the call returns another
-            // thread's number when four games run at once (08/12 - the join paired nothing at all).
-            auditId = auditEndJudge(game, player, decision, decision.candidates(), baseSeed);
-        }
         Map<Integer, Float> seeds = rootSeeds(decision, game, player, baseSeed);
+        // The tree is FOR this decision: without pinning the menu, the first decision a simulated line happens to raise (a
+        // payment or an input, asked before the build) became the root and the line searched the wrong menu - the liveness
+        // test caught it as "answered 6 of 8" (08/12).
+        int[] rootIds = new int[decision.candidates().size()];
+        for (int i = 0; i < rootIds.length; i++) {
+            rootIds[i] = decision.candidates().get(i).id();
+        }
         com.terraforming.ares.services.agent.tree.TreeDriver driver =
                 new com.terraforming.ares.services.agent.tree.TreeDriver(
                         d -> neuralPolicy == null ? null : neuralPolicy.probabilities(d, strongAnswer.get()),
-                        player.getUuid(), depth, breadth, 0.5f, value, seeds);
+                        player.getUuid(), depth, breadth, 0.5f, value, seeds, decision.type(), rootIds);
         for (int i = 0; i < budget; i++) {
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(player.getUuid());
@@ -1259,18 +1270,21 @@ public class OnePlySearch {
                     + root.totalVisits() + " visits (the engine rejected every line)");
         }
         if (best >= 0 && judgeAudit && judgeTypes.contains(decision.type())) {
-            // The judge audit prints the end-of-game margins of this menu's candidates; this line says which candidate the
-            // LINE picked, so a reader can ask whether the line's pick beats the ranking's pick on the judge's own worlds
-            // (the falsifier review 19 demanded, instead of a 5 000-game mirror that cannot resolve +-1).
-            StringBuilder ids = new StringBuilder();
-            for (Candidate candidate : decision.candidates()) {
-                if (ids.length() > 0) {
-                    ids.append(',');
+            // The audit runs HERE, after the tree has answered: it drives simulations of its own, and running it before the
+            // tree left 27 of 30 audited menus with no tree pick at all (08/12). It returns the id it printed, so the pick
+            // and the margins carry the SAME number even with four games in flight.
+            long auditId = auditEndJudge(game, player, decision, decision.candidates(), baseSeed);
+            if (auditId > 0) {
+                StringBuilder ids = new StringBuilder();
+                for (Candidate candidate : decision.candidates()) {
+                    if (ids.length() > 0) {
+                        ids.append(',');
+                    }
+                    ids.append(candidate.id());
                 }
-                ids.append(candidate.id());
+                System.out.println("[TREE-PICK #" + auditId + "] type=" + decision.type() + " ids=" + ids + " line="
+                        + decision.candidates().get(root.candidateAt(best)).id());
             }
-            System.out.println("[TREE-PICK #" + auditId + "] type=" + decision.type() + " ids=" + ids + " line="
-                    + decision.candidates().get(root.candidateAt(best)).id());
         }
         if (debug > 0) {
             System.out.println("[TREE] root menu " + driver.rootMenuSize() + " kept " + driver.rootKept()
@@ -2249,7 +2263,9 @@ public class OnePlySearch {
             // The seat gate must reach EVERY treatment (08/12). Before this line `playout` and `projectBuilds` were global
             // even when `search.seat`/`treatPolicy` was set, so every cell that called itself "on one seat" treated both and
             // read ~50 % whatever the lever did (the same class as L588; L526/L527/L529/L531 inherited it).
-            if (playoutTypes.contains(type) && treatedSeat(me)) {
+            // The GLOBAL set is the champion's own behaviour and stays global (a seat gate here would strip the mulligan
+            // playout from the control seat and confound every "add a playout type" cell). Only the additive set is one-seated.
+            if (playoutTypes.contains(type) || (PLAYOUT_EXTRA.contains(type) && treatedSeat(me))) {
                 mine = roundScore(copy, me, seed);
                 if (Float.isNaN(mine)) {
                     return null;
