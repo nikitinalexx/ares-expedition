@@ -486,6 +486,23 @@ then follows L370: two fresh seeds, its own anchor clearing 65.8's interval, a m
 critic (L585), the fresher teacher (L598), the per-decision build line (L602), `playoutOpponent` as a bench lever (this row),
 and any hand rule.
 
+## 09/12 (v6.6 step 1 CLOSED): the hand-visible critic is not the lever - the OBJECTIVE does not see cards
+
+The signed plan's first step is done and it closes the item: a critic trained on `BLUE_INPUT` by the mulligan recipe (no hand
+mask, the current layout) is a healthy model (val **R2 0.739, AUC 0.953**) that still cannot tell a scoring card from an income
+card - correlation with printed points **+0.113** against the deployed critic's **+0.093**, a 0-point card reading dV
+**+0.0019** against a scoring card's **+0.0025** - and it fails the signed decay bar (**late/early 0.212** against 0.10): a held
+card keeps a fifth of its "value" in the last quarter, where it scores nothing (L613).
+
+**What that says.** The hand block is not inert because it is masked; it is inert because the **margin target** does not reward
+card identity. Unmasking it moves the model's mean V by ~0.3 % per card. So the next question is not "which menus to unmask" but
+**"is there an objective that values a card, and is it worth a night?"** - and that is a plan question, not an experiment: the
+record already has two probes there (a card-advantage target at +0.415 split-half, and the offline-teacher closure: label 39.6 %
+stable, gap/noise 0.125).
+
+The instrument gained: `ml/card_value_check.py --types BLUE_INPUT --by-round` - the decay test is now a permanent check for any
+value brick, pack-only, minutes.
+
 ## 09/12 (plan v6.6, signed by review 26): the hand-visible critic, measured offline first
 
 Review 26 SIGNED the direction and rewrote two steps so they are executable. The order is now offline -> audit -> per-seat ->
