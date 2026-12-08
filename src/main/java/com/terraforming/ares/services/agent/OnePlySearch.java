@@ -274,6 +274,13 @@ public class OnePlySearch {
     private final AtomicLong junkMin = new AtomicLong(Long.MAX_VALUE);
     private final AtomicLong junkMax = new AtomicLong(Long.MIN_VALUE);
     private final AtomicLong junkSum = new AtomicLong();
+    /**
+     * The same five numbers PER MENU: {samples, free, sum, min, max}. The gate is no longer a mulligan-only instrument, and a
+     * print that calls every gap "a mulligan afterstate" mixes the sale with the draft (review 23). This is also where the
+     * sale menu's threshold comes from - it is an OUTPUT of the gap distribution, not a borrowed constant.
+     */
+    private final java.util.concurrent.ConcurrentHashMap<DecisionType, long[]> junkByType =
+            new java.util.concurrent.ConcurrentHashMap<>();
     /** How many mulligan afterstates founded a corporation. Zero means the two branches are not being explored at all. */
     private final AtomicLong mulliganCorps = new AtomicLong();
     /** Two builds deep: score card A together with the best follow-up card B (synergies), not only A alone. */
@@ -1832,7 +1839,10 @@ public class OnePlySearch {
         if (decision.type() == DecisionType.MULLIGAN) {
             mulliganDraws.set(drawMulliganCards(game, player.getUuid(), mulliganQueued.get().size() + 1, seed));
         }
-        if (gatesMenu(decision.type(), player) && !mulliganQueued.get().isEmpty()) {
+        if (decision.type() == DecisionType.MULLIGAN && !mulliganQueued.get().isEmpty()) {
+            // Pinned to MULLIGAN (review 23): the shift models the queued discards being replaced by draws, which exists only
+            // in the mulligan. A sale that arrived with a non-empty queue would otherwise get a draw-replacements baseline -
+            // today it cannot fire (the queue is cleared in `choose`'s finally), and now it cannot fire even if it did.
             // "Stop" is not the current hand: when the player stops, the engine still discards the queued cards and deals
             // as many replacements. Comparing a candidate that already replaced them against a baseline that still holds
             // them is comparing two different hands, so the baseline is the post-stop state as well.
@@ -2045,6 +2055,17 @@ public class OnePlySearch {
                     }
                     junkMin.accumulateAndGet(gap, Math::min);
                     junkMax.accumulateAndGet(gap, Math::max);
+                    long[] slot = junkByType.computeIfAbsent(decision.type(),
+                            key -> new long[]{0, 0, 0, Long.MAX_VALUE, Long.MIN_VALUE});
+                    synchronized (slot) {
+                        slot[0]++;
+                        slot[2] += gap;
+                        if (freeRemoval) {
+                            slot[1]++;
+                        }
+                        slot[3] = Math.min(slot[3], gap);
+                        slot[4] = Math.max(slot[4], gap);
+                    }
                 }
                 if ((!mustBuild && !marginSaysBuild && !freeRemoval) || bestCard < 0) {
                     return policy;
@@ -2218,6 +2239,11 @@ public class OnePlySearch {
             // effects). The simulation only removed the card, so selling looked like a pure loss to the critic - the
             // opposite of the game, where selling is a money-for-cards trade.
             if (type == DecisionType.SELL_CARDS || type == DecisionType.SELL_CARDS_LAST_ROUND) {
+                // KNOWN BIAS (review 23): the engine pays `getCardPrice` (3 MC plus the sell-price effects), and the critic
+                // never sees that payout as a candidate feature, so a sale's score understates it by ~1-2 MC (~15-30 milli)
+                // whenever an effect is live. The gate's threshold is therefore derived from the gap distribution measured
+                // WITH this bias in place, not from an "exact" valuation - and the bias is stated, not silently fixed, because
+                // changing this line would change every sale decision the deployed player makes.
                 me.setMc(me.getMc() + 3);
             }
             return true;
@@ -3106,6 +3132,13 @@ public class OnePlySearch {
                     candidates == 0 ? 0.0 : 100.0 * treePrunedCandidates.get() / candidates);
         }
         if (debugJunk && junkSamples.get() > 0) {
+            for (java.util.Map.Entry<DecisionType, long[]> entry : new java.util.TreeMap<>(junkByType).entrySet()) {
+                long[] slot = entry.getValue();
+                System.out.printf(Locale.ROOT, "[JUNK-TYPE] %-24s %6d gated, free %5d (%.1f%%), gap min %d mean %.1f max %d "
+                                + "median-ish %d milli%n", entry.getKey(), slot[0], slot[1],
+                        100.0 * slot[1] / Math.max(1, slot[0]), slot[3], (double) slot[2] / Math.max(1, slot[0]), slot[4],
+                        slot[2] / Math.max(1, slot[0]));
+            }
             System.out.printf(Locale.ROOT, "[JUNK] %d mulligan afterstates founded a corporation; %d gated decisions, "
                             + "free %d (%.1f%%), gap min %d mean %.1f max %d milli%n",
                     mulliganCorps.get(),
