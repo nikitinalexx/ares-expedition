@@ -370,6 +370,13 @@ public class OnePlySearch {
      */
     private static final java.util.Set<DecisionType> PLAYOUT_EXTRA = parseTypes(
             System.getProperty("ares.agent.search.playoutExtra", ""));
+    /**
+     * {@code -Dares.agent.search.junkGateExtra=TYPE,...}: menus whose free-removal gate applies to the TREATED SEAT ONLY.
+     * <p>
+     * The champion's `junkGate=MULLIGAN` is one GLOBAL set, so a cell that added a menu to it would gate BOTH seats - the
+     * symmetric mirror of L588/L590 (review 20). This adds menus for one seat, exactly like `playoutExtra`.
+     */
+    private final java.util.Set<DecisionType> junkGateExtraTypes;
 
     /** The models path this seat plays with: the first set for AGENT, the second for AGENT_V2. */
     private static String policyOf(Player player) {
@@ -555,6 +562,7 @@ public class OnePlySearch {
             this.stopMargin = 0f;
             this.stopMargins = new java.util.EnumMap<>(DecisionType.class);
             this.junkGateTypes = EnumSet.noneOf(DecisionType.class);
+            this.junkGateExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.horizonTypes = EnumSet.noneOf(DecisionType.class);
             this.treeTypes = EnumSet.noneOf(DecisionType.class);
@@ -588,6 +596,7 @@ public class OnePlySearch {
         this.stopMargin = Math.max(0f, configuredStopMargin);
         this.stopMargins = parseMargins(System.getProperty("ares.agent.search.stopMargins", ""));
         this.junkGateTypes = parseTypes(System.getProperty("ares.agent.search.junkGate", ""));
+        this.junkGateExtraTypes = parseTypes(System.getProperty("ares.agent.search.junkGateExtra", ""));
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.horizonTypes = parseTypes(System.getProperty("ares.agent.search.horizonTypes", ""));
         this.treeTypes = parseTypes(System.getProperty("ares.agent.search.tree", ""));
@@ -658,8 +667,11 @@ public class OnePlySearch {
         if (configuredPairs && !configuredRank) {
             dead.add("pairs=true with rank=false (pairs are scored inside the rank block)");
         }
-        if (!configuredRank && !junkGateTypes.isEmpty()) {
-            dead.add("junkGate=" + junkGateTypes + " with rank=false (the gate is decided inside the rank block)");
+        java.util.Set<DecisionType> configuredGateExtra =
+                parseTypes(System.getProperty("ares.agent.search.junkGateExtra", ""));
+        if (!configuredRank && (!junkGateTypes.isEmpty() || !configuredGateExtra.isEmpty())) {
+            dead.add("junkGate=" + junkGateTypes + " junkGateExtra=" + configuredGateExtra
+                    + " with rank=false (the gate is decided inside the rank block)");
         }
         if (configuredPairs && treeTypes.contains(DecisionType.BUILD_CARD)) {
             dead.add("pairs=true with tree=BUILD_CARD (the tree returns before the pairs block)");
@@ -1798,7 +1810,7 @@ public class OnePlySearch {
         if (decision.type() == DecisionType.MULLIGAN) {
             mulliganDraws.set(drawMulliganCards(game, player.getUuid(), mulliganQueued.get().size() + 1, seed));
         }
-        if (junkGateTypes.contains(decision.type()) && !mulliganQueued.get().isEmpty()) {
+        if (gatesMenu(decision.type(), player) && !mulliganQueued.get().isEmpty()) {
             // "Stop" is not the current hand: when the player stops, the engine still discards the queued cards and deals
             // as many replacements. Comparing a candidate that already replaced them against a baseline that still holds
             // them is comparing two different hands, so the baseline is the post-stop state as well.
@@ -1994,7 +2006,7 @@ public class OnePlySearch {
                 boolean marginSaysBuild = margin > 0f && bestCard >= 0
                         && bestCardScore - bestOfStop > margin;
                 // "the removal is free, so the card is junk": the gap is zero (within float noise) rather than positive.
-                boolean gated = junkGateTypes.contains(decision.type()) && bestCard >= 0;
+                boolean gated = gatesMenu(decision.type(), player) && bestCard >= 0;
                 // The margin is a REQUIRED ADVANTAGE, not a tolerance: discard only when removing the card improves V by
                 // more than the noise of the comparison. The gate compares the MAX over ~10 noisy candidates against one
                 // baseline, and a maximum of ten noisy estimates is biased upward (measured mean +0.18 logit at zero true
@@ -2876,6 +2888,11 @@ public class OnePlySearch {
         }
         return player != null && player.getDifficulty() != null
                 && TREAT_SEAT.equalsIgnoreCase(player.getDifficulty().name());
+    }
+
+    /** Does the free-removal gate govern this menu for this seat? The global set is the champion's; the extra is one-seated. */
+    private boolean gatesMenu(DecisionType type, Player player) {
+        return junkGateTypes.contains(type) || (junkGateExtraTypes.contains(type) && treatedSeat(player));
     }
 
     /** The mean raw output of a set of critics (the same arithmetic as {@link #winProbability}). */

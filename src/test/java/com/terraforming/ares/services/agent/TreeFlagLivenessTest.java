@@ -54,6 +54,7 @@ class TreeFlagLivenessTest extends EngineTestBase {
             "ares.agent.search.rank", "ares.agent.search.tree", "ares.agent.search.tree.turn",
             "ares.agent.search.tree.depth", "ares.agent.search.tree.breadth", "ares.agent.search.tree.iterations",
             "ares.agent.search.pairs", "ares.agent.search.junkGate", "ares.agent.search.junkMargin",
+            "ares.agent.search.junkGateExtra",
             "ares.agent.search.playout", "ares.agent.search.playoutExtra", "ares.agent.search.phasePlayout",
             "ares.agent.search.symmetric",
             "ares.agent.search.determinize", "ares.agent.search.debug", "ares.agent.search.seat",

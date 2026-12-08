@@ -40,7 +40,8 @@ class SearchConfigLivenessTest extends EngineTestBase {
             "ares.agent.search", "ares.agent.valueModel", "ares.agent.valueModel2",
             "ares.agent.search.types", "ares.agent.search.rank", "ares.agent.search.pairs",
             "ares.agent.search.junkGate", "ares.agent.search.tree", "ares.agent.search.playout",
-            "ares.agent.search.policyChoice", "ares.agent.search.phasePlayout"};
+            "ares.agent.search.policyChoice", "ares.agent.search.phasePlayout",
+            "ares.agent.search.junkGateExtra"};
 
     @Autowired ObservationBuilder observationBuilder;
     @Autowired NeuralPolicy neuralPolicy;
@@ -136,6 +137,21 @@ class SearchConfigLivenessTest extends EngineTestBase {
             IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
                     "the tree returns before the pairs block: pairs=true with tree=BUILD_CARD is a silent no-op");
             assertTrue(e.getMessage().contains("pairs"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void junkGateExtraWithRankFalseIsRejectedInsteadOfSilentlyIgnored() {
+        // The additive, one-seated gate (`junkGateExtra`, the `playoutExtra` pattern) lives inside the rank block like the
+        // global one: with `rank=false` it could never fire, so the constructor must refuse (L280's class, review 20).
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.search.rank", "false");
+        props.put("ares.agent.search.junkGateExtra", "SELL_CARDS_LAST_ROUND");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "rank=false silently disables junkGateExtra: the gate is decided inside the rank block");
+            assertTrue(e.getMessage().contains("junkGateExtra"), "the failure must name the dead flag: " + e.getMessage());
         });
     }
 
