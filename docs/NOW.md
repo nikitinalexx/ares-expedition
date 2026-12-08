@@ -443,6 +443,38 @@ game. At that price the judge pre-screen dies with an OOM after two games, as a 
 4 000 games, compared with the champion's **65.8 [64.3, 67.2]**. If the flag pays, it ships with no corpus and no training; if it
 is a null, distillation from that teacher is much less likely to pay either, and the night's finding is written with its number.
 
+## 09/12 (plan v6): three lines from the gaps the closed ones leave, plus two plugs
+
+Plan v5.1 is exhausted: S2 (winner's curse), S3 (fresher teacher) and S1 (cost) are closed, and every plug is measured. The
+record's own gaps point at three families it has not touched.
+
+**L1 - a LEAGUE corpus for the value and the policy.** `gen_corpus --opponent-bundle DIR` writes games where seat B is a past
+champion: still self-play (rule 6), but the one distribution the mirror never contains - what a position is worth against a
+weaker engine. The record closed opponent corpora only for the OLD league (`it3`'s opponents, L471) and for the caller clamp.
+Mechanism: the trio is trained on positions against ITSELF, so a plan that only wins by outlasting a strong opponent is invisible.
+Falsifier: the brick must clear its own gate and the anchor guard (>= champion - 0.5 on two seeds); pre-screen (<= 1 h): the
+candidate critic's AUC on the league rows against `fresh20k`'s, and the label spread.
+
+**L2 - a ROUND-spanning line (the S1 successor).** The per-decision line died on the engine's interface: a build is offered per
+card per turn (~700 offers a game), so a line per offer costs 12.8x-100x (L597/L602). A round is offered ONCE per round (~23 a
+game): a line that scores "this round's phase + its builds + its activations" as one package is ~30x cheaper and asks the
+question the value cannot answer (L211: "build A now, B next"). Mechanism: the phase pick already prices a whole round
+(`phasePlayout`), but the builds inside the round are chosen greedily afterwards. Falsifier: the same judge protocol applied at
+`PICK_PHASE` - the line's round choice against the ranking's, on held-out worlds; a null closes the family.
+
+**L3 - the value's DEPLOYMENT axis, gated.** The plan's cut S4, kept only if its gate passes: the 8 000-game anchor of the next
+candidate writes a corpus in the deployment distribution at zero cost (`bundle_vs_network --record`), but the anchor is 65/35
+lopsided, and lopsided labels are the mechanism that closed L203. Gate: `--seats 0,1` AND `--balance-outcome`, label spread
+reported against `it3`'s sd 42.3 before training; wider -> cut. Falsifier: both seeds inside the champion's interval.
+
+**Plugs (hours).** (a) The junk gate exists only for MULLIGAN; the stop-baseline offsets are per menu (SELL +375, DISCARD +437
+milli), so extending the gate to `SELL_CARDS_LAST_ROUND` is a real behavioural question, not a re-tune - a one-seat cell.
+(b) After L2's verdict, re-run the tree's judge at `PICK_PHASE` once, because the repaired line is now cheap enough there to
+answer the headroom question the build menu could not.
+
+**Refused**: another phase corpus (four seeds), another target swap (AUC), capacity (pre-screen), the draft critic (winner's
+curse, L585), the fresher teacher (L598), and any hand rule.
+
 ## 09/12 (morning): where the night landed
 
 | line | verdict |
