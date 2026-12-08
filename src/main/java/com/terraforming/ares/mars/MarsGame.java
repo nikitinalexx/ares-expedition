@@ -315,21 +315,62 @@ public class MarsGame {
         awards.forEach(award -> award.assignWinners(playerUuidToPlayer.values(), cardService));
     }
 
+    /**
+     * Assigns the milestones that the CURRENT state already satisfies, without waiting for the next state transition.
+     *
+     * <p>Why (owner's observation, 09/12): the engine calls {@link #assignMilestones(MarsContext)} only from
+     * {@code setStateType}, i.e. at a state CHANGE. A one-ply search evaluates a candidate on a copy mid-phase, where the
+     * milestone the candidate just completed is still "not achieved" - so the +3 points (and the denial of the milestone to the
+     * opponent) are invisible to the critic, and the player systematically undervalues the card that completes one. The census
+     * agrees: milestones 3.8 against NETWORK's 5.4.
+     *
+     * <p>The card effects that fire on a milestone ({@code onMilestoneGained}) need a full context and are skipped here on
+     * purpose: this method exists to make the SCORE visible to a valuation copy, not to re-run the game's own bookkeeping - the
+     * real game still assigns milestones the moment its state changes.
+     */
+    public void refreshMilestonesForValuation(CardService cardService) {
+        boolean debug = Boolean.parseBoolean(System.getProperty("ares.agent.debugMilestones", "false"));
+        java.util.Set<String> before = debug ? achievedNames() : null;
+        assignMilestones(cardService, null);
+        if (debug) {
+            java.util.Set<String> after = achievedNames();
+            after.removeAll(before);
+            for (String name : after) {
+                System.out.println("[MILESTONE-VALUATION] " + name + " newly achieved on a valuation copy (turn " + turns + ")");
+            }
+        }
+    }
+
+    /** The milestones achieved by anyone, by name - a diagnostic only. */
+    private java.util.Set<String> achievedNames() {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (Milestone milestone : milestones) {
+            if (milestone.isAchieved()) {
+                names.add(milestone.getType().name());
+            }
+        }
+        return names;
+    }
+
     private void assignMilestones(MarsContext context) {
-        final CardService cardService = context.getCardService();
+        assignMilestones(context.getCardService(), context);
+    }
+
+    private void assignMilestones(CardService cardService, MarsContext context) {
+        final CardService cards = cardService;
         milestones.stream()
                 .filter(milestone -> !milestone.isAchieved())
                 .forEach(milestone -> {
                             playerUuidToPlayer.values()
                                     .stream()
-                                    .filter(player -> milestone.isAchievable(player, cardService))
+                                    .filter(player -> milestone.isAchievable(player, cards))
                                     .forEach(milestone::setAchieved);
                             if (milestone.isAchieved()) {
                                 playerUuidToPlayer.values()
                                         .forEach(player -> {
-                                            milestone.setValue(player, milestone.getValue(player, cardService));
-                                            if (milestone.isAchieved(player)) {
-                                                player.getPlayed().getCards().stream().map(cardService::getCard).forEach(card -> card.onMilestoneGained(context, player, milestone));
+                                            milestone.setValue(player, milestone.getValue(player, cards));
+                                            if (milestone.isAchieved(player) && context != null) {
+                                                player.getPlayed().getCards().stream().map(cards::getCard).forEach(card -> card.onMilestoneGained(context, player, milestone));
                                             }
                                         });
                             }

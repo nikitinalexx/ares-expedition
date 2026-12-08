@@ -2159,6 +2159,7 @@ public class OnePlySearch {
             if (!applyOn(copy, me, cardId, type, seed)) {
                 return null;
             }
+            copy.refreshMilestonesForValuation(cardService);
             float[] mine = observationBuilder.build(copy, me);
             float[] other = null;
             if (symmetric) {
@@ -2327,6 +2328,9 @@ public class OnePlySearch {
             if (!applyOn(copy, me, cardId, type, seed)) {
                 return null;
             }
+            // The milestone the candidate just completed must be VISIBLE to the critic (owner, 09/12): the engine assigns
+            // milestones only at a state change, so a mid-phase afterstate otherwise scores the card as if the +3 did not exist.
+            copy.refreshMilestonesForValuation(cardService);
             if (copy.gameEndCondition()) {
                 // The action ends the game, so its value is the FINAL score difference, not V(a hypothetical continuation):
                 // a margin critic cannot know the next state is terminal, and it was measured preferring NOT to end
