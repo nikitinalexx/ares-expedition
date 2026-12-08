@@ -12,14 +12,16 @@ import sys
 sys.path.insert(0, "ml")
 import gen_corpus  # noqa: E402
 
-CHAMPION = "D:/ares/bundles/2026-12-08_policyit6"
+import current_champion  # noqa: E402
+
+CHAMPION = os.path.join("D:/ares/bundles", current_champion.read() or "2026-12-09_j117")
 
 
 def main():
     games = int(sys.argv[1]) if len(sys.argv) > 1 else 60
     threads = int(sys.argv[2]) if len(sys.argv) > 2 else 10
     data = json.load(open(os.path.join(CHAMPION, "RUN.json"), encoding="utf-8-sig"))
-    command = ["java", "-Xmx6g"]   # two 12g JVMs on a 32 GiB box OOM (08/12): a cell run beside the corpus must fit
+    command = ["java", "-Xmx12g"]   # two 12g JVMs on a 32 GiB box OOM (08/12): a lone JVM
     for key, value in data["flags"].items():
         command.append(f"-D{key}={value}")
     command += ["-Dares.agent.search.pairs=false",          # the line returns before the pairs block (the guard refuses both)

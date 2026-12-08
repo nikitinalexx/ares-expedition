@@ -20,20 +20,28 @@ sys.path.insert(0, HERE)
 import ares_data  # noqa: E402
 import gen_corpus  # noqa: E402
 
-CHAMPION = "D:/ares/bundles/2026-12-08_policyit6"
+import current_champion  # noqa: E402
+
+# The pointer, never a hardcoded bundle (review 20/21): a divergence screen that compares an old player's decisions is the
+# class of error the record keeps paying for.
+CHAMPION = os.path.join("D:/ares/bundles", current_champion.read() or "2026-12-09_j117")
 
 
 def flags():
     return json.load(open(os.path.join(CHAMPION, "RUN.json"), encoding="utf-8-sig"))["flags"]
 
 
-def run_arm(samples, games, seed, threads, out):
+def run_arm(overrides, games, seed, threads, out):
+    """One arm: the champion's flags plus `overrides` (a list of KEY=VALUE). Arm A carries none."""
     if os.path.isdir(out):
         shutil.rmtree(out, ignore_errors=True)
     command = ["java", "-Xmx10g"]
     for key, value in flags().items():
         command.append(f"-D{key}={value}")
-    command.append(f"-Dares.agent.search.determinizeSamples={samples}")
+    for setting in overrides:
+        if "=" not in setting:
+            raise SystemExit(f"override needs KEY=VALUE, got {setting!r}")
+        command.append(f"-D{setting}")
     command += ["-cp", gen_corpus.classpath(), "com.terraforming.ares.selfplay.SelfPlayMain", "--mode", "play",
                 "--out", out, "--games", str(games), "--games-per-chunk", str(games), "--threads", str(threads),
                 "--seed", str(seed), "--max-rows-per-game-type", "99"]
@@ -92,18 +100,23 @@ def main():
     parser.add_argument("--games", type=int, default=200)
     parser.add_argument("--seed", type=int, default=5)
     parser.add_argument("--threads", type=int, default=6)
+    parser.add_argument("--tag", default="teacher", help="names the two packs/data dirs (so several screens coexist)")
+    parser.add_argument("--override", action="append", default=[], metavar="KEY=VALUE",
+                        help="applied to arm B only; the default is the fresher-teacher screen (determinizeSamples=2)")
     parser.add_argument("--out", default="C:/ares/tmp/teacher_divergence.json")
     args = parser.parse_args()
+    overrides = args.override or ["ares.agent.search.determinizeSamples=2"]
     root = os.path.dirname(HERE)
     arms = {}
-    for samples in (1, 2):
-        data = f"C:/ares/data/teacher_s{samples}"
-        pack = f"C:/ares/pack/teacher_s{samples}"
+    for label, extra in (("a", []), ("b", overrides)):
+        data = f"C:/ares/data/{args.tag}_{label}"
+        pack = f"C:/ares/pack/{args.tag}_{label}"
         if not os.path.exists(os.path.join(pack, "manifest.json")):
-            run_arm(samples, args.games, args.seed, args.threads, data)
+            run_arm(extra, args.games, args.seed, args.threads, data)
             subprocess.run([sys.executable, "ml/pack_dataset.py", "--data", data, "--out", pack, "--candidates"],
                            cwd=root, check=True, capture_output=True)
-        arms[samples] = pack
+        arms[label] = pack
+        samples = label
     manifest = ares_data.open_pack(arms[1])
     types = sorted({name for name in manifest.get("types", {})} if isinstance(manifest.get("types"), dict) else [])
     if not types:
@@ -114,7 +127,7 @@ def main():
         # arms must play the SAME games (same --seed) for a decision-by-decision comparison to exist at all.
         raise SystemExit("no shared decisions between the two arms: they did not play the same games (check --seed), so the "
                          "divergence cannot be measured")
-    payload = {"games": args.games, "seed": args.seed, "by_type": report,
+    payload = {"games": args.games, "seed": args.seed, "overrides_on_b": overrides, "by_type": report,
                "reading": ("the fresher teacher changes a meaningful share of decisions: a distillation night is worth it"
                            if report["_all"]["share"] and report["_all"]["share"] > 0.02
                            else "the fresher teacher barely changes a decision: the lever cannot pay above the noise")}
