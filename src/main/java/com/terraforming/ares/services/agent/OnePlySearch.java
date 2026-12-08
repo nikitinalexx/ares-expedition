@@ -1192,7 +1192,10 @@ public class OnePlySearch {
             com.terraforming.ares.services.agent.tree.TreeDriver.set(driver);
             try {
                 simulationProcessorService.processSimulation(copy, g -> {
-                    if (driver.decisionsMade() >= depth) {
+                    // Stop at the depth cap AND when the line cannot answer any more (its menu changed between worlds): a
+                    // driver that has stopped must not leave the simulation to run to the end of the game, which is the 30x
+                    // slowdown the record measured on 20/11 and the cost this repair would otherwise re-introduce.
+                    if (driver.decisionsMade() >= depth || driver.stoppedLine()) {
                         throw new StopPlayout();
                     }
                 });

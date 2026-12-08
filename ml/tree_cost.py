@@ -44,8 +44,11 @@ def run(tag, extra, games):
 
 def main():
     games = int(sys.argv[1]) if len(sys.argv) > 1 else 60
-    off = run("off", {}, games)
-    on = run("on", {"ares.agent.search.tree": "BUILD_CARD", "ares.agent.search.tree.turn": "true",
+    # `pairs` and the tree are mutually exclusive on BUILD_CARD (the guard refuses the combination: the tree returns before
+    # the pairs block). Both arms therefore drop pairs, so the cost delta is the line's own.
+    off = run("off", {"ares.agent.search.pairs": "false"}, games)
+    on = run("on", {"ares.agent.search.pairs": "false",
+                    "ares.agent.search.tree": "BUILD_CARD", "ares.agent.search.tree.turn": "true",
                     "ares.agent.search.tree.depth": "2", "ares.agent.search.tree.breadth": "3",
                     "ares.agent.search.tree.iterations": "12"}, games)
     print(json.dumps({"off": off, "on": on}, indent=1))

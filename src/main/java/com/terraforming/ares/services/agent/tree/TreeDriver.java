@@ -263,6 +263,11 @@ public final class TreeDriver {
         return decisions;
     }
 
+    /** The line stopped answering (its menu changed under it): the simulation must end there, not play the game out. */
+    public boolean stoppedLine() {
+        return stopped;
+    }
+
     /** How many candidates the menu offered, and how many the prior kept: the breadth the tree could not see. */
     public int rootMenuSize() {
         return rootMenuSize;
