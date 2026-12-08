@@ -1175,6 +1175,12 @@ public class OnePlySearch {
         // ONE driver per decision (08/12). The old loop built a new driver inside the loop and `backup` cleared the path,
         // so `root()` always read null and the flag was dead code (L279, proven by TreeFlagLivenessTest): visits can only
         // accumulate if the same root node lives across the lines of one decision.
+        // The judge audit lives inside the rank block, and the line RETURNS before that block: without this call the audit
+        // printed nothing while the tree answered 8 081 menus (08/12), which is the silent-no-op class again. The audit is
+        // self-contained (it applies every candidate itself), so it belongs on this path too.
+        if (judgeAudit && judgeTypes.contains(decision.type())) {
+            auditEndJudge(game, player, decision, decision.candidates(), baseSeed);
+        }
         Map<Integer, Float> seeds = rootSeeds(decision, game, player, baseSeed);
         com.terraforming.ares.services.agent.tree.TreeDriver driver =
                 new com.terraforming.ares.services.agent.tree.TreeDriver(
@@ -1233,6 +1239,12 @@ public class OnePlySearch {
         }
         com.terraforming.ares.services.agent.tree.TreeNode root = driver.root();
         if (root == null) {
+            return -1;
+        }
+        // The root can be a STALE menu: this call's own line may have been stopped on its first decision (a determinised
+        // world whose menu differs), leaving the driver holding the root of an earlier menu. Returning an index from that
+        // menu is how the engine got 'Index 8 out of bounds for length 7' (08/12) - the check is not paranoia, it is the crash.
+        if (!root.matches(decision)) {
             return -1;
         }
         treeRootMenus.incrementAndGet();

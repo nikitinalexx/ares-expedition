@@ -27,11 +27,11 @@ def main():
                 "-Dares.agent.search.tree.turn=true",
                 "-Dares.agent.search.tree.depth=2",
                 "-Dares.agent.search.tree.breadth=3",
-                "-Dares.agent.search.tree.iterations=6",    # 12 iterations measured 12.8x the champion per game (L592)
+                "-Dares.agent.search.tree.iterations=4",    # 12 iterations measured 12.8x the champion per game (L592)
                 "-Dares.agent.search.judgeAudit=true",
                 "-Dares.agent.search.judgeTypes=BUILD_CARD",
                 "-Dares.agent.search.judgeWorlds=4",
-                "-Dares.agent.search.judgeMax=40"]
+                "-Dares.agent.search.judgeMax=30"]
     command += ["-cp", gen_corpus.classpath(), "com.terraforming.ares.selfplay.SelfPlayMain", "--mode", "play",
                 "--out", "C:/ares/data/treejudge", "--games", str(games), "--games-per-chunk", str(games),
                 "--threads", str(threads), "--seed", "95", "--max-rows-per-game-type", "1"]
