@@ -120,6 +120,7 @@ public class SelfPlayRunner {
     private final com.terraforming.ares.services.agent.NetDataWriter netDataWriter;
     /** Per-card realised yield: the label a card critic needs (L615/L616). Written next to the corpus. */
     private final com.terraforming.ares.services.CardService cardService;
+    private final com.terraforming.ares.services.WinPointsService winPointsService;
 
     public Summary run(Options options) throws IOException, InterruptedException {
         Files.createDirectories(options.out());
@@ -131,7 +132,8 @@ public class SelfPlayRunner {
             decisionLogs.startRecordingAfterExisting(options.out(), options.gamesPerChunk());
         }
         AgentPerfStats.reset();
-        CardYieldWriter cardYields = new CardYieldWriter(Path.of(options.out()), cardService);
+        CardYieldWriter cardYields = new CardYieldWriter(options.out(), cardService);
+        CardYieldWriter.setCurrent(cardYields);
         System.out.println("[SELFPLAY] card yields -> " + cardYields.describe());
 
         long start = System.nanoTime();
@@ -185,6 +187,17 @@ public class SelfPlayRunner {
                         netDataWriter.finish(game);
                         rounds.add(game.getTurns());
                         cardYields.record(game);
+                        // The score breakdown, channel by channel (Review 28): resources on cards is the largest half of the
+                        // card-VP gap and appears in no decision row.
+                        for (java.util.Map.Entry<String, com.terraforming.ares.model.Player> entry
+                                : game.getPlayerUuidToPlayer().entrySet()) {
+                            com.terraforming.ares.services.WinPointsService.ScoreBreakdown breakdown =
+                                    winPointsService.scoreBreakdown(entry.getValue(), game);
+                            cardYields.recordScore(entry.getKey(), String.valueOf(entry.getValue().getDifficulty()),
+                                    breakdown.terraformingRating(), breakdown.forests(),
+                                    breakdown.cards(), breakdown.resourceCards(), breakdown.milestones(),
+                                    breakdown.awards(), breakdown.extra());
+                        }
                         decisionLogs.finish(game);
                         perMatchup.get(label(matchup)).incrementAndGet();
                         played.incrementAndGet();
@@ -212,6 +225,7 @@ public class SelfPlayRunner {
                 });
             }
         } finally {
+            CardYieldWriter.clearCurrent();
             cardYields.close();
             decisionLogs.stopRecording(); // finishes the last chunk
             netDataWriter.close();

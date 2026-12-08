@@ -55,6 +55,11 @@ public class CollectIncomeTurnProcessor implements TurnProcessor<CollectIncomeTu
         for (Integer card : cards) {
             player.getHand().addCard(card);
         }
+        if (!cards.isEmpty() && com.terraforming.ares.selfplay.CardYieldWriter.active() != null) {
+            // Card income leaves no decision row either: without this the census cannot see the cards the economy handed out.
+            com.terraforming.ares.selfplay.CardYieldWriter.active()
+                    .recordDraw(player.getUuid(), String.valueOf(player.getDifficulty()), "income", cards, cards);
+        }
 
         if (turn.getDoubleCollectCardId() != null) {
             cardService.getCard(turn.getDoubleCollectCardId()).payAgain(game, cardService, player);

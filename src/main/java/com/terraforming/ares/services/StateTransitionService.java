@@ -223,11 +223,20 @@ public class StateTransitionService {
                     player -> {
                         if (player.getChosenPhase() == 3 && player.hasPhaseUpgrade(Constants.PHASE_3_UPGRADE_REVEAL_CARDS)) {
                             final List<Integer> cards = cardService.dealCards(game, 3);
+                            final List<Integer> kept = new java.util.ArrayList<>();
                             for (Integer cardId : cards) {
                                 final Card card = cardService.getCard(cardId);
                                 if (card.getColor() == CardColor.BLUE || card.getColor() == CardColor.RED) {
                                     player.getHand().addCard(cardId);
+                                    kept.add(cardId);
                                 }
+                            }
+                            if (com.terraforming.ares.selfplay.CardYieldWriter.active() != null) {
+                                // The reveal leaves no decision row (L619/L620's census gap): what it dealt and what it kept is
+                                // the only record that these cards were SEEN at all.
+                                com.terraforming.ares.selfplay.CardYieldWriter.active()
+                                        .recordDraw(player.getUuid(), String.valueOf(player.getDifficulty()), "reveal3",
+                                                cards, kept);
                             }
                         }
                         if (player.getProjectInspection() > 0) {
