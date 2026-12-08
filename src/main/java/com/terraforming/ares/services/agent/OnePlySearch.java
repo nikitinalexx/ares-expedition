@@ -1240,6 +1240,20 @@ public class OnePlySearch {
             System.out.println("[TREE] root has " + root.size() + " candidates but none usable: "
                     + root.totalVisits() + " visits (the engine rejected every line)");
         }
+        if (best >= 0 && judgeAudit && judgeTypes.contains(decision.type())) {
+            // The judge audit prints the end-of-game margins of this menu's candidates; this line says which candidate the
+            // LINE picked, so a reader can ask whether the line's pick beats the ranking's pick on the judge's own worlds
+            // (the falsifier review 19 demanded, instead of a 5 000-game mirror that cannot resolve +-1).
+            StringBuilder ids = new StringBuilder();
+            for (Candidate candidate : decision.candidates()) {
+                if (ids.length() > 0) {
+                    ids.append(',');
+                }
+                ids.append(candidate.id());
+            }
+            System.out.println("[TREE-PICK] type=" + decision.type() + " ids=" + ids + " line="
+                    + decision.candidates().get(root.candidateAt(best)).id());
+        }
         if (debug > 0) {
             System.out.println("[TREE] root menu " + driver.rootMenuSize() + " kept " + driver.rootKept()
                     + " (pruned " + driver.rootPruned() + "), lines " + budget + ", root visits " + root.totalVisits()
