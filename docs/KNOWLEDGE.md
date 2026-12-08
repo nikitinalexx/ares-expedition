@@ -30,9 +30,10 @@ Last consolidated: **01/12/2026, 15:30**.
    +-2** (50.7 % [49.3, 52.1], L414) - the labels are the champion's own choices, so ~50 % is the fixed point.
 6. **A plan cannot be bolted on** (L417, withdrawn): nudging the current player's phase pick measures the current player.
    A plan is tested by training a player IN a world that plays it (L418, `DESIGN.md` §3).
-7. **Two bricks are confounded in every "style" result so far**: the hand mask (268 columns, +1.6, L195/L416) and the
-   four plan-code columns in the observation (the deployed player runs code 0, L420). The card-style closure (L408) is
-   therefore **PROVISIONAL**.
+7. **The hand mask is a real confound (268 columns, +1.6, L195/L416); the four plan-code columns are NOT** - corrected 09/12
+   (L611): `plan:my_code_bit_0..3`, the last four observation columns, are **constant zero** in every pack (`it3`, `onpolicy3`,
+   `planmix`, `plancond2`, `phaseworld4`: 20 000 rows each, one unique value) and at play, so a constant input is absorbed by the
+   bias and the channel cannot bias a critic. The card-style closure (L408) is therefore **not** provisional on that account.
 8. **The ruler is the league** (`DESIGN.md` §2): past selves + held-out selves + exploiters, cross-play matrix.
    NETWORK and SMART are anchors, never the ruler. Every acceptance is an A/B swap, not a borrowed mirror (METHOD 29).
 9. **09/12, the night's closures (keep these before reopening anything)**: the draft critic died on a held-out judge split
