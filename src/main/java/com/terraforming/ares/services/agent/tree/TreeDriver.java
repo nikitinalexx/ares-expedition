@@ -7,6 +7,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -20,6 +21,11 @@ import java.util.function.Function;
  *
  * <p>The first attempt at this (19/11 evening) was flat: one menu, the leaf played by the policy, 71.65%. This one spans several of
  * our decisions - that is what lets the tree compare LINES, e.g. "phase 1 now, then build the green card" against "phase 3 now".
+ *
+ * <p><b>One driver per decision, not per line (08/12).</b> The first version built a new driver inside the iteration loop and
+ * {@link #backup(float)} cleared the path list, so {@link #root()} always returned null and the whole flag was a silent no-op
+ * (L279, and {@code TreeFlagLivenessTest} proved it). Visits can only accumulate if the same driver, and the same root node, live
+ * across the lines of one decision - that is why the root is cached here and only {@link #reset()} (if ever) would drop it.
  */
 public final class TreeDriver {
 
@@ -43,20 +49,33 @@ public final class TreeDriver {
     private final int maxCandidates;
     private final float exploration;
     private final float parentValue;
+    /** V(after the candidate) for the root menu, by candidate id: the first sample of a line, not a blank visit. */
+    private final Map<Integer, Float> rootSeeds;
     private final Deque<Step> path = new ArrayDeque<>();
     private final List<Step> pathList = new ArrayList<>();
+    /** The menu the tree was built from: kept across lines so the visits of one decision add up. */
+    private TreeNode root;
+    private int[] rootCandidateIds;
+    private int rootMenuSize;
+    private int rootKept;
     private TreeNode pendingParent;
     private int pendingIndex = -1;
     private int decisions;
 
     public TreeDriver(Function<Decision, float[]> prior, String seat, int maxDepth, int maxCandidates, float exploration,
                       float parentValue) {
+        this(prior, seat, maxDepth, maxCandidates, exploration, parentValue, null);
+    }
+
+    public TreeDriver(Function<Decision, float[]> prior, String seat, int maxDepth, int maxCandidates, float exploration,
+                      float parentValue, Map<Integer, Float> rootSeeds) {
         this.prior = prior;
         this.seat = seat;
         this.maxDepth = maxDepth;
         this.maxCandidates = maxCandidates;
         this.exploration = exploration;
         this.parentValue = parentValue;
+        this.rootSeeds = rootSeeds;
     }
 
     public static TreeDriver current() {
@@ -102,7 +121,7 @@ public final class TreeDriver {
     /** The node this decision belongs to: the root on the first call, otherwise the child of the previous choice. */
     private TreeNode nodeFor(Decision decision) {
         if (pendingParent == null) {
-            return expand(decision);
+            return rootFor(decision);
         }
         TreeNode child = pendingParent.childAt(pendingIndex);
         if (child == null) {
@@ -110,6 +129,50 @@ public final class TreeDriver {
             pendingParent.setChild(pendingIndex, child);
         }
         return child;
+    }
+
+    /**
+     * The root: expanded once per decision and then reused, so that every line adds a visit to the same candidates.
+     *
+     * <p>A shared root is valid only for the same menu: the simulator must present the same candidates, in the same order, with
+     * the same ids. If it does not (a different decision reached the driver first), the line is left to the policy - a wrong root
+     * would credit values to the wrong candidates.
+     */
+    private TreeNode rootFor(Decision decision) {
+        int count = decision.candidates().size();
+        if (root == null) {
+            root = expand(decision);
+            rootMenuSize = count;
+            rootKept = root.size();
+            rootCandidateIds = new int[root.size()];
+            for (int i = 0; i < root.size(); i++) {
+                rootCandidateIds[i] = decision.candidates().get(root.candidateAt(i)).id();
+            }
+            seedRoot(decision);
+            return root;
+        }
+        if (rootMenuSize != count || root.size() != Math.min(maxCandidates, count)) {
+            return null;
+        }
+        for (int i = 0; i < root.size(); i++) {
+            if (decision.candidates().get(root.candidateAt(i)).id() != rootCandidateIds[i]) {
+                return null;
+            }
+        }
+        return root;
+    }
+
+    /** V(after the candidate) for each root candidate, as a real sample: the tree then refines the one-ply instead of ignoring it. */
+    private void seedRoot(Decision decision) {
+        if (rootSeeds == null) {
+            return;
+        }
+        for (int i = 0; i < root.size(); i++) {
+            Float seed = rootSeeds.get(rootCandidateIds[i]);
+            if (seed != null && !seed.isNaN()) {
+                root.seed(i, seed);
+            }
+        }
     }
 
     /** The node for one decision: its candidates pruned to the strongest {@code maxCandidates} by the policy's prior. */
@@ -155,7 +218,7 @@ public final class TreeDriver {
         return new TreeNode(candidates, prior);
     }
 
-    /** Adds the leaf value to every expansion on this line. */
+    /** Adds the leaf value to every expansion on this line. The root survives: the next line must see these visits. */
     public void backup(float value) {
         for (Step step : pathList) {
             step.node.backup(step.candidateIndex, value);
@@ -182,10 +245,23 @@ public final class TreeDriver {
 
     /** The root node: the menu the whole line was built from. Null when the driver never expanded anything. */
     public TreeNode root() {
-        return pathList.isEmpty() ? null : pathList.get(0).node;
+        return root;
     }
 
     public int decisionsMade() {
         return decisions;
+    }
+
+    /** How many candidates the menu offered, and how many the prior kept: the breadth the tree could not see. */
+    public int rootMenuSize() {
+        return rootMenuSize;
+    }
+
+    public int rootKept() {
+        return rootKept;
+    }
+
+    public int rootPruned() {
+        return Math.max(0, rootMenuSize - rootKept);
     }
 }

@@ -454,6 +454,10 @@ public class OnePlySearch {
     /** Diagnostics of the flat PUCT: how many menus it saw and how many candidates it never visited (they cannot win). */
     private final AtomicLong treeMenus = new AtomicLong();
     private final AtomicLong treeZeroVisits = new AtomicLong();
+    /** Diagnostics of the line tree: how many root menus it built, and how much of the menu the prior's breadth dropped. */
+    private final AtomicLong treeRootMenus = new AtomicLong();
+    private final AtomicLong treePrunedCandidates = new AtomicLong();
+    private final AtomicLong treeRootCandidates = new AtomicLong();
 
     public OnePlySearch(ObservationBuilder observationBuilder, NeuralPolicy neuralPolicy,
                         BuildInputDecisions buildInputDecisions, BuildPaymentDecisions buildPaymentDecisions,
@@ -1163,8 +1167,15 @@ public class OnePlySearch {
         int depth = Math.max(1, treeTurnDepth);
         int breadth = Math.max(1, treeTurnBreadth);
         float value = logit(decision.observation());
-        com.terraforming.ares.services.agent.tree.TreeDriver last = null;
         long baseSeed = nextSeed(game, player, decision);
+        // ONE driver per decision (08/12). The old loop built a new driver inside the loop and `backup` cleared the path,
+        // so `root()` always read null and the flag was dead code (L279, proven by TreeFlagLivenessTest): visits can only
+        // accumulate if the same root node lives across the lines of one decision.
+        Map<Integer, Float> seeds = rootSeeds(decision, game, player, baseSeed);
+        com.terraforming.ares.services.agent.tree.TreeDriver driver =
+                new com.terraforming.ares.services.agent.tree.TreeDriver(
+                        d -> neuralPolicy == null ? null : neuralPolicy.probabilities(d, strongAnswer.get()),
+                        player.getUuid(), depth, breadth, 0.5f, value, seeds);
         for (int i = 0; i < budget; i++) {
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(player.getUuid());
@@ -1173,11 +1184,6 @@ public class OnePlySearch {
             }
             makeSeatsPlayable(copy, player.getUuid());
             Determinizer.shuffle(copy, player.getUuid(), baseSeed + i);
-            com.terraforming.ares.services.agent.tree.TreeDriver driver =
-                    new com.terraforming.ares.services.agent.tree.TreeDriver(
-                            d -> neuralPolicy == null ? null : neuralPolicy.probabilities(d, strongAnswer.get()),
-                            player.getUuid(), depth, breadth, 0.5f, value);
-            last = driver;
             beginHypothetical();
             com.terraforming.ares.services.agent.tree.TreeDriver.set(driver);
             try {
@@ -1189,6 +1195,9 @@ public class OnePlySearch {
             } catch (StopPlayout stop) {
                 // the depth cap: read V here
             } catch (RuntimeException e) {
+                if (debug > 0) {
+                    System.out.println("[TREE] line rejected: " + e);
+                }
                 driver.rejectLast();
                 continue;
             } finally {
@@ -1200,17 +1209,95 @@ public class OnePlySearch {
                 // (the depth cap never fired), which is exactly the 30x slowdown measured on 20/11.
                 System.out.println("[TREE] iteration " + i + ": our decisions taken " + driver.decisionsMade());
             }
-            Player leaf = copy.getPlayerByUuid(player.getUuid());
+            MarsGame leafGame = new MarsGame(copy);
+            Player leaf = leafGame.getPlayerByUuid(player.getUuid());
             if (leaf == null) {
+                driver.rejectLast();
                 continue;
             }
-            driver.backup(valueAt(copy, leaf, observationBuilder.build(copy, leaf)));
+            // The leaf is a DECISION state, not the mid-turn afterstate the code's own comment calls off-distribution
+            // (review 19): project to this player's next decision, as `projectBuilds` already does for the flat search.
+            float leafValue = leafValue(leafGame, leaf, baseSeed + i);
+            if (Float.isNaN(leafValue)) {
+                driver.rejectLast();
+                continue;
+            }
+            driver.backup(leafValue);
         }
-        if (last == null || last.root() == null) {
+        com.terraforming.ares.services.agent.tree.TreeNode root = driver.root();
+        if (root == null) {
             return -1;
         }
-        int best = last.root().best();
-        return best < 0 ? -1 : last.root().candidateAt(best);
+        treeRootMenus.incrementAndGet();
+        treeRootCandidates.addAndGet(driver.rootMenuSize());
+        treePrunedCandidates.addAndGet(driver.rootPruned());
+        int best = root.best();
+        if (best < 0 && debug > 0) {
+            System.out.println("[TREE] root has " + root.size() + " candidates but none usable: "
+                    + root.totalVisits() + " visits (the engine rejected every line)");
+        }
+        if (debug > 0) {
+            System.out.println("[TREE] root menu " + driver.rootMenuSize() + " kept " + driver.rootKept()
+                    + " (pruned " + driver.rootPruned() + "), lines " + budget + ", root visits " + root.totalVisits()
+                    + ", best " + (best < 0 ? "none" : root.candidateAt(best)));
+        }
+        return best < 0 ? -1 : root.candidateAt(best);
+    }
+
+    /**
+     * V(after the candidate) for every candidate of the root menu, in the leaf's own units: the tree's first sample of a
+     * candidate, not a blank visit. Why (review 19): an unvisited candidate was compared against V(now), so a line that
+     * opens with a build looked like a loss against doing nothing until the budget was spent - the one-ply the flat search
+     * already computes is exactly the right starting value, and the lines then refine it.
+     * <p>
+     * Cost: one copy, one apply and (for non-terminal candidates) one projection per candidate - the same order as the
+     * flat path, which scores every candidate once.
+     */
+    private Map<Integer, Float> rootSeeds(Decision decision, MarsGame game, Player player, long seed) {
+        Map<Integer, Float> seeds = new HashMap<>();
+        com.terraforming.ares.services.agent.tree.TreeDriver.clear();
+        int stopId = decision.type() == DecisionType.STANDARD_ACTION
+                ? StandardActionDecisions.STOP : BuildCardDecisions.STOP;
+        for (int index = 0; index < decision.candidates().size(); index++) {
+            int id = decision.candidates().get(index).id();
+            try {
+                MarsGame copy = new MarsGame(game);
+                Player me = copy.getPlayerByUuid(player.getUuid());
+                if (me == null) {
+                    continue;
+                }
+                Determinizer.shuffle(copy, me.getUuid(), seed);
+                if (id == stopId || id == CardFeatures.STOP_ID) {
+                    seeds.put(id, valueAt(copy, me, observationBuilder.build(copy, me)));
+                    continue;
+                }
+                if (!applyOn(copy, me, id, decision.type(), seed)) {
+                    seeds.put(id, Float.NaN);
+                    continue;
+                }
+                seeds.put(id, leafValue(copy, me, seed));
+            } catch (RuntimeException rejected) {
+                seeds.put(id, Float.NaN);
+            }
+        }
+        return seeds;
+    }
+
+    /** The value of a played-out position in the critics' units: the terminal margin when the game has ended, V otherwise. */
+    private float leafValue(MarsGame copy, Player me, long seed) {
+        if (copy.gameEndCondition()) {
+            return terminalValue(copy, me);
+        }
+        return projectToNextDecision(copy, me, seed);
+    }
+
+    /** The end-of-game margin in the critics' scale (margin / 20), the quantity the margin critics are trained on. */
+    private float terminalValue(MarsGame copy, Player me) {
+        int minePoints = winPointsService.countWinPoints(me, copy);
+        int theirPoints = copy.getPlayerUuidToPlayer().values().stream()
+                .filter(p -> !p.getUuid().equals(me.getUuid()))
+                .mapToInt(p -> winPointsService.countWinPoints(p, copy)).max().orElse(0);
+        return (minePoints - theirPoints) / 20f;
     }
 
     /** PUCT: exploit the running mean, explore by the policy's prior and the visit count. */
@@ -2910,6 +2997,13 @@ public class OnePlySearch {
         if (treeMenus.get() > 0) {
             System.out.println("[TREE] " + treeMenus.get() + " menus, " + treeZeroVisits.get()
                     + " candidates the PUCT never sampled (they cannot win)");
+        }
+        if (treeRootMenus.get() > 0) {
+            long menus = treeRootMenus.get();
+            long candidates = treeRootCandidates.get();
+            System.out.printf(Locale.ROOT, "[TREE-LINE] %d root menus, %.1f candidates each, %d pruned by the policy's "
+                            + "breadth (%.1f%%)%n", menus, (double) candidates / menus, treePrunedCandidates.get(),
+                    candidates == 0 ? 0.0 : 100.0 * treePrunedCandidates.get() / candidates);
         }
         if (debugJunk && junkSamples.get() > 0) {
             System.out.printf(Locale.ROOT, "[JUNK] %d mulligan afterstates founded a corporation; %d gated decisions, "

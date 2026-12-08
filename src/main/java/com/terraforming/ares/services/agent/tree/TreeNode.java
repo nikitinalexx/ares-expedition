@@ -83,6 +83,15 @@ public final class TreeNode {
         return best;
     }
 
+    /**
+     * Starts a candidate from a known sample instead of a blank visit: V(after the candidate), the one-ply the flat search
+     * already computes. Without it the tree's first line compares "unvisited" against "V(now)" and cannot tell a good
+     * opening candidate from a bad one until the budget is spent.
+     */
+    public void seed(int index, float value) {
+        backup(index, value);
+    }
+
     /** Adds one sample to a candidate: its value from this player's point of view. */
     public void backup(int index, float value) {
         visits[index]++;
