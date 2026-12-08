@@ -1584,3 +1584,40 @@ with a pre-declared cut and the standard acceptance bar.
 **REFUSED** - the shape is right and L2 is the one item with a real mechanism, but L1 is a measured axis renamed and its
 pre-screen cannot answer the question it is asked, L3 is a nightly brick behind a gate the record predicts will cut, plug (a)
 is a symmetric mirror as written, and "every plug is measured" is false on the one plug review 18 named.
+## Review 23 - 09/12 (external critic: SIGNED plan v6.3)
+
+**Verified.** The three edits are exactly what review 22 refused over, and L604 states the mechanism correctly: the flag bites
+only without a live `AGENT_V2` seat (the NETWORK anchor, +0.5 +- 0.8 L471 and +0.2 L474), a live second bundle makes it a
+no-op (L466), and the live-clone/frozen-simulation design needs a third model set (L466). P1's readout is now the chain (STOP
+offers 1.61 a game, 19 330 of 19 330 taken, N 12/17/34) with its drop rule in decisions per seat per game; L2's units are
+23.4 per seat with the `decisionsMade() > 0` guard and the depth-1 control. `junkGateExtra` is wired (`gatesMenu` 2894,
+`gated` 2009, the `rank=false` guard 672) and `parseMargins` (975) is the parser `junkMargins` needs.
+
+**The implementation question, answered from the code.** (1) **Same units, yes**: both sides are `round(V*1000)` in the
+critic's margin/20 units and `junkMargin` is added to `bestOfStop` in that scale (2015), so `junkMargins=SELL_CARDS_LAST_ROUND:N`
+is the same unit as the mulligan's 117. But the two sides are DIFFERENT estimators: a candidate goes through `valueAt` ->
+`symmetricScore` (trio mean of `(V_me - 0.85*V_opp)/2`, 923), while `bestOfStop` is `logit(stopObs)` (trio aggregate of V, no
+opponent term, 907). The mulligan's 117 is calibrated to exactly that mismatch - do not "fix" one side inside this item, or
+117 stops meaning what the deployed player was measured with (L580/L591). (2) **Baseline: `bestOfStop`**, and for a sale that
+IS the "keep" value: the stop's afterstate is the current state (`stopObs = decision.observation()`), and stopping keeps the
+hand. No separate keep-model is needed, and the comparison `V(sell c) - V(keep)` is what the gate is for. (3) **Two hazards.**
+The mulligan shift (1835) now keys on `gatesMenu`, so a sale with a non-empty `mulliganQueued` would get a
+draw-replacements baseline - it cannot fire today (the queue is cleared in every `choose` finally, 1470), so pin the block to
+`MULLIGAN` with a test. And `applyOn` credits a flat +3 MC (2186) while the engine pays `getCardPrice` (3 + sell-price
+effects), and the critic cannot see the candidate's payout feature - so `bestCardScore` understates a sale by ~1-2 MC ~
+15-30 milli when an effect is live. Report that bias, or credit `getCardPrice` as a declared behaviour change.
+
+**Two conditions.**
+
+1. **The threshold is an OUTPUT of the first run, and the cell has a stated bar.** Take the two thresholds from the sale's
+   own gap distribution (run (b) with `junkMargins=SELL_CARDS_LAST_ROUND:0` or a sweep, read the per-type `[JUNK]` min/mean/max),
+   never 117/234 by analogy. P1's cell is `ml/bundle_vs_network.py --set` on the anchor (the sale gate is one-seated through
+   `junkGateExtra`; the mirror is saturated, L574), 4 000 games against **65.8 [64.3, 67.2]**: it holds at >= 64.3 and only
+   claims a gain above 67.2.
+2. **Close on the right number, with the ceiling written first.** The drop rule is in sale decisions changed per seat per game
+   (>= 0.2); the item's ceiling is ~0.8 stop decisions per seat per game (the chain can release more), so the cell and the row
+   must report **cards sold and MC raised per game** and file a null as a statement about a small lever, never as "the junk gate
+   does not work".
+
+**SIGNED** - P1 as written with the two conditions, P2 cut as L604, L2 and L3 as written, and the order (P1's instrument a/b/c ->
+pre-screen -> cell -> L2) starting with the per-type counters and the isolated run.
