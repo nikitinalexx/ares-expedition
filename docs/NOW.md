@@ -431,6 +431,18 @@ that was the whole drop; the `applyOn` DRAFT_CARDS branch is cleared. The pointe
 **What this costs the next candidate**: the league's current anchor is 65.8 [64.3, 67.2] at 4 000, not 64.96 at 16 000. A new
 bundle must clear that number with its own anchor, and the record's older cells stay as history with their own gates stated.
 
+## 09/12 (night): S1 parked for a structural reason; S3 asked the cheap way
+
+**S1 (the line tree) is parked, and the reason is not a null (L597).** The repaired line answers, differs from the flat PUCT and
+from the champion's `pairs` ranking on 8 of 8 sampled menus - so the lever is real - but `BUILD_CARD` is asked about **2 500 times
+per game** (the engine offers a build per card per turn), and a line costs a simulation per iteration: 12.8x the champion per
+game. At that price the judge pre-screen dies with an OOM after two games, as a lone JVM. That is the same shape as the 20/11
+"30x", now explained. A future attempt must first make the line cheap (one line per round, or a menu with few calls).
+
+**S3 is being asked the cheap way first.** The fresher teacher (`determinizeSamples=2`) as a **player** flag against NETWORK,
+4 000 games, compared with the champion's **65.8 [64.3, 67.2]**. If the flag pays, it ships with no corpus and no training; if it
+is a null, distillation from that teacher is much less likely to pay either, and the night's finding is written with its number.
+
 ## The line
 
 **A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the
