@@ -13,7 +13,11 @@ import time
 sys.path.insert(0, "ml")
 import gen_corpus  # noqa: E402
 
-CHAMPION = "D:/ares/bundles/2026-12-08_policyit6"
+import current_champion  # noqa: E402
+
+# The pointer, not a hardcoded bundle (review 20): a cost gate that measures an old player is the class of error the record
+# keeps paying for.
+CHAMPION = os.path.join("D:/ares/bundles", current_champion.read() or "2026-12-09_j117")
 
 
 def flags():
