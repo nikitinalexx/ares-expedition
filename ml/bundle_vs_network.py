@@ -21,6 +21,9 @@ def main():
     parser.add_argument("--bundle", required=True, help="bundle root (RUN.json + models/)")
     parser.add_argument("--games", type=int, default=4000)
     parser.add_argument("--concurrency", type=int, default=14)
+    parser.add_argument("--heap", default="12g",
+                        help="JVM heap: a 32 GiB box with a small pagefile cannot always commit 12 GiB "
+                             "(DOS error 1455, 09/12) - lower it rather than losing the anchor")
     parser.add_argument("--opponent", default="NETWORK")
     parser.add_argument("--out", default="")
     parser.add_argument("--expect-current", action="store_true",
@@ -60,7 +63,7 @@ def main():
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(os.path.join(ROOT, "target", "cp.txt"), encoding="utf-8") as handle:
         classpath = "target/classes" + os.pathsep + handle.read().strip()
-    command = ["java", "-Xmx12g"]
+    command = ["java", "-Xmx" + args.heap]
     if getattr(args, "record", ""):
         command.append(f"-Dares.compare.record={args.record}")
     if getattr(args, "seed", 0):
