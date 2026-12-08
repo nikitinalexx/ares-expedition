@@ -443,6 +443,20 @@ game. At that price the judge pre-screen dies with an OOM after two games, as a 
 4 000 games, compared with the champion's **65.8 [64.3, 67.2]**. If the flag pays, it ships with no corpus and no training; if it
 is a null, distillation from that teacher is much less likely to pay either, and the night's finding is written with its number.
 
+## 09/12 (morning): where the night landed
+
+| line | verdict |
+|---|---|
+| the served player | **`2026-12-09_j117`**, **65.8 % [64.3, 67.2]** vs NETWORK (4 000). The stop-baseline fix had loosened the mulligan gate; `junkMargin=117` restored the behaviour the 64.96 record was measured with (L591/L594) |
+| S3 - fresher teacher (`determinizeSamples=2`) | **NULL at the cheapest step**: 64.9 % [63.4, 66.4] against 65.8, and ~1.6x slower. The teacher is different (200/200 games diverge, L595) but not better, so the policy loop's saturation is not determinisation noise, and no corpus/training was spent (L598) |
+| S1 - line tree | **PARKED, structurally**: alive and not a `pairs` rewrite (8/8 menus differ), but `BUILD_CARD` is asked ~2 500 times a game and a line costs a simulation per iteration -> 12.8x per game (L597). Three defects found and fixed by running it: a child node reused across determinised worlds, a stale root indexing a new menu, and an UNPINNED root (the tree searched whatever menu the simulation raised first, L599). With the pin, liveness is 8/8 answered |
+| four VOID rows | L586, L526, L527/L529, L531 were symmetric mirrors or unhit seat gates (L588/L590). The instrument that replaces them: `ml/treatment_cell.py` (the champion's weights at a second path + `treatPolicy`, swapped) |
+| `projectBuilds` | **NULL, properly measured**: 49.4 % [48.0, 50.8] over 5 000 games, one seat, swapped (L600) - the same conclusion the void row claimed, now supported |
+| blue-action playout | **running** on the same instrument (`playoutExtra=PERFORM_BLUE_ACTION`) |
+
+**Rule the night added**: an instrument must be shown to reach ONE seat (and the ONE menu it is asked about) before a number is
+read; `cell_design` refuses a self-pair flag cell, `TreeFlagLivenessTest` pins the seat gate, and the tree pins its root menu.
+
 ## The line
 
 **A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the
