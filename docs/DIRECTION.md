@@ -58,6 +58,22 @@ exactly the `23 - r` law: an early card is an engine, a late card is a point.
 **What this means**: build COUNT is not the binding constraint - build quality and timing are. The player already spends its
 build opportunities; the games it wins are the games where those builds were early.
 
+### The confound, and the test that removes it
+
+"Wins correlate with builds" is not evidence: a winning position has money to build. In **self-play both seats share one game** -
+the same dummy pool, the same globals, the same pace - so comparing the two seats' early builds removes the game-level confound
+entirely (`ml/early_builds_within_game.py`, 200 two-seat games, seat 0 wins 102 and loses 96):
+
+| | |
+|---|---|
+| seat 0's early-build lead when it WINS | **+1.16** builds |
+| when it LOSES | **-1.12** builds |
+| games where the seat with more early builds won | **118 of 171 = 69.0 %** (29 ties) |
+
+Within one game, the seat that builds more by round 8 wins two games in three. That is a causal-shaped result, not a correlation
+of levels - and it says where strength lives: **early build capacity**, which is a matter of money allocation, phase picks and
+the card supply, not of building more in total.
+
 ## 3. The card-quality gap (questions 5 and 6)
 
 The record's two numbers: **0.24 points per built card for us against 0.42 for the reference**, and the critic's correlation with
