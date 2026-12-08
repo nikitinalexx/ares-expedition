@@ -1264,6 +1264,17 @@ public class OnePlySearch {
             int lineStartTurns = copy.getTurns();
             try {
                 simulationProcessorService.processSimulation(copy, g -> {
+                    // TWO hard caps before anything else (10/12): a line is never a game. If the root menu does not arrive -
+                    // a phase pick whose candidate ids differ between the decision and the simulation - the driver answers
+                    // nothing, `decisionsMade()` stays 0 and BOTH the round and the depth stop never fire, so the "line" plays
+                    // the rest of the game (one game did not finish in 10 minutes at a single thread). The caps make that
+                    // failure cheap and visible instead of expensive and silent.
+                    if (g.getTurns() > lineStartTurns + 200) {
+                        throw new StopPlayout();
+                    }
+                    if (driver.decisionsMade() == 0 && g.getTurns() > lineStartTurns + 4) {
+                        throw new StopPlayout();
+                    }
                     // A ROUND line ends where `playRound` ends: at the next phase pick, and only AFTER the root candidate has
                     // been applied (`decisionsMade() > 0`) - without that clause the line stops before applying the root, the
                     // root is never visited, and the flag becomes a silent no-op that reads like a null (review 23).
