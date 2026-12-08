@@ -152,12 +152,24 @@ MIN_FREE_GB_DEFAULT = 25     # what the runner keeps free; the preflight must re
 
 
 def free_bytes(path):
-    """Free space on the volume that holds `path`, or None when it cannot be read."""
+    """Free space on the volume that holds `path`, or None when it cannot be read.
+
+    The path itself often does not exist yet (the runner creates it), and `GetDiskFreeSpaceExW` on a missing directory returns
+    0 without raising - which the preflight then read as "the disk is full" and refused a 20 000-game corpus on a drive with
+    465 GiB free (08/12). Walk up to the nearest existing ancestor before asking.
+    """
     try:
         import ctypes
+        probe = os.path.abspath(path)
+        while probe and not os.path.exists(probe):
+            parent = os.path.dirname(probe)
+            if parent == probe:
+                break
+            probe = parent
         value = ctypes.c_ulonglong(0)
-        ctypes.windll.kernel32.GetDiskFreeSpaceExW(ctypes.c_wchar_p(path), None, None, ctypes.byref(value))
-        return value.value
+        if not ctypes.windll.kernel32.GetDiskFreeSpaceExW(ctypes.c_wchar_p(probe), None, None, ctypes.byref(value)):
+            return None
+        return value.value or None
     except Exception:  # noqa: BLE001 - a non-Windows box or a missing API is not a reason to refuse a run
         return None
 
