@@ -20,8 +20,15 @@ worth running.
 - **Phases and upgrades**: 1 build green (discount 6, or discount 3 + a second green at -12); 2 build blue/red (an extra project,
   or project-for-MC, or project-for-card); 3 run blue actions (double activation, or see three and keep the blue/red ones);
   4 collect income (extra MC, or double production of greens); 5 draft (keep 2, or 4/3, or 8/2).
-- **Production pays from the round after the build**: a card built in round *r* pays **23 - r** times. TR is both score and MC
-  income (`MC = income + TR` per collection), so terraforming compounds twice.
+- **Production pays only in rounds where phase 4 RESOLVES** - picked by either player **or the dummy** (`StateTransitionService`
+  200-207). Measured on 200 uncapped self-play games (23.7 rounds): the two seats pick phase 4 in **24.9 % of rounds = 5.9 a
+  game**, and the dummy's share of the public pool brings the true count to **~8-9 collections a game**. So income pays ~8-9
+  times, NOT 23: the `23 - r` sentence this document carried in v1 (and `GAME_RULES.md` carried before it) was wrong by a factor
+  of three, corrected in L620. A card built in round 3 gets **~5.4 more collections** from the two seats alone (r=8: 4.3; r=15:
+  2.5; r=20: 1.0) - early still matters, ~3x earlier-to-late, but on a much smaller base.
+- **Collection formula** (`CollectIncomeTurnProcessor` 39-58): `MC = mcIncome + TR + 4` for everyone, with the picker's extra
+  being 4 (default), 7 (extra-MC upgrade) or 1 + double produce; heat/plants/cards follow their incomes. TR is score AND income,
+  the one channel that compounds twice.
 - **Currencies**: MC, heat, plants, cards, TR; steel and titanium are **discounts**, not stocks (steel 2 MC on buildings,
   titanium 3 MC on space).
 - **Scoring**: TR + forests + card VP + milestones + awards + **resources stored on cards**.
@@ -122,9 +129,10 @@ The structure that falls out and that the whole direction has to respect:
 
 - **Green is the economy** (four fifths of it carries an income channel), blue is the **action engine** (every blue card is an
   action, almost none has automatic income), red is **events and one-shot effects**.
-- Therefore the `23 - r` law bites hardest on green: a green card built in round 3 pays **20** collections, in round 8 **15**, in
-  round 15 **8**, in round 20 **3**. The same card is an engine early and a rounding error late - and the phase-1 upgrade (a
-  second green at -12) is the only way to buy two of them in one round.
+- Therefore the income timing bites hardest on green, but on a smaller base than v1 claimed: a green card built in round 3 pays
+  **~5.4** collections from the two seats (~8 with the dummy), in round 8 **~4.3**, in round 15 **~2.5**, in round 20 **~1**. The
+  same card is still an engine early and a rounding error late - and the phase-1 upgrade (a second green at -12) is the only way
+  to buy two of them in one round - but income is worth about a third of what the wrong law made it worth.
 - **Points are not the currency of the catalogue**: the mean printed points per card is 0.26 (green) to 0.43 (red), while a single
   income unit over fifteen collections is worth several times that. The 0.24-vs-0.42 "printed points per built card" gap the
   record quotes is therefore a **small** part of the score; the resources-on-cards channel (4.1 vs 16.8) is the one that moves the
