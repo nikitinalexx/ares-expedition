@@ -372,6 +372,23 @@ S3. **The fresher teacher - the one line that extends the lever that has paid tw
 S4 (cut by review 18): the value refresh on the deployment corpus - a repetition of L203 under a worse confound, unless the plug-3
    gate passes and the spread is comparable.
 
+## 08/12 (night): S1 is repaired and alive; the anchors are re-running
+
+**S1, the line tree - repaired (the plan's biggest serious item).** The flag was dead code twice over: `TreeDriver.backup`
+cleared the path list that `root()` read, and `OnePlySearch` built a new driver for every line, so no visit could ever add up.
+`TreeFlagLivenessTest` now builds the search from SYSTEM properties (the old `@TestPropertySource` version never reached
+`System.getProperty`, so it measured a search with no critics at all) and on 8 sampled BUILD_CARD menus the line answers **8**
+and differs from the flat PUCT on **7**. `TreeDriverTest` pins both bugs (visits accumulate, a different menu cannot inherit
+the root, a seeded candidate starts from V(after)). The repair also seeds unvisited root candidates with `V(after the
+candidate)` instead of `V(now)`, reads the leaf with `projectToNextDecision`, and reports the pruned share.
+
+**Plug 2, measured (L587).** The stop-baseline fix moved the mulligan behaviour: 13.54 removals/game at `junkMargin=50`
+against 12.85 at 117. An 8 000-game anchor of the current champion is running (seeds 91/92, 4 000 each) against 64.96
+[64.22, 65.70]; the first sample reads 63.52 [62.02, 65.00].
+
+**Queue.** Tree cost gate -> the flag cell (2 500 + 2 500, `ml/tree_line_cell.py`) -> S3's divergence screen
+(`ml/teacher_divergence.py`, samples 1 vs 2 on the same seeds, a strict upper bound on the deal-sensitive share).
+
 ## The line
 
 **A powerful player, built by discipline rather than by hunting levers** (owner, 06/12: "if you play powerfully it beats the
