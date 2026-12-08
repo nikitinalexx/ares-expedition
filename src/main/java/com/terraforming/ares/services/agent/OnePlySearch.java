@@ -822,6 +822,10 @@ public class OnePlySearch {
     }
 
     private boolean treeAllowed(Player player) {
+        // The tree is a treatment too: keyed to a policy path or a seat it must be one-sided, or the cell is a mirror (L588).
+        if (!treatedSeat(player)) {
+            return false;
+        }
         return TREE_SEAT.isEmpty() || (player.getDifficulty() != null
                 && TREE_SEAT.equalsIgnoreCase(player.getDifficulty().name()));
     }
@@ -2199,7 +2203,8 @@ public class OnePlySearch {
                         .mapToInt(p -> winPointsService.countWinPoints(p, copy)).max().orElse(0);
                 return Math.round((minePoints - theirPoints) / 20f * 1000f);
             }
-            if (projectBuilds && (type == DecisionType.BUILD_CARD || type == DecisionType.STANDARD_ACTION)) {
+            if (projectBuilds && treatedSeat(me)
+                    && (type == DecisionType.BUILD_CARD || type == DecisionType.STANDARD_ACTION)) {
                 // Read the value at the player's next decision instead of at the mid-turn afterstate.
                 float projected = projectToNextDecision(copy, me, seed);
                 return Float.isNaN(projected) ? null : Math.round(projected * 1000f);
@@ -2209,7 +2214,10 @@ public class OnePlySearch {
             float mine;
             boolean horizonThis = horizonTurns > 0
                     && (horizonTypes.isEmpty() || horizonTypes.contains(type));
-            if (playoutTypes.contains(type)) {
+            // The seat gate must reach EVERY treatment (08/12). Before this line `playout` and `projectBuilds` were global
+            // even when `search.seat`/`treatPolicy` was set, so every cell that called itself "on one seat" treated both and
+            // read ~50 % whatever the lever did (the same class as L588; L526/L527/L529/L531 inherited it).
+            if (playoutTypes.contains(type) && treatedSeat(me)) {
                 mine = roundScore(copy, me, seed);
                 if (Float.isNaN(mine)) {
                     return null;

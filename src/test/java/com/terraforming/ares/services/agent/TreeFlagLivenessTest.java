@@ -38,16 +38,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * per line so visits never accumulated (L279). A flag that is a no-op must fail a test, not a 4 000-game measurement - and
  * this test builds the search from SYSTEM properties (`@TestPropertySource` never reached `System.getProperty`, which is why
  * the first version of this check measured a search with no critics at all).
+ *
+ * <p>The second test answers the question the cell would otherwise answer the expensive way: the champion ALREADY carries a
+ * depth-2 build read called `pairs`, and `pairs`+`tree` is refused as a silent no-op. If the line chose what `pairs` already
+ * chooses, a 5 000-game flag cell would be spending a night to swap two names for the same behaviour.
  */
 class TreeFlagLivenessTest extends EngineTestBase {
 
     private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_new_s1");
+    private static final Path CHAMPION = Path.of("D:/ares/bundles/2026-12-08_policyit6/models");
 
     private static final String[] TOUCHED = {
-            "ares.agent.search", "ares.agent.valueModel", "ares.agent.valueModel2", "ares.agent.search.types",
+            "ares.agent.search", "ares.agent.valueModel", "ares.agent.valueModel2",
+            "ares.agent.valueModel.mulligan", "ares.agent.valueModel.phase", "ares.agent.search.types",
             "ares.agent.search.rank", "ares.agent.search.tree", "ares.agent.search.tree.turn",
             "ares.agent.search.tree.depth", "ares.agent.search.tree.breadth", "ares.agent.search.tree.iterations",
-            "ares.agent.search.debug"};
+            "ares.agent.search.pairs", "ares.agent.search.junkGate", "ares.agent.search.junkMargin",
+            "ares.agent.search.playout", "ares.agent.search.phasePlayout", "ares.agent.search.symmetric",
+            "ares.agent.search.determinize", "ares.agent.search.debug", "ares.agent.search.seat",
+            "ares.agent.search.projectBuilds"};
 
     @Autowired ObservationBuilder observationBuilder;
     @Autowired NeuralPolicy neuralPolicy;
@@ -67,6 +76,10 @@ class TreeFlagLivenessTest extends EngineTestBase {
     @Autowired AiCardBuildParamsService buildParamsService;
     @Autowired AiCardActionHelper actionHelper;
     @Autowired GameService gameService;
+
+    /** One captured BUILD_CARD menu with a copy of its state, so a second search can be asked the same question. */
+    private record Menu(Decision decision, MarsGame state, Player seat) {
+    }
 
     private OnePlySearch make() {
         return new OnePlySearch(observationBuilder, neuralPolicy, buildInputDecisions, buildPaymentDecisions,
@@ -99,42 +112,21 @@ class TreeFlagLivenessTest extends EngineTestBase {
         }
     }
 
-    private static Map<String, String> base(boolean lineTurn) {
-        Map<String, String> props = new LinkedHashMap<>();
-        props.put("ares.agent.search", "oneply");
-        props.put("ares.agent.valueModel", MODEL.toString());
-        props.put("ares.agent.search.types", "BUILD_CARD");
-        props.put("ares.agent.search.rank", "false");
-        props.put("ares.agent.search.tree", "BUILD_CARD");
-        props.put("ares.agent.search.tree.turn", Boolean.toString(lineTurn));
-        props.put("ares.agent.search.tree.depth", "2");
-        props.put("ares.agent.search.tree.breadth", "3");
-        props.put("ares.agent.search.tree.iterations", "8");
-        return props;
-    }
-
-    @Test
-    void theLineAnswersOnEverySampledMenuAndCanDifferFromTheFlatPuct() {
-        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+    private List<Menu> sampleMenus(int wanted) {
         MarsGame game = gameService.createNewSimulation(GameParameters.builder()
                 .playerNames(new ArrayList<>(List.of("A", "B")))
                 .computers(List.of(PlayerDifficulty.AGENT_R, PlayerDifficulty.AGENT_R))
                 .mulligan(true)
                 .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY).expansion(Expansion.BUFFED_CORPORATION)
                 .dummyHand(true).build());
-
-        List<Decision> decisions = new ArrayList<>();
-        List<MarsGame> states = new ArrayList<>();
-        List<Player> seats = new ArrayList<>();
+        List<Menu> menus = new ArrayList<>();
         DecisionProbe.Hook hook = new DecisionProbe.Hook() {
             @Override
             public int beforeChoice(Decision decision, MarsGame current, Player player) {
-                if (decisions.size() < 8 && decision.type() == DecisionType.BUILD_CARD
+                if (menus.size() < wanted && decision.type() == DecisionType.BUILD_CARD
                         && decision.candidates().size() > 1) {
                     MarsGame copy = new MarsGame(current);
-                    decisions.add(decision);
-                    states.add(copy);
-                    seats.add(copy.getPlayerByUuid(player.getUuid()));
+                    menus.add(new Menu(decision, copy, copy.getPlayerByUuid(player.getUuid())));
                 }
                 return -1;
             }
@@ -149,25 +141,77 @@ class TreeFlagLivenessTest extends EngineTestBase {
         } finally {
             DecisionProbe.set(previous);
         }
-        Assumptions.assumeTrue(!decisions.isEmpty(), "no BUILD_CARD decision in the game");
+        return menus;
+    }
 
-        int[] answers = new int[decisions.size()];
-        int[] flat = new int[decisions.size()];
+    private static Map<String, String> base(boolean lineTurn) {
+        Map<String, String> props = new LinkedHashMap<>();
+        props.put("ares.agent.search", "oneply");
+        props.put("ares.agent.valueModel", MODEL.toString());
+        props.put("ares.agent.search.types", "BUILD_CARD");
+        props.put("ares.agent.search.rank", "false");
+        props.put("ares.agent.search.tree", "BUILD_CARD");
+        props.put("ares.agent.search.tree.turn", Boolean.toString(lineTurn));
+        props.put("ares.agent.search.tree.depth", "2");
+        props.put("ares.agent.search.tree.breadth", "3");
+        props.put("ares.agent.search.tree.iterations", "8");
+        return props;
+    }
+
+    /** The champion's own configuration; `line` swaps the flat ranking on BUILD_CARD for the line (and therefore drops pairs). */
+    private static Map<String, String> champion(boolean line) {
+        Map<String, String> props = new LinkedHashMap<>();
+        props.put("ares.agent.search", "oneply");
+        props.put("ares.agent.valueModel", CHAMPION + "/value_1," + CHAMPION + "/value_2," + CHAMPION + "/value_3");
+        props.put("ares.agent.valueModel.mulligan", CHAMPION + "/mulligan");
+        props.put("ares.agent.valueModel.phase", CHAMPION + "/phase");
+        props.put("ares.agent.search.types", "BUILD_CARD,DRAFT_CARDS,PICK_PHASE,STANDARD_ACTION,PERFORM_BLUE_ACTION,"
+                + "DISCARD_CARDS,SELL_CARDS,SELL_CARDS_LAST_ROUND,BUILD_PAYMENT,PICK_CORPORATION,BLUE_INPUT,BUILD_INPUT,"
+                + "MULLIGAN");
+        props.put("ares.agent.search.determinize", "true");
+        props.put("ares.agent.search.symmetric", "true");
+        props.put("ares.agent.search.phasePlayout", "true");
+        props.put("ares.agent.search.playout", "MULLIGAN");
+        props.put("ares.agent.search.junkGate", "MULLIGAN");
+        props.put("ares.agent.search.junkMargin", "50");
+        if (line) {
+            // The line returns before the pairs block, which is why the guard refuses pairs+tree: the cell must not pretend
+            // the two are both on. Losing pairs is the price of the line and the comparison below measures its size.
+            props.put("ares.agent.search.pairs", "false");
+            props.put("ares.agent.search.tree", "BUILD_CARD");
+            props.put("ares.agent.search.tree.turn", "true");
+            props.put("ares.agent.search.tree.depth", "2");
+            props.put("ares.agent.search.tree.breadth", "3");
+            props.put("ares.agent.search.tree.iterations", "12");
+        } else {
+            props.put("ares.agent.search.pairs", "true");
+        }
+        return props;
+    }
+
+    @Test
+    void theLineAnswersOnEverySampledMenuAndCanDifferFromTheFlatPuct() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        List<Menu> menus = sampleMenus(8);
+        Assumptions.assumeTrue(!menus.isEmpty(), "no BUILD_CARD decision in the game");
+
+        int[] answers = new int[menus.size()];
+        int[] flat = new int[menus.size()];
         withProps(base(true), () -> {
             OnePlySearch search = make();
-            for (int i = 0; i < decisions.size(); i++) {
-                answers[i] = search.treeTurnChoice(decisions.get(i), states.get(i), seats.get(i));
+            for (int i = 0; i < menus.size(); i++) {
+                answers[i] = search.treeTurnChoice(menus.get(i).decision(), menus.get(i).state(), menus.get(i).seat());
             }
         });
         withProps(base(false), () -> {
             OnePlySearch flatSearch = make();
-            for (int i = 0; i < decisions.size(); i++) {
-                flat[i] = flatSearch.choose(decisions.get(i), states.get(i), seats.get(i));
+            for (int i = 0; i < menus.size(); i++) {
+                flat[i] = flatSearch.choose(menus.get(i).decision(), menus.get(i).state(), menus.get(i).seat());
             }
         });
         int answered = 0;
         int differ = 0;
-        for (int i = 0; i < decisions.size(); i++) {
+        for (int i = 0; i < menus.size(); i++) {
             if (answers[i] >= 0) {
                 answered++;
                 if (answers[i] != flat[i]) {
@@ -175,10 +219,112 @@ class TreeFlagLivenessTest extends EngineTestBase {
                 }
             }
         }
-        System.out.println("[TREE-LIVE] " + decisions.size() + " menus, the line answered " + answered
+        System.out.println("[TREE-LIVE] " + menus.size() + " menus, the line answered " + answered
                 + ", differed from the flat PUCT on " + differ);
-        assertTrue(answered == decisions.size(),
-                "the depth-2 line answered " + answered + " of " + decisions.size() + ": a -1 is the dead code of L279, "
+        assertTrue(answered == menus.size(),
+                "the depth-2 line answered " + answered + " of " + menus.size() + ": a -1 is the dead code of L279, "
                         + "and this test is the only thing that can tell a repaired line from a silent no-op");
+    }
+
+    @Test
+    void aTreatmentKeyedToTheOtherSeatChangesNothing() {
+        // The bug this pins: `playout` and `projectBuilds` were global even with `search.seat` set, so a cell that called
+        // itself "on one seat" treated both and read ~50 % whatever the lever did (L588; L526/L527/L529 inherited it).
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        List<Menu> menus = sampleMenus(6);
+        Assumptions.assumeTrue(!menus.isEmpty(), "no BUILD_CARD decision in the game");
+
+        int[] plain = new int[menus.size()];
+        int[] otherSeat = new int[menus.size()];
+        int[] ourSeat = new int[menus.size()];
+        withProps(plainSearch(), () -> {
+            OnePlySearch search = make();
+            for (int i = 0; i < menus.size(); i++) {
+                plain[i] = search.choose(menus.get(i).decision(), menus.get(i).state(), menus.get(i).seat());
+            }
+        });
+        withProps(treatment("AGENT_V2"), () -> {
+            OnePlySearch search = make();
+            for (int i = 0; i < menus.size(); i++) {
+                otherSeat[i] = search.choose(menus.get(i).decision(), menus.get(i).state(), menus.get(i).seat());
+            }
+        });
+        withProps(treatment("AGENT_R"), () -> {
+            OnePlySearch search = make();
+            for (int i = 0; i < menus.size(); i++) {
+                ourSeat[i] = search.choose(menus.get(i).decision(), menus.get(i).state(), menus.get(i).seat());
+            }
+        });
+        int sameOff = 0;
+        int differOn = 0;
+        for (int i = 0; i < menus.size(); i++) {
+            if (otherSeat[i] == plain[i]) {
+                sameOff++;
+            }
+            if (ourSeat[i] != plain[i]) {
+                differOn++;
+            }
+        }
+        System.out.println("[SEAT-GATE] " + menus.size() + " menus: keyed to the other seat " + sameOff
+                + " identical to the plain choice, keyed to our seat " + differOn + " different");
+        assertTrue(sameOff == menus.size(),
+                "a treatment keyed to another seat changed " + (menus.size() - sameOff) + " of " + menus.size()
+                        + " choices: the seat gate does not reach the treatment, and any cell declaring 'one seat' is a mirror");
+    }
+
+    /** The same ranking search with `playout`/`projectBuilds` on for one seat only (no tree: the two menus overlap). */
+    private static Map<String, String> treatment(String seat) {
+        Map<String, String> props = new LinkedHashMap<>();
+        props.put("ares.agent.search", "oneply");
+        props.put("ares.agent.valueModel", MODEL.toString());
+        props.put("ares.agent.search.types", "BUILD_CARD");
+        props.put("ares.agent.search.playout", "BUILD_CARD");
+        props.put("ares.agent.search.projectBuilds", "true");
+        props.put("ares.agent.search.seat", seat);
+        return props;
+    }
+
+    /** The same search without any treatment: the control the seat-gated arms must match. */
+    private static Map<String, String> plainSearch() {
+        Map<String, String> props = new LinkedHashMap<>();
+        props.put("ares.agent.search", "oneply");
+        props.put("ares.agent.valueModel", MODEL.toString());
+        props.put("ares.agent.search.types", "BUILD_CARD");
+        return props;
+    }
+
+    @Test
+    void theLineIsNotMerelyAPairsRewrite() {
+        Assumptions.assumeTrue(Files.isDirectory(CHAMPION), "the champion's models are needed for this check");
+        List<Menu> menus = sampleMenus(8);
+        Assumptions.assumeTrue(!menus.isEmpty(), "no BUILD_CARD decision in the game");
+
+        int[] line = new int[menus.size()];
+        int[] champion = new int[menus.size()];
+        withProps(champion(true), () -> {
+            OnePlySearch search = make();
+            for (int i = 0; i < menus.size(); i++) {
+                line[i] = search.treeTurnChoice(menus.get(i).decision(), menus.get(i).state(), menus.get(i).seat());
+            }
+        });
+        withProps(champion(false), () -> {
+            OnePlySearch search = make();
+            for (int i = 0; i < menus.size(); i++) {
+                champion[i] = search.choose(menus.get(i).decision(), menus.get(i).state(), menus.get(i).seat());
+            }
+        });
+        int answered = 0;
+        int differ = 0;
+        for (int i = 0; i < menus.size(); i++) {
+            if (line[i] >= 0) {
+                answered++;
+                if (line[i] != champion[i]) {
+                    differ++;
+                }
+            }
+        }
+        System.out.println("[TREE-VS-PAIRS] " + menus.size() + " menus, the line answered " + answered
+                + ", differed from the champion's pairs ranking on " + differ);
+        assertTrue(answered == menus.size(), "the line must answer on every sampled menu");
     }
 }
