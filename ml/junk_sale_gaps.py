@@ -21,7 +21,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--games", type=int, default=200)
     parser.add_argument("--threads", type=int, default=8)
-    parser.add_argument("--margin", default="0", help="the sale menu's threshold for this run (0 = the raw distribution)")
+    parser.add_argument("--margin", default="0", help="the menu's threshold for this run (0 = the raw distribution)")
+    parser.add_argument("--type", default="SELL_CARDS_LAST_ROUND",
+                        help="the menu under the gate: SELL_CARDS is the DELIBERATE sale (offered next to a build), "
+                             "SELL_CARDS_LAST_ROUND is the FORCED end-of-round discard (hand above 10)")
     parser.add_argument("--out", default="C:/ares/tmp/junk_sale_gaps.log")
     args = parser.parse_args()
     flags = json.load(open(os.path.join(CHAMPION, "RUN.json"), encoding="utf-8-sig"))["flags"]
@@ -29,8 +32,8 @@ def main():
     for key, value in flags.items():
         command.append(f"-D{key}={value}")
     command += [
-        "-Dares.agent.search.junkGateExtra=SELL_CARDS_LAST_ROUND",
-        f"-Dares.agent.search.junkMargins=SELL_CARDS_LAST_ROUND:{args.margin}",
+        f"-Dares.agent.search.junkGateExtra={args.type}",
+        f"-Dares.agent.search.junkMargins={args.type}:{args.margin}",
         "-Dares.agent.search.debugJunk=true",
         "-cp", gen_corpus.classpath(), "com.terraforming.ares.selfplay.SelfPlayMain", "--mode", "play",
         "--out", "C:/ares/data/junksale", "--games", str(args.games), "--games-per-chunk", str(args.games),
