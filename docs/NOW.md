@@ -486,38 +486,27 @@ then follows L370: two fresh seeds, its own anchor clearing 65.8's interval, a m
 critic (L585), the fresher teacher (L598), the per-decision build line (L602), `playoutOpponent` as a bench lever (this row),
 and any hand rule.
 
-## 09/12 (plan v6.4): the one named confound the record never resolved - the plan-code channel in the critic
+## 09/12 (plan v6.4 WITHDRAWN): the plan-code channel is inert, so there is no night to spend
 
-Plan v6.3's items are closed: P1 on both sale menus (L606-L609), L2 on cost (L610). And two directions that look open are
-already closed by rows: the mulligan refresh (L495: 50.68 %, REJECT - the mulligan is decided by the relative junk rule, not the
-model) and the league corpus (L203/L437/L560/L572). What remains is the confound KNOWLEDGE has carried since 05/12 and never
-resolved: **the four `plan:my_code_bit_*` observation columns**.
+The item was "drop the four `plan:my_code_bit_*` columns from the critic and measure the swap". Its mechanism rested on KNOWLEDGE
+item 7, which has carried the claim since 05/12 that the deployed trio is confounded by a channel it cannot see. **The claim is
+false (L611), and the check took five minutes**: `plan:my_code_bit_0..3` are the last four observation columns, and they are
+**constant zero** in every pack - `it3`, `onpolicy3`, `planmix`, `plancond2`, `phaseworld4`, `fresh20k`, `nocode` - and at play
+(`GameService` assigns a code only under `-Dares.agent.planRand`, which no bundle sets). A constant input is absorbed by the bias,
+so dropping it is an exact no-op up to a re-fit; the reviewer reached the same conclusion independently and refused the plan
+(Review 24), and KNOWLEDGE item 7 is corrected: the hand mask is the real confound, the plan-code channel is not.
 
-**The item: drop the plan-code channel from the critic, and measure whether the SWAP changes the player.**
+The two guards stay and are what keep the channel dead: `ml/action_coverage.py` exits 2 on a non-zero plan column, and
+`PlanCodeContainmentTest` holds 4/4.
 
-Mechanism, stated as the record states it: `PlanCodes.code(player)` writes the four bits, `GameService` assigns a code **only
-under `-Dares.agent.planRand`**, and the deployed player never sets it - so at play the four columns are **always 0**. But the
-corpora the trio was trained on were generated WITH random codes (the 20 000-game rotation of L408/L411, the plan worlds), so the
-critic learned a value function conditioned on a variable that is constant when it is read: the deployed trio is fitted on the
-"code 0" slice of a corpus whose variance lives in the other fifteen slices. Dropping the four columns makes one function out of
-the whole corpus, and it is the only way to see whether the PROVISIONAL card-style closure (L408/L411) is an artefact of the
-channel.
+**Where that leaves the board.** Every named axis is now closed by measurement, not by assumption: the phase corpus (four seeds),
+the value's data axis (L203/L437/L560/L572), the target (AUC), capacity (pre-screen), the draft critic (winner's curse, L585), the
+mulligan (L495), the fresher teacher (L598), the plan-code channel (L611), and every search lever (L600/L601/L602/L610). The
+champion stands at **65.8 % [64.3, 67.2]** and is unchanged.
 
-**The design (one night, no corpus generation).**
-1. Two trios from the SAME pack (`it3`, 20 000 games, PINNED) with the same recipe and seeds: `trio_keep` (all names) and
-   `trio_drop` (`--drop-prefix plan:my_code_bit_`).
-2. Same-rows quality on ONE pack (the `comparable.py` rule, L578) for both against the deployed trio - the pre-screen, ~1 h. If
-   `trio_drop` is not better than `trio_keep` on the same rows, the item closes before a cell.
-3. One 5 000-game A/B swap between `trio_drop` and `trio_keep` - attribution, which the champion cell cannot give (data and
-   columns would move together).
-4. If the swap clears 50 + 2 SE, the champion cell: `trio_drop` in the champion's bundle, anchored against 65.8 [64.3, 67.2]
-   on two fresh seeds, mirror above 50 (L370's acceptance).
-
-**Stop rules.** Pre-screen: `trio_drop` not better on the same rows -> close. Cell: inside 50 +- 1.4 -> the channel is not a
-lever. Champion: below 65.3 on either seed -> refuse.
-
-**Refused**: the mulligan refresh (L495), the league corpus (L203/L437/L560/L572), the fresher teacher (L598), the sale gate
-(L606/L609), line search at any frequent menu (L602/L610), the phase corpus axis (four seeds), capacity, the draft critic (L585).
+So the next step is not another experiment: it is a choice of investment, and it goes to the critic before anything runs - more
+compute on the ONE loop that has paid (policy distillation: +1.45 then +0.86, saturating), or a new class of observation
+FEATURE (the only critic axis KNOWLEDGE item 4 leaves open).
 
 ## 09/12 (day): P1 closed on both sale menus; L2 is the last item and is measuring its cost
 

@@ -1621,3 +1621,77 @@ effects), and the critic cannot see the candidate's payout feature - so `bestCar
 
 **SIGNED** - P1 as written with the two conditions, P2 cut as L604, L2 and L3 as written, and the order (P1's instrument a/b/c ->
 pre-screen -> cell -> L2) starting with the per-type counters and the isolated run.
+
+## Review 24 - 09/12 (external critic: plan v6.4)
+
+**Verified in the code and in the packs, and the premise fails.** (1) `ObservationBuilder.names()` ends with
+`plan:my_code_bit_0..3` (387-389) and `build()` writes `PlanCodes.code(player)` into them (638-641);
+`GameService.createNewSimulation` assigns a code only under `-Dares.agent.planRand` (42-46) or a fixed `planCode`/`planCode2`
+(48-66), and the nudges need `planNudges` (`PlanCodes` 65-66, 108-110). `2026-12-09_j117/RUN.json` sets neither, so play is
+code 0. (2) `gen_corpus.build_command` adds `planRandom` only with `--plan-nudges` or `--prefer-cards` (48-53); `plan_gen`
+appends `--plan-nudges` ONLY on the pure-rotation branch, so a `--phase-profile` world takes the other branch (78-87) and
+carries no code. (3) I read the last four observation columns of the packs directly: `it3`, `plancond2`, `planmix`,
+`onpolicy3`, `fresh20k`, `planflat`, `nocode/rot0` - BUILD_CARD, 16-24k sampled rows each - have **one unique value, 0**, in
+every one of the four columns. L611 (and L330) reproduced independently. (4) The deployed trio's `train_metrics.json`:
+value_1 = `planmix` (merged from `plancond + it3`), value_2 = `it2`, value_3 = `nocode/rot0..9`, every member
+`dropped_columns: 268` (the `cards:in_my_hand_` mask, not the plan bits). Only the raw rotation carried codes (L420), and
+the deployed member is its **zeroed** copy (`ml/zero_plan_columns.py`). The `it2` and `plancond` packs are gone from disk;
+`planmix` is the merged survivor, so even the deployed trio cannot be retrained as it was.
+
+**A. The mechanism is false as written.** There is no "code-0 slice" and no variance in "the other fifteen": the four
+columns are constant zero in the pack the plan names (`it3`) and in every pack the deployed trio was trained on. "The
+corpora were generated WITH random codes" is true of the raw rotation of L408/L411 and of the 2 000-game style arms, and
+false of `it3`, `it2`, `plancond2` and the zeroed arm. A constant input is absorbed by the bias; it cannot bias a critic.
+The "PROVISIONAL" tag the plan sets out to clear is already cleared: KNOWLEDGE item 7 carries the correction (L611), and
+the style closure was re-tested with the mask fixed and the code removed (L427/L429: 54.8 % against a 54.2 % control =
+diversity, not style).
+
+**B. The command is right; the intervention is a no-op.** `--drop-prefix plan:my_code_bit_` exists (`train_value` 881-884,
+788-797) and requires `--names` (996). It is a **mask**, not a column delete: `mask_features` (75-96) zeroes the first-layer
+weights, mean and std so the export is provably invariant (the plan's `--drop` and a Java zero would otherwise be different
+things; here they are the same). But the columns are already zero: the weights get no gradient and contribute `w*0 = 0` on
+every row and at play, so same pack + same seed gives the same function. `trio_keep` vs `trio_drop` is an exact tie, the
+same-rows screen is a tie by construction, and the 5 000-game swap reads 50.0 - hours to rediscover a five-minute pack
+statistic (METHOD 4: a flag that can do nothing must fail, not run). The plan also misses the gate: four extra dropped columns are a **declared extra mask**, and
+the trio gate refuses a mask above the champion's unless `allow_extra_mask` is set (196, L510); it refuses three seeds of one
+corpus anyway (`comparable.py` 167-182, `brick_gate` `require_distinct_corpora=True`, L438/L444).
+
+**C. Same-rows quality is the wrong screen, and the plan cites the rule that forbids it.** L524: a trio read **better**
+offline (0.6393 vs 0.6336) and lost **4 points** in play (46.0 %). L195/L416: the same mask is worth +1.6 in one recipe and
++29 in another. A quality screen cannot separate "no effect" from "a re-fit", and between identical models it reports a tie.
+The cheap decisive readout for a representation ablation is **decision divergence on the states the search reads**
+(afterstates, not corpus rows - L524), with a **positive control**: keep vs drop `cards:in_my_hand_`, which is known to move
+play, so the screen is shown to see a real mask. 200-400 recorded states is ~1 h; if 0 decisions differ (the expected result
+here), close in minutes. A judge is not a gain test where the oracle headroom is already zero (L49/L50).
+
+**D. The attribution design cannot attribute, and `trio_keep` is not the control.** (i) Two trios from ONE pack are not the
+deployed recipe: the gate requires **three distinct corpora** (L438/L444), and three seeds of `it3` is the retired 27/11
+shape (L360). (ii) `trio_keep` is a retrain on `it3` only, while the champion is `planmix + it2 + nocode`, so a difference
+to the champion would mix data selection with the mask. The mask-only arm would be the champion's three corpora, each member
+trained twice with the four columns kept/dropped at the same seeds - six ~2-minute runs, and here all six are the same
+function. (iii) Held fixed if it were real: corpora, seeds, epochs 4, batch 4096, target margin, scale max99, clip 40,
+rows-per-game 0, val fraction 0.1, member slots, and the hand-mask prefix. (iv) 5 000 games resolves ~1.4 points; one
+same-corpus seed move is 50.22 [48.84, 51.60] (L557) and six corpora spanned -2.2..+3.1 (L552), while the mirror is
+saturated (L542) - so one 5 000-game mirror cannot attribute a channel whose expected size is zero. It is a guard after a
+divergence screen, never the attribution.
+
+**E. Missing, and what I would cut.** Missing: (1) the five-minute precondition - does the mask change **any** prediction?;
+(2) a positive control for the screen; (3) the deployed recipe for any trio; (4) what a positive buys: `mask_features` keeps
+the layout hash, so no other brick retrains, and a channel that is constant at play can only change a re-fit, never add an
+input. Cut: items 1-4. Keep the two executable guards, which are the lasting lesson: `ml/action_coverage.py` refuses a pack
+with nonzero plan columns (exit 2, L330) and `PlanCodeContainmentTest` pins the bits as the last four and zero at play
+(4/4). The night belongs to a line from KNOWLEDGE §4 with its own pre-screen, chosen by the owner; this review does not sign
+a substitute on its own authority.
+
+**Top 3.** 1) Withdraw the item: replace the v6.4 text from "**The item: drop the plan-code channel...**" through
+"**Stop rules...**" with one paragraph citing L611/L330 and the two guards - no trios, no pre-screen, no cell. 2) If any
+observation ablation is funded, pre-screen it by **decision divergence + a positive control** on the states the search
+reads, never by same-rows quality (L524); declare the divergence floor and L370's acceptance before training. 3) Any future
+attribution: the champion's three corpora, the same seeds/recipe, the seed spread quoted, and the mirror as a guard only
+(L552/L557/L542); name `trio_keep` a retrain, not the control.
+
+**REFUSED** - the item is a no-op by construction. The four columns are constant zero in `it3` and in every pack the
+deployed trio was trained on (L611, reproduced here by direct reads), so the two trios are the same player, the same-rows
+screen cannot see a difference that is identically zero (L524), the 5 000-game swap is 50 by construction, and the champion
+cell would additionally replace the champion's three corpora with three seeds of one. The plan is also written against a
+KNOWLEDGE line already corrected on 09/12 (L611); that is a documentation defect in NOW, not an experiment.
