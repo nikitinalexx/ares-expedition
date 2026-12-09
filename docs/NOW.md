@@ -570,6 +570,26 @@ offer set is identical and the treatment is within-game - the selection that mad
 mask/export checks in front), `ml/caller_clamp.py` (the crude best response with the champion in the same cell as the ruler),
 `-Dares.agent.preferCorporation` + `gen_corpus --prefer-corporation` (the exploration arm), `train_value --token-twins`.
 
+### The night's queue (fixed before the cells, so a wake does not have to re-derive it)
+
+1. **The curriculum, iteration 2.** The caller arm died on its first attempt because `--opponent-prefer-phase` needs an
+   `AGENT_V2` seat and the generator refused the no-op (that refusal is the discipline working). It now runs as
+   `--opponent-bundle <champion> --matchups AGENT:AGENT_V2:1 --opponent-prefer-phase 3`. Then
+   `py -3 ml/curriculum_phase.py --pack D:/ares/pack/curr2 --tag 2026-12-10_curr2phase` and
+   `py -3 ml/curriculum_accept.py --candidate D:/ares/bundles/2026-12-10_curr2phase --games 1500 --seed 201`.
+   The verdict needs BOTH cells: `it3` clearing 50 by 2 SE **and** the caller clamp not worse than the champion in the same cell.
+2. **The causal value of taking Austellar.** `py -3 ml/austellar_paired.py --natural C:/ares/data/austellar2k --forced
+   C:/ares/data/austellar_forced --expect-all` - the same 1 200 seeded deals played twice, once forced to take it. This is the
+   number L629 could not give.
+3. **The twins candidate.** `2026-12-10_twins` is frozen (champion with `value_1`/`value_3` retrained on their own corpora with
+   `--token-twins`; the trio's price of the token moves from -0.3 to +0.5 points, L632/L633). Its behavioural test is the SAME
+   paired design: generate 1 200 games on `--seed 171` with the candidate, then `austellar_paired.py` reads the take rate on
+   identical offers and the paired margin. Then, only if that holds, the 8 000-game anchor against the champion's 66.58 +- 1.03.
+4. **The lesson to carry, whatever the numbers say**: a cue that marks a CONDITIONAL future reward is priced by the data's
+   selection, not by the rules, and the probe (does V move when the cue moves, on the aggregate the search actually reads) plus
+   the twin (the same row without the cue) is the method that finds and removes it. The next cues to probe are the awards and any
+   card whose effect fires later - they are the same disease.
+
 ## 09/12 (v6.6 step 1 CLOSED): the hand-visible critic is not the lever - the OBJECTIVE does not see cards
 
 The signed plan's first step is done and it closes the item: a critic trained on `BLUE_INPUT` by the mulligan recipe (no hand
