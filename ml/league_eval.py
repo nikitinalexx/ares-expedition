@@ -55,8 +55,11 @@ def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none",
     else:
         league_run.BUNDLE_MEMBERS["cand"] = seat_a_root
         league_run.BUNDLE_MEMBERS["opp"] = seat_b_root
+        # A `vs_opponent` declaration is required as soon as the opponent seat is CLAMPED (`behaviour` != none): a caller
+        # question launched as a mirror is the defect review 11 / L547 caught, and `cell_design` refuses it.
+        kind = "vs_opponent" if behaviour != "none" else "mirror"
         league_run.run_cell("bundle", "cand", "opp", out, games, 14, swap=False, force=True, extra=extra,
-                            design=declaration(bundle_name(seat_a_root), bundle_name(seat_b_root), "mirror", behaviour),
+                            design=declaration(bundle_name(seat_a_root), bundle_name(seat_b_root), kind, behaviour),
                             seed=seed)
     result = json.load(open(forward_path, encoding="utf-8"))
     half = 0.5 * (result["aScoreCi95High"] - result["aScoreCi95Low"])
