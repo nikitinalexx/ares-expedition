@@ -3,8 +3,9 @@
 Online port of *Terraforming Mars: Expedition Ares* (Spring Boot 3 + PostgreSQL, Angular in `frontend/`), with computer
 players of different strength. Production is Heroku (auto-deploy from `main`).
 
-**Where to go first**: `docs/KNOWLEDGE.md` (what is known and closed) -> `docs/NOW.md` (the live line and the queue) ->
-`docs/LEDGER.md` (the evidence, one row per question). Laws: `docs/METHOD.md`. Design: `docs/DESIGN.md`. Reviews:
+**Where to go first**: `docs/WHAT_IS_TRUE.md` (the ledger on one page - the state, every line with its row) ->
+`docs/KNOWLEDGE.md` (what is known and closed) -> `docs/NOW.md` (the live line and the queue) ->
+`docs/LEDGER.md` (the evidence, one row per question - 625 rows, append-only; a claim is retracted where it lived). Laws: `docs/METHOD.md`. Design: `docs/DESIGN.md`. Reviews:
 `docs/CRITIQUES.md`. Playing today's player in the browser: `docs/PLAY.md`. Everything else is history in `docs/archive/`.
 
 ## Build and run

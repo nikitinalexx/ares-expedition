@@ -1,0 +1,91 @@
+# WHAT IS TRUE NOW - the ledger on one page
+
+**The ledger (`docs/LEDGER.md`) is the evidence: 625 rows, one per question, ~0.8 MB, and it must stay append-only - a claim is
+retracted where it lived (METHOD 24/30). This file is the DIGEST: the state of the project, every line with the row it comes from.
+It is what a reader (or a wake) should read first; the ledger is what a dispute is settled with.**
+
+Update rule: when a row changes the state, change ONE line here in the same commit. Never delete a line without the row that
+replaced it.
+
+## The player
+
+| fact | value | row |
+|---|---|---|
+| served champion | `2026-12-09_j117` (pointer in `D:/ares/CURRENT_CHAMPION.txt`) | L591/L612 |
+| its level | **66.58 % +- 1.03** vs NETWORK, 8 000 games, on the current code | L627 |
+| what the current code adds | the search's projection sees milestone points and Austellar's +3 TR | L623-L625 |
+| the bar a candidate must clear | 66.6, not 65.8 | L627 |
+| NETWORK is a weak ruler | the honest player is ~a coin flip against it (48.8 % [47.3, 50.4], 4 000) - our past selves are the ruler | L201 |
+
+## The rulers (how a claim is accepted)
+
+1. **A/B swap** for a mirror; **one-way with the CHAMPION in the same cell** for a past self or a clamped opponent (the opponent's
+   weakness cancels instead of being estimated) - L628/L637/L638.
+2. **8 000 games** for a level (+-1.0); 4 000 (+-1.5) is a gross-break detector; a 1 500-game cell is a screen, not a verdict.
+3. **A candidate must lose nowhere** and beat the champion somewhere; coverage = the minimum over the held-out set - L628/L637.
+4. The **mirror is saturated** (L247) and proves nothing on its own; RANDOM sanity is measured in the same run (METHOD 15).
+5. A **paired arm on the same seeded deals** (joined by the mulligan hand, because the game id is a creation-order counter) answers
+   causal questions about a decision - `ml/austellar_paired.py`, `ml/paired_level.py` - L634.
+
+## What the game's economy says (measured)
+
+| fact | value | row |
+|---|---|---|
+| which channel carries the margin | resources on cards **33.4 %** of the variance, TR 12 %, printed card points 3 % | L622 |
+| income pays when | only when phase 4 resolves: **24.9 % of rounds = 5.9 collections a game** from the seats, 8-9 with the dummy | L620 |
+| collecting gives | MC = mcIncome + TR + 4 (7 with the upgrade, 1 + a double produce) | L620 |
+| the hand limit | 10, sold down at round end | L620 |
+| the milestone channel | all eleven types made visible was worth **+0.78 +- 0.95** - inside the noise | L627 |
+
+## What the agent can and cannot see
+
+| fact | value | row |
+|---|---|---|
+| BUILDER (the 11th milestone) | **invisible**: the pool has 11 types, the observation 10; **27.1 %** of games have it in play | L636 |
+| milestone scales | one column per type, normalised by that type's own target (Gardener 0/1/3/2/3/1, Energizer 1/10) - not mixed | L636 |
+| resource stocks | `mc`, `plants`, `heat` ARE encoded; `steel`/`titanium` have **no stock** - they are discounts (2 MC/point on building, 3 on space) | L640 |
+| the hand block | masked in every critic; worth +1.6 honestly, and ~29 points against NETWORK in the product config | L195/L239 |
+| what the critics CANNOT price | a card's identity: correlation with printed points +0.09..+0.14; the objective (margin) does not reward cards | L613/L614 |
+
+## What is closed (do not reopen without a new measurement)
+
+| lever | verdict | row |
+|---|---|---|
+| the policy loop (self-distillation) | **saturated**: three points +1.45, +0.86, -0.17/-0.03 | L617 |
+| the plan world v6.3 (sale gate, L2 line, plan codes) | **closed by measurement**: sale gate -3.4, deliberate sale 0.18/seat, L2 >400x, the plan-code channel inert | L606-L611 |
+| the league curriculum, iteration 1 | not a gain: a swapped cell with no baseline; by today's protocol the league brick is behind the champion | L628/L637/L638 |
+| the league curriculum, iteration 2 (with the caller) | **behind on all three cells**, including the caller one (-3.96) | L637 |
+| the caller in the mixture | the caller is EXONERATED - a four-selves brick loses the same -6.37; the CORPUS is the cost | L638 |
+| the row cap (`--max-rows-per-game-type 8`) | **the cheapest lever we have**: cap 16 doubles the phase rows at zero simulation cost, +2.3 points of coverage, still behind the champion | L639/L642 |
+| cap 24 | not a bigger step: the same 160k phase rows need only ~7 000 games, and more games buy more outcome diversity | NOW |
+| the Austellar question | **closed, causally**: forcing the corporation on every offer costs -11.71 points on the offers [-20.50, -2.91]; the 31.6 % take rate is right | L634 |
+| the counterfactual twins for the Austellar cue | **rejected before its cells**: it pushes toward the action the paired arm measures as harmful (an action's entailment carries its opportunity cost) | L634 |
+| the "missing bankroll" layout argument | **false**: the bankroll is visible for the three currencies that have one | L640 |
+
+## What is open
+
+1. **The layout batch (BUILDER), SIGNED** - `docs/PLAN_LAYOUT_BATCH.md` rev 4, ~17-21 h, a new brick lineage, a correctness fix
+   under the owner's rule (L625), the level reported rather than tested. The controls are ordered: OFF reproduction (1256 +
+   `99e231bd30b9cf8e`), raw names (906, BUILDER at 43), the name-derived mask (692 of 906), the dual-encode (shared 1256), the
+   remapped control's anchor against NETWORK overlapping [65.6, 67.6] - the corpus is the eighth command. L641.
+2. **The phase brick's teacher**: every league brick is 3-6 points behind the champion, whose own corpus (`phaseworld4mix`) is
+   gone; the 415k recovery contained the world packs, so **composition** may be what L639 read as volume - a planmix-only brick is
+   measuring exactly that. L642.
+3. **The value trio on `curr3`** (the same pack, three seeds): the more important brick gets the same volume question.
+4. **The card objective** (a target that rewards a card) - the only unmeasured lever of its kind (L613/L614, DIRECTION ch. 3-4).
+
+## The instruments (what to run)
+
+| need | command |
+|---|---|
+| generate a corpus | `ml/gen_corpus.py --out DIR --games N [--max-rows-per-game-type 16] [--prefer-corporation ID]` |
+| pack / merge | `ml/pack_dataset.py --data DIR --out PACK [--candidates]`, `ml/pack_merge.py` |
+| train a critic | `ml/train_value.py --packed P --out DIR --target margin --names ... --drop-prefix cards:in_my_hand_` |
+| is a candidate comparable? | `ml/comparable.py --common-pack C:/ares/pack/fresh20k` |
+| one acceptance | `ml/curriculum_accept.py --candidate BUNDLE` (all cells, champion in each) |
+| a bundle cell | `ml/league_eval.py --candidate BUNDLE --reuse` |
+| a decision's causal value | `ml/austellar_paired.py --natural A --forced B --expect-all`, `ml/paired_level.py` |
+| does a critic use a cue? | `ml/critic_probe.py --models ... --pack ...` (per member AND the deployed aggregate) |
+| the player's profile | `ml/check_player.py --model DIR --games 60 --search --value-model ...` |
+| the disk | `py -3 ml/disk_audit.py` (PROVENANCE / PINNED / EXPERIMENT / RAW) |
+| a new plan | the critic signs it first; the dossier lives in `docs/CRITIQUES.md` |
