@@ -56,9 +56,13 @@ def main():
     # the caller: the champion's weights, clamped to phase 3 - the opponent the league phase critic gave back against
     caller = os.path.join(data, "caller")
     if not (os.path.isdir(caller) and os.listdir(caller)):
+        # `--opponent-prefer-phase` is read per seat, so seat B must be an AGENT_V2 seat with the champion's own models
+        # (`--opponent-bundle`); without the explicit matchup the generator refuses the flag as a silent no-op, which is
+        # how iteration 2's first attempt died.
         run([sys.executable, "ml/gen_corpus.py", "--out", caller, "--games", str(args.games), "--threads",
-             str(args.threads), "--bundle", CHAMPION, "--opponent-prefer-phase", "3",
-             "--opponent-prefer-phase-rate", "0.85"])
+             str(args.threads), "--bundle", CHAMPION, "--opponent-bundle", CHAMPION,
+             "--matchups", "AGENT:AGENT_V2:1",
+             "--opponent-prefer-phase", "3", "--opponent-prefer-phase-rate", "0.85"])
         print("[CURR2] caller done", flush=True)
     if not os.path.exists(os.path.join(pack, "manifest.json")):
         names = list(LEAGUE) + ["caller"]

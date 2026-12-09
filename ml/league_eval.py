@@ -53,13 +53,24 @@ def main():
     parser.add_argument("--seed", type=int, default=201)
     parser.add_argument("--out", default="")
     parser.add_argument("--skip-caller", action="store_true")
+    parser.add_argument("--allow-refused", action="store_true",
+                        help="an opponent the gate refuses is recorded as refused and the run continues (never counted as a "
+                             "pass); without this flag a refusal aborts, which is how iteration 1 lost its second cell (L628)")
     args = parser.parse_args()
     candidate = os.path.join(args.candidate, "models")
     out = args.out or os.path.join("C:/ares/tmp", "league_eval_" + os.path.basename(args.candidate.rstrip("/\\")))
     os.makedirs(out, exist_ok=True)
     results = {}
+    refused = {}
     for name, path in HELD_OUT.items():
-        result = cell(candidate, path, os.path.join(out, name), args.games, [], args.seed)
+        try:
+            result = cell(candidate, path, os.path.join(out, name), args.games, [], args.seed)
+        except SystemExit as refusal:
+            if not args.allow_refused:
+                raise
+            refused[name] = str(refusal)
+            print(f"[EVAL] vs {name}: REFUSED by the gate ({str(refusal).splitlines()[-1][:160]})", flush=True)
+            continue
         results[name] = {"score": result["score"], "ci": list(result["ci"])}
         print(f"[EVAL] vs {name}: {100 * result['score']:.2f} % [{100 * result['ci'][0]:.2f}, {100 * result['ci'][1]:.2f}]",
               flush=True)
@@ -71,9 +82,11 @@ def main():
         print(f"[EVAL] vs a clamped caller: {100 * result['score']:.2f} % "
               f"[{100 * result['ci'][0]:.2f}, {100 * result['ci'][1]:.2f}]", flush=True)
     scores = [value["score"] for value in results.values()]
-    payload = {"candidate": args.candidate, "cells": results, "coverage_min": min(scores),
-               "reading": ("the candidate covers the held-out league" if min(scores) > 0.5
-                           else "the candidate FAILS coverage: at least one held-out opponent beats it")}
+    payload = {"candidate": args.candidate, "cells": results, "refused": refused,
+               "coverage_min": min(scores) if scores else None,
+               "reading": ("the candidate covers the held-out league" if scores and min(scores) > 0.5
+                           else ("the candidate FAILS coverage: at least one held-out opponent beats it" if scores
+                                 else "no held-out opponent could be run"))}
     json.dump(payload, open(os.path.join(out, "coverage.json"), "w", encoding="utf-8"), indent=1)
     print(json.dumps(payload, indent=1))
 
