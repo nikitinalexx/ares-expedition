@@ -60,12 +60,13 @@ class SearchConfigLivenessTest extends EngineTestBase {
     @Autowired WinPointsService winPointsService;
     @Autowired AiCardBuildParamsService buildParamsService;
     @Autowired AiCardActionHelper actionHelper;
+    @Autowired com.terraforming.ares.services.CardResourceService cardResourceService;
 
     private OnePlySearch make() {
         return new OnePlySearch(observationBuilder, neuralPolicy, buildInputDecisions, buildPaymentDecisions,
                 blueInputDecisions, handCardDecisions, aiTurnService, cardService, stateTransitionService,
                 pickPhaseProcessor, pickCorporationProcessor, corporationDecisions, collectIncomeTurnProcessor,
-                simulation, winPointsService, buildParamsService, actionHelper);
+                simulation, winPointsService, buildParamsService, actionHelper, cardResourceService);
     }
 
     /** Runs {@code body} with the given agent properties, restoring the previous values afterwards. */

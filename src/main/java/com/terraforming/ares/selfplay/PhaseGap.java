@@ -81,6 +81,7 @@ public class PhaseGap {
     private final CollectIncomeTurnProcessor collectIncomeTurnProcessor;
     private final WinPointsService winPointsService;
     private final AiCardBuildParamsService buildParamsService;
+    private final com.terraforming.ares.services.CardResourceService cardResourceService;
     private final AiCardActionHelper actionHelper;
 
     public Report run(Path out, int statesWanted, int worlds, int maxGames, int maxPerGame) throws Exception {
@@ -239,7 +240,7 @@ public class PhaseGap {
         return new OnePlySearch(observationBuilder, neuralPolicy, buildInputDecisions, buildPaymentDecisions,
                 blueInputDecisions, handCardDecisions, aiTurnService, cardService, stateTransitionService,
                 pickPhaseProcessor, pickCorporationProcessor, corporationDecisions, collectIncomeTurnProcessor,
-                simulation, winPointsService, buildParamsService, actionHelper);
+                simulation, winPointsService, buildParamsService, actionHelper, cardResourceService);
     }
 
     private MarsGame newGame() {

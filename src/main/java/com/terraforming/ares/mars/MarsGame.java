@@ -324,14 +324,15 @@ public class MarsGame {
      * opponent) are invisible to the critic, and the player systematically undervalues the card that completes one. The census
      * agrees: milestones 3.8 against NETWORK's 5.4.
      *
-     * <p>The card effects that fire on a milestone ({@code onMilestoneGained}) need a full context and are skipped here on
-     * purpose: this method exists to make the SCORE visible to a valuation copy, not to re-run the game's own bookkeeping - the
-     * real game still assigns milestones the moment its state changes.
+     * <p>The card effects that fire on a milestone ({@code onMilestoneGained}) ARE run: Austellar Corporation's whole point is
+     * +3 TR when its cube's milestone is gained, and Zoos adds an animal - a valuation that skips them is blind to exactly the
+     * cards the owner asked about. The context is built by the caller with the services those effects use (game, card service,
+     * card-resource service).
      */
-    public void refreshMilestonesForValuation(CardService cardService) {
+    public void refreshMilestonesForValuation(MarsContext context) {
         boolean debug = Boolean.parseBoolean(System.getProperty("ares.agent.debugMilestones", "false"));
         java.util.Set<String> before = debug ? achievedNames() : null;
-        assignMilestones(cardService, null);
+        assignMilestones(context.getCardService(), context);
         if (debug) {
             java.util.Set<String> after = achievedNames();
             after.removeAll(before);

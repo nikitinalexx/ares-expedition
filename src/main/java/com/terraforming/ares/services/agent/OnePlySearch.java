@@ -79,6 +79,8 @@ public class OnePlySearch {
      * correctly").
      */
     private final com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService buildParamsService;
+    /** Needed by the milestone effects a valuation copy must run (Austellar's +3 TR, Zoos' animal). */
+    private final com.terraforming.ares.services.CardResourceService cardResourceService;
     /**
      * The engine's blue-action input heuristic, the counterpart of {@link #buildParamsService} for played cards: the
      * legacy path resolves a blue action's inputs with {@code getActionInputParamsForSmart}, while a simulated action
@@ -507,7 +509,8 @@ public class OnePlySearch {
                         com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor collectIncomeTurnProcessor,
                         @Lazy SimulationProcessorService simulationProcessorService, WinPointsService winPointsService,
                         com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService buildParamsService,
-                        com.terraforming.ares.services.ai.helpers.AiCardActionHelper actionHelper) {
+                        com.terraforming.ares.services.ai.helpers.AiCardActionHelper actionHelper,
+                        com.terraforming.ares.services.CardResourceService cardResourceService) {
         this.observationBuilder = observationBuilder;
         this.neuralPolicy = neuralPolicy;
         this.buildInputDecisions = buildInputDecisions;
@@ -525,6 +528,7 @@ public class OnePlySearch {
         this.winPointsService = winPointsService;
         this.buildParamsService = buildParamsService;
         this.actionHelper = actionHelper;
+        this.cardResourceService = cardResourceService;
         String mode = System.getProperty("ares.agent.search", "off");
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
@@ -1411,6 +1415,21 @@ public class OnePlySearch {
         return projectToNextDecision(copy, me, seed);
     }
 
+    /**
+     * A context for the milestone effects on a VALUATION copy: the services those effects use (the card's own effects read
+     * `getGame()` and `getCardResourceService()`), nothing else. Built here rather than injected because the search only needs
+     * it for this one call, and a context with the other services null is enough for the two implementers.
+     */
+    private com.terraforming.ares.model.MarsContext marsContext(MarsGame copy, Player me) {
+        return com.terraforming.ares.model.MarsContext.builder()
+                .game(copy)
+                .player(me)
+                .cardService(cardService)
+                .cardResourceService(cardResourceService)
+                .winPointsService(winPointsService)
+                .build();
+    }
+
     /** The end-of-game margin in the critics' scale (margin / 20), the quantity the margin critics are trained on. */
     private float terminalValue(MarsGame copy, Player me) {
         int minePoints = winPointsService.countWinPoints(me, copy);
@@ -2159,7 +2178,7 @@ public class OnePlySearch {
             if (!applyOn(copy, me, cardId, type, seed)) {
                 return null;
             }
-            copy.refreshMilestonesForValuation(cardService);
+            copy.refreshMilestonesForValuation(marsContext(copy, me));
             float[] mine = observationBuilder.build(copy, me);
             float[] other = null;
             if (symmetric) {
@@ -2330,7 +2349,7 @@ public class OnePlySearch {
             }
             // The milestone the candidate just completed must be VISIBLE to the critic (owner, 09/12): the engine assigns
             // milestones only at a state change, so a mid-phase afterstate otherwise scores the card as if the +3 did not exist.
-            copy.refreshMilestonesForValuation(cardService);
+            copy.refreshMilestonesForValuation(marsContext(copy, me));
             if (copy.gameEndCondition()) {
                 // The action ends the game, so its value is the FINAL score difference, not V(a hypothetical continuation):
                 // a margin critic cannot know the next state is terminal, and it was measured preferring NOT to end
