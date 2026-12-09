@@ -1816,7 +1816,25 @@ public class OnePlySearch {
      *
      * @return the index of the corporation with the best afterstate, or -1 when the search does not apply
      */
+    /**
+     * {@code -Dares.agent.preferCorporation=<id>}: take that corporation whenever it is offered.
+     *
+     * <p>Why (owner, 10/12): Austellar's +3 TR arrives rounds later and only if the cued milestone is completed, so the player's
+     * own games contain almost no case of "took it and it paid" - a dead loop (no data -> no value -> no take). Forcing the pick
+     * is the counterfactual arm: it is exploration, declared as such, and it exists to measure whether the commitment pays before
+     * anyone spends a night teaching it.
+     */
+    private static final int PREFER_CORPORATION =
+            Integer.parseInt(System.getProperty("ares.agent.preferCorporation", "-1"));
+
     public int chooseCorporation(MarsGame game, Player player, List<CorporationChoice> choices) {
+        if (PREFER_CORPORATION >= 0) {
+            for (int i = 0; i < choices.size(); i++) {
+                if (choices.get(i).corporationId() == PREFER_CORPORATION) {
+                    return i;
+                }
+            }
+        }
         if (!hasCritic() || !types.contains(DecisionType.PICK_CORPORATION) || busy.get() || choices.size() < 2) {
             return -1;
         }

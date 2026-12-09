@@ -48,6 +48,8 @@ def build_command(args, flags, cp):
     if args.plan_nudges >= 0:
         command += ["-Dares.agent.planRandom=true", "-Dares.agent.planNudges=true",
                     f"-Dares.agent.planNudgeRate={args.plan_nudges}"]
+    if getattr(args, "prefer_corporation", -1) >= 0:
+        command += [f"-Dares.agent.preferCorporation={args.prefer_corporation}"]
     if args.prefer_cards:
         command += ["-Dares.agent.planRandom=true", "-Dares.agent.preferCardBit=1",
                     f"-Dares.agent.preferCards={args.prefer_cards}"]
@@ -231,6 +233,8 @@ def main():
     parser.add_argument("--opponent-bundle", default="",
                         help="a PAST SELF as seat B (its policy, value trio, phase, mulligan): a league corpus, still "
                              "self-play but the opponent varies; matchups defaults to AGENT:AGENT_V2:1")
+    parser.add_argument("--prefer-corporation", type=int, default=-1,
+                        help="take this corporation whenever offered (an exploration arm for a delayed-reward choice, L629)")
     parser.add_argument("--prefer-cards", default="",
                         help="card ids the arm forces when offered (with --plan; the style rotation calls this)")
     parser.add_argument("--plan-nudges", type=float, default=-1.0,
