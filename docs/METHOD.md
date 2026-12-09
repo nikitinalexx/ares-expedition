@@ -473,3 +473,28 @@ sleeping. Chained waiters pass no producer (a waiting chain writes nothing by de
 
     from wait_for import wait
     verdict = wait("C:/ares/tmp/x/verdict.json", minutes=240, producer="C:/ares/tmp/x.log", keys=("verdict",))
+
+## 31. A probe says what a weight IS; only a causal arm says which DIRECTION is right (10/12)
+
+The Austellar item ran the whole ladder in one day and the last rung reversed the first three. A natural experiment read
+**+8.25** for taking the corporation (95 offers, +-14.91, L629). A probe read the deployed aggregate pricing the commitment at
+**-0.28 points** where the rules say an option "can only pay" non-negatively (L630/L633). A data intervention - repeating each
+cue row without the cue, the same label - moved that price to **+0.52** with val AUC/R2 unchanged (L631/L632). Then the paired
+arm, the same 1 200 seeded deals played twice with the pick forced on every offer, said forcing costs **-11.71 points on the
+offers** (95 % CI [-20.50, -2.91], L634). The weight was right and the rule-shaped inference was wrong.
+
+1. **An action's entailment carries the action's opportunity cost.** The token marks "I took Austellar", so its price includes
+   the corporation slot it replaced. "The option can only pay" is a statement about the payoff, not about the choice.
+2. **Selection is what a natural corpus measures.** The games that chose the corporation were the better games; the paired arm
+   removes the selection by construction (the same deals, the same offers), which is why it is the only rung that decides.
+3. **The instrument order, for any cue or lever: paired arm first, probe second.** `ml/austellar_paired.py` joins two runs by
+   the DEAL (the mulligan hand), because the logged `game` id is a creation-order counter and a uid join finds nothing; it
+   requires the offer sets to be identical and prints the take rates, the discordant table and the paired margins.
+   `ml/critic_probe.py` then explains a weight, per member and on the aggregate the search actually reads (a median of weights
+   is not the weight of the median - L633).
+4. **The twin augmentation is for cues the player does NOT choose** (the opponent's state, a card's delay). For a cue that is
+   the entailment of a chosen action it deletes exactly the part that matters, and a candidate built on it is refused before its
+   cells (L634, `D:/ares/bundles/2026-12-10_twins/NOTES.md`).
+5. **A direction that a probe suggests is a hypothesis until the arm signs it.** The check that keeps this executable: a cue
+   change is accepted on the paired arm - take rate AND margin - and the probe's reading is recorded as an explanation, never as
+   a licence.
