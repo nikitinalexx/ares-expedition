@@ -1,24 +1,29 @@
-"""Paired causal arm for Austellar: the same seeded games played twice, once taking the corporation when offered.
+"""Two arms on the SAME seeded deals: what does a decision do, within the game?
 
-The natural experiment (L629) compared taken games with declined games ACROSS games, so selection (the player takes it when
-the position is good) is indistinguishable from the commitment paying. `SelfPlayMain --seed` makes game i draw from
-`Random(seed * 1_000_003 + i)`, and each game's uid is recorded, so two runs with the same seed contain the same games:
-the same decks and the same corporation offers. Running the arm with `-Dares.agent.preferCorporation=10204` on the same
-seed is therefore a within-game treatment: the offer set is identical and the only difference is the pick.
+`SelfPlayMain --seed` makes game i draw from `Random(seed * 1_000_003 + i)` and each game's uid is recorded, so two runs with the
+same seed contain the same games: the same decks and the same corporation offers. That turns a decision into a within-game
+treatment - the offer set is identical and the only difference is the pick - which is what the natural experiment (L629) could not
+do, because taken games and declined games were different games and selection was indistinguishable from the commitment paying.
 
-    py -3 ml/austellar_paired.py --natural C:/ares/data/austellar2k --forced C:/ares/data/austellar_forced
+Two uses, one tool:
+  * an EXPLORATION ARM (`-Dares.agent.preferCorporation=10204`): does taking the corporation pay? `--expect-all` checks that the
+    arm really took every offer, so a flag that did nothing cannot masquerade as a null.
+  * a CANDIDATE vs the CHAMPION on the same deals: how much does the take rate move, and what does the level do (paired margins).
+
+    py -3 ml/austellar_paired.py --natural C:/ares/data/austellar2k --forced C:/ares/data/austellar_forced --expect-all
+    py -3 ml/austellar_paired.py --a C:/ares/data/austellar2k --b C:/ares/data/twins_rate
 
 Checks, in order, and each one FAILS loudly (METHOD 4 - a silent no-op costs a night):
   1. the two corpora cover the same game uids (the pairing existed at all);
-  2. the offers of Austellar are the same seats in both (the treatment hit the intended population);
-  3. in the forced arm the offer is actually TAKEN (the flag did something);
-  4. only then the difference is reported, on the offered seats (the treated) and on all seats (intention to treat).
+  2. the offers of the corporation are the same seats in both (the same deals);
+  3. `--expect-all`: the forced arm took every offer (the flag acted);
+  4. only then the numbers: the take rates, the discordant table, the paired margin on the offered seats and on all seats.
 """
 import argparse
 import math
+import os
 import statistics
 import sys
-import os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ares_data  # noqa: E402
@@ -39,21 +44,22 @@ def read_arm(raw, corporation):
     return out
 
 
-def interval(diffs):
-    n = len(diffs)
-    mean = statistics.mean(diffs)
+def interval(values):
+    n = len(values)
+    mean = statistics.mean(values)
     if n < 2:
         return mean, float("nan"), float("nan")
-    sd = statistics.stdev(diffs)
-    half = 1.96 * sd / math.sqrt(n)
+    half = 1.96 * statistics.stdev(values) / math.sqrt(n)
     return mean, mean - half, mean + half
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--natural", required=True)
-    parser.add_argument("--forced", required=True)
+    parser.add_argument("--natural", "--a", dest="natural", required=True, help="the control arm")
+    parser.add_argument("--forced", "--b", dest="forced", required=True, help="the treatment arm (same seed)")
     parser.add_argument("--id", type=int, default=AUSTELLAR)
+    parser.add_argument("--expect-all", action="store_true",
+                        help="the treatment arm must take EVERY offer (an exploration arm, not a candidate)")
     args = parser.parse_args()
 
     natural = read_arm(args.natural, args.id)
@@ -67,10 +73,11 @@ def main():
         missing = sorted(natural_keys - forced_keys)[:5]
         extra = sorted(forced_keys - natural_keys)[:5]
         raise SystemExit(
-            "NOT PAIRED: natural has %d seats, forced %d, %d shared; first natural-only %s, first forced-only %s"
-            % (len(natural_keys), len(forced_keys), len(natural_keys & forced_keys), missing, extra))
+            "NOT PAIRED: %s has %d seats, %s has %d, %d shared; first control-only %s, first treatment-only %s"
+            % (args.natural, len(natural_keys), args.forced, len(forced_keys), len(natural_keys & forced_keys),
+               missing, extra))
 
-    # 2. the treatment hit the same population
+    # 2. the same deals
     natural_offers = {key for key in natural_keys if natural[key][1]}
     forced_offers = {key for key in forced_keys if forced[key][1]}
     if natural_offers != forced_offers:
@@ -78,32 +85,38 @@ def main():
             "the OFFER SET differs between the arms (%d vs %d, %d shared) - the corpora are not the same games"
             % (len(natural_offers), len(forced_offers), len(natural_offers & forced_offers)))
     if not natural_offers:
-        raise SystemExit("Austellar was never offered - nothing to treat")
+        raise SystemExit("the corporation was never offered - nothing to treat")
 
-    # 3. the flag did something
-    forced_taken = sum(1 for key in forced_offers if forced[key][2])
-    natural_taken = sum(1 for key in natural_offers if natural[key][2])
-    if forced_taken != len(forced_offers):
+    natural_taken = {key for key in natural_offers if natural[key][2]}
+    forced_taken = {key for key in forced_offers if forced[key][2]}
+
+    # 3. an exploration arm that did not take everything did not explore
+    if args.expect_all and forced_taken != forced_offers:
         raise SystemExit(
-            "the forced arm took only %d of %d offers - preferCorporation did not reach every offer"
-            % (forced_taken, len(forced_offers)))
+            "the treatment arm took only %d of %d offers - the exploration flag did not reach every offer"
+            % (len(forced_taken), len(forced_offers)))
 
-    # 4. the difference
+    # 4. the numbers
     treated = [forced[key][0] - natural[key][0] for key in sorted(natural_offers)]
     t_mean, t_lo, t_hi = interval(treated)
     itt = [forced[key][0] - natural[key][0] for key in sorted(natural_keys)]
     i_mean, i_lo, i_hi = interval(itt)
-    print("%s vs %s: %d paired seats, %d offers of %d" %
-          (os.path.basename(args.forced.rstrip("\\/")), os.path.basename(args.natural.rstrip("\\/")),
-           len(natural_keys), len(natural_offers), args.id))
-    print("  taken: forced %d / %d offers, natural %d / %d offers" %
-          (forced_taken, len(forced_offers), natural_taken, len(natural_offers)))
-    print("  TREATED (offered seats): difference %+7.2f +- %.2f (95 %%)  [%.2f, %.2f]  n=%d"
+    gained = forced_taken - natural_taken
+    lost = natural_taken - forced_taken
+    print("%s vs %s: %d paired seats, %d offers of %d"
+          % (os.path.basename(args.forced.rstrip("\\/")), os.path.basename(args.natural.rstrip("\\/")),
+             len(natural_keys), len(natural_offers), args.id))
+    print("  take rate: control %d/%d (%.1f %%), treatment %d/%d (%.1f %%)"
+          % (len(natural_taken), len(natural_offers), 100.0 * len(natural_taken) / len(natural_offers),
+             len(forced_taken), len(forced_offers), 100.0 * len(forced_taken) / len(forced_offers)))
+    print("  discordant: +%d offers now taken, -%d offers now declined, %d agree"
+          % (len(gained), len(lost), len(natural_offers) - len(gained) - len(lost)))
+    print("  TREATED (offered seats): margin difference %+7.2f +- %.2f (95 %%)  [%.2f, %.2f]  n=%d"
           % (t_mean, t_hi - t_mean, t_lo, t_hi, len(treated)))
-    print("  INTENTION TO TREAT (all seats): %+7.2f [%.2f, %.2f]  n=%d" % (i_mean, i_lo, i_hi, len(itt)))
-    print("  reading: the treated difference is the within-game effect of taking the corporation where it was offered.")
-    print("  A positive interval clear of zero is the causal licence to train the continuation weight; an interval")
-    print("  covering zero says the sample still cannot decide, and a negative one says the refusal is correct.")
+    print("  ALL SEATS:               margin difference %+7.2f [%.2f, %.2f]  n=%d" % (i_mean, i_lo, i_hi, len(itt)))
+    print("  reading: on the offered seats the difference is the within-game effect of the different pick; on all seats it is")
+    print("  the effect on the whole game. An interval covering zero on the treated seats says the sample cannot decide - a")
+    print("  positive interval clear of zero is the licence to teach the continuation, a negative one says the refusal is right.")
 
 
 if __name__ == "__main__":
