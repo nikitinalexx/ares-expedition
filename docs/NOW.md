@@ -588,6 +588,11 @@ ruler), `-Dares.agent.preferCorporation` + `gen_corpus --prefer-corporation` (th
    the level of an action. The probe says what a weight is; only the paired arm says which direction is right - so a cue change is
    accepted on the arm (take rate AND margin), never on the probe. For a cue the player does not choose, the probe plus the twin is
    still the right first move.
+5. **BUILDER is invisible (L636, owner: fix it when there is time)** - the milestone pool has 11 types, the observation 10, so in
+   **27.1 %** of games (measured: 72.9 % of round 0-1 rows show three milestones in play, 27.1 % show two) one milestone has no
+   columns at all: no progress, no opponent progress, no `isAustellarPick`. The fix is four columns plus a hard guard that throws on
+   any milestone type without a column; it changes the layout hash and therefore **starts a new brick lineage** (an old bundle and a
+   new bundle cannot share a JVM cell), so it is a plan for the critic and it is batched with any other layout gap we know of.
 
 ## 09/12 (v6.6 step 1 CLOSED): the hand-visible critic is not the lever - the OBJECTIVE does not see cards
 
