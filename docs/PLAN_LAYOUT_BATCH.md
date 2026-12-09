@@ -1,4 +1,12 @@
-# Plan: the layout bump that carries BUILDER (rev 4, for signature)
+# Plan: the layout bump that carries BUILDER (rev 4, SIGNED with three conditions)
+
+**Status: SIGNED by the critic (10/12) after four rounds**, conditional on three edits that the execution commands below already
+implement: **C1** the mask comes BEFORE the ON names/dual-encode (the mask bootstrap is circular otherwise), **C2** the mask entry
+is derived **by name** from the old one, never by data (`KEEP = dropLegacy(loadMask())`, so with the flag ON and no entry `loadMask()`
+throws and no observation exists - and `audit_features`' duplicate detection is data-dependent, so a short recording would let it
+drop a column that is merely all-zero there), **C3** the four `NORMALIZATION_VECTOR` values are **inserted at index 43-46**
+(after Terraformer's three + nine milestone types x 4, GARDENER at 39-42), never appended - an appended array still has length 906,
+so nothing would catch the shift; the dual-encode is what proves it.
 
 **Rev 4 after the critic's third refusal (10/12), which was right on the decisive fact: there is no steel/titanium stock in this
 game** - `Player` carries only `steelIncome`/`titaniumIncome`, and `DiscountService` turns them into a discount (2 MC per point on
@@ -97,3 +105,23 @@ consistent with the record; what is not consistent is pretending the old "no ban
 The metal-stock columns (there is no such stock); a hand-shifted mask; a mask keyed by a hash Java cannot compute; a remapped brick
 without the new hash or without a `RUN.json`; a retrained mulligan inside the mirror; the old league as the new ruler; and any cell
 before steps 1-6 pass.
+
+## The signed execution order (the critic's commands, to be run in this order, each with its stop condition)
+
+1. **Patched build, flag UNSET**: `--mode names` -> `[NAMES] 1256`. Stop on any other number: the default path moved.
+2. Flag unset: `--mode schemas` -> `99e231bd30b9cf8e` for **every** decision type. Stop on any other hash.
+3. `RawNamesTest` (two encoders' name lists, never `ObservationBuilder`), flag ON -> `[RAWNAMES] 906`, with
+   `milestone_BUILDER_isInGame` at **index 43** and its three siblings contiguous. Stop if the width is not 906 or the run is not
+   one contiguous four.
+4. `ml/mask_from_names.py --old v3_mask.json --names names_off.json --raw raw_names_on.json --layout 2026-12` ->
+   `[MASK] 2026-12 keep 692 of 906 (old 688 + 4)`. Stop if `keep != 692` or an old kept name has no new index.
+5. Flag ON: `--mode names` + `--mode schemas` + `LayoutGoldenTest` -> `[NAMES] 1260`, a new hash, and
+   `[GOLDEN] shared=1256 identical=true inserted=4`. Stop on any mismatch - `shared < 1256` means a column was lost.
+6. The remap assembled as a bundle, gated by `brick_gate`: all six bricks at the champion's level.
+7. `ml/bundle_vs_network.py --bundle ..._remap --games 4000`: the interval must overlap **[65.6, 67.6]** - a gross-break detector,
+   not a faithfulness measurement (at 4 000 it tolerates a ~2.5-point remap; column faithfulness is the dual-encode's job).
+8. The corpus (10 000 games, cap 16, four remapped selves, on C:, raw deleted at pack time); then the bricks; then the level is
+   REPORTED.
+
+The reported level is either 8 000 on one trio plus 4 000 on the other two (k=3 for the spread, one precise sample for the level,
+~2.7 h) or 8 000 on each (4 h) - whichever is run, it is stated with its game count, and it becomes the next candidate's bar.
