@@ -25,10 +25,6 @@ import caller_clamp  # noqa: E402
 import current_champion  # noqa: E402
 
 
-def half_width(result):
-    return 1.96 * (result["aScoreCi95High"] - result["aScore"]) / 1.96
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--candidate", required=True)
@@ -59,8 +55,8 @@ def main():
     candidate_caller = coverage["cells"]["caller_clamp"]["score"]
     candidate_caller_se = coverage["cells"]["caller_clamp"]["ci"]
     candidate_caller_half = 0.5 * (candidate_caller_se[1] - candidate_caller_se[0])
-    baseline_half = half_width(baseline)
-    difference = candidate_caller - baseline["aScore"]
+    baseline_half = 0.5 * (baseline["ci"][1] - baseline["ci"][0])
+    difference = candidate_caller - baseline["score"]
     difference_se = math.sqrt(candidate_caller_half ** 2 + baseline_half ** 2)
 
     held_out = coverage["cells"].get("it3", {"score": float("nan"), "ci": [float("nan")] * 2})
@@ -75,7 +71,7 @@ def main():
           % (100 * candidate_caller, 100 * (candidate_caller - candidate_caller_half),
              100 * (candidate_caller + candidate_caller_half)))
     print("  caller clamp, champion  : %.2f%% [%.2f, %.2f]"
-          % (100 * baseline["aScore"], 100 * baseline["aScoreCi95Low"], 100 * baseline["aScoreCi95High"]))
+          % (100 * baseline["score"], 100 * baseline["ci"][0], 100 * baseline["ci"][1]))
     print("  difference              : %+.2f points +- %.2f (the candidate must not give this back)"
           % (100 * difference, 100 * difference_se))
     verdict = "candidate" if (held_out_clears and caller_holds) else "null"
@@ -87,7 +83,7 @@ def main():
 
     payload = {"candidate": candidate, "games": args.games, "seed": args.seed,
                "held_out_it3": held_out, "caller_candidate": candidate_caller,
-               "caller_champion": baseline["aScore"], "caller_difference": difference,
+               "caller_champion": baseline["score"], "caller_difference": difference,
                "verdict": verdict}
     json.dump(payload, open(os.path.join(out, "verdict.json"), "w", encoding="utf-8"), indent=1)
     print("  written: " + os.path.join(out, "verdict.json"))
