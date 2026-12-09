@@ -97,7 +97,7 @@ public class NNService {
 
     private static PureJavaValueNetwork loadJava(String fileName) throws IOException {
         return PureJavaValueNetwork.load(new File(fileName),
-                AiConstants.TABLE_VECTOR_SIZE, AiConstants.HAND_VECTOR_SIZE,
+                AiConstants.NETWORK_TABLE_SIZE, AiConstants.NETWORK_HAND_SIZE,
                 DENSE_TABLE, DENSE_HAND, DENSE_HIDDEN);
     }
 
@@ -105,7 +105,7 @@ public class NNService {
         try {
             return (ValueNetwork) Class.forName(REFERENCE_CLASS)
                     .getConstructor(File.class, int.class, int.class)
-                    .newInstance(new File(fileName), AiConstants.TABLE_VECTOR_SIZE, AiConstants.HAND_VECTOR_SIZE);
+                    .newInstance(new File(fileName), AiConstants.NETWORK_TABLE_SIZE, AiConstants.NETWORK_HAND_SIZE);
         } catch (ClassNotFoundException e) {
             throw new IllegalStateException("ares.nn.backend=dl4j/verify needs a build with -Pdl4j-reference,dl4j-cuda (or dl4j-cpu)", e);
         }
@@ -155,7 +155,7 @@ public class NNService {
             throw new IllegalStateException("useModel is supported only with ares.nn.backend=java");
         }
         PureJavaValueNetwork network = PureJavaValueNetwork.load(zip,
-                AiConstants.TABLE_VECTOR_SIZE, AiConstants.HAND_VECTOR_SIZE, DENSE_TABLE, DENSE_HAND, DENSE_HIDDEN);
+                AiConstants.NETWORK_TABLE_SIZE, AiConstants.NETWORK_HAND_SIZE, DENSE_TABLE, DENSE_HAND, DENSE_HIDDEN);
         primary.put(ModelType.FIRST, network);
         primary.put(ModelType.SECOND, network);
     }

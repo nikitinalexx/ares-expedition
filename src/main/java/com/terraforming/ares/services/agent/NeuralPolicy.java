@@ -174,6 +174,7 @@ public class NeuralPolicy {
             DecisionFile.Schema schema = schema(type);
             java.util.Map<String, Object> detail = new java.util.LinkedHashMap<>();
             detail.put("hash", schema.hash());
+            detail.put("modelHash", schema.modelHash());
             detail.put("obsSize", schema.obsSize());
             detail.put("maxCandidates", schema.maxCandidates());
             detail.put("candidateFeatures", schema.candidateFeatures());

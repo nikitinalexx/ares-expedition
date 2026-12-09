@@ -60,7 +60,7 @@ def pad_candidate_slots(values, meta, extra):
     return head + w_obs + b_obs + padded + rest
 
 
-def remap(meta, values, old_names, new_names, new_hash=None):
+def remap(meta, values, old_names, new_names, new_hash=None, layout_hash=None, model_hash=None):
     """mean[old] std[old] W[h1][old] b[h1] (cand...) -> the same arrays on the new name order."""
     obs, h1 = meta["obsSize"], meta["hidden"][0]
     if obs != len(old_names):
@@ -92,11 +92,13 @@ def remap(meta, values, old_names, new_names, new_hash=None):
     meta = dict(meta)
     meta["obsSize"] = len(new_names)
     if new_hash:
-        # BOTH fields: the value models read `observationHash` (MlpValueModel:54), the phase model reads `schemaHash`
-        # (MlpPhaseModel:68). Writing only the latter left a remapped value trio carrying the OLD hash while being wider - it plays
-        # fine (only obsSize is checked at load) and is then refused as a baseline by every tool (L641, critic's N3).
+        # `schemaHash` is the per-type schema; the loader validates `modelHash` when the model has one (NeuralPolicy.checkSchema),
+        # so both have to follow the new encoder or the bundle refuses to load (L641 execution).
         meta["schemaHash"] = new_hash
-        meta["observationHash"] = new_hash
+    if model_hash:
+        meta["modelHash"] = model_hash
+    if layout_hash:
+        meta["observationHash"] = layout_hash
     return meta, out, missing
 
 
@@ -107,6 +109,9 @@ def main():
     parser.add_argument("--old-names", required=True, help="names file of the layout the model was trained on")
     parser.add_argument("--new-names", required=True, help="names file of the layout the encoder produces now")
     parser.add_argument("--schemas", default="", help="schemas file of the current encoder (for the schema hashes)")
+    parser.add_argument("--layout-hash", default="",
+                        help="the observation hash of the new layout (from `--mode layouthash`): what the value/phase/mulligan "
+                             "models must carry")
     parser.add_argument("--pad-candidates", action="store_true",
                         help="give new candidate slots zero weight instead of refusing a grown candidate vector")
     parser.add_argument("--out", required=True)
@@ -121,7 +126,7 @@ def main():
 
     if args.value:
         meta, values = read_model(args.value)
-        new_meta, out_values, missing = remap(meta, values, old_names, new_names)
+        new_meta, out_values, missing = remap(meta, values, old_names, new_names, layout_hash=args.layout_hash or None)
         write_model(args.out, new_meta, out_values)
         print(f"{args.value}: {meta['obsSize']} -> {new_meta['obsSize']} values, "
               f"{len(missing)} new features at zero -> {args.out}")
@@ -147,7 +152,10 @@ def main():
             values = pad_candidate_slots(values, meta, extra)
             meta["candFeatures"] = int(wanted)
         target_hash = (schemas.get(name) or {}).get("hash")
-        new_meta, out_values, missing = remap(meta, values, old_names, new_names, target_hash)
+        target_model_hash = (schemas.get(name) or {}).get("modelHash")
+        new_meta, out_values, missing = remap(meta, values, old_names, new_names, target_hash,
+                                                        layout_hash=args.layout_hash or None,
+                                                        model_hash=target_model_hash)
         write_model(os.path.join(args.out, name), new_meta, out_values)
     print(f"{args.model}: bundle remapped to {len(new_names)} values ({len(missing)} new features at zero) -> {args.out}")
 

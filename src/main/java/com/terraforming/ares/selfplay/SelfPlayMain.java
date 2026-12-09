@@ -94,6 +94,31 @@ public final class SelfPlayMain {
             System.out.println("[NAMES] " + names.size() + " feature names written to " + file);
             return 0;
         }
+        if (mode.equals("layouthash")) {  // the observation hash of the ACTIVE layout: packs key on it, models must carry it
+            Path file = Path.of(required(arguments, "out"));
+            if (file.getParent() != null) {
+                Files.createDirectories(file.getParent());
+            }
+            String layout = com.terraforming.ares.services.agent.ObservationBuilder.LAYOUT;
+            int candidate = layout.indexOf("; candidate=");
+            String base = candidate >= 0 ? layout.substring(0, candidate) : layout;
+            String hash;
+            try {
+                byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(base.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < 8; i++) {
+                    sb.append(String.format("%02x", digest[i]));
+                }
+                hash = sb.toString();
+            } catch (java.security.NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
+            new ObjectMapper().writeValue(file.toFile(), java.util.Map.of("layout", layout, "observationHash", hash));
+            System.out.println("[LAYOUTHASH] " + hash + " (width " + com.terraforming.ares.services.agent.ObservationBuilder.size()
+                    + ")");
+            return 0;
+        }
         if (mode.equals("rawnames")) {  // the RAW V2 block's names, before the mask: what ml/mask_from_names.py reads
             Path file = Path.of(required(arguments, "out"));
             if (file.getParent() != null) {

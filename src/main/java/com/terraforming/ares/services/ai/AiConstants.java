@@ -30,6 +30,14 @@ public final class AiConstants {
     /** The four hand-side milestone columns sit after this many table columns; the offset must move with the layout. */
     public static final int HAND_BIT_MASKS_OFFSET = ObservationLayout.BUILDER ? 538 : 534;
 
+    /**
+     * The shapes NETWORK's own trained files were built with (`iter4_epoch_2_93.zip` and friends). They are a property of THOSE
+     * FILES, not of our encoder, so they must not follow the layout switch: with 421/485 the loader computed 1 515 521 parameters
+     * for a file that has 1 511 425 and refused to start (L641 execution).
+     */
+    public static final int NETWORK_TABLE_SIZE = 417;
+    public static final int NETWORK_HAND_SIZE = 481;
+
     public static final int TOTAL_SIZE = TABLE_VECTOR_SIZE + HAND_VECTOR_SIZE;
 
 
