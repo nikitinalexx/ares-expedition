@@ -61,17 +61,20 @@ replaced it.
 | the Austellar question | **closed, causally**: forcing the corporation on every offer costs -11.71 points on the offers [-20.50, -2.91]; the 31.6 % take rate is right | L634 |
 | the counterfactual twins for the Austellar cue | **rejected before its cells**: it pushes toward the action the paired arm measures as harmful (an action's entailment carries its opportunity cost) | L634 |
 | the "missing bankroll" layout argument | **false**: the bankroll is visible for the three currencies that have one | L640 |
+| the phase brick's rebuilds | **closed**: four honest rebuilds sit 2-4 points behind the champion's brick, spread ~2 inside the cells' noise | L642/L643 |
 
 ## What is open
 
-1. **The layout batch (BUILDER), SIGNED** - `docs/PLAN_LAYOUT_BATCH.md` rev 4, ~17-21 h, a new brick lineage, a correctness fix
-   under the owner's rule (L625), the level reported rather than tested. The controls are ordered: OFF reproduction (1256 +
-   `99e231bd30b9cf8e`), raw names (906, BUILDER at 43), the name-derived mask (692 of 906), the dual-encode (shared 1256), the
-   remapped control's anchor against NETWORK overlapping [65.6, 67.6] - the corpus is the eighth command. L641.
-2. **The phase brick's teacher**: every league brick is 3-6 points behind the champion, whose own corpus (`phaseworld4mix`) is
-   gone; the 415k recovery contained the world packs, so **composition** may be what L639 read as volume - a planmix-only brick is
-   measuring exactly that. L642.
-3. **The value trio on `curr3`** (the same pack, three seeds): the more important brick gets the same volume question.
+1. **The layout batch (BUILDER) is EXECUTING** - `docs/PLAN_LAYOUT_BATCH.md` rev 4, signed, ~17-21 h, a new brick lineage, a
+   correctness fix under the owner's rule (L625). The controls all pass (L644): OFF is byte-identical (1256 names, 16 schemas at
+   their historical hashes, `--mode layouthash` reproduces `99e231bd30b9cf8e` exactly), ON is **1260** with a new hash
+   `3a7c235af05cbbf9`, the raw names are 906 with BUILDER at 43-46, the mask is derived by name (692 of 906), the golden reads
+   `shared=1256 inserted=4`, and the **remapped champion's anchor is 67.1 % [65.6, 68.6] at 4 000** - the lineage is valid. The
+   first corpus (`curr4`, four remapped selves, 10 000 games at cap 16) is running; the old league is NOT comparable.
+2. **The phase brick's teacher is closed** (L643): four rebuilds read -4.07, -3.33 and -2.20 against `it3` (champion 0), a spread
+   of ~2 points inside the cells' +-2.7 - the champion's own corpus is gone and no rebuild reproduces it. The new lineage trains
+   the phase brick once, on its own corpus.
+3. **The value trio on the new corpus** (three seeds): the same volume question on the more important brick.
 4. **The card objective** (a target that rewards a card) - the only unmeasured lever of its kind (L613/L614, DIRECTION ch. 3-4).
 
 ## The instruments (what to run)
