@@ -516,6 +516,27 @@ brick retrained. That is a DESIGN decision, and it is the only lever left that t
 **Running**: the policy loop's third iteration (12 000 games written by the current champion, two fresh seeds, two 8 000-game
 anchors) - the only lever that has ever paid, run because a third point beats an extrapolation.
 
+## 09/12-10/12 (night): the owner's two observations became two fixes, and the curriculum found its weak spot
+
+**1. The search was blind to milestone points (L623-L625).** `assignMilestones` runs only at a state CHANGE (`MarsGame:273`), so
+a one-ply afterstate scored a card as if completing a milestone gave nothing - and the same blindness hid `AustellarCorporation`'s
+**+3 TR** and `Zoos`' animal, whose effects fire inside `assignMilestones`. The valuation copy now refreshes its milestones with a
+real `MarsContext` and RUNS those effects; `OnePlySearch` injects `CardResourceService` for it. The diagnostic counter reads
+**1 046 changed valuations in 3 games**, and the take-rate check shows Austellar is offered in 6.5 % of picks and taken in 3.25 %
+(half its offers) - the owner's "never saw it taken" was frequency, not refusal.
+
+**The fix stays by the owner's rule** (a projection that cannot see an award is wrong regardless of the win rate), and two CLEAN
+anchors on the final code read **67.11 % [65.64, 68.55]** and **66.05 % [64.57, 67.50]**, pooled **66.58 +- 1.03 over 8 000** -
+**+0.78** against the pre-fix 65.8, i.e. positive but inside the noise. **The served player's level is now 66.6 +- 1.0**, and that
+is the bar the next candidate must clear (L627). The pair of anchors taken while the Austellar context was being compiled was
+**discarded**, not averaged in.
+
+**2. The league curriculum, iteration 1 (L624),** per the signed Review 29: 12 000 games of the champion against four past selves,
+and the per-opponent table names the weak spot the method needs - the player loses ONLY to `policyit6` (84.8 against 85.7) and
+beats phaseworld4 by 3.6, phase2 by 3.9, diverse by 14.6. The phase critic trained on that league reads R2 0.5595 / AUC 0.9187;
+`2026-12-09_curr1phase` is frozen and its **held-out** evaluation (`it3`, `planmix`, plus the clamped caller; coverage = the
+MINIMUM) is running - that is the only thing that can sign the method.
+
 ## 09/12 (v6.6 step 1 CLOSED): the hand-visible critic is not the lever - the OBJECTIVE does not see cards
 
 The signed plan's first step is done and it closes the item: a critic trained on `BLUE_INPUT` by the mulligan recipe (no hand
