@@ -52,9 +52,6 @@ def main():
     sd_t = statistics.pstdev(taken_games)
     sd_d = statistics.pstdev(declined_games)
     se = (sd_t ** 2 / len(taken_games) + sd_d ** 2 / len(declined_games)) ** 0.5
-    print(f"{args.raw}: Austellar offered in {len(offered)} seat-games, taken in {len(taken_games)}")
-    print(f"  take rate: {100.0 * len(taken_games) / len(offered):.2f} % of offers, "
-          f"offer rate: {100.0 * len(offered) / len(margins):.2f} % of seat-games")
     print(f"  mean final margin when TAKEN:    {mean_t:+7.2f}  (n={len(taken_games)}, sd {sd_t:.1f})")
     print(f"  mean final margin when DECLINED: {mean_d:+7.2f}  (n={len(declined_games)}, sd {sd_d:.1f})")
     print(f"  difference: {mean_t - mean_d:+7.2f} +- {1.96 * se:.2f} (95 %)")
