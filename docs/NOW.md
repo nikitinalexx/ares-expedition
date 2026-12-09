@@ -507,11 +507,16 @@ and any hand rule.
 | disk | C: 38 -> 117 GiB, then 109 after the new corpora | L603 |
 | provenance | the champion's `built_from` had been overwritten with its own copies; restored | L612 |
 
-**The one thing that is genuinely open**: the observation carries the winning points as ONE number and **no resource stocks**
-(mc, steel, titanium, plants, heat appear only as income and as candidate deltas). A value function that cannot see the bankroll
-cannot price a card, a payment or a sale - which is where the draft critic (L585), the hand (L613) and the objective (L614) all
-died. Collapsing points into one number was a design decision (14/11); changing it means a new layout, a new corpus and every
-brick retrained. That is a DESIGN decision, and it is the only lever left that the record has not measured.
+**The one thing that is genuinely open** (CORRECTED 10/12, L640): the record said the observation carries "**no resource stocks**
+(mc, steel, titanium, plants, heat appear only as income and as candidate deltas)". That is **wrong** and was measured so:
+`mc`, `plants` and `heat` ARE observation columns (`PlayerIncomesFeature` writes the three stocks next to their incomes; measured
+maxima 0.50 / 0.25 / 0.41 on `fresh20k`), and **steel and titanium have no stock at all** in this game - `Player` carries only
+`steelIncome`/`titaniumIncome`, and `DiscountService` turns them into a discount (`2 MC per point on building cards`, `3 MC on
+space cards`, plus Advanced Alloys/Phobolog); the income columns are already in the observation. L622's 33.4 % is
+`resourceCards` - resources on animal/microbe cards - already encoded by `TableResourcesFeature`. What remains genuinely missing
+is **one milestone type (BUILDER)**, worth ~0.3 points by the whole-channel figure (+0.78 ± 0.95, L627), so the layout bump is a
+correctness fix paid for by the owner's rule (L625), not a strength lever. The winning points collapsed into ONE number stays a
+design decision (14/11) and is the only unmeasured lever of that kind.
 
 **Running**: the policy loop's third iteration (12 000 games written by the current champion, two fresh seeds, two 8 000-game
 anchors) - the only lever that has ever paid, run because a third point beats an extrapolation.
