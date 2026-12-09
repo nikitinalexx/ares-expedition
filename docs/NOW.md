@@ -594,6 +594,24 @@ ruler), `-Dares.agent.preferCorporation` + `gen_corpus --prefer-corporation` (th
    any milestone type without a column; it changes the layout hash and therefore **starts a new brick lineage** (an old bundle and a
    new bundle cannot share a JVM cell), so it is a plan for the critic and it is batched with any other layout gap we know of.
 
+### The evening's verdict: the league curriculum lost, and the control says why (L637, L638)
+
+The one-way protocol with the champion in the SAME cell - the only fair ruler for a past self - turned the morning's readings over:
+
+| cell | `curr2phase` (with the caller) | champion in the same cell |
+|---|---|---|
+| vs `it3` | 57.53 % | **62.83 %** |
+| vs `planmix` | 54.63 % | **57.83 %** |
+| vs the clamped caller | 60.07 % | **64.03 %** |
+
+The candidate is behind on all three, **including the caller cell it was built for**. The control (`2026-12-10_curr2nc`, the same
+recipe on the four selves alone, no caller) reads 56.47 % against `it3` and 54.87 % against `planmix` - **the caller is exonerated
+and the corpus is the cost**. The named confound is volume (67 243 league PICK_PHASE rows against the champion's 214 131 world-mix
+rows, and that mix pack no longer exists), so the volume-matched replay (`curr2wr`: league + `phaseworld4` + `planmix`, 415 574
+rows) is the last control of the night; if it recovers the champion's level the league corpus is merely small, if it does not the
+league corpus is the wrong teacher for this brick. Iteration 1's "+6.6 vs it3" is retroactively not a gain: it was a swapped cell
+with no baseline.
+
 ## 09/12 (v6.6 step 1 CLOSED): the hand-visible critic is not the lever - the OBJECTIVE does not see cards
 
 The signed plan's first step is done and it closes the item: a critic trained on `BLUE_INPUT` by the mulligan recipe (no hand
