@@ -625,6 +625,11 @@ It is running as `curr3` (four selves, no caller - L638 exonerated it - on **C:,
 first arm confirms the arithmetic: **178 rows a game, 16.00 phase picks a game (was 8.00), 2.28 GB of pack per 2 500 games**, so
 the merged pack lands at ~9 GB and ~160 000 phase rows.
 
+**The same pack is the trio's volume test.** `curr3` carries all fifteen decision types, so once the phase brick has been read, the
+value trio (three seeds of the current recipe: margin, hand block masked, 4 epochs) trains on it and is measured against the
+champion in the same cells - the more important brick gets the same one-variable question, and the pack already exists, so the
+cost is three trainings (minutes) and the cells.
+
 ## 09/12 (v6.6 step 1 CLOSED): the hand-visible critic is not the lever - the OBJECTIVE does not see cards
 
 The signed plan's first step is done and it closes the item: a critic trained on `BLUE_INPUT` by the mulligan recipe (no hand
