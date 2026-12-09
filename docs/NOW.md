@@ -537,6 +537,39 @@ beats phaseworld4 by 3.6, phase2 by 3.9, diverse by 14.6. The phase critic train
 `2026-12-09_curr1phase` is frozen and its **held-out** evaluation (`it3`, `planmix`, plus the clamped caller; coverage = the
 MINIMUM) is running - that is the only thing that can sign the method.
 
+## 10/12 (morning): the delayed reward is MEASURED, and the critic prices it with the wrong sign
+
+**The curriculum's first candidate is refused, and the refusal is the finding (L628).** `2026-12-09_curr1phase` - the champion
+with ONLY `models/phase` refitted on 12 000 games against four past selves - beats the held-out self **`it3` 56.6 % [54.1, 59.1]**
+(+6.6) and gives back **-3.4** against the clamped caller (61.67 % against the champion's 65.06). The second held-out self,
+`planmix`, was refused by the gate (phase AUC 0.8815 against 0.9108): an old bundle below the bar is not a fair opponent. The
+method bites on the distribution it was built for and costs everywhere else - so **iteration 2 puts the caller IN the mixture**
+(`ml/league_curriculum2.py`: 4 selves + the phase-3 caller, 12 500 games), and both held-out cells are the acceptance, not one.
+
+**Austellar: the owner's diagnosis, in numbers.** A natural experiment on 1 200 games (L629): offered in 95 seat-games, taken in
+30; the margin is **+26.87** where it was taken and **+18.62** where it was declined - **+8.25 +- 14.91**. Positive, unresolved, and
+the sd (33-37 points) says why: an effect this small needs ~6 000 games, and a one-ply search cannot see a payoff that arrives
+rounds later.
+
+**The probe turns "hard to learn" into "learned wrong" (L630).** The cue is in the observation (`milestone_*_isAustellarPick`,
+progress, and the score that already includes the +3) and it appears in **1.79 %** of pack rows. Perturbing only that column
+(`ml/critic_probe.py`, output is margin/20, so +3 points = 0.150): removing the token RAISES V for the **phase critic by 0.1139**
+(= the commitment is worth **-2.3 points**, and **-3.4 in rounds 1-8**, exactly when a corporation is picked), and by
+**0.055 / 0.000 / 0.086** for `value_1..3` (**-1.1 / -0.0 / -1.7**). What the critics price correctly is PROGRESS toward the claim
+(+0.12..+0.18 at 0.8 vs -0.08..-0.09 at 0.0). The pick is scored by the MEDIAN of the trio, so **Austellar is underpriced by about
+a point by construction** - the 3.25 % take rate is not frequency, it is a weight.
+
+**What follows is a data intervention, not a rule**: `train_value --token-twins` repeats every row that carries the token with the
+token zeroed and the same label (a counterfactual twin, ~2 % extra rows, done in the pool, verified against the pack), so the
+learner stops reading the cue as a statement about the position. The paired arm decides the target: `ml/austellar_paired.py` runs
+the SAME seeded games twice (`--seed` seeds every game's deck and uid), once with `-Dares.agent.preferCorporation=10204`, so the
+offer set is identical and the treatment is within-game - the selection that made L629 unresolvable is gone by construction.
+
+**The instruments added:** `ml/austellar_paired.py` (paired causal arm), `ml/critic_probe.py` (does the critic use a cue),
+`ml/austellar_density.py` (how often the cue is in the data), `ml/curriculum_phase.py` (pack -> phase brick -> frozen bundle with the
+mask/export checks in front), `ml/caller_clamp.py` (the crude best response with the champion in the same cell as the ruler),
+`-Dares.agent.preferCorporation` + `gen_corpus --prefer-corporation` (the exploration arm), `train_value --token-twins`.
+
 ## 09/12 (v6.6 step 1 CLOSED): the hand-visible critic is not the lever - the OBJECTIVE does not see cards
 
 The signed plan's first step is done and it closes the item: a critic trained on `BLUE_INPUT` by the mulligan recipe (no hand

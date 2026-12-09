@@ -104,11 +104,20 @@ class PackedObs:
     after the first pass it is read at memory speed instead of hard-disk speed).
     """
 
-    def __init__(self, arrays, sizes, width, selection=None, drop_columns=None):
+    def __init__(self, arrays, sizes, width, selection=None, drop_columns=None,
+                 twin_from=None, twin_columns=None):
         self.arrays = list(arrays)
         self.width = int(width)
         self.selection = None if selection is None else np.asarray(selection, dtype=np.int64)
         self.drop = np.asarray(sorted(drop_columns), dtype=np.int64) if drop_columns else None
+        # COUNTERFACTUAL TWINS (L630): the pool's last rows repeat earlier states with the cue columns zeroed and the
+        # same label. The twin says "the same position without the Austellar token", so the learner stops reading the
+        # token as a statement about the position. It happens here, not on disk, because a pack is the expensive
+        # object and the twins are ~2 % of its rows.
+        self.twin_from = None if twin_from is None else int(twin_from)
+        self.twin_columns = None if twin_columns is None else np.asarray(sorted(twin_columns), dtype=np.int64)
+        if self.twin_from is not None and self.twin_columns is None:
+            raise ValueError("twin_from without twin_columns")
         self._starts = np.r_[0, np.cumsum(sizes)].astype(np.int64)
         self.shape = (len(self.selection) if self.selection is not None else int(sum(sizes)), self.width)
         self.dtype = np.dtype("<f2")
@@ -128,11 +137,16 @@ class PackedObs:
 
     def _gather(self, idx):
         idx = np.asarray(idx, dtype=np.int64)
+        twins = None
+        if self.twin_from is not None:
+            twins = np.flatnonzero(idx >= self.twin_from)
         if self.selection is not None:
             idx = self.selection[idx]
         out = self._gather_global(idx)
         if self.drop is not None:
             out[:, self.drop] = 0.0
+        if twins is not None and twins.size:
+            out[np.ix_(twins, self.twin_columns)] = 0.0
         return out
 
     def __getitem__(self, item):
@@ -161,6 +175,10 @@ class PackedObs:
             out[part] = self._gather_global(index[part])
         if self.drop is not None:
             out[:, self.drop] = 0.0
+        if self.twin_from is not None:
+            twins = np.flatnonzero(np.arange(len(index)) >= self.twin_from)
+            if twins.size:
+                out[np.ix_(twins, self.twin_columns)] = 0.0
         return out
 
 

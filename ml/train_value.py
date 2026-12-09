@@ -654,7 +654,8 @@ def load_pool(data_dirs, rows_per_game, rng, val_fraction, keep_round=False, dro
 
 
 def load_packed(directory, rows_per_game, rng, val_fraction, drop_columns=None, score_columns=None,
-                include_afterstates=False, with_breakdown=False, games_limit=0, seat_filter=-1):
+                include_afterstates=False, with_breakdown=False, games_limit=0, seat_filter=-1,
+                twin_columns=None):
     """The same pool as load_pool, read from a pack (ml/pack_dataset.py) instead of the raw chunks.
 
     Two costs dominated every earlier run and both are gone here: the raw files are 78% candidate blocks, which a value
@@ -733,7 +734,26 @@ def load_packed(directory, rows_per_game, rng, val_fraction, drop_columns=None, 
     order = np.lexsort((label["step"][index], label["seat"][index], game))
     index = index[order]
     selected = {field: label[field][index] for field in fields}
-    obs = PackedObs(arrays, sizes, manifest["obsSize"], selection=index, drop_columns=drop_columns)
+    twin_from, twins = None, 0
+    if twin_columns:
+        # COUNTERFACTUAL TWINS (L630). Find the rows that carry the cue by reading only the cue columns, then repeat
+        # each of them with the cue zeroed and the SAME label: "this position, but without the Austellar token". The
+        # learner then cannot attribute the position's result to the token, which is what the selection effect was
+        # doing (the games that took Austellar are the better games, L629). Same game id keeps the train/validation
+        # split honest - a twin never crosses the split of its original.
+        cue_hit = np.zeros(total, dtype=bool)
+        offset = 0
+        for array, size in zip(arrays, sizes):
+            cue_hit[offset:offset + size] = np.asarray(array[:, twin_columns]).max(axis=1) > 0
+            offset += size
+        twin_index = index[cue_hit[index]]
+        if twin_index.size:
+            twin_from = len(index)
+            twins = int(twin_index.size)
+            index = np.concatenate([index, twin_index])
+            selected = {field: label[field][index] for field in fields}
+    obs = PackedObs(arrays, sizes, manifest["obsSize"], selection=index, drop_columns=drop_columns,
+                    twin_from=twin_from, twin_columns=twin_columns if twins else None)
 
     game, seat, step = selected["game"], selected["seat"], selected["step"]
     next_row = np.full(len(index), -1, dtype=np.int64)
@@ -765,7 +785,7 @@ def load_packed(directory, rows_per_game, rng, val_fraction, drop_columns=None, 
         table = np.concatenate(breakdowns, axis=0).astype(np.float32)[index]
         self_score = table.sum(axis=1)
 
-    return {"self_score": self_score,
+    return {"self_score": self_score, "twins": twins,
             "obs": obs, "outcome": selected["outcome"].astype(np.float32),
             "margin": selected["margin"].astype(np.float32), "game": game, "context": selected["context"],
             "round": selected["round"], "step": step, "seat": seat, "next": next_row, "score": score,
@@ -875,6 +895,9 @@ def main():
                         help="also train on AFTERSTATE rows: they carry the same encoder observation but a placeholder "
                              "layout string (they are the states the one-ply search actually reads, so they are what the "
                              "critic is deployed on)")
+    parser.add_argument("--token-twins", action="store_true",
+                        help="repeat every row that carries the Austellar token with the token zeroed and the same label "
+                             "(a counterfactual twin; removes the selection weight, L630). Needs --names.")
     parser.add_argument("--names", default="", help="feature names of the current encoder (--mode names)")
     parser.add_argument("--types", default="",
                         help="comma-separated decision types to train on (default: every type in the corpus)")
@@ -1004,12 +1027,30 @@ def main():
         names = json.load(open(args.names, encoding="utf-8"))
         if "score:my_winning_points" in names and "score:opponent_winning_points" in names:
             score_columns = (names.index("score:my_winning_points"), names.index("score:opponent_winning_points"))
+    token_columns = None
+    if args.token_twins:
+        # A flag that can do nothing must fail (METHOD 4): no names, no twin columns, no run.
+        if not args.names:
+            raise SystemExit("--token-twins needs --names to find the token columns")
+        if args.td_steps != 1:
+            raise SystemExit("--token-twins assumes td-steps 1: the twin has no next state")
+        if not args.packed:
+            raise SystemExit("--token-twins is implemented for --packed (the stream path has no pool to twin)")
+        twin_names = json.load(open(args.names, encoding="utf-8"))
+        token_columns = [i for i, name in enumerate(twin_names) if name.endswith("_isAustellarPick")]
+        if not token_columns:
+            raise SystemExit("--token-twins found no *_isAustellarPick columns in --names")
     if args.packed:
         pool = load_packed(args.packed, args.rows_per_game, rng, args.val_fraction,
                            drop_columns=drop, score_columns=score_columns,
                            include_afterstates=args.include_afterstates,
                            with_breakdown=args.target == "myscore",
-                           games_limit=args.games_limit, seat_filter=seat_filter)
+                           games_limit=args.games_limit, seat_filter=seat_filter,
+                           twin_columns=token_columns)
+        if args.token_twins:
+            if not pool["twins"]:
+                raise SystemExit("--token-twins is on but the pack has no row with the token - refusing a silent no-op")
+            print(f"  counterfactual twins: {pool['twins']} rows repeated with the token zeroed", flush=True)
         print(f"  packed pool: {len(pool['obs'])} rows of {pool['totalRows']} packed, "
               f"{pool['obsSize']} observation features", flush=True)
         megabytes = len(pool["obs"]) * pool["obsSize"] * 2 / 2 ** 20
@@ -1198,7 +1239,7 @@ def main():
                "export_check": worst, "calibration": calibration, "rows_per_game_cap": args.rows_per_game,
                "batch_probe": fitted.get("probe", []),
                "data": args.packed or args.data, "observation_hash": pool["observationHash"],
-               "dropped_columns": len(drop), "masked_gain": masked_gain,
+               "dropped_columns": len(drop), "masked_gain": masked_gain, "token_twins": int((pool or {}).get("twins", 0) or 0),
                "seconds": round(time.time() - started, 1), "weightsSha256": meta["weightsSha256"]}
     with open(os.path.join(args.out, "train_metrics.json"), "w", encoding="utf-8") as f:
         json.dump(metrics, f, indent=1)
