@@ -29,7 +29,7 @@ def cell(seat_a_name, seat_a_bundle, seat_b_bundle, out, games, threads, seed):
         "kind": "vs_opponent",
         "candidate": seat_a_name,
         "opponent": os.path.basename(seat_b_bundle.rstrip("\\/")),
-        "opponent_behaviour": "second seat clamped to phase 3 (crude best response, Review 29)",
+        "opponent_behaviour": "caller",
         "rule": "exploitability guard: the candidate must not fall below the champion in the same cell",
     }
     league_run.BUNDLE_MEMBERS["cand"] = os.path.join(seat_a_bundle, "models")

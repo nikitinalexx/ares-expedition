@@ -196,7 +196,11 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
         # seat's policy directory - passing the policy path made the check fail on a missing value_1/model.json.
         reference = BUNDLE_MEMBERS[b] if axis == "bundle" else CHAMPION
         print(gate_member(axis, a, True, reference), flush=True)
-        print(gate_member(axis, b, False, ""), flush=True)
+        # The opponent is sanity-checked as a bundle: its bricks must be its own (distinct corpora, mask), but its LEVEL is
+        # not compared with the judged bundle - a held-out past self is expected to be below it, and the champion measured
+        # in the same cell is the ruler (L628/L634). Before this, every past self was refused once our phase critic passed
+        # the pinned 0.9108 bar, and the held-out league became empty.
+        print(gate_member(axis, b, False, BUNDLE_MEMBERS[b] if axis == "bundle" else ""), flush=True)
     phase_a, phase_b, mulligan_a, mulligan_b = shared_critics(axis, a, b)
     command = ["java", "-Xmx12g"] + PROPERTIES + [
         f"-Dares.agent.models={models_a}",

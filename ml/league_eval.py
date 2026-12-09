@@ -1,20 +1,27 @@
-"""The league evaluation: a candidate measured against a HELD-OUT league plus a crude best response.
+"""The league evaluation: a candidate measured against a HELD-OUT league, with the CHAMPION in the same cell.
 
-Review 29: the ruler is the meta-game, not NETWORK and not a single past self. The metrics are COVERAGE (the minimum win rate over
-the held-out set) and EXPLOITABILITY (what a best-response opponent takes from us), with NETWORK as a coarse guard. The crude best
-response available without a training job is the record's phase clamp (`preferPhase2`), an opponent that forces the phase our
-player least likes - it is declared as crude, not as the meta-game optimum.
+Review 29: the ruler is the meta-game, not NETWORK and not a single past self. The metrics are COVERAGE (the minimum win rate
+over the held-out set) and EXPLOITABILITY (what a best-response opponent takes from us), with NETWORK as a coarse guard.
 
-    py -3 ml/league_eval.py --candidate D:/ares/bundles/<candidate> --games 2500
+Why every cell carries its own champion baseline (10/12, L628 and the critic's ruling): a held-out PAST SELF is by definition
+below the candidate's bricks, and the gate refuses an opponent whose phase critic is more than a tolerance below the judged
+bundle's - so a two-way mirror against a past self cannot be gated at all (it3's phase reads 0.8815 against this candidate's
+0.9086, and the reverse leg is refused). The fair design is the one METHOD 29 prefers: ONE way, the SAME opponent, the SAME
+seed, and the champion measured in the identical cell - the opponent's weakness then cancels instead of being estimated.
+
+    py -3 ml/league_eval.py --candidate D:/ares/bundles/<candidate> --games 1500
+
+Writes `coverage.json`: per cell the candidate's score, the champion's score and the difference; the verdict needs the minimum
+candidate score above 50 AND every difference not clear of zero on the champion's side.
 """
 import argparse
 import json
 import os
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import bundle_accept  # noqa: E402
 import current_champion  # noqa: E402
 import league_run  # noqa: E402
 
@@ -31,68 +38,101 @@ def bundle_name(path):
     return parts[-2] if parts[-1] == "models" else parts[-1]
 
 
-def cell(candidate, opponent, out, games, extra, seed, kind="mirror", opponent_behaviour="none", swap=True):
-    design = {"question": f"does {bundle_name(candidate)} beat {bundle_name(opponent)} in the held-out league?",
-              "kind": kind, "candidate": bundle_name(candidate), "opponent": bundle_name(opponent),
-              "opponent_behaviour": opponent_behaviour,
-              "rule": "coverage: the minimum win rate over the held-out set must exceed 50 + 2 SE; the caller cell is a crude "
-                      "exploitability guard"}
-    league_run.BUNDLE_MEMBERS["cand"] = candidate
-    league_run.BUNDLE_MEMBERS["opp"] = opponent
-    league_run.run_cell("bundle", "cand", "opp", out, games, 14, swap=swap, force=True, extra=extra, design=design,
-                        seed=seed)
-    forward = json.load(open(os.path.join(out, "cand-vs-opp.json"), encoding="utf-8"))
-    if not swap:
-        # One-way cells (a vs_opponent declaration) are compared with the champion's own one-way reading, never with a
-        # swapped average: the two are different quantities.
-        half = 1.96 * 0.5 * (forward["aScoreCi95High"] - forward["aScoreCi95Low"]) / 1.96
-        return {"score": forward["aScore"], "ci": [forward["aScore"] - half, forward["aScore"] + half],
-                "as_a": forward["aScore"], "as_b": None}
-    reverse = json.load(open(os.path.join(out, "opp-vs-cand.json"), encoding="utf-8"))
-    return bundle_accept.swapped(forward, reverse)
+def declaration(judged, opponent, kind, behaviour):
+    return {"question": f"does {judged} beat {opponent} in the held-out league?",
+            "kind": kind, "candidate": judged, "opponent": opponent,
+            "opponent_behaviour": behaviour,
+            "rule": "coverage: the minimum candidate score over the held-out set must exceed 50, and the candidate must not "
+                    "be worse than the champion in the same cell (same opponent, same seed, one way)"}
+
+
+def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none", reuse=False):
+    """One direction: `seat_a` is the judged bundle. The opponent is gated as a bundle (its bricks are its own), not by its
+    level against the judged one - a past self is expected to be weaker, and the champion baseline is what prices that."""
+    forward_path = os.path.join(out, "cand-vs-opp.json")
+    if reuse and os.path.exists(forward_path):
+        print(f"[EVAL] reusing {out}", flush=True)
+    else:
+        league_run.BUNDLE_MEMBERS["cand"] = seat_a_root
+        league_run.BUNDLE_MEMBERS["opp"] = seat_b_root
+        league_run.run_cell("bundle", "cand", "opp", out, games, 14, swap=False, force=True, extra=extra,
+                            design=declaration(bundle_name(seat_a_root), bundle_name(seat_b_root), "mirror", behaviour),
+                            seed=seed)
+    result = json.load(open(forward_path, encoding="utf-8"))
+    half = 0.5 * (result["aScoreCi95High"] - result["aScoreCi95Low"])
+    return {"score": float(result["aScore"]), "half": half,
+            "ci": [float(result["aScore"]) - half, float(result["aScore"]) + half]}
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--candidate", required=True, help="bundle root with models/")
-    parser.add_argument("--games", type=int, default=2500, help="per direction per opponent")
+    parser.add_argument("--games", type=int, default=1500, help="per cell (each cell is one way)")
     parser.add_argument("--seed", type=int, default=201)
     parser.add_argument("--out", default="")
     parser.add_argument("--skip-caller", action="store_true")
     parser.add_argument("--allow-refused", action="store_true",
-                        help="an opponent the gate refuses is recorded as refused and the run continues (never counted as a "
-                             "pass); without this flag a refusal aborts, which is how iteration 1 lost its second cell (L628)")
+                        help="an opponent the gate refuses is recorded as refused and the run continues (never a pass)")
+    parser.add_argument("--reuse", action="store_true", help="read finished cells instead of re-running them")
     args = parser.parse_args()
+
     candidate = os.path.join(args.candidate, "models")
+    champion_bundle = os.path.join("D:/ares/bundles", current_champion.read())
+    champion = os.path.join(champion_bundle, "models")
     out = args.out or os.path.join("C:/ares/tmp", "league_eval_" + os.path.basename(args.candidate.rstrip("/\\")))
     os.makedirs(out, exist_ok=True)
-    results = {}
-    refused = {}
+
+    cells, refused = {}, {}
     for name, path in HELD_OUT.items():
         try:
-            result = cell(candidate, path, os.path.join(out, name), args.games, [], args.seed)
+            cand = one_way(candidate, path, os.path.join(out, name, "candidate"), args.games, [], args.seed,
+                           reuse=args.reuse)
+            base = one_way(champion, path, os.path.join(out, name, "champion"), args.games, [], args.seed,
+                           reuse=args.reuse)
         except SystemExit as refusal:
             if not args.allow_refused:
                 raise
             refused[name] = str(refusal)
             print(f"[EVAL] vs {name}: REFUSED by the gate ({str(refusal).splitlines()[-1][:160]})", flush=True)
             continue
-        results[name] = {"score": result["score"], "ci": list(result["ci"])}
-        print(f"[EVAL] vs {name}: {100 * result['score']:.2f} % [{100 * result['ci'][0]:.2f}, {100 * result['ci'][1]:.2f}]",
-              flush=True)
+        cells[name] = {"candidate": cand, "champion": base,
+                       "difference": cand["score"] - base["score"],
+                       "difference_half95": (cand["half"] ** 2 + base["half"] ** 2) ** 0.5}
+        print(f"[EVAL] vs {name}: candidate {100 * cand['score']:.2f} % [{100 * cand['ci'][0]:.2f}, "
+              f"{100 * cand['ci'][1]:.2f}] | champion {100 * base['score']:.2f} % | difference "
+              f"{100 * (cand['score'] - base['score']):+.2f}", flush=True)
+
     if not args.skip_caller:
-        # The crude best response: seat B is clamped to the phase our player picks least (the record's caller clamp).
-        result = cell(candidate, CHAMPION, os.path.join(out, "caller"), args.games, ["ares.agent.preferPhase2=3"],
-                      args.seed + 1, kind="vs_opponent", opponent_behaviour="caller", swap=False)
-        results["caller_clamp"] = {"score": result["score"], "ci": list(result["ci"])}
-        print(f"[EVAL] vs a clamped caller: {100 * result['score']:.2f} % "
-              f"[{100 * result['ci'][0]:.2f}, {100 * result['ci'][1]:.2f}]", flush=True)
-    scores = [value["score"] for value in results.values()]
-    payload = {"candidate": args.candidate, "cells": results, "refused": refused,
+        try:
+            cand = one_way(candidate, champion, os.path.join(out, "caller", "candidate"), args.games,
+                           ["ares.agent.preferPhase2=3"], args.seed + 1, behaviour="caller", reuse=args.reuse)
+            base = one_way(champion, champion, os.path.join(out, "caller", "champion"), args.games,
+                           ["ares.agent.preferPhase2=3"], args.seed + 1, behaviour="caller", reuse=args.reuse)
+        except SystemExit as refusal:
+            if not args.allow_refused:
+                raise
+            refused["caller"] = str(refusal)
+            print(f"[EVAL] the caller cell: REFUSED by the gate ({str(refusal).splitlines()[-1][:160]})", flush=True)
+        else:
+            cells["caller_clamp"] = {"candidate": cand, "champion": base,
+                                     "difference": cand["score"] - base["score"],
+                                     "difference_half95": (cand["half"] ** 2 + base["half"] ** 2) ** 0.5}
+            print(f"[EVAL] vs a clamped caller: candidate {100 * cand['score']:.2f} % [{100 * cand['ci'][0]:.2f}, "
+                  f"{100 * cand['ci'][1]:.2f}] | champion {100 * base['score']:.2f} % | difference "
+                  f"{100 * (cand['score'] - base['score']):+.2f}", flush=True)
+
+    scores = [cell["candidate"]["score"] for cell in cells.values()]
+    deltas = [cell["difference"] for cell in cells.values()]
+    holds = bool(cells) and min(scores) > 0.5 and all(
+        cell["difference"] > -cell["difference_half95"] for cell in cells.values())
+    payload = {"candidate": args.candidate, "cells": cells, "refused": refused,
                "coverage_min": min(scores) if scores else None,
-               "reading": ("the candidate covers the held-out league" if scores and min(scores) > 0.5
-                           else ("the candidate FAILS coverage: at least one held-out opponent beats it" if scores
-                                 else "no held-out opponent could be run"))}
+               "min_difference": min(deltas) if deltas else None,
+               "verdict": "candidate" if holds else "null",
+               "reading": ("the candidate covers the held-out league and does not give back against the same opponents"
+                           if holds else
+                           "the candidate does not hold: the minimum score is not above 50, or at least one cell is worse "
+                           "than the champion's reading in the same cell")}
     json.dump(payload, open(os.path.join(out, "coverage.json"), "w", encoding="utf-8"), indent=1)
     print(json.dumps(payload, indent=1))
 
