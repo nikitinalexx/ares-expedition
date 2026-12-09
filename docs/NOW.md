@@ -546,29 +546,28 @@ with ONLY `models/phase` refitted on 12 000 games against four past selves - bea
 method bites on the distribution it was built for and costs everywhere else - so **iteration 2 puts the caller IN the mixture**
 (`ml/league_curriculum2.py`: 4 selves + the phase-3 caller, 12 500 games), and both held-out cells are the acceptance, not one.
 
-**Austellar: the owner's diagnosis, in numbers.** A natural experiment on 1 200 games (L629): offered in 95 seat-games, taken in
-30; the margin is **+26.87** where it was taken and **+18.62** where it was declined - **+8.25 +- 14.91**. Positive, unresolved, and
-the sd (33-37 points) says why: an effect this small needs ~6 000 games, and a one-ply search cannot see a payoff that arrives
-rounds later.
+**Austellar: the association (L629), then the CAUSAL answer that reverses it (L634).** A natural experiment on 1 200 games read
+the margin **+26.87** where Austellar was taken against **+18.62** where it was declined - **+8.25 +- 14.91**, positive and
+unresolved. The paired arm settled it: the same 1 200 seeded deals played twice, once with `-Dares.agent.preferCorporation=10204`
+(taking it on **95/95 offers**), the other as the champion plays (**30/95**). The join is by DEAL - the logged `game` id is a
+creation-order counter, so a uid join finds 0 of 1 200; the mulligan hand is a fingerprint of the seeded deck and all 1 200 deals
+join uniquely with identical offer sets. **Forcing the corporation costs -11.71 points on the offers** (95 % CI [-20.50, -2.91])
+**and -0.93 on the whole game.** The champion's selective 31.6 % is RIGHT, the +8.25 was selection, and the item is closed.
 
-**The probe turns "hard to learn" into "learned wrong" (L630).** The cue is in the observation (`milestone_*_isAustellarPick`,
-progress, and the score that already includes the +3) and it appears in **1.79 %** of pack rows. Perturbing only that column
-(`ml/critic_probe.py`, output is margin/20, so +3 points = 0.150): removing the token RAISES V for the **phase critic by 0.1139**
-(= the commitment is worth **-2.3 points**, and **-3.4 in rounds 1-8**, exactly when a corporation is picked), and by
-**0.055 / 0.000 / 0.086** for `value_1..3` (**-1.1 / -0.0 / -1.7**). What the critics price correctly is PROGRESS toward the claim
-(+0.12..+0.18 at 0.8 vs -0.08..-0.09 at 0.0). The pick is scored by the MEDIAN of the trio, so **Austellar is underpriced by about
-a point by construction** - the 3.25 % take rate is not frequency, it is a weight.
+**What the probe found, and what it got wrong (L630-L633).** The cue is in the observation (`milestone_*_isAustellarPick`, progress,
+and a score that already includes the +3) in **1.79 %** of pack rows, and the critics do use it: removing the token raises V for the
+phase critic by 0.1139 (**-2.3 points**, and -3.4 in rounds 1-8) and by 0.055/0.000/0.086 for `value_1..3`. The DEPLOYED aggregate -
+the per-row median the pick actually reads - prices it at **-0.28 points**, and the twins moved that to +0.52 with val AUC/R2
+unchanged (L631-L633). **I read that as a bias to remove; the causal arm says it is the truth**: the token is an entailment of a
+CHOSEN action, so its weight carries the opportunity cost of the corporation it replaced, and `2026-12-10_twins` is REJECTED
+before its cells because it pushes the player toward the action the arm measures as harmful. The twin instrument is valid for cues
+the player does NOT choose, never for the entailment of an action.
 
-**What follows is a data intervention, not a rule**: `train_value --token-twins` repeats every row that carries the token with the
-token zeroed and the same label (a counterfactual twin, ~2 % extra rows, done in the pool, verified against the pack), so the
-learner stops reading the cue as a statement about the position. The paired arm decides the target: `ml/austellar_paired.py` runs
-the SAME seeded games twice (`--seed` seeds every game's deck and uid), once with `-Dares.agent.preferCorporation=10204`, so the
-offer set is identical and the treatment is within-game - the selection that made L629 unresolvable is gone by construction.
-
-**The instruments added:** `ml/austellar_paired.py` (paired causal arm), `ml/critic_probe.py` (does the critic use a cue),
-`ml/austellar_density.py` (how often the cue is in the data), `ml/curriculum_phase.py` (pack -> phase brick -> frozen bundle with the
-mask/export checks in front), `ml/caller_clamp.py` (the crude best response with the champion in the same cell as the ruler),
-`-Dares.agent.preferCorporation` + `gen_corpus --prefer-corporation` (the exploration arm), `train_value --token-twins`.
+**The instruments added:** `ml/austellar_paired.py` (two arms on the same deals, joined by the mulligan hand; reports take rates,
+the discordant table and the paired margins), `ml/critic_probe.py` (does the critic use a cue, per member AND on the deployed
+aggregate), `ml/austellar_density.py` (how often the cue is in the data), `ml/curriculum_phase.py` (pack -> phase brick -> frozen
+bundle with the mask/export checks in front), `ml/caller_clamp.py` (the crude best response with the champion in the same cell as the
+ruler), `-Dares.agent.preferCorporation` + `gen_corpus --prefer-corporation` (the exploration arm), `train_value --token-twins`.
 
 ### The night's queue (fixed before the cells, so a wake does not have to re-derive it)
 
@@ -578,17 +577,17 @@ mask/export checks in front), `ml/caller_clamp.py` (the crude best response with
    `py -3 ml/curriculum_phase.py --pack D:/ares/pack/curr2 --tag 2026-12-10_curr2phase` and
    `py -3 ml/curriculum_accept.py --candidate D:/ares/bundles/2026-12-10_curr2phase --games 1500 --seed 201`.
    The verdict needs BOTH cells: `it3` clearing 50 by 2 SE **and** the caller clamp not worse than the champion in the same cell.
-2. **The causal value of taking Austellar.** `py -3 ml/austellar_paired.py --natural C:/ares/data/austellar2k --forced
-   C:/ares/data/austellar_forced --expect-all` - the same 1 200 seeded deals played twice, once forced to take it. This is the
-   number L629 could not give.
-3. **The twins candidate.** `2026-12-10_twins` is frozen (champion with `value_1`/`value_3` retrained on their own corpora with
-   `--token-twins`; the trio's price of the token moves from -0.3 to +0.5 points, L632/L633). Its behavioural test is the SAME
-   paired design: generate 1 200 games on `--seed 171` with the candidate, then `austellar_paired.py` reads the take rate on
-   identical offers and the paired margin. Then, only if that holds, the 8 000-game anchor against the champion's 66.58 +- 1.03.
-4. **The lesson to carry, whatever the numbers say**: a cue that marks a CONDITIONAL future reward is priced by the data's
-   selection, not by the rules, and the probe (does V move when the cue moves, on the aggregate the search actually reads) plus
-   the twin (the same row without the cue) is the method that finds and removes it. The next cues to probe are the awards and any
-   card whose effect fires later - they are the same disease.
+2. **The causal value of taking Austellar - DONE (L634).** The same 1 200 deals played twice: forcing it on every offer (95/95)
+   costs **-11.71 points on the offers** [-20.50, -2.91] and -0.93 on the whole game. The champion's 31.6 % take rate is right and
+   the item is CLOSED. The join had to be the mulligan hand, not the uid (the game id is a creation-order counter).
+3. **The twins candidate - REJECTED (L634).** `2026-12-10_twins` moves the aggregate's price of the token from -0.28 to +0.52
+   points, i.e. toward the action the causal arm measures as harmful; the bundle stays frozen as evidence, its cells are not run,
+   and the twin instrument is reserved for cues the player does NOT choose.
+4. **The lesson to carry (and it is the opposite of the morning's reading)**: a cue that marks a CHOSEN action's entailment is priced
+   by the action's opportunity cost, and the rule-shaped argument "it can only pay, so its price must be non-negative" is wrong at
+   the level of an action. The probe says what a weight is; only the paired arm says which direction is right - so a cue change is
+   accepted on the arm (take rate AND margin), never on the probe. For a cue the player does not choose, the probe plus the twin is
+   still the right first move.
 
 ## 09/12 (v6.6 step 1 CLOSED): the hand-visible critic is not the lever - the OBJECTIVE does not see cards
 
