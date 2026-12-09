@@ -595,7 +595,6 @@ ruler), `-Dares.agent.preferCorporation` + `gen_corpus --prefer-corporation` (th
    new bundle cannot share a JVM cell), so it is a plan for the critic and it is batched with any other layout gap we know of.
 
 ### The evening's verdict: the league curriculum lost, and the control says why (L637, L638)
-
 The one-way protocol with the champion in the SAME cell - the only fair ruler for a past self - turned the morning's readings over:
 
 | cell | `curr2phase` (with the caller) | champion in the same cell |
@@ -611,6 +610,17 @@ rows, and that mix pack no longer exists), so the volume-matched replay (`curr2w
 rows) is the last control of the night; if it recovers the champion's level the league corpus is merely small, if it does not the
 league corpus is the wrong teacher for this brick. Iteration 1's "+6.6 vs it3" is retroactively not a gain: it was a swapped cell
 with no baseline.
+
+### The owner's lever: the row cap, not the games (10/12)
+
+The corpus logger keeps **8 rows per decision type per game** (`gen_corpus --max-rows-per-game-type 8`), and most types land
+exactly on the cap (`curr2`: BUILD_CARD 8.00, DRAFT_CARDS 8.00, PICK_PHASE 8.00, ...; 93 rows a game in total, 0.49 MB of pack a
+game). But a seat makes **~23 phase picks a game** (L610), so the cap keeps a THIRD of the phase decisions and throws away the
+other two thirds - the volume loss is largest exactly where the brick is weakest. Raising the cap to 16 doubles the rows at no
+simulation cost (the logger counts the same walks); 12 500 games would go from 1.16 M rows / 6 GB of pack to ~2.3 M / 12 GB on a
+disk with 404 GiB free, and PICK_PHASE would reach 200 000 rows against the champion's 214 131. **This is the missing control for
+tonight's volume confound**, and it is cheaper than replaying old packs. The next corpus is therefore specified as
+`--max-rows-per-game-type 16`, same opponents and games as `curr2`, so the comparison with tonight's brick changes one variable.
 
 ## 09/12 (v6.6 step 1 CLOSED): the hand-visible critic is not the lever - the OBJECTIVE does not see cards
 
