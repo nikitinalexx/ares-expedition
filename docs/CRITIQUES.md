@@ -1956,3 +1956,61 @@ unaffordable; the phase game is a re-parameterisation until it changes the decis
 best-response opponent. The direction's questions are right; the document's evidence is not yet.
 
 **REFUSED as written; Chapter 1 signed with the edits.**
+
+## Review 29 - 09/12 (external critic: the method, not the lever)
+
+**Verdict: A is the only structurally new idea; B is a coordinate change that needs its sequential control; C is half a ruler.
+I would sign one method-control experiment - A, one brick, with a static-mixture control and a held-out best response - and
+refuse A as a corpus, B as more compute, C as a single past self.** The owner's point 1 is accepted: nothing here ties to
+printed points; the object is the decision's marginal exchange rate on the league distribution.
+
+**1. A is distinct only if the opponent mixture is a function of the learner.** The closed league corpus is a **static**
+opponent set; a curriculum must (i) update the mixture by a rule (prioritised sampling by regret, fictitious play, PSRO) from
+the learner's current losses, (ii) train on the induced state distribution, (iii) accept on a **held-out** opponent and the
+**best-response gain**, not the mixture average, (iv) keep the current learner in the mixture so the target moves, and (v)
+spend the **same total games** as a static mixture of the same opponents. Without (v) it is the league corpus with a new name;
+the record's league cells were static and null (L203/L437/L560/L572; the diverse corpus 50.6, L484). The failure mode is a
+non-transitive cycle: the mixture chases a style, the learner overfits it, a held-out opponent punishes it. Pre-screen: on an
+existing pack, stratify the learner's losses by opponent; if there is no opponent-specific weakness, there is nothing to adapt
+to and the item closes in minutes. Falsifier: curriculum vs static mixture, same games, held-out league; delta > 1.0 with the
+interval clear, else close.
+
+**2. B is real only with the sequential control.** The bricks are from different eras (value_1 planmix, value_2 it2, value_3
+nocode, phase phaseworld4, policy policyit6); a joint refit is a **coherent** player, not a brick swap. The mechanism is
+coupling/staleness: each one-brick loop fits a brick to the **previous** player's distribution, and the joint fit puts all
+three on the **same** one. But "joint" can be more compute; the control is **one-brick sequential refits with the same total
+games and training**, evaluated on the **same held-out league**. The cheap pre-screen is **brick disagreement** on fixed
+states (phase critic's phase vs the policy/search's phase; value's top card vs the policy's top card): if the bricks already
+agree, the joint refit has nothing to fix. The risk is collusion - value and policy fit each other's errors - so the held-out
+opponent and the anchor are the guards. Falsifier: joint vs sequential, same data/compute, held-out league delta > 1.0 with
+the interval clear; else B is more compute and closes. The "amplitude never tried" is not a mechanism; coherence is.
+
+**3. C is half a ruler.** NETWORK is weak (65.8); the mirror is saturated (+2.5 through zero, L574); a single "strongest past
+self" is a fixed strategy and its head-to-head is also near saturation. The right ruler is the **meta-game**: a held-out
+league (past selves not used in training) plus a **best-response** opponent; the metrics are **exploitability** (the best
+response's gain) and **coverage** (min/quantile win rate over the held-out set), with NETWORK as a coarse guard. "Strongest
+past self" is a **training opponent**, not a ruler; a round-robin can reveal non-transitivity that one self hides. The row is
+the **minimum** over the held-out set, not the average mirror.
+
+**4. The method escape.** Local search at a fixed point returns nulls by construction; the paid loops were data loops, and they
+saturated because the data was the clone's. The escapes are (i) a **moving target** (A: the opponent distribution is part of
+the objective, so the gradient is not zero at the frontier) and (ii) a **coordinate change** (B: the joint space). They are
+different and must be separated. The smallest experiment that shows the **method**, not the lever, is a **2x2 with a
+phase-only league**: {clone, adaptive league} x {one-brick, joint}, a small league (caller, non-caller, one past self), a
+held-out best-response opponent, and **exploitability** as the metric; the lever (the phase critic) is held fixed. If A alone
+does not lower exploitability, the league is a corpus; if B alone does not beat sequential, the joint is more compute; if A+B
+does, the method is the combination. The phase-only task is the cheapest honest test; the full player is the scale-up, not
+the first experiment.
+
+**5. What I sign.** One experiment: **A, one brick (the phase critic), with a static-mixture control and a held-out
+best-response opponent.** Mechanism: the adaptive mixture shifts the state distribution toward the learner's
+opponent-specific weaknesses; the learner's exploitability falls. Falsifier: curriculum's exploitability is not below the
+static mixture's, or the held-out league delta is not > 1.0 with the interval clear. Pre-screen: opponent-stratified losses on
+an existing pack (no weakness -> close); then a 2-iteration league (4 past selves, 2k games each), one brick, evaluated on the
+held-out league plus the best response. Cost: ~a night (16k games + training + a 5k evaluation), not a week. The row: "curriculum vs static
+mixture, held-out league + best response, 5k, delta [CI]; if the lower bound <= 0, close." Refuse A without the static
+control/update rule (a corpus), B without the sequential/same-compute control (more compute), C as a single past self
+(a saturated ruler), and any "all bricks at once" before the 2x2 method control.
+
+**SIGNED: the 2x2 method experiment with A's arm as the first cell. REFUSED: A as a corpus, B without its control, C as a
+single self, and the full joint refit before the method is shown.**

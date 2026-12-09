@@ -25,10 +25,15 @@ HELD_OUT = {
 CHAMPION = "D:/ares/bundles/2026-12-09_j117/models"
 
 
+def bundle_name(path):
+    """`D:/ares/bundles/2026-12-09_x/models` -> `2026-12-09_x` (the member root is the models dir, the bundle is its parent)."""
+    parts = str(path).replace("\\", "/").rstrip("/").split("/")
+    return parts[-2] if parts[-1] == "models" else parts[-1]
+
+
 def cell(candidate, opponent, out, games, extra, seed, kind="mirror", opponent_behaviour="none"):
-    design = {"question": f"does {os.path.basename(candidate)} beat {os.path.basename(opponent)} in the held-out league?",
-              "kind": kind, "candidate": os.path.basename(candidate).replace("/models", ""),
-              "opponent": os.path.basename(opponent).replace("/models", ""),
+    design = {"question": f"does {bundle_name(candidate)} beat {bundle_name(opponent)} in the held-out league?",
+              "kind": kind, "candidate": bundle_name(candidate), "opponent": bundle_name(opponent),
               "opponent_behaviour": opponent_behaviour,
               "rule": "coverage: the minimum win rate over the held-out set must exceed 50 + 2 SE; the caller cell is a crude "
                       "exploitability guard"}

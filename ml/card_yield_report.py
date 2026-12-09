@@ -64,12 +64,23 @@ def main():
     if not rows:
         raise SystemExit("the yield file has no rows: the instrument did not fire (check [SELFPLAY] card yields)")
 
+    # The yield (L615/L618): points + sum(income delta x rounds left) - price. The weights are the analyst's choice and are
+    # stated rather than hidden: one unit of each income is counted as one point, which is the game's own rough exchange rate
+    # (a card is 3 MC, steel 2 MC, titanium 3 MC, a plant ~1 point of greening).
+    weights = {"dMc": 1.0, "dPlants": 1.0, "dHeat": 1.0, "dCards": 1.0, "dSteel": 1.0, "dTitanium": 1.0}
     per_card = collections.defaultdict(list)
     for row in rows:
         card = int(row["cardId"])
         points = int(row["points"])
         price = int(row["price"])
-        per_card[card].append(points - price)
+        total = int(row["totalRounds"])
+        built = int(row["roundBuilt"])
+        rounds_left = max(0, total - built)
+        income = 0.0
+        for column, weight in weights.items():
+            if column in row and row[column] not in ("", "None"):
+                income += weight * int(row[column]) * rounds_left
+        per_card[card].append(points + income - price)
 
     summary = []
     for card, yields in per_card.items():
@@ -79,7 +90,9 @@ def main():
                         "min": min(yields), "max": max(yields)})
     summary.sort(key=lambda item: item["mean_points_minus_price"])
 
-    print(f"{len(rows)} built cards over {len(per_card)} identities")
+    has_income = "dMc" in header
+    print(f"{len(rows)} built cards over {len(per_card)} identities"
+          + ("" if has_income else "  (v1 file: no income deltas - points-minus-price only, sd is zero by construction)"))
     print()
     print("worst cards by realised points-minus-price:")
     for item in summary[:args.top]:
