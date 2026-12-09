@@ -635,6 +635,12 @@ value trio (three seeds of the current recipe: margin, hand block masked, 4 epoc
 champion in the same cells - the more important brick gets the same one-variable question, and the pack already exists, so the
 cost is three trainings (minutes) and the cells.
 
+**Cap 24 is not the next step after all.** Reaching the same 160k phase rows at cap 24 needs only ~7 000 games (23 picks a game),
+so cap 24 x 7 000 and cap 16 x 10 000 have the SAME phase volume - and the record's labels are per game, so more games buy more
+outcome diversity for the same rows. `curr3` is therefore already at the volume point that L639 recommends, and if it lands within
+~2 points of the champion the phase line has no further volume step worth paying: the next block is the SIGNED layout batch
+(`docs/PLAN_LAYOUT_BATCH.md`).
+
 ## 09/12 (v6.6 step 1 CLOSED): the hand-visible critic is not the lever - the OBJECTIVE does not see cards
 
 The signed plan's first step is done and it closes the item: a critic trained on `BLUE_INPUT` by the mulligan recipe (no hand
