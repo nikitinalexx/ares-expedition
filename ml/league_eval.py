@@ -56,8 +56,12 @@ def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none",
         league_run.BUNDLE_MEMBERS["cand"] = seat_a_root
         league_run.BUNDLE_MEMBERS["opp"] = seat_b_root
         # A `vs_opponent` declaration is required as soon as the opponent seat is CLAMPED (`behaviour` != none): a caller
-        # question launched as a mirror is the defect review 11 / L547 caught, and `cell_design` refuses it.
-        kind = "vs_opponent" if behaviour != "none" else "mirror"
+        # question launched as a mirror is the defect review 11 / L547 caught, and `cell_design` refuses it. The BASELINE cell
+        # (the champion against its own clamped self) is the one legitimate self-pair, and `cell_design` calls that kind
+        # `flag`: the arm is the seat-B clamp, not the bundle.
+        same_bundle = bundle_name(seat_a_root) == bundle_name(seat_b_root)
+        kind = "flag" if same_bundle else ("vs_opponent" if behaviour != "none" else "mirror")
+        behaviour = "none" if same_bundle else behaviour
         league_run.run_cell("bundle", "cand", "opp", out, games, 14, swap=False, force=True, extra=extra,
                             design=declaration(bundle_name(seat_a_root), bundle_name(seat_b_root), kind, behaviour),
                             seed=seed)
