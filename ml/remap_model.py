@@ -92,7 +92,11 @@ def remap(meta, values, old_names, new_names, new_hash=None):
     meta = dict(meta)
     meta["obsSize"] = len(new_names)
     if new_hash:
+        # BOTH fields: the value models read `observationHash` (MlpValueModel:54), the phase model reads `schemaHash`
+        # (MlpPhaseModel:68). Writing only the latter left a remapped value trio carrying the OLD hash while being wider - it plays
+        # fine (only obsSize is checked at load) and is then refused as a baseline by every tool (L641, critic's N3).
         meta["schemaHash"] = new_hash
+        meta["observationHash"] = new_hash
     return meta, out, missing
 
 

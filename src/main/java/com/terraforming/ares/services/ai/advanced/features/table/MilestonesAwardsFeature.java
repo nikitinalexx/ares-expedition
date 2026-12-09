@@ -8,11 +8,13 @@ import com.terraforming.ares.model.awards.BaseAward;
 import com.terraforming.ares.model.milestones.Milestone;
 import com.terraforming.ares.model.milestones.MilestoneType;
 import com.terraforming.ares.services.CardService;
+import com.terraforming.ares.services.agent.ObservationLayout;
 import com.terraforming.ares.services.ai.AiConstants;
 import com.terraforming.ares.services.ai.advanced.FeatureWriter;
 import com.terraforming.ares.services.ai.advanced.TableContext;
 import com.terraforming.ares.services.ai.advanced.features.FeatureBlock;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -20,7 +22,7 @@ import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 
 public class MilestonesAwardsFeature implements FeatureBlock {
-    private static final List<String> FEATURE_NAMES = List.of(
+    private static final List<String> FEATURE_NAMES_2026_01 = List.of(
             // Milestones (each: isInGame, myProgress, opponentProgress, isAustellarPick)
             "milestone_DIVERSIFIER_isInGame",
             "milestone_DIVERSIFIER_myProgress",
@@ -99,6 +101,31 @@ public class MilestonesAwardsFeature implements FeatureBlock {
 
     );
 
+    /**
+     * The names of the ACTIVE layout. BUILDER's four columns are inserted immediately after GARDENER's, which is where
+     * {@code AiConstants.MILESTONE_TYPES} puts the type, so the names and the values stay in the same order - the one invariant
+     * the golden test checks by name and the dual-encode checks by value (10/12).
+     */
+    private static final List<String> FEATURE_NAMES = buildNames(FEATURE_NAMES_2026_01);
+
+    private static List<String> buildNames(List<String> base) {
+        if (!ObservationLayout.BUILDER) {
+            return base;
+        }
+        int at = base.indexOf("milestone_GARDENER_isAustellarPick") + 1;
+        if (at <= 0) {
+            throw new IllegalStateException("GARDENER's four columns are not in the feature list");
+        }
+        List<String> grown = new ArrayList<>(base.subList(0, at));
+        grown.addAll(List.of(
+                "milestone_BUILDER_isInGame",
+                "milestone_BUILDER_myProgress",
+                "milestone_BUILDER_opponentProgress",
+                "milestone_BUILDER_isAustellarPick"));
+        grown.addAll(base.subList(at, base.size()));
+        return List.copyOf(grown);
+    }
+
     @Override
     public List<String> getFeatureNames() {
         return FEATURE_NAMES;
@@ -106,7 +133,7 @@ public class MilestonesAwardsFeature implements FeatureBlock {
 
     @Override
     public int size() {
-        return 58;
+        return FEATURE_NAMES.size();
     }
 
     @Override

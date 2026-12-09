@@ -94,6 +94,18 @@ public final class SelfPlayMain {
             System.out.println("[NAMES] " + names.size() + " feature names written to " + file);
             return 0;
         }
+        if (mode.equals("rawnames")) {  // the RAW V2 block's names, before the mask: what ml/mask_from_names.py reads
+            Path file = Path.of(required(arguments, "out"));
+            if (file.getParent() != null) {
+                Files.createDirectories(file.getParent());
+            }
+            java.util.List<String> raw = new java.util.ArrayList<>(
+                    com.terraforming.ares.services.ai.advanced.CompleteTableEncoder.getAllFeatureNames());
+            raw.addAll(com.terraforming.ares.services.ai.advanced.CompleteHandEncoder.getAllFeatureNames());
+            new ObjectMapper().writeValue(file.toFile(), raw);
+            System.out.println("[RAWNAMES] " + raw.size() + " raw feature names written to " + file);
+            return 0;
+        }
         if (mode.equals("scales")) {  // name + divisor per observation value: tooling can report real units
             Path file = Path.of(required(arguments, "out"));
             if (file.getParent() != null) {

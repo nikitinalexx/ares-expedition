@@ -175,7 +175,8 @@ public class ObservationBuilder {
      * aggregate could not say that: it counted tags and prices, not what the cards give.
      */
 
-    public static final String LAYOUT = "ObservationBuilder v3.1: V2 encoder (table 417 + hand 481) without 210 exact copies (observation/v3_mask.json)"
+    private static final String BASE_LAYOUT =
+            "ObservationBuilder v3.1: V2 encoder (table 417 + hand 481) without 210 exact copies (observation/v3_mask.json)"
             + " + roundContext[revealed, currentPhase(5), sellFlag, picks me/opponent/dummy (15), builds me/opponent (8), extra blue activations (2),"
             + " luna office (2), project inspection (2), activated blue cards (2)]"
             + " + cards[on table me/opponent: MatterGenerator FilterFeeders (4),"
@@ -186,6 +187,15 @@ public class ObservationBuilder {
             + " and the six incomes /10]"
             + " + rules[globals still advanceable this phase from planetAtTheStartOfThePhase (4: temperature, oxygen,"
             + " infrastructure, oceans), special-design-last-turn me/opponent (2)]";
+
+    /**
+     * The layout string the pack hash is computed from. The DEFAULT path is byte-identical to the historical string, so every
+     * frozen pack and brick keeps its hash (`99e231bd30b9cf8e`); the 2026-12 layout appends its own suffix and therefore gets a
+     * new hash, which is what separates the lineages (L641 step 1-3).
+     */
+    public static final String LAYOUT = BASE_LAYOUT + (ObservationLayout.BUILDER
+            ? " ; layout 2026-12: the milestone block carries BUILDER (11 types, 4 more columns per block)"
+            : "");
 
     private static final Set<StateType> PICKS_ARE_KNOWN = Set.of(StateType.BUILD_GREEN_PROJECTS, StateType.BUILD_BLUE_RED_PROJECTS,
             StateType.PERFORM_BLUE_ACTION, StateType.COLLECT_INCOME, StateType.DRAFT_CARDS, StateType.SELL_EXTRA_CARDS);
@@ -203,6 +213,16 @@ public class ObservationBuilder {
                 throw new IllegalStateException("observation/v3_mask.json is missing");
             }
             JsonNode mask = new ObjectMapper().readTree(in);
+            JsonNode entries = mask.get("entries");
+            if (entries != null) {
+                // several layouts in one file, keyed by the property value (the critic's D2: key by the version, not by a hash
+                // Java cannot compute without duplicating pack_dataset's rule)
+                mask = entries.get(ObservationLayout.VERSION);
+                if (mask == null) {
+                    throw new IllegalStateException("observation/v3_mask.json has no entry for layout "
+                            + ObservationLayout.VERSION + ": derive it with ml/mask_from_names.py");
+                }
+            }
             if (mask.get("baseSize").asInt() != AiConstants.TOTAL_SIZE) {
                 throw new IllegalStateException("The mask was made for " + mask.get("baseSize").asInt() + " columns, the V2 encoder produces "
                         + AiConstants.TOTAL_SIZE + ": regenerate it with ml/audit_features.py --write-mask");
