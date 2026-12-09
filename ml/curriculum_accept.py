@@ -4,6 +4,9 @@ Iteration 1 (L628) taught the shape of the decision: the candidate beat the held
 the caller clamp. One positive cell is therefore never enough, and a bare "min > 50 %" is not either - the caller number has
 to be compared with what the CHAMPION scores in the same cell, because that is the style the candidate would give up.
 
+The caller clamp is a `vs_opponent` declaration, so it is run ONE way in both arms (the reverse leg would put the candidate in
+the opponent seat, review 11). Same seed, same opponent seat, same flags; only the candidate seat differs.
+
     py -3 ml/curriculum_accept.py --candidate D:/ares/bundles/2026-12-10_curr2phase --games 1500 --seed 201
 
 Writes `verdict.json` next to the cells and prints the table. The rule is fixed before the run:
@@ -42,21 +45,24 @@ def main():
     league_out = os.path.join(out, "league")
     os.makedirs(league_out, exist_ok=True)
     command = [sys.executable, "ml/league_eval.py", "--candidate", candidate, "--games", str(args.games),
-               "--seed", str(args.seed), "--out", league_out, "--allow-refused"]
+               "--seed", str(args.seed), "--out", league_out, "--allow-refused", "--skip-caller"]
     print("[ACCEPT] " + " ".join(command[1:4]) + " ...", flush=True)
     run = subprocess.run(command, cwd=os.path.dirname(HERE), capture_output=True, text=True)
     if run.returncode != 0:
         raise SystemExit("league_eval failed:\n" + (run.stdout or "")[-2000:] + "\n" + (run.stderr or "")[-2000:])
     coverage = json.load(open(os.path.join(league_out, "coverage.json"), encoding="utf-8"))
 
+    print("[ACCEPT] the caller clamp, both arms, one way ...", flush=True)
+    caller_candidate = caller_clamp.cell(os.path.basename(candidate), candidate, champion,
+                                        os.path.join(out, "caller_candidate"), args.games, args.threads,
+                                        args.seed + 1)
     baseline = caller_clamp.cell(os.path.basename(champion), champion, champion,
                                  os.path.join(out, "caller_champion"), args.games, args.threads, args.seed + 1)
 
-    candidate_caller = coverage["cells"]["caller_clamp"]["score"]
-    candidate_caller_se = coverage["cells"]["caller_clamp"]["ci"]
-    candidate_caller_half = 0.5 * (candidate_caller_se[1] - candidate_caller_se[0])
-    baseline_half = 0.5 * (baseline["ci"][1] - baseline["ci"][0])
-    difference = candidate_caller - baseline["score"]
+    candidate_caller = float(caller_candidate["aScore"])
+    candidate_caller_half = 0.5 * (caller_candidate["aScoreCi95High"] - caller_candidate["aScoreCi95Low"])
+    baseline_half = 0.5 * (baseline["aScoreCi95High"] - baseline["aScoreCi95Low"])
+    difference = candidate_caller - float(baseline["aScore"])
     difference_half95 = math.sqrt(candidate_caller_half ** 2 + baseline_half ** 2)
 
     held_out = coverage["cells"].get("it3", {"score": float("nan"), "ci": [float("nan")] * 2})
@@ -64,14 +70,14 @@ def main():
     held_out_clears = held_out["score"] - held_out_half > 0.5
     caller_holds = difference > -difference_half95
 
-    print("\nACCEPTANCE, %d games per direction, seed %d" % (args.games, args.seed))
-    print("  held-out self it3d      : %.2f%% [%.2f, %.2f]  (needs the low end above 50)"
+    print("\nACCEPTANCE, %d games per cell, seed %d" % (args.games, args.seed))
+    print("  held-out self it3       : %.2f%% [%.2f, %.2f]  (needs the low end above 50)"
           % (100 * held_out["score"], 100 * held_out["ci"][0], 100 * held_out["ci"][1]))
     print("  caller clamp, candidate : %.2f%% [%.2f, %.2f]"
           % (100 * candidate_caller, 100 * (candidate_caller - candidate_caller_half),
              100 * (candidate_caller + candidate_caller_half)))
     print("  caller clamp, champion  : %.2f%% [%.2f, %.2f]"
-          % (100 * baseline["score"], 100 * baseline["ci"][0], 100 * baseline["ci"][1]))
+          % (100 * baseline["aScore"], 100 * baseline["aScoreCi95Low"], 100 * baseline["aScoreCi95High"]))
     print("  difference              : %+.2f points +- %.2f (the candidate must not give this back)"
           % (100 * difference, 100 * difference_half95))
     verdict = "candidate" if (held_out_clears and caller_holds) else "null"
@@ -82,9 +88,9 @@ def main():
         print("    - the caller clamp is worse than the champion by more than 2 SE: L628's failure mode")
 
     payload = {"candidate": candidate, "games": args.games, "seed": args.seed,
-               "held_out_it3": held_out, "caller_candidate": candidate_caller,
-               "caller_champion": baseline["score"], "caller_difference": difference,
-               "verdict": verdict}
+               "held_out_it3": held_out, "refused": coverage.get("refused", {}),
+               "caller_candidate": candidate_caller, "caller_champion": float(baseline["aScore"]),
+               "caller_difference": difference, "verdict": verdict}
     json.dump(payload, open(os.path.join(out, "verdict.json"), "w", encoding="utf-8"), indent=1)
     print("  written: " + os.path.join(out, "verdict.json"))
 

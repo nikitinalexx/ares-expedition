@@ -34,14 +34,11 @@ def cell(seat_a_name, seat_a_bundle, seat_b_bundle, out, games, threads, seed):
     }
     league_run.BUNDLE_MEMBERS["cand"] = os.path.join(seat_a_bundle, "models")
     league_run.BUNDLE_MEMBERS["opp"] = os.path.join(seat_b_bundle, "models")
-    # swap=True: both directions, exactly as `league_eval`'s caller cell, so a candidate's reading and the champion's reading
-    # in this tool are the same quantity (a single direction would compare two different protocols).
-    league_run.run_cell("bundle", "cand", "opp", out, games, threads, swap=True, force=True,
+    # swap=False, exactly as `league_eval`'s caller cell: a vs_opponent declaration forbids the reverse leg (it would put the
+    # candidate in the opponent seat, review 11). Both arms use this one-way cell, so the comparison is one quantity.
+    league_run.run_cell("bundle", "cand", "opp", out, games, threads, swap=False, force=True,
                         extra=[CALLER_FLAG], design=design, seed=seed)
-    forward = json.load(open(os.path.join(out, "cand-vs-opp.json"), encoding="utf-8"))
-    reverse = json.load(open(os.path.join(out, "opp-vs-cand.json"), encoding="utf-8"))
-    import bundle_accept
-    return bundle_accept.swapped(forward, reverse)
+    return json.load(open(os.path.join(out, "cand-vs-opp.json"), encoding="utf-8"))
 
 
 def main():
@@ -64,12 +61,12 @@ def main():
     print("CALLER CLAMP, %d games per direction, seed %d (opponent seat = the champion clamped to phase 3)"
           % (args.games, args.seed))
     print("  candidate %s: %.2f%% [%.2f, %.2f]"
-          % (os.path.basename(args.candidate.rstrip("\\/")), 100 * candidate["score"],
-             100 * candidate["ci"][0], 100 * candidate["ci"][1]))
+          % (os.path.basename(args.candidate.rstrip("\\/")), 100 * candidate["aScore"],
+             100 * candidate["aScoreCi95Low"], 100 * candidate["aScoreCi95High"]))
     print("  champion  %s: %.2f%% [%.2f, %.2f]"
-          % (os.path.basename(champion), 100 * baseline["score"],
-             100 * baseline["ci"][0], 100 * baseline["ci"][1]))
-    print("  difference: %+.2f points" % (100 * (candidate["score"] - baseline["score"])))
+          % (os.path.basename(champion), 100 * baseline["aScore"],
+             100 * baseline["aScoreCi95Low"], 100 * baseline["aScoreCi95High"]))
+    print("  difference: %+.2f points" % (100 * (candidate["aScore"] - baseline["aScore"])))
     print("  verdict rule: the min over the held-out set decides, and a candidate must not give back what it gains")
     print("  elsewhere - a negative difference here is the L628 failure mode even with a positive it3 cell.")
 

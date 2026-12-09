@@ -31,7 +31,7 @@ def bundle_name(path):
     return parts[-2] if parts[-1] == "models" else parts[-1]
 
 
-def cell(candidate, opponent, out, games, extra, seed, kind="mirror", opponent_behaviour="none"):
+def cell(candidate, opponent, out, games, extra, seed, kind="mirror", opponent_behaviour="none", swap=True):
     design = {"question": f"does {bundle_name(candidate)} beat {bundle_name(opponent)} in the held-out league?",
               "kind": kind, "candidate": bundle_name(candidate), "opponent": bundle_name(opponent),
               "opponent_behaviour": opponent_behaviour,
@@ -39,9 +39,15 @@ def cell(candidate, opponent, out, games, extra, seed, kind="mirror", opponent_b
                       "exploitability guard"}
     league_run.BUNDLE_MEMBERS["cand"] = candidate
     league_run.BUNDLE_MEMBERS["opp"] = opponent
-    league_run.run_cell("bundle", "cand", "opp", out, games, 14, swap=True, force=True, extra=extra, design=design,
+    league_run.run_cell("bundle", "cand", "opp", out, games, 14, swap=swap, force=True, extra=extra, design=design,
                         seed=seed)
     forward = json.load(open(os.path.join(out, "cand-vs-opp.json"), encoding="utf-8"))
+    if not swap:
+        # One-way cells (a vs_opponent declaration) are compared with the champion's own one-way reading, never with a
+        # swapped average: the two are different quantities.
+        half = 1.96 * 0.5 * (forward["aScoreCi95High"] - forward["aScoreCi95Low"]) / 1.96
+        return {"score": forward["aScore"], "ci": [forward["aScore"] - half, forward["aScore"] + half],
+                "as_a": forward["aScore"], "as_b": None}
     reverse = json.load(open(os.path.join(out, "opp-vs-cand.json"), encoding="utf-8"))
     return bundle_accept.swapped(forward, reverse)
 
@@ -77,7 +83,7 @@ def main():
     if not args.skip_caller:
         # The crude best response: seat B is clamped to the phase our player picks least (the record's caller clamp).
         result = cell(candidate, CHAMPION, os.path.join(out, "caller"), args.games, ["ares.agent.preferPhase2=3"],
-                      args.seed + 1, kind="vs_opponent", opponent_behaviour="caller")
+                      args.seed + 1, kind="vs_opponent", opponent_behaviour="caller", swap=False)
         results["caller_clamp"] = {"score": result["score"], "ci": list(result["ci"])}
         print(f"[EVAL] vs a clamped caller: {100 * result['score']:.2f} % "
               f"[{100 * result['ci'][0]:.2f}, {100 * result['ci'][1]:.2f}]", flush=True)
