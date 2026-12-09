@@ -57,12 +57,12 @@ def main():
     candidate_caller_half = 0.5 * (candidate_caller_se[1] - candidate_caller_se[0])
     baseline_half = 0.5 * (baseline["ci"][1] - baseline["ci"][0])
     difference = candidate_caller - baseline["score"]
-    difference_se = math.sqrt(candidate_caller_half ** 2 + baseline_half ** 2)
+    difference_half95 = math.sqrt(candidate_caller_half ** 2 + baseline_half ** 2)
 
     held_out = coverage["cells"].get("it3", {"score": float("nan"), "ci": [float("nan")] * 2})
     held_out_half = 0.5 * (held_out["ci"][1] - held_out["ci"][0])
     held_out_clears = held_out["score"] - held_out_half > 0.5
-    caller_holds = difference > -difference_se
+    caller_holds = difference > -difference_half95
 
     print("\nACCEPTANCE, %d games per direction, seed %d" % (args.games, args.seed))
     print("  held-out self it3d      : %.2f%% [%.2f, %.2f]  (needs the low end above 50)"
@@ -73,7 +73,7 @@ def main():
     print("  caller clamp, champion  : %.2f%% [%.2f, %.2f]"
           % (100 * baseline["score"], 100 * baseline["ci"][0], 100 * baseline["ci"][1]))
     print("  difference              : %+.2f points +- %.2f (the candidate must not give this back)"
-          % (100 * difference, 100 * difference_se))
+          % (100 * difference, 100 * difference_half95))
     verdict = "candidate" if (held_out_clears and caller_holds) else "null"
     print("  VERDICT: %s" % verdict.upper())
     if not held_out_clears:
