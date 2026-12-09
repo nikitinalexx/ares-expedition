@@ -47,6 +47,8 @@ def main():
                              "any other number has to be asked for out loud so it cannot happen by accident")
     parser.add_argument("--phase", required=True)
     parser.add_argument("--mulligan", required=True)
+    parser.add_argument("--force", action="store_true",
+                        help="rebuild a bundle directory that already exists with a DIFFERENT recipe")
     parser.add_argument("--flags-from", default=os.path.join(CHAMPION, "RUN.json"),
                         help="whose flags to inherit (the deployment config is not a candidate brick)")
     args = parser.parse_args()
@@ -61,6 +63,30 @@ def main():
     for path in values:
         if not os.path.isdir(path):
             raise SystemExit(f"--value member {path} is not a directory")
+
+    # A bundle directory that already exists is NOT rebuilt by the chains (`if not exists(RUN.json)`), so a changed spec used to
+    # leave the OLD bricks in place while the caller believed it had built the new ones - which is exactly what happened to the
+    # wife candidate on 05/12: the chain had been changed to replace `value_3`, the directory already held the earlier spec that
+    # replaced `value_1`, and the cell was run and recorded as if it had replaced `value_3` (L503/L518). Refuse instead.
+    run_json = os.path.join(args.out, "RUN.json")
+    if os.path.exists(run_json) and not args.force:
+        with open(run_json, encoding="utf-8-sig") as handle:
+            existing = json.load(handle).get("built_from") or {}
+
+        def norm(value):
+            items = value if isinstance(value, list) else [value]
+            return [os.path.normpath(str(item)) for item in items]
+
+        requested = {"policy": norm(args.policy), "value": norm(values), "phase": norm(args.phase),
+                     "mulligan": norm(args.mulligan)}
+        current = {key: norm(existing.get(key, "")) for key in requested}
+        if current != requested:
+            changed = [key for key in requested if current[key] != requested[key]]
+            raise SystemExit(
+                f"{args.out} already exists with a DIFFERENT recipe (changed: {changed}).\n"
+                f"  on disk: {current}\n"
+                f"  asked : {requested}\n"
+                f"Rebuild it deliberately with --force, or use another --out: a stale bundle silently measures the wrong bricks.")
 
     models = os.path.join(args.out, "models")
     os.makedirs(models, exist_ok=True)

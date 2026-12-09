@@ -29,6 +29,15 @@ public abstract class GenericBuildProjectProcessor<T extends GenericBuildProject
     public TurnResponse processTurn(T turn, MarsGame game) {
         Player player = game.getPlayerUuidToPlayer().get(turn.getPlayerUuid());
         Card card = cardService.getCard(turn.getProjectId());
+        // The card-yield instrument (L615/L618): a card's realised value is its points plus the INCOME it added times the rounds
+        // it then pays, minus its price - and the engine attributes income to the player, not to the card, so the delta has to
+        // be taken here, around the build. Null-safe: outside a corpus run there is no writer and the cost is one branch.
+        int yldMc = player.getMcIncome();
+        int yldPlants = player.getPlantsIncome();
+        int yldHeat = player.getHeatIncome();
+        int yldCards = player.getCardIncome();
+        int yldSteel = player.getSteelIncome();
+        int yldTitanium = player.getTitaniumIncome();
 
         for (Payment payment : turn.getPayments()) {
             payment.pay(cardService, player);
@@ -77,6 +86,11 @@ public abstract class GenericBuildProjectProcessor<T extends GenericBuildProject
         }
 
         player.getBuilds().remove(buildOption);
+
+        com.terraforming.ares.selfplay.CardYieldWriter.noteIncome(player.getUuid(), turn.getProjectId(),
+                player.getMcIncome() - yldMc, player.getPlantsIncome() - yldPlants,
+                player.getHeatIncome() - yldHeat, player.getCardIncome() - yldCards,
+                player.getSteelIncome() - yldSteel, player.getTitaniumIncome() - yldTitanium);
 
         return response;
     }

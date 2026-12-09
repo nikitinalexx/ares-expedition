@@ -37,7 +37,7 @@ def run_arm(n, games, threads, out):
         command.append(f"-Dares.agent.search.stopMargins=BUILD_CARD:{n}")
     command += ["-cp", gen_corpus.classpath(), "com.terraforming.ares.selfplay.SelfPlayMain",
                 "--mode", "play", "--out", out, "--games", str(games), "--games-per-chunk", str(games),
-                "--threads", str(threads), "--max-rows-per-game-type", "0"]
+                "--threads", str(threads), "--max-rows-per-game-type", "999"]
     if subprocess.run(command, cwd=ROOT).returncode != 0:
         raise SystemExit(f"arm N={n} failed")
 
@@ -68,8 +68,12 @@ def main():
         data_dir = f"C:/ares/data/buildscreen_{arm}"
         pack = f"C:/ares/pack/buildscreen_{arm}"
         if not os.path.exists(os.path.join(pack, "manifest.json")):
-            if not os.path.exists(data_dir) or not os.listdir(data_dir):
-                run_arm(arm, args.games, args.threads, data_dir)
+            # ALWAYS start from an empty directory: a stale chunk from an earlier run makes the writer's rename fail with
+            # NoSuchFileException (two writers on one chunk name), which is how this screen died once (08/12).
+            if os.path.isdir(data_dir):
+                import shutil
+                shutil.rmtree(data_dir, ignore_errors=True)
+            run_arm(arm, args.games, args.threads, data_dir)
             subprocess.run([sys.executable, "ml/pack_dataset.py", "--data", data_dir, "--out", pack,
                             "--candidates"], cwd=ROOT, check=True, capture_output=True)
         results[arm] = economy(pack)
