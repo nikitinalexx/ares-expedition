@@ -103,6 +103,7 @@ def main():
         probe[:, progress] = np.where(cued, value, base_progress)
         variants[label] = probe
 
+    readings = {}
     for directory in [d.strip() for d in args.models.split(",") if d.strip()]:
         meta, params = load_model(directory)
         if meta["obsSize"] != len(names):
@@ -128,6 +129,20 @@ def main():
                       % (band, delta.mean(), 1.96 * delta.std(ddof=1) / np.sqrt(len(delta)), len(delta)))
         if np.abs(base_token.sum()) == 0:
             raise SystemExit("no token to perturb")
+        readings[directory] = (base, {label: forward(params, variants[label], meta["clip"])
+                                      for label in ("no token", "progress 0.8", "progress 0.0")})
+    if len(readings) > 1:
+        # The CORPORATION PICK reads the MEDIAN of the trio (`OnePlySearch.chooseCorporation` -> `logit` ->
+        # `aggregate`), so the deployable statement is the median's move, not any single member's.
+        medians = {label: np.median([arm[1][label] for arm in readings.values()], axis=0)
+                   for label in ("no token", "progress 0.8", "progress 0.0")}
+        base = np.median([arm[0] for arm in readings.values()], axis=0)
+        print("\nENSEMBLE (median of %d models - what the corporation pick reads)" % len(readings))
+        for label in ("no token", "progress 0.8", "progress 0.0"):
+            delta = medians[label] - base
+            se = delta.std(ddof=1) / np.sqrt(len(delta))
+            print("  %-13s dV %+8.4f +- %.4f  (%.0f %% of +3 points)"
+                  % (label, delta.mean(), 1.96 * se, 100.0 * delta.mean() / 0.15))
     print("\nreading: 'no token' is what the commitment is worth to the critic; a value near zero with a narrow interval")
     print("says the cue is present in the observation but unused, which is the training-data question, not the encoder's.")
 
