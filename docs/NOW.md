@@ -621,6 +621,9 @@ simulation cost (the logger counts the same walks); 12 500 games would go from 1
 disk with 404 GiB free, and PICK_PHASE would reach 200 000 rows against the champion's 214 131. **This is the missing control for
 tonight's volume confound**, and it is cheaper than replaying old packs. The next corpus is therefore specified as
 `--max-rows-per-game-type 16`, same opponents and games as `curr2`, so the comparison with tonight's brick changes one variable.
+It is running as `curr3` (four selves, no caller - L638 exonerated it - on **C:, the SSD**, raw deleted at pack time), and the
+first arm confirms the arithmetic: **178 rows a game, 16.00 phase picks a game (was 8.00), 2.28 GB of pack per 2 500 games**, so
+the merged pack lands at ~9 GB and ~160 000 phase rows.
 
 ## 09/12 (v6.6 step 1 CLOSED): the hand-visible critic is not the lever - the OBJECTIVE does not see cards
 
