@@ -61,10 +61,12 @@ def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none",
         # `flag`: the arm is the seat-B clamp, not the bundle.
         same_bundle = bundle_name(seat_a_root) == bundle_name(seat_b_root)
         kind = "flag" if same_bundle else ("vs_opponent" if behaviour != "none" else "mirror")
-        behaviour = "none" if same_bundle else behaviour
+        text = declaration(bundle_name(seat_a_root), bundle_name(seat_b_root), kind, behaviour)
+        if same_bundle:
+            text["question"] = (f"what does the seat-B clamp cost {bundle_name(seat_a_root)} itself? (the baseline of the "
+                                f"opponent-strength cell - the arm is the clamp, not the bundle)")
         league_run.run_cell("bundle", "cand", "opp", out, games, 14, swap=False, force=True, extra=extra,
-                            design=declaration(bundle_name(seat_a_root), bundle_name(seat_b_root), kind, behaviour),
-                            seed=seed)
+                            design=text, seed=seed)
     result = json.load(open(forward_path, encoding="utf-8"))
     half = 0.5 * (result["aScoreCi95High"] - result["aScoreCi95Low"])
     return {"score": float(result["aScore"]), "half": half,
