@@ -16,7 +16,8 @@ replaced it.
 | what the current code adds | the search's projection sees milestone points and Austellar's +3 TR | L623-L625 |
 | the bar a candidate must clear | 66.6, not 65.8 | L627 |
 | NETWORK is a weak ruler | the honest player is ~a coin flip against it (48.8 % [47.3, 50.4], 4 000) - our past selves are the ruler | L201 |
-| **the new lineage's first bundle** | `2026-12-11_L1260` (layout 2026-12, BUILDER): trio AUC 0.895-0.899 / R2 0.553-0.560, phase AUC 0.9078 / **R2 0.5987**, the champion's policy and mulligan remapped. **It is a pilot, not a player**: 22.05 % [20.77, 23.33] against the remapped champion, because the layout reset costs the bricks and the champion's 3.1M-row corpora cannot be carried across it | L644/L645 |
+| **the new lineage's base** | `2026-12-10_j117_remap` = the champion's six models remapped to 1260 (identity on the 1 256 shared names, 0/0/1 on the four new ones). Its 67.1 % [65.6, 68.6] against NETWORK is the SAME 4 000 games as L627's sample 1 - an exact identity, not an independent sample, and it must never be averaged with 66.58 | L647 |
+| **the new lineage's fresh bundles** | `2026-12-11_L1260` (10 000 games) 22.05 % and `_L1260b` (20 000 games) 30.84 % against the remapped champion: **the transition is free, the BRICKS are not** - and which brick costs the 69 points is being attributed (fresh trio + champion's phase vs champion's trio + fresh phase) | L645/L646/L647 |
 
 ## The rulers (how a claim is accepted)
 
@@ -63,6 +64,7 @@ replaced it.
 | the counterfactual twins for the Austellar cue | **rejected before its cells**: it pushes toward the action the paired arm measures as harmful (an action's entailment carries its opportunity cost) | L634 |
 | the "missing bankroll" layout argument | **false**: the bankroll is visible for the three currencies that have one | L640 |
 | the phase brick's rebuilds | **closed**: four honest rebuilds sit 2-4 points behind the champion's brick, spread ~2 inside the cells' noise | L642/L643 |
+| the plan world as a rescue for the new lineage | **rejected twice**: the unconditional plan mix was measured at -1.5 points (L492) and `curr6`'s version (the wrong profile, no own-play half) put the trio at AUC 0.902 against curr5's 0.914 | L492/L647 |
 
 ## What is open
 
