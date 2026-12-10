@@ -617,7 +617,6 @@ league corpus is the wrong teacher for this brick. Iteration 1's "+6.6 vs it3" i
 with no baseline.
 
 ### The owner's lever: the row cap, not the games (10/12)
-
 The corpus logger keeps **8 rows per decision type per game** (`gen_corpus --max-rows-per-game-type 8`), and most types land
 exactly on the cap (`curr2`: BUILD_CARD 8.00, DRAFT_CARDS 8.00, PICK_PHASE 8.00, ...; 93 rows a game in total, 0.49 MB of pack a
 game). But a seat makes **~23 phase picks a game** (L610), so the cap keeps a THIRD of the phase decisions and throws away the
