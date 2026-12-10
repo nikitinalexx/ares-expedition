@@ -34,6 +34,9 @@ def main():
     parser.add_argument("--threads", type=int, default=14)
     parser.add_argument("--cap", type=int, default=16)
     parser.add_argument("--tag", default="curr7net")
+    parser.add_argument("--explore", default="",
+                        help="generator exploration, e.g. 'BUILD_CARD:0.2,PICK_PHASE:0.2': a uniformly random choice at that rate, "
+                             "which is what gives the corpus STATES the deployment policy would never reach (METHOD 17, L218)")
     parser.add_argument("--matchups", default="AGENT:NETWORK:1",
                         help="the opponent family: NETWORK (wide margins) or AGENT:AGENT (self-play at full strength, whose "
                              "margins are informative like the champion's own planmix corpus)")
@@ -48,7 +51,8 @@ def main():
             run([sys.executable, "ml/gen_corpus.py", "--out", data, "--games", str(args.games),
                  "--games-per-chunk", str(args.games), "--threads", str(args.threads),
                  "--bundle", CANDIDATE, "--matchups", args.matchups,
-                 "--max-rows-per-game-type", str(args.cap), "--megabytes-per-game", "4.4"])
+                 "--max-rows-per-game-type", str(args.cap), "--megabytes-per-game", "4.4"]
+                + (["--explore", args.explore] if args.explore else []))
             run([sys.executable, "ml/pack_dataset.py", "--data", data, "--out", pack, "--candidates"])
         shutil.rmtree(data, ignore_errors=True)
         packs.append(pack)
