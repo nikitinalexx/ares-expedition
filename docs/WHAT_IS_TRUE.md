@@ -67,10 +67,11 @@ replaced it.
 ## What is open
 
 0. **The new lineage's bricks** (the live line): the encoder is validated (the remapped champion reads 67.1 % against NETWORK) but
-   the first bundle is 22 % against the remapped champion - a value function trained on 10 000 league games is far weaker than the
-   champion's 3.1M-row corpora (L645). `curr5` (20 000 games at cap 8) is the volume test; if a stronger corpus still does not
-   reach the champion, the next variable is COMPOSITION (the champion's value_1 was trained on a plan world, and composition was
-   what separated the phase bricks too, L642/L643).
+   the lineage's first bundles are far behind the champion's bricks, and the trajectory is measured: **22.05 %** against the remapped
+   champion on 10 000 games (L645), **30.84 %** on 20 000 games (L646) - the lever inside a corpus is the number of GAMES, not the row
+   cap, because every row of a game shares its label. The remaining ~19 points are the corpus TRADITION: the champion's trio was
+   trained on 3.1M / 1.57M / 1.55M rows from `planmix` (a PLAN world), `it2` and `nocode`. `curr6` is that test - a plan world at
+   cap 16 and 20 000 games in the new layout.
 1. **The layout batch (BUILDER) is EXECUTING** - `docs/PLAN_LAYOUT_BATCH.md` rev 4, signed, ~17-21 h, a new brick lineage, a
    correctness fix under the owner's rule (L625). The controls all pass (L644): OFF is byte-identical (1256 names, 16 schemas at
    their historical hashes, `--mode layouthash` reproduces `99e231bd30b9cf8e` exactly), ON is **1260** with a new hash
