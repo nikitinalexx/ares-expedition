@@ -213,6 +213,21 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
         if os.path.exists(recipe):
             with open(recipe, encoding="utf-8-sig") as handle:
                 deployment = json.load(handle).get("flags") or {}
+        # The effective -D block is applied to BOTH seats, so a pair whose bundles disagree about the search config would measure
+        # the CONFIG as well as the bricks, silently (critic, 11/12). The model paths ARE per seat and are excluded.
+        MODEL_KEYS = ("ares.agent.models", "ares.agent.models2", "ares.agent.valueModel", "ares.agent.valueModel2",
+                      "ares.agent.valueModel.phase", "ares.agent.valueModel.phase2",
+                      "ares.agent.valueModel.mulligan", "ares.agent.valueModel.mulligan2")
+        other = os.path.join(os.path.dirname(os.path.abspath(BUNDLE_MEMBERS[b])), "RUN.json")
+        if os.path.exists(other):
+            with open(other, encoding="utf-8-sig") as handle:
+                peer = json.load(handle).get("flags") or {}
+            mine = {k: v for k, v in deployment.items() if k not in MODEL_KEYS}
+            theirs = {k: v for k, v in peer.items() if k not in MODEL_KEYS}
+            differing = sorted(k for k in set(mine) | set(theirs) if mine.get(k) != theirs.get(k))
+            if differing:
+                raise SystemExit("[LEAGUE] the two bundles disagree about the SEARCH CONFIG " + ", ".join(differing)
+                                 + " - the cell would measure the config as well as the bricks; align the RUN.json flags first")
     if not deployment:
         print("[LEAGUE] WARNING: no RUN.json flags for the candidate seat - the cell runs the module defaults", flush=True)
     inherited = [f"-D{key}={value}" for key, value in deployment.items()
@@ -247,8 +262,12 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
     # PER CELL, not per directory: two cells in one directory (a `swap=False` pair, one per candidate) used to overwrite
     # `members.json`, so a later reader saw only the LAST pair and could not tell who played which cell (07/12: the retrofit
     # audit of `caller2` read `phase2 vs aligned` for both cells). The plain name is still written for old tools.
+    # The EFFECTIVE command is recorded, not just the members: the seed and every -D the cell actually ran (the critic: a cell
+    # whose config is not written down is not auditable, even when the two seats happened to share it).
+    effective = [token for token in command if token.startswith("-D")]
     lineup = {a: {"models": models_a, "value": value_a, "phase": phase_a, "mulligan": mulligan_a},
-              b: {"models": models_b, "value": value_b, "phase": phase_b, "mulligan": mulligan_b}}
+              b: {"models": models_b, "value": value_b, "phase": phase_b, "mulligan": mulligan_b},
+              "seed": seed, "properties": effective}
     with open(os.path.join(out, f"members-{a}-vs-{b}.json"), "w", encoding="utf-8") as handle:
         json.dump(lineup, handle, indent=1)
     with open(os.path.join(out, "members.json"), "w", encoding="utf-8") as handle:
