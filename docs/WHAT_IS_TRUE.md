@@ -16,6 +16,7 @@ replaced it.
 | what the current code adds | the search's projection sees milestone points and Austellar's +3 TR | L623-L625 |
 | the bar a candidate must clear | 66.6, not 65.8 | L627 |
 | NETWORK is a weak ruler | the honest player is ~a coin flip against it (48.8 % [47.3, 50.4], 4 000) - our past selves are the ruler | L201 |
+| **the new lineage's first bundle** | `2026-12-11_L1260` (layout 2026-12, BUILDER): trio AUC 0.895-0.899 / R2 0.553-0.560, phase AUC 0.9078 / **R2 0.5987**, the champion's policy and mulligan remapped. **It is a pilot, not a player**: 22.05 % [20.77, 23.33] against the remapped champion, because the layout reset costs the bricks and the champion's 3.1M-row corpora cannot be carried across it | L644/L645 |
 
 ## The rulers (how a claim is accepted)
 
@@ -65,6 +66,11 @@ replaced it.
 
 ## What is open
 
+0. **The new lineage's bricks** (the live line): the encoder is validated (the remapped champion reads 67.1 % against NETWORK) but
+   the first bundle is 22 % against the remapped champion - a value function trained on 10 000 league games is far weaker than the
+   champion's 3.1M-row corpora (L645). `curr5` (20 000 games at cap 8) is the volume test; if a stronger corpus still does not
+   reach the champion, the next variable is COMPOSITION (the champion's value_1 was trained on a plan world, and composition was
+   what separated the phase bricks too, L642/L643).
 1. **The layout batch (BUILDER) is EXECUTING** - `docs/PLAN_LAYOUT_BATCH.md` rev 4, signed, ~17-21 h, a new brick lineage, a
    correctness fix under the owner's rule (L625). The controls all pass (L644): OFF is byte-identical (1256 names, 16 schemas at
    their historical hashes, `--mode layouthash` reproduces `99e231bd30b9cf8e` exactly), ON is **1260** with a new hash
