@@ -99,6 +99,10 @@ def main():
     parser.add_argument("--allow-refused", action="store_true",
                         help="an opponent the gate refuses is recorded as refused and the run continues (never a pass)")
     parser.add_argument("--reuse", action="store_true", help="read finished cells instead of re-running them")
+    parser.add_argument("--layout", default="",
+                        help="the observation layout every cell's JVM must use (`ares.obs.layout`); empty = the default. A "
+                             "bundle of the 2026-12 lineage is unreadable without it: the models are 1260 wide and the "
+                             "default encoder produces 1256")
     args = parser.parse_args()
 
     candidate = os.path.join(args.candidate, "models")
@@ -107,12 +111,13 @@ def main():
     out = args.out or os.path.join("C:/ares/tmp", "league_eval_" + os.path.basename(args.candidate.rstrip("/\\")))
     os.makedirs(out, exist_ok=True)
 
+    layout_extra = [f"ares.obs.layout={args.layout}"] if args.layout else []
     cells, refused = {}, {}
     for name, path in HELD_OUT.items():
         try:
-            cand = one_way(candidate, path, os.path.join(out, name, "candidate"), args.games, [], args.seed,
+            cand = one_way(candidate, path, os.path.join(out, name, "candidate"), args.games, layout_extra, args.seed,
                            reuse=args.reuse)
-            base = one_way(champion, path, os.path.join(out, name, "champion"), args.games, [], args.seed,
+            base = one_way(champion, path, os.path.join(out, name, "champion"), args.games, layout_extra, args.seed,
                            reuse=args.reuse)
         except SystemExit as refusal:
             if not args.allow_refused:
