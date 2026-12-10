@@ -208,7 +208,8 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
     # not a deployment number and cannot be put beside the champion's 66.58. The model paths stay per seat and are appended after.
     deployment = {}
     if axis == "bundle":
-        recipe = os.path.join(BUNDLE_MEMBERS[a], "RUN.json")
+        # BUNDLE_MEMBERS holds the MODELS root (`<bundle>/models`); the recipe sits one level up, at the bundle root
+        recipe = os.path.join(os.path.dirname(os.path.abspath(BUNDLE_MEMBERS[a])), "RUN.json")
         if os.path.exists(recipe):
             with open(recipe, encoding="utf-8-sig") as handle:
                 deployment = json.load(handle).get("flags") or {}
