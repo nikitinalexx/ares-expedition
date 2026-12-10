@@ -631,6 +631,18 @@ Two things the night taught about the new lineage:
 2. **A new-layout bundle needs `ares.obs.layout` in every cell's JVM** (`league_eval --layout 2026-12`); without it the models are
    1260 wide and the encoder produces 1256, which the loader reports as "retrain it".
 
+### The new lineage does NOT need to be restored - it starts at full strength (11/12, morning)
+
+The remapped champion (`2026-12-10_j117_remap`) carries the champion's own policy, trio, phase and mulligan at **67.1 % [65.6,
+68.6]** against NETWORK - so the layout cost nothing: the old bricks survive the remap as the SAME function, and the 22-30 % of the
+first two fresh bundles is a FRESH-trio deficit, not a loss. The lineage's base is therefore at the champion's level already, with
+BUILDER visible and unused, and the work is to IMPROVE on it, not to rebuild it.
+
+That changes the next bundle's shape: a trio of **three distinct corpora** - the champion's remapped `value_1` (planmix, the strong
+style), `curr5` (20 000 league games) and `curr6` (the plan world at cap 16) - which is the replay design the record already uses
+(L438/L444 require distinct corpora per member; two fresh seeds of one corpus add a seed, not a sample). If that trio beats the
+remapped champion in the mirror, it replaces the base; if not, the base stays and the corpus keeps growing.
+
 ### The morning after L645: volume first, then COMPOSITION
 
 `curr5` (20 000 games, cap 8, four remapped selves, C:) is the volume test for the new lineage's trio. If it lands at the champion's
