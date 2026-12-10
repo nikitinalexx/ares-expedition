@@ -34,6 +34,9 @@ def main():
     parser.add_argument("--threads", type=int, default=14)
     parser.add_argument("--cap", type=int, default=16)
     parser.add_argument("--tag", default="curr7net")
+    parser.add_argument("--matchups", default="AGENT:NETWORK:1",
+                        help="the opponent family: NETWORK (wide margins) or AGENT:AGENT (self-play at full strength, whose "
+                             "margins are informative like the champion's own planmix corpus)")
     args = parser.parse_args()
     packs = []
     for arm in range(args.arms):
@@ -44,7 +47,7 @@ def main():
                 shutil.rmtree(data, ignore_errors=True)
             run([sys.executable, "ml/gen_corpus.py", "--out", data, "--games", str(args.games),
                  "--games-per-chunk", str(args.games), "--threads", str(args.threads),
-                 "--bundle", CANDIDATE, "--matchups", "AGENT:NETWORK:1",
+                 "--bundle", CANDIDATE, "--matchups", args.matchups,
                  "--max-rows-per-game-type", str(args.cap), "--megabytes-per-game", "4.4"])
             run([sys.executable, "ml/pack_dataset.py", "--data", data, "--out", pack, "--candidates"])
         shutil.rmtree(data, ignore_errors=True)
