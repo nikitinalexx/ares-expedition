@@ -19,7 +19,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 REMAPPED_CHAMPION = "D:/ares/bundles/2026-12-10_j117_remap"
-NAMES_ON = "D:/ares/tmp/names_on.json"
+NAMES_ON = "D:/ares/tmp/names_2026-12.json"
 HAND = "cards:in_my_hand_"
 LAYOUT_HASH = "3a7c235af05cbbf9"
 SCHEMAS = "D:/ares/tmp/schemas_on.json"

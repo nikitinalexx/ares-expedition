@@ -73,6 +73,22 @@ def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none",
             "ci": [float(result["aScore"]) - half, float(result["aScore"]) + half]}
 
 
+def mirror(candidate_root, opponent_root, out, games, seed, extra=None):
+    """A/B of two bundles in the SAME layout: both directions, each with its own declaration, averaged (METHOD 29).
+
+    Used instead of `run_cell(swap=True)` because that reuses the forward's declaration for the reverse leg, where its `candidate`
+    would sit in the opponent seat and `cell_design` refuses it (the reason the held-out league is one-way with a baseline).
+    """
+    forward = one_way(candidate_root, opponent_root, os.path.join(out, "candidate"), games, extra or [], seed)
+    backward = one_way(opponent_root, candidate_root, os.path.join(out, "opponent"), games, extra or [], seed)
+    # `one_way` returns the candidate's score from seat A; in the reverse leg that is the OPPONENT's score, so the candidate's is
+    # one minus it
+    score = 0.5 * (forward["score"] + (1.0 - backward["score"]))
+    half = 0.5 * ((forward["half"] ** 2 + backward["half"] ** 2) ** 0.5)
+    return {"score": score, "ci": [score - half, score + half], "as_a": forward["score"],
+            "as_b": 1.0 - backward["score"], "half": half}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--candidate", required=True, help="bundle root with models/")
