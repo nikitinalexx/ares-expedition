@@ -40,21 +40,23 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--games", type=int, default=2500)
     parser.add_argument("--threads", type=int, default=14)
+    parser.add_argument("--cap", type=int, default=CAP)
+    parser.add_argument("--tag", default="curr4")
     args = parser.parse_args()
-    data = "C:/ares/data/curr4"
+    data = "C:/ares/data/" + args.tag
     pack_root = "C:/ares/pack"
-    merged = os.path.join(pack_root, "curr4")
+    merged = os.path.join(pack_root, args.tag)
     os.makedirs(data, exist_ok=True)
     sub_packs = []
     for name, path in OPPONENTS.items():
         out = os.path.join(data, name)
-        sub = os.path.join(pack_root, "curr4_" + name)
+        sub = os.path.join(pack_root, args.tag + "_" + name)
         if not (os.path.isdir(out) and os.listdir(out)):
             if not os.path.exists(os.path.join(path, "RUN.json")):
                 raise SystemExit("the opponent is not a bundle: " + path)
             run([sys.executable, "ml/gen_corpus.py", "--out", out, "--games", str(args.games), "--threads",
                  str(args.threads), "--bundle", CANDIDATE, "--opponent-bundle", path,
-                 "--max-rows-per-game-type", str(CAP), "--megabytes-per-game", str(MEGABYTES_PER_GAME)])
+                 "--max-rows-per-game-type", str(args.cap), "--megabytes-per-game", str(MEGABYTES_PER_GAME)])
             print("[CURR4] " + name + " done", flush=True)
         if not os.path.exists(os.path.join(sub, "manifest.json")):
             run([sys.executable, "ml/pack_dataset.py", "--data", out, "--out", sub, "--candidates"])
