@@ -616,6 +616,24 @@ rows) is the last control of the night; if it recovers the champion's level the 
 league corpus is the wrong teacher for this brick. Iteration 1's "+6.6 vs it3" is retroactively not a gain: it was a swapped cell
 with no baseline.
 
+### 10/12 (night): the new layout is live and its first bundle is frozen
+
+The signed layout batch (L641) executed: the encoder carries the eleventh milestone (**BUILDER**) behind `-Dares.obs.layout=2026-12`,
+all five controls pass with the tokens the critic demanded (L644), and the remapped champion's anchor against NETWORK read
+**67.1 % [65.6, 68.6] at 4 000** - the lineage is valid. The first corpus of the lineage (`curr4`, four remapped selves, 10 000
+games at cap 16, ~160 000 phase rows) is packed at **1 768 238 rows, hash 3a7c235af05cbbf9**, and `2026-12-11_L1260` is frozen
+(trio AUC 0.895-0.899 / R2 0.553-0.560, phase AUC 0.9078 / R2 0.5987, the champion's policy and mulligan remapped).
+
+Two things the night taught about the new lineage:
+1. **The candidate gate refuses a first-lineage bundle by design** (one corpus for three members, 10 000 games against the
+   champion's 20 000, the champion's mulligan, and the common pack `fresh20k` is the old layout). Its mirror against the remapped
+   champion is therefore run with the gate OFF and DECLARED - a comparison of two bundles in the same layout, not a promotion.
+2. **A new-layout bundle needs `ares.obs.layout` in every cell's JVM** (`league_eval --layout 2026-12`); without it the models are
+   1260 wide and the encoder produces 1256, which the loader reports as "retrain it".
+
+The next corpus should be **20 000 games** (the gate's volume rule: 90 % of the champion's 20 000 per brick) at cap 8-16 depending
+on disk; `curr4` at 10 000 is the lineage's pilot, not its measurement.
+
 ### The owner's lever: the row cap, not the games (10/12)
 The corpus logger keeps **8 rows per decision type per game** (`gen_corpus --max-rows-per-game-type 8`), and most types land
 exactly on the cap (`curr2`: BUILD_CARD 8.00, DRAFT_CARDS 8.00, PICK_PHASE 8.00, ...; 93 rows a game in total, 0.49 MB of pack a
