@@ -631,6 +631,19 @@ Two things the night taught about the new lineage:
 2. **A new-layout bundle needs `ares.obs.layout` in every cell's JVM** (`league_eval --layout 2026-12`); without it the models are
    1260 wide and the encoder produces 1256, which the loader reports as "retrain it".
 
+### The morning after L645: volume first, then COMPOSITION
+
+`curr5` (20 000 games, cap 8, four remapped selves, C:) is the volume test for the new lineage's trio. If it lands at the champion's
+level the lineage is alive; if it does not, the next variable is COMPOSITION, and the command is the one the champion's own best
+value brick was built with - a plan world:
+
+    py -3 ml/gen_corpus.py --out C:/ares/data/curr6_policyit6 --games 5000 --threads 14 `
+        --bundle D:/ares/bundles/2026-12-10_j117_remap --opponent-bundle D:/ares/bundles/2026-12-08_policyit6_L1260 `
+        --phase-profile "5:0.35,1:0.25,2:0.2,4:0.1,3:0.1" --max-rows-per-game-type 8
+
+`planmix` (the corpus of `value_1`, 3.1M rows) was exactly that kind of world, and the phase bricks showed that composition separates
+bricks at the same volume (L642/L643). Both variables are now cheap: 20 000 games are ~5 h on the SSD and a brick is 15 minutes.
+
 The next corpus should be **20 000 games** (the gate's volume rule: 90 % of the champion's 20 000 per brick) at cap 8-16 depending
 on disk; `curr4` at 10 000 is the lineage's pilot, not its measurement.
 
