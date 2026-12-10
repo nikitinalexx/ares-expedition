@@ -1,0 +1,61 @@
+"""The second corpus family of the new lineage: 20 000 games against NETWORK, in chunks the disk allows.
+
+Why (L648): the fresh trio costs ~14.6 points not because of its seeds but because it is THREE SEEDS OF ONE CORPUS - the champion's
+trio is three distinct corpora, which is the rule the gate enforces. The new lineage owns one family (league play against four
+remapped selves) and needs more; the cheapest is the one the champion's own early bricks were built on: games against NETWORK,
+whose margins are wide and whose style is unlike any past self. The generator refuses a single 20 000-game run at 4.4 MB a game on
+a 62 GiB disk (L521's own guard), so the corpus is four 5 000-game arms, each packed and its raw deleted before the next.
+
+    py -3 ml/corpus_net.py --arms 4 --games 5000 --tag curr7net
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+CANDIDATE = "D:/ares/bundles/2026-12-10_j117_remap"
+
+
+def run(command):
+    print("[NET] " + " ".join(command[:5]) + " ...", flush=True)
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    if result.returncode != 0:
+        tail = ((result.stdout or "") + "\n" + (result.stderr or "")).strip().splitlines()[-8:]
+        raise SystemExit("step failed: " + " ".join(command[:4]) + "\n" + "\n".join(tail))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--arms", type=int, default=4)
+    parser.add_argument("--games", type=int, default=5000)
+    parser.add_argument("--threads", type=int, default=14)
+    parser.add_argument("--cap", type=int, default=16)
+    parser.add_argument("--tag", default="curr7net")
+    args = parser.parse_args()
+    packs = []
+    for arm in range(args.arms):
+        data = "C:/ares/data/%s_%d" % (args.tag, arm)
+        pack = "C:/ares/pack/%s_%d" % (args.tag, arm)
+        if not os.path.exists(os.path.join(pack, "manifest.json")):
+            if os.path.isdir(data):
+                shutil.rmtree(data, ignore_errors=True)
+            run([sys.executable, "ml/gen_corpus.py", "--out", data, "--games", str(args.games),
+                 "--games-per-chunk", str(args.games), "--threads", str(args.threads),
+                 "--bundle", CANDIDATE, "--matchups", "AGENT:NETWORK:1",
+                 "--max-rows-per-game-type", str(args.cap), "--megabytes-per-game", "4.4"])
+            run([sys.executable, "ml/pack_dataset.py", "--data", data, "--out", pack, "--candidates"])
+        shutil.rmtree(data, ignore_errors=True)
+        packs.append(pack)
+    merged = "C:/ares/pack/" + args.tag
+    if not os.path.exists(os.path.join(merged, "manifest.json")):
+        run([sys.executable, "ml/pack_merge.py", "--packs", ",".join(packs), "--out", merged])
+        for pack in packs:
+            shutil.rmtree(pack, ignore_errors=True)
+    print("[NET] pack ready: " + merged, flush=True)
+
+
+if __name__ == "__main__":
+    main()
