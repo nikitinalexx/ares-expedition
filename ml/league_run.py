@@ -202,7 +202,23 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
         # the pinned 0.9108 bar, and the held-out league became empty.
         print(gate_member(axis, b, False, BUNDLE_MEMBERS[b] if axis == "bundle" else ""), flush=True)
     phase_a, phase_b, mulligan_a, mulligan_b = shared_critics(axis, a, b)
-    command = ["java", "-Xmx12g"] + PROPERTIES + [
+    # THE DEPLOYMENT CONFIG COMES FROM THE CANDIDATE'S RUN.json, not from PROPERTIES (11/12, the critic's finding): the comment
+    # below claimed the flags come from the bundles, but the command was built from the module constant, so every league cell ran
+    # `junkMargin=50` while both bundles declared 117 - the difference between the two seats stays fair, the absolute number is
+    # not a deployment number and cannot be put beside the champion's 66.58. The model paths stay per seat and are appended after.
+    deployment = {}
+    if axis == "bundle":
+        recipe = os.path.join(BUNDLE_MEMBERS[a], "RUN.json")
+        if os.path.exists(recipe):
+            with open(recipe, encoding="utf-8-sig") as handle:
+                deployment = json.load(handle).get("flags") or {}
+    if not deployment:
+        print("[LEAGUE] WARNING: no RUN.json flags for the candidate seat - the cell runs the module defaults", flush=True)
+    inherited = [f"-D{key}={value}" for key, value in deployment.items()
+                 if key not in ("ares.agent.models", "ares.agent.models2", "ares.agent.valueModel",
+                                "ares.agent.valueModel2", "ares.agent.valueModel.phase", "ares.agent.valueModel.phase2",
+                                "ares.agent.valueModel.mulligan", "ares.agent.valueModel.mulligan2")]
+    command = ["java", "-Xmx12g"] + PROPERTIES + inherited + [
         f"-Dares.agent.models={models_a}",
         f"-Dares.agent.models2={models_b}",
         f"-Dares.agent.valueModel={value_a}",

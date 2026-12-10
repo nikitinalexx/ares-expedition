@@ -175,6 +175,15 @@ public final class PureJavaValueNetwork implements ValueNetwork {
      * @return sigmoid output (win probability)
      */
     public float predict(float[] features) {
+        // The network reads [0, tableIn) and [tableIn, tableIn + handIn) with no bounds of its own, so a producer that writes a
+        // WIDER vector (the observation layout grew by four columns, L641) would be read at the wrong offsets and the player would
+        // lose most of its strength with no exception anywhere: measured 76.7 % -> 5.9 % against SMART for NETWORK_V2 under
+        // layout 2026-12, 0 crashed games (critic, 11/12). Fail instead.
+        if (features.length != tableIn + handIn) {
+            throw new IllegalArgumentException("the network was built for " + tableIn + "+" + handIn + "=" + (tableIn + handIn)
+                    + " features, the encoder produced " + features.length
+                    + ": the observation layout and this network disagree (see ObservationLayout)");
+        }
         float[] merged = new float[h1 + h2];
         denseLeaky(features, 0, tableIn, wTable, bTable, h1, merged, 0);
         denseLeaky(features, tableIn, handIn, wHand, bHand, h2, merged, h1);
