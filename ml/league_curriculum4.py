@@ -42,6 +42,9 @@ def main():
     parser.add_argument("--threads", type=int, default=14)
     parser.add_argument("--cap", type=int, default=CAP)
     parser.add_argument("--tag", default="curr4")
+    parser.add_argument("--phase-profile", default="",
+                        help="a PLAN world: seat A plays this phase distribution (`ares.agent.phaseProfile`), which is the kind "
+                             "of corpus the champion's own value_1 (3.1M rows of planmix) was trained on")
     args = parser.parse_args()
     data = "C:/ares/data/" + args.tag
     pack_root = "C:/ares/pack"
@@ -54,9 +57,12 @@ def main():
         if not (os.path.isdir(out) and os.listdir(out)):
             if not os.path.exists(os.path.join(path, "RUN.json")):
                 raise SystemExit("the opponent is not a bundle: " + path)
-            run([sys.executable, "ml/gen_corpus.py", "--out", out, "--games", str(args.games), "--threads",
-                 str(args.threads), "--bundle", CANDIDATE, "--opponent-bundle", path,
-                 "--max-rows-per-game-type", str(args.cap), "--megabytes-per-game", str(MEGABYTES_PER_GAME)])
+            command = [sys.executable, "ml/gen_corpus.py", "--out", out, "--games", str(args.games), "--threads",
+                       str(args.threads), "--bundle", CANDIDATE, "--opponent-bundle", path,
+                       "--max-rows-per-game-type", str(args.cap), "--megabytes-per-game", str(MEGABYTES_PER_GAME)]
+            if args.phase_profile:
+                command += ["--phase-profile", args.phase_profile]
+            run(command)
             print("[CURR4] " + name + " done", flush=True)
         if not os.path.exists(os.path.join(sub, "manifest.json")):
             run([sys.executable, "ml/pack_dataset.py", "--data", out, "--out", sub, "--candidates"])
