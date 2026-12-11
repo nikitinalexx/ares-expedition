@@ -95,7 +95,8 @@ def main():
         extra = ["ares.obs.layout=2026-12"] + (["ares.agent.search.aggregate=" + aggregate] if aggregate else [])
         league_run.GATE["off"] = True   # declared: a first-lineage bundle cannot pass the candidate gate (L644/L650)
         r = league_eval.mirror(os.path.join(bundle, "models"), os.path.join(REMAPPED, "models"),
-                               os.path.join("C:/ares/tmp/member_ablation", name), args.games, args.seed, extra=extra)
+                               os.path.join("C:/ares/tmp/member_ablation", name), args.games, args.seed, extra=extra,
+                               shape=True)
         results[name] = r
         print("%s: %.2f%% [%.2f, %.2f]" % (name, 100 * r["score"], 100 * r["ci"][0], 100 * r["ci"][1]), flush=True)
     os.makedirs("C:/ares/tmp/member_ablation", exist_ok=True)
