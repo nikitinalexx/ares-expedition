@@ -46,7 +46,13 @@ to `main` or change `system.properties`/pom without an explicit ask.
 5. **The ruler is the league of past selves**, never one matchup. `NETWORK` and `SMART` are anchors (L201: the best
    honest player is 48.8 % [47.3, 50.4] vs NETWORK - a coin flip).
 6. **No external-opponent corpora** (owner, 30/11): self-play only for training data.
-7. **Never delete models or bundles.** Corpora: pack once, delete the raw the moment the pack exists; delete a **mix** as soon as
+7. **THE DISK IS NEVER THE CONSTRAINT UNTIL IT HAS BEEN AUDITED (owner, 11/12).** C: held **~200 GiB free** before this work and
+   47 GiB today, and C:/ares/pack alone holds **216 GiB**: the ares tree ALWAYS contains a lot that can go. When a run refuses
+   for space, the FIRST action is py -3 ml/disk_audit.py and a deletion per the classes below - never a smaller experiment. The
+   failed 48 GiB merge filled C: to **0.1 GiB** and killed the tool that was diagnosing it; D: has ~400 GiB and a pack written
+   there escapes nothing (the audit scans every root and deletes on the pack's OWN root). A shrinking experiment because of a
+   full disk is the owner's least favourite failure: **look for what can be deleted first, every time, without being asked.**
+   **Never delete models or bundles.** Corpora: pack once, delete the raw the moment the pack exists; delete a **mix** as soon as
    the member it trained exists - mixes are the largest objects on disk and two nights filled it (L521). The free space still
    fell from 200 to 60 GiB because every experimental world pack was kept forever, so retention is now a RULE with an
    instrument, `ml/disk_audit.py` (L548): a pack is **PROVENANCE** (a brick of a frozen bundle was trained on it) or **PINNED**
