@@ -199,7 +199,13 @@ def main():
     print("\nverdict (fixed before the numbers, METHOD 14.3):")
     stable = stability >= 0.50
     meaningful = agreement is None or agreement > 0.0
-    if stable and meaningful:
+    if agreement is not None and advantage_stability is not None and advantage_stability < 0.50:
+        print("  INCONCLUSIVE - the YIELD is stable (%+.3f), but the REFERENCE does not survive its own split-half (%+.3f), so"
+              % (stability, advantage_stability))
+        print("  the agreement number (%+.3f) measures THIS CORPUS, not the column. Not a death sentence and not a pass: the line"
+              % agreement)
+        print("  needs a corpus on which the card advantage is itself stable before it can be judged. Record the number, train nothing.")
+    elif stable and meaningful:
         print("  ALIVE - the yield column keeps its ranking on games it was not fitted to%s." %
               ("" if agreement is None else " and agrees with the outcome side"))
         print("  next: pack-side augmentation, TWO summed columns per side (table only, never hand/draft), one member on the")

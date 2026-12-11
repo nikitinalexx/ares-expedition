@@ -48,6 +48,12 @@ def main():
     parser.add_argument("--top", type=int, default=15)
     parser.add_argument("--out", default="")
     args = parser.parse_args()
+    if os.path.isdir(args.yields):
+        # a corpus directory or a pack: the instrument's file is inside (card_yields.csv, or <corpus>_card_yields.csv in a merged pack)
+        inside = [os.path.join(args.yields, name) for name in os.listdir(args.yields) if name.endswith("card_yields.csv")]
+        if len(inside) != 1:
+            raise SystemExit("%s holds %d card_yields files - pass the file explicitly" % (args.yields, len(inside)))
+        args.yields = inside[0]
     if not os.path.exists(args.yields):
         raise SystemExit(f"{args.yields} does not exist: run a corpus with the CardYieldWriter instrument first")
     id_map = json.load(open(args.id_map, encoding="utf-8")) if args.id_map else {}
