@@ -75,8 +75,13 @@ replaced it.
    1260 member} = 50.00 % [48.45, 51.55] against the base** - the fresh member neither dilutes nor adds, and the new layout enters
    play at parity. The base's trio is byte-identical to the 04/12 planmix trio (one training run on three KINDS of corpus, L656);
    on a common pack it reads R2 0.615/0.591/0.584 against the fresh 0.574/0.568/0.558. What remains of the line is the CORRECTNESS
-   claim (a quarter of the value ensemble, and any fresh phase critic, can finally see the eleventh milestone), and its deploy gate
-   is the level: `2026-12-11_abl_T12` vs NETWORK at 8 000 games against the champion's **66.58 +- 1.03**.
+   claim (a quarter of the value ensemble, and any fresh phase critic, can finally see the eleventh milestone). **The deploy gate
+   FAILED**: `2026-12-11_abl_T12` reads **62.65 % [61.58, 63.70] over 8 000** against NETWORK, four points behind the champion's
+   66.58 - so parity in a mirror is transductive and a level is not (L658). The served champion stays; the new layout is a BRANCH
+   with its frozen bundles (`abl_T1` 41.47, `abl_T7` 42.12, `abl_T12` 50.00 in the mirror, 62.65 on the level), the validated
+   encoder and the measured map of every recipe that does not work. **The next block is the card objective** - the one unmeasured
+   lever of its kind - and the 1260 encoder is the right place for it, because a card-objective brick can now be tested against a
+   base that is provably the champion's own function.
 1. **The layout batch (BUILDER) is EXECUTING** - `docs/PLAN_LAYOUT_BATCH.md` rev 4, signed, ~17-21 h, a new brick lineage, a
    correctness fix under the owner's rule (L625). The controls all pass (L644): OFF is byte-identical (1256 names, 16 schemas at
    their historical hashes, `--mode layouthash` reproduces `99e231bd30b9cf8e` exactly), ON is **1260** with a new hash
