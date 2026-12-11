@@ -25,6 +25,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
 
 # The champion's own numbers, read from its bundle on 01/12 (D:/ares/bundles/2026-11-27_five_it1/models).
+# The champion's own models at each recorded layout: the yardstick is the same player ported, never a model of another width.
+# a BUNDLE ROOT whose value_1..3 are the champion ported to that layout (same_rows appends value_N to it)
+CHAMPION_BY_WIDTH = {1260: "D:/ares/bundles/2026-12-10_j117_remap/models"}
+
 CHAMPION_BRICKS = {
     "value": {"r2": 0.6557, "auc": 0.9297, "dropped": 268, "games": 20000},
     "phase": {"auc": 0.913, "dropped": 268, "games": 18000},
@@ -151,6 +155,15 @@ def same_rows_auc(candidate, decision, common_pack, max_rows=0, champion=CHAMPIO
             candidate_report["pooled"]["rows"])
 
 
+def model_width(directory):
+    """The observation width a model was trained on, from its model.json (0 when unreadable)."""
+    try:
+        with open(os.path.join(directory, "model.json"), encoding="utf-8") as handle:
+            return int(json.load(handle).get("obsSize") or 0)
+    except (OSError, ValueError):
+        return 0
+
+
 def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0,
           expect_trio=True, members=3, require_distinct_corpora=False, allow_extra_mask=False):
     """The list of failures. Empty means the candidate is comparable; anything else forbids the cell.
@@ -176,6 +189,13 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
             failures.append(f"value: cannot prove distinct corpora - no `data` in {missing}")
         else:
             duplicates = {found for found in corpora if corpora.count(found) > 1}
+            # THE DEPLOY SHAPE IS COPIES (11/12, L669): the served champion deploys three BYTE-IDENTICAL members (L656), so a
+            # bundle whose members are the SAME directory is not "three seeds of one corpus" - it is one model deployed three
+            # times, which is the shape that won the level. Copies are allowed; distinct directories sharing a corpus are not.
+            copied = len(set(value_dirs)) == 1
+            if copied:
+                rows.append(("value(corpora)", "one model copied", str(len(value_dirs)), True))
+                duplicates = set()
             ok = not duplicates
             rows.append(("value(corpora)", f"{len(set(corpora))} distinct", str(len(value_dirs)), ok))
             if not ok:
@@ -227,8 +247,32 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         metric = "auc" if any(trained_target(directory) != "margin" for directory in value_dirs) else "r2"
         tolerance = AUC_SLOT_TOLERANCE if metric == "auc" else SLOT_TOLERANCE
         label = "dAUC" if metric == "auc" else "dR2"
+        # THE YARDSTICK'S LAYOUT (11/12, L669): the pinned champion is 1256 wide; scoring it on a 1260 pack broadcast a 1256 vector
+        # against 1260 rows and the gate refused every branch candidate for a layout reason. A yardstick per width, chosen from the
+        # pack itself, or an explicit refusal - never a comparison of mistyped columns.
+        pack_width = 0
         try:
-            champion_r2, champion_slots, candidate_r2 = same_rows(value_dirs, common_pack, max_rows, champion, metric=metric)
+            with open(os.path.join(common_pack, "manifest.json"), encoding="utf-8") as handle:
+                pack_width = int(json.load(handle).get("obsSize") or 0)
+        except (OSError, ValueError):
+            pack_width = 0
+        yardstick = champion
+        # `champion` may be a BUNDLE ROOT (same_rows appends value_N), so its width is the width of its first member
+        champion_width = model_width(champion) or model_width(os.path.join(champion, "value_1"))
+        if pack_width and champion_width and champion_width != pack_width:
+            remapped = CHAMPION_BY_WIDTH.get(pack_width)
+            if remapped and os.path.isdir(remapped):
+                print("[GATE] the yardstick for a %d-wide pack: %s" % (pack_width, remapped), flush=True)
+                yardstick = remapped
+            else:
+                failures.append(f"value: no yardstick on this layout - the pack is {pack_width} wide and the champion "
+                                f"{champion_width}; add the remapped champion for {pack_width} before gating")
+                yardstick = None
+        try:
+            if yardstick is None:
+                raise RuntimeError("no layout-matched yardstick")
+            champion_r2, champion_slots, candidate_r2 = same_rows(value_dirs, common_pack, max_rows, yardstick,
+                                                                 metric=metric)
         except Exception as error:  # noqa: BLE001 - a missing pack or model must fail the gate, not crash it
             failures.append(f"value: the same-rows check failed on {common_pack}: {error}")
         else:

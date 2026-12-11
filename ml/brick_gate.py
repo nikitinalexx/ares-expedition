@@ -25,6 +25,9 @@ sys.path.insert(0, HERE)
 import comparable  # noqa: E402
 
 DEFAULT_COMMON_PACK = "C:/ares/pack/fresh20k"
+# THE COMMON PACK MUST BE ON THE CANDIDATE'S LAYOUT (11/12, L669): the gate scored a 1260 candidate against resh20k (1256) and
+# every same-rows number read shifted columns. A pack per layout, chosen by the candidate's own observation width.
+COMMON_PACK_BY_WIDTH = {1256: "C:/ares/pack/fresh20k", 1260: "C:/ares/pack/curr11cond"}
 MAX_PREV_HOPS = 40
 
 
@@ -120,8 +123,8 @@ def gate_pieces(policy, values, phase, mulligan, common_pack=DEFAULT_COMMON_PACK
     return rows, failures, depth
 
 
-def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=comparable.CHAMPION, members=3,
-         require_distinct_corpora=True):
+def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=comparable.CHAMPION, members=3,  # noqa: C901
+         require_distinct_corpora=True, port_of=""):
     """(rows, failures, laps) for a bundle directory (its RUN.json names the bricks).
 
     `require_distinct_corpora` is ON by default here because a bundle handed to this function is a CANDIDATE being frozen
@@ -131,6 +134,45 @@ def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=compa
     # KEYWORD arguments: the 7th positional of `gate_pieces` is `allow_extra_mask`, so passing `champion` positionally made every
     # CLI gate (a) judge against the pinned 27/11 ruler instead of the bundle named by --champion, and (b) allow extra masks
     # always (a non-empty string is truthy) - a silent no-op of exactly the kind this project pays for (review 7, 06/12).
+    # the pack must be on the CANDIDATE's layout (L669): a 1260 candidate against the 1256 resh20k scored shifted columns.
+    if common_pack == DEFAULT_COMMON_PACK:
+        width = 0
+        # parts() returns the value list as a COMMA-JOINED STRING (
+        # parts() returns the value list as a COMMA-JOINED STRING (one string in RUN.json), so slicing it gave a
+        # single character and the layout resolution never fired - the same class as every other silent no-op here.
+        # character and the layout resolution never fired - the same class as every other silent no-op here.
+        first = str(found.get("value") or "").split(",")[0].strip()
+        for directory in ([first] if first else []):
+            model = os.path.join(directory, "model.json")
+            if os.path.exists(model):
+                with open(model, encoding="utf-8") as handle:
+                    width = json.load(handle).get("obsSize", 0)
+        resolved = COMMON_PACK_BY_WIDTH.get(width)
+        if resolved and os.path.isdir(resolved):
+            print("[GATE] common pack for a %d-wide candidate: %s" % (width, resolved), flush=True)
+            common_pack = resolved
+    rows, failures, depth = _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora)
+    if port_of:
+        # A DECLARED PORT (11/12, L669): a bundle can be the champion's own player PORTED to another observation layout - its
+        # policy, phase and mulligan are the champion's bricks remapped (identity on every shared column), and the only NEW brick
+        # is the value member. The gate has no vocabulary for that, so it refused the whole candidate for using the champion's
+        # phase and mulligan. The declaration is explicit, the bricks are compared by CONTENT, and anything that does not match
+        # the port stays a failure.
+        port = parts(port_of)
+        kept = []
+        for failure in failures:
+            if failure.startswith("phase:") and fingerprint(found["phase"]) == fingerprint(port["phase"]):
+                print("[GATE] DECLARED port: the phase critic is %s's (same content)" % port_of, flush=True)
+                continue
+            if failure.startswith("mulligan:") and fingerprint(found["mulligan"]) == fingerprint(port["mulligan"]):
+                print("[GATE] DECLARED port: the mulligan critic is %s's (same content)" % port_of, flush=True)
+                continue
+            kept.append(failure)
+        failures = kept
+    return rows, failures, depth
+
+
+def _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora):
     return gate_pieces(found["policy"], found["value"], found["phase"], found["mulligan"], common_pack, max_rows,
                        champion=champion, expect_trio=True, members=members,
                        require_distinct_corpora=require_distinct_corpora)
@@ -140,6 +182,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("bundle")
     parser.add_argument("--common-pack", default=DEFAULT_COMMON_PACK)
+    parser.add_argument("--port-of", default="",
+                        help="this bundle is the named bundle's player ported to another layout: its phase/mulligan bricks are that "
+                             "bundle's, compared by CONTENT, and only the value member is this candidate's (L669)")
     parser.add_argument("--max-rows", type=int, default=10000)
     parser.add_argument("--champion", default="", help="the critic to measure the candidate against (models dir of the "
                                                       "player it must beat); default: the pinned 27/11 ruler")
@@ -148,7 +193,7 @@ def main():
                              "candidate)")
     args = parser.parse_args()
 
-    rows, failures, depth = gate(args.bundle, args.common_pack, args.max_rows,
+    rows, failures, depth = gate(args.bundle, args.common_pack, args.max_rows, port_of=args.port_of,
                                  champion=args.champion or comparable.CHAMPION,
                                  require_distinct_corpora=not args.lenient)
     print(f"{'brick':12s} {'candidate':>22s} {'bar':>10s}  ok")

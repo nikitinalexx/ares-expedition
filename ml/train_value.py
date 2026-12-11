@@ -53,7 +53,10 @@ def decisions_of(data_dirs):
 
 # The owner's recipe (21/11): batch at most 64, best at 1; 5 M+ states, ONE pass. It was never applied to the critics -
 # they ran at 4096, i.e. 140 optimiser updates for the whole champion (14 s), which caps the model regardless of the data.
-DEFAULT_BATCH = 64
+# THE DEPLOYED RECIPE (11/12, L669): the champion's value members were trained at batch 4096 with weight_decay 1e-3 for four
+# epochs; the branch's members were built at batch 64 with 1e-5, and the SAME corpus then read 0.5762 against 0.6367 on a foreign
+# pack. A default that is not the deployed recipe is a silent treatment of its own (METHOD 33).
+DEFAULT_BATCH = 4096
 
 
 def value_weight_layout(obs_size, hidden):
@@ -827,7 +830,10 @@ def main():
                         help="a directory made by ml/pack_dataset.py: the observation-only pack. Reads ~5 GB "
                              "per epoch instead of the whole corpus, which is what the disk bottleneck was")
     parser.add_argument("--out", required=True)
-    parser.add_argument("--epochs", type=int, default=6)
+    parser.add_argument("--epochs", type=int, default=4,
+                        help="the DEPLOYED recipe: the champion's value members trained for 4 epochs at batch 4096 with "
+                             "weight_decay 1e-3 (L669). A default of 6 epochs at batch 64 with 1e-5 read as a corpus verdict "
+                             "for two days")
     parser.add_argument("--steps", type=int, default=0, help="batches between two validations (0 = one pass)")
     parser.add_argument("--hidden", default="512,256",
                         help="hidden layers. The default is the DEPLOYED shape: the champion's value members are [512,256] and "
@@ -835,7 +841,9 @@ def main():
                              "parameters - which then read as a corpus verdict (L665/L666). A member is not comparable with the "
                              "champion unless its width is declared")
     parser.add_argument("--lr", type=float, default=1e-3)
-    parser.add_argument("--weight-decay", type=float, default=1e-5)
+    parser.add_argument("--weight-decay", type=float, default=1e-3,
+                        help="the DEPLOYED recipe (L669): the champion's members used 1e-3. At 1e-5 the same corpus reads "
+                             "0.5762 on a foreign pack instead of 0.6367 and 0.5619 in distribution instead of 0.6257")
     parser.add_argument("--batch", type=int, default=DEFAULT_BATCH)
     parser.add_argument("--optimizer", choices=("adam", "sgd"), default="adam",
                         help="the owner's optimiser was SGD 0.01 + momentum 0.9; ours was always Adam, so a batch-size "
