@@ -91,6 +91,19 @@ def referenced_packs():
     return keep
 
 
+def resolve_pack_root(name, roots=None):
+    """The root a pack actually lives under (deletion must use it, not the first root).
+
+    Why (11/12, the critic's catch on L674): `--delete-packs` resolved every path against the hard-coded first root, so a pack on
+    another volume was classified, printed as deletable and left in place - a guard that could not fire.
+    """
+    roots = list(roots or PACK_ROOTS)
+    for candidate in roots:
+        if os.path.isdir(os.path.join(candidate, name)):
+            return candidate
+    return roots[0] if roots else PACK
+
+
 def free_gib(letter):
     try:
         import ctypes
@@ -175,11 +188,7 @@ def main():
             index_path = os.path.join(PACK_ROOTS[0], "deleted_packs.json")
             # THE PACK'S OWN ROOT (11/12): deletion used the first root only, so a D: pack was classified EXPERIMENT, printed
             # as deletable and never touched - a guard half fixed is a guard that cannot fire.
-            def pack_root(name):
-                for candidate in PACK_ROOTS:
-                    if os.path.isdir(os.path.join(candidate, name)):
-                        return candidate
-                return PACK_ROOTS[0]
+            pack_root = resolve_pack_root
             index = {}
             if os.path.exists(index_path):
                 try:
