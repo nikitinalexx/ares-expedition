@@ -1,6 +1,12 @@
 # NOW - the live line, the queue, and what blocks what
 
 
+
+**ONE CELL AT A TIME (owner, 11/12).** A mirror JVM runs with concurrency 14; two of them on a 16-CPU box saturate everything and
+every measurement crawls. When several experiments are queued, run them SEQUENTIALLY - one mirror, then the next - and never start
+a corpus while a cell is running. If a run must be abandoned to make room, kill the JVM by its command line (the python parent
+alone leaves the JVM alive).
+
 ## 11/12 (evening): the live line is the WARM START
 
 The card line is closed by rule (L663). The card-objective and the per-card yield are done; nothing about a card is measured
