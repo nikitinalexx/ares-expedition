@@ -94,15 +94,16 @@ replaced it.
    of ~2 points inside the cells' +-2.7 - the champion's own corpus is gone and no rebuild reproduces it. The new lineage trains
    the phase brick once, on its own corpus.
 3. **The value trio on the new corpus** (three seeds): the same volume question on the more important brick.
-4. **The card objective**: the critic REFUSED the yield-as-a-feature plan as written (L661) - the data did not exist, 67 % of the
-   proposed column is a between-card catalogue constant, and the label had no resources-on-cards channel (the 33 % one) and priced
-   income by rounds (2.5x too high). The instrument is fixed (L661: a **game id that IS the decision log's id**, so the yields join
-   the decisions; **`resourcesOnCard`/`resourcePoints`**, the engine's own rule; **`collectionsAfter`**, the OBSERVED income
-   collections; hooks fire only on the game being played, never on a simulated copy). The deciding offline test is
-   `ml/card_yield_split.py` with its gates fixed before the numbers: **stability rho >= 0.50 across GAME-disjoint halves** and
-   **agreement > 0 with the realised card advantage measured on the games the yield was not fitted to**. Failing either closes the
-   line; passing it licenses pack-side augmentation (two summed columns, table only) and a 10 000-game LEVEL arm with the full fresh
-   trio.
+4. **The card-value line is CLOSED BY RULE** (L663): **only the value net sees value** - `V(state with the card) - V(state without)`; a
+   per-card aggregate (yield, printed points, resources) integrates the state out and is identically `-price` for **35.9 %** of builds
+   and **40 of 290** cards, so it is a catalogue price, not a value (L661/L662/L663). The yield instrument survives only as a
+   build/draw **census**; its correctness parts are kept (game key = the decision log's id, the resource channel reproducing the
+   score breakdown on 4 132 seats, the real-game-only hook). The card factors the owner named are all ALREADY encoded: round,
+   both sides' tags, hand tags, effective price and affordability (`DiscountService`: 2 MC per BUILDING from steel, 3 per SPACE from
+   titanium). The open state question that replaced it - the opponent's engine - was pre-screened the same day: its LEVEL form is
+   the blue-card count again (t = -1.45, +0.006 % out of sample), the per-round form carries a real but small signal (t = -9.30,
+   +0.35 %), the ROUND INTERACTION is the strongest (up to t = +22.4, +2.0 % on BUILD_CARD) - and every input of it is already an
+   observation column, so the next question is whether a retrained member USES what is encoded (a cell), not a layout change (L664).
 
 ## The instruments (what to run)
 
