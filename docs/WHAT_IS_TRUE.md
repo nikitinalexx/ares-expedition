@@ -74,12 +74,13 @@ replaced it.
    **the only lever is dropping a weak member** - T1 {champion's remapped value_1, curr5} **41.47 %**, T2 (a second curr5 seed)
    41.18, T3 (a foreign family, curr8sp) 42.03, T4 (median aggregation) 38.03 - so members, seeds, families and aggregation are all
    within noise, because the ensemble is a MEAN and its ceiling is `(base + best fresh) / 2`. Two more explanations were tested and
-   REFUTED: exploration (`curr9ex`, self-play with 0.2 random on three types) gave a WEAKER member - T5 36.80 % alone, T6 41.65 %
-   in a trio (L653) - and the target (`myscore` instead of `margin`) reads 42.12 % (T7, L654). **The ablation is CLOSED and flat**:
-   seven recipe variants land in 41.2-42.1 %, the only clear effect is negative (a weak member dilutes the mean), and the remaining
-   cause is the base's HISTORY - its trio is 3.1M / 1.57M / 1.55M rows accumulated over a chain of iterations. The next corpus
-   rebuilds the champion's own CONDITIONAL plan world (`curr11cond`, planmix's real shape, L492) - the one corpus tradition the new
-   layout has not seen - and after that the work is accumulation, not a trick.
+   REFUTED: exploration (`curr9ex`) gave a WEAKER member (T5 36.80 %, T6 41.65 %, L653); the target (`myscore`) reads 42.12 %
+   (T7, L654); and the champion's own CONDITIONAL plan world - the last tradition the new layout had not seen - is the worst of all
+   (T8 29.97 %, L655). **The ablation is CLOSED and flat**: every recipe variant lands in 41.2-42.1 % (or worse), the only clear
+   effect is negative (a weak member dilutes the mean), and the remaining cause is the base's HISTORY - its trio is 3.1M / 1.57M /
+   1.55M rows from `planmix`, `it2` and `nocode`, i.e. three corpora from three DIFFERENT eras of the lineage, while every fresh
+   member here is a view of one player. The path is the chain (generate -> train -> play -> generate), and the lineage's first rung
+   is `abl_T7` at 42.12 % against the base.
 1. **The layout batch (BUILDER) is EXECUTING** - `docs/PLAN_LAYOUT_BATCH.md` rev 4, signed, ~17-21 h, a new brick lineage, a
    correctness fix under the owner's rule (L625). The controls all pass (L644): OFF is byte-identical (1256 names, 16 schemas at
    their historical hashes, `--mode layouthash` reproduces `99e231bd30b9cf8e` exactly), ON is **1260** with a new hash
