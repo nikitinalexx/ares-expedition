@@ -34,6 +34,12 @@ def main():
     parser.add_argument("--threads", type=int, default=14)
     parser.add_argument("--cap", type=int, default=16)
     parser.add_argument("--tag", default="curr7net")
+    parser.add_argument("--phase-profile", default="", help="a PLAN world: seat A's phase distribution (the generator's)")
+    parser.add_argument("--phase-profile-when", default="",
+                        help="the CONDITIONAL profile: played while --phase-profile-condition holds (planmix's real shape, "
+                             "L492: the base `1:0.11,2:0.30,3:0.33,4:0.10,5:0.16` with `1:0.22,2:0.33,5:0.25,4:0.10,3:0.10` while "
+                             "opponentBlueAtLeast:2)")
+    parser.add_argument("--phase-profile-condition", default="opponentBlueAtLeast:2")
     parser.add_argument("--explore", default="",
                         help="generator exploration, e.g. 'BUILD_CARD:0.2,PICK_PHASE:0.2': a uniformly random choice at that rate, "
                              "which is what gives the corpus STATES the deployment policy would never reach (METHOD 17, L218)")
@@ -52,7 +58,10 @@ def main():
                  "--games-per-chunk", str(args.games), "--threads", str(args.threads),
                  "--bundle", CANDIDATE, "--matchups", args.matchups,
                  "--max-rows-per-game-type", str(args.cap), "--megabytes-per-game", "4.4"]
-                + (["--explore", args.explore] if args.explore else []))
+                + (["--explore", args.explore] if args.explore else [])
+                + (["--phase-profile", args.phase_profile] if args.phase_profile else [])
+                + (["--phase-profile-when", args.phase_profile_when] if args.phase_profile_when else [])
+                + (["--phase-profile-condition", args.phase_profile_condition] if args.phase_profile_when else []))
             run([sys.executable, "ml/pack_dataset.py", "--data", data, "--out", pack, "--candidates"])
         shutil.rmtree(data, ignore_errors=True)
         packs.append(pack)
