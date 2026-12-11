@@ -4,6 +4,7 @@ import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Card;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.services.CardService;
+import com.terraforming.ares.services.WinPointsService;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -11,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -23,29 +23,49 @@ import java.util.concurrent.ConcurrentHashMap;
  * low-noise object is the card's own realised yield in the game where it was built, and the corpus already contains thousands of
  * builds per card identity.
  *
- * <p><b>v2</b> (L618): the first version wrote only `points - price`, which is a property of the CARD and has no variance per game
- * (sd 0.00 over 111 576 builds). The variance lives in the INCOME a card adds and in how many rounds it then pays - so the build
- * processor snapshots the player's six income channels around each build and this writer carries the deltas:
- * {@code yield = points + sum(delta_income x rounds_left) - price}, computed downstream (the weights are the analyst's, not the
- * instrument's).
+ * <p><b>v3</b> (L661, the critic's refusal). The first version wrote only `points - price` (no variance per game); v2 added the six
+ * income deltas. Three defects still made the file unable to answer its own question:
+ * <ol>
+ *   <li><b>No game key</b>: the first column was the player uuid mislabelled `seat`, so a game-disjoint split - the only leak-free
+ *       one - was impossible. Now `game`, `seat` and `player` are separate columns, and `card_draws.csv`/`scores.csv` carry the
+ *       same key.</li>
+ *   <li><b>No resources-on-cards channel</b>: the census says that is <b>33 %</b> of the card-VP variance (L622) and a resource
+ *       bank read as "-price". Now `resourcesOnCard` (the raw count), `resourceBank` (1 if the card collects) and
+ *       `resourcePoints` (<b>the engine's own scoring rule</b>, {@link WinPointsService#resourcePointsOfCard}), so the column sums
+ *       to the score breakdown's resource term.</li>
+ *   <li><b>Income priced by rounds, not collections</b>: income is collected ~8-9 times over 23.7 rounds (L620), so
+ *       `income x (totalRounds - roundBuilt)` overstates by ~2.5x. `collectionsAfter` is the <b>observed</b> number of income
+ *       collections between the build and the end of the game, counted by the income processor.</li>
+ * </ol>
+ * `roundBuilt` and `totalRounds` stay so the old estimate can still be reproduced; they are not a substitute for
+ * `collectionsAfter`.
  *
- * <p>Format: `seat,cardId,roundBuilt,totalRounds,points,price,dMc,dPlants,dHeat,dCards,dSteel,dTitanium`.
+ * <p>Format of `card_yields.csv`:
+ * {@code game,seat,player,difficulty,cardId,roundBuilt,totalRounds,collectionsAfter,points,resourcePoints,resourcesOnCard,
+ * resourceBank,price,dMc,dPlants,dHeat,dCards,dSteel,dTitanium}.
  */
 public final class CardYieldWriter {
 
-    /** The writer of the run in progress. Set by {@link SelfPlayRunner}, read by the build processor. */
+    /** The writer of the run in progress. Set by {@link SelfPlayRunner}, read by the build and income processors. */
     private static volatile CardYieldWriter current;
 
-    /** (player uuid, card id) -> the six income deltas of that build, until the game ends. */
+    /**
+     * (player uuid + "/" + card id) -> the six income deltas of that build plus the player's collection count when it was built
+     * (index 6), until the game ends.
+     */
     private final Map<String, int[]> deltas = new ConcurrentHashMap<>();
+    /** player uuid -> income collections so far in that player's game. */
+    private final Map<String, Integer> collections = new ConcurrentHashMap<>();
     private final Path path;
     private final CardService cardService;
+    private final WinPointsService winPointsService;
     private final Object lock = new Object();
     private BufferedWriter writer;
 
-    public CardYieldWriter(Path directory, CardService cardService) {
+    public CardYieldWriter(Path directory, CardService cardService, WinPointsService winPointsService) {
         this.path = directory.resolve("card_yields.csv");
         this.cardService = cardService;
+        this.winPointsService = winPointsService;
     }
 
     public static void setCurrent(CardYieldWriter writer) {
@@ -65,7 +85,38 @@ public final class CardYieldWriter {
         if (writer == null || playerUuid == null) {
             return;
         }
-        writer.deltas.put(playerUuid + "/" + cardId, new int[]{mc, plants, heat, cards, steel, titanium});
+        writer.deltas.put(playerUuid + "/" + cardId, new int[]{mc, plants, heat, cards, steel, titanium,
+                writer.collections.getOrDefault(playerUuid, 0)});
+    }
+
+    /**
+     * Called by the income processor once per income collection (L661): how many times a build's income actually paid is an
+     * observed quantity, not `totalRounds - roundBuilt`. Never throws into the game.
+     */
+    public static void noteCollection(String playerUuid) {
+        CardYieldWriter writer = current;
+        if (writer == null || playerUuid == null) {
+            return;
+        }
+        writer.collections.merge(playerUuid, 1, Integer::sum);
+    }
+
+    /** The seat index the engine appends to a player uuid ("...uuid0"/"...uuid1"); empty when the uuid is a plain one. */
+    static String seatOf(String playerUuid) {
+        if (playerUuid == null || playerUuid.isEmpty()) {
+            return "";
+        }
+        char last = playerUuid.charAt(playerUuid.length() - 1);
+        return Character.isDigit(last) ? String.valueOf(last) : "";
+    }
+
+    /** The game key: the player uuid without its seat suffix, so both seats of one game share it. */
+    static String gameOf(String playerUuid) {
+        if (playerUuid == null) {
+            return "";
+        }
+        String seat = seatOf(playerUuid);
+        return seat.isEmpty() ? playerUuid : playerUuid.substring(0, playerUuid.length() - 1);
     }
 
     /** Called once per finished game, next to the decision log's own finish. Never throws into the game loop. */
@@ -78,28 +129,46 @@ public final class CardYieldWriter {
                 if (player == null || player.getPlayed() == null) {
                     continue;
                 }
+                String playerUuid = entry.getKey();
+                String gameKey = gameOf(playerUuid);
+                String seat = seatOf(playerUuid);
+                int collectionsTotal = collections.getOrDefault(playerUuid, 0);
                 for (Integer cardId : player.getPlayed().getCards()) {
                     Card card = cardService.getCard(cardId);
                     if (card == null) {
                         continue;
                     }
                     int built = player.getPlayed().getCardToTurn().getOrDefault(cardId, 0);
-                    int[] delta = deltas.getOrDefault(entry.getKey() + "/" + cardId, new int[6]);
-                    block.append(entry.getKey()).append(',')
+                    int[] delta = deltas.getOrDefault(playerUuid + "/" + cardId, new int[7]);
+                    int builtAt = delta[6];
+                    int collectionsAfter = Math.max(0, collectionsTotal - builtAt);
+                    int resourcesOnCard = player.getCardResourcesCount().getOrDefault(card.getClass(), 0);
+                    int resourceBank = card.getCollectableResource() != null ? 1 : 0;
+                    int resourcePoints = winPointsService == null ? 0 : winPointsService.resourcePointsOfCard(player, game, card);
+                    block.append(gameKey).append(',')
+                            .append(seat).append(',')
+                            .append(playerUuid).append(',')
                             .append(player.getDifficulty()).append(',')
                             .append(cardId).append(',')
                             .append(built).append(',')
                             .append(totalRounds).append(',')
+                            .append(collectionsAfter).append(',')
                             .append(card.getWinningPoints()).append(',')
-                            .append(card.getPrice());
-                    for (int value : delta) {
-                        block.append(',').append(value);
-                    }
-                    block.append('\n');
+                            .append(resourcePoints).append(',')
+                            .append(resourcesOnCard).append(',')
+                            .append(resourceBank).append(',')
+                            .append(card.getPrice())
+                            .append(',').append(delta[0])
+                            .append(',').append(delta[1])
+                            .append(',').append(delta[2])
+                            .append(',').append(delta[3])
+                            .append(',').append(delta[4])
+                            .append(',').append(delta[5])
+                            .append('\n');
                 }
                 // the game is over: its deltas are written, drop them so a long run does not grow
-                int prefix = entry.getKey().length() + 1;
-                deltas.keySet().removeIf(key -> key.startsWith(entry.getKey() + "/"));
+                deltas.keySet().removeIf(key -> key.startsWith(playerUuid + "/"));
+                collections.remove(playerUuid);
             }
             if (block.length() == 0) {
                 return;
@@ -111,8 +180,9 @@ public final class CardYieldWriter {
                     writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8, StandardOpenOption.CREATE,
                             StandardOpenOption.APPEND);
                     if (fresh) {
-                        writer.write("seat,difficulty,cardId,roundBuilt,totalRounds,points,price,dMc,dPlants,dHeat,"
-                                + "dCards,dSteel,dTitanium\n");
+                        writer.write("game,seat,player,difficulty,cardId,roundBuilt,totalRounds,collectionsAfter,points,"
+                                + "resourcePoints,resourcesOnCard,resourceBank,price,dMc,dPlants,dHeat,dCards,dSteel,"
+                                + "dTitanium\n");
                     }
                 }
                 writer.write(block.toString());
@@ -146,23 +216,26 @@ public final class CardYieldWriter {
             return;
         }
         StringBuilder line = new StringBuilder();
-        String seat = playerUuid != null && playerUuid.endsWith("0") ? "0" : "1";
+        String gameKey = gameOf(playerUuid);
+        String seat = seatOf(playerUuid);
         for (Integer card : dealt) {
             boolean keptNow = kept != null && kept.contains(card);
-            line.append(seat).append(',').append(difficulty).append(',').append(source).append(',').append(card).append(',')
+            line.append(gameKey).append(',').append(seat).append(',').append(playerUuid).append(',')
+                    .append(difficulty).append(',').append(source).append(',').append(card).append(',')
                     .append(keptNow ? 1 : 0).append('\n');
         }
-        append("card_draws.csv", "seat,difficulty,source,cardId,kept\n", line.toString());
+        append("card_draws.csv", "game,seat,player,difficulty,source,cardId,kept\n", line.toString());
     }
 
     /** The final score, channel by channel - the resources-on-cards half is the largest and is absent from every decision row. */
     public void recordScore(String playerUuid, String difficulty, int terraformingRating, int forests, int cards,
                             int resourceCards, int milestones, int awards, int extra) {
-        String seat = playerUuid != null && playerUuid.endsWith("0") ? "0" : "1";
-        String line = seat + "," + difficulty + "," + terraformingRating + "," + forests + "," + cards + ","
-                + resourceCards + "," + milestones + "," + awards + "," + extra + "\n";
-        append("scores.csv", "seat,difficulty,terraformingRating,forests,cards,resourceCards,milestones,awards,extra\n",
-                line);
+        String gameKey = gameOf(playerUuid);
+        String seat = seatOf(playerUuid);
+        String line = gameKey + "," + seat + "," + playerUuid + "," + difficulty + "," + terraformingRating + ","
+                + forests + "," + cards + "," + resourceCards + "," + milestones + "," + awards + "," + extra + "\n";
+        append("scores.csv", "game,seat,player,difficulty,terraformingRating,forests,cards,resourceCards,milestones,"
+                + "awards,extra\n", line);
     }
 
     /** One file per kind, appended and flushed; a failure never reaches the game. */

@@ -69,18 +69,23 @@ def main():
     # (a card is 3 MC, steel 2 MC, titanium 3 MC, a plant ~1 point of greening).
     weights = {"dMc": 1.0, "dPlants": 1.0, "dHeat": 1.0, "dCards": 1.0, "dSteel": 1.0, "dTitanium": 1.0}
     per_card = collections.defaultdict(list)
+    # v3 (L661): `collectionsAfter` is the OBSERVED number of income collections after the build (rounds overstate by ~2.5x,
+    # L620), and `resourcePoints` is the engine's own per-card resource rule (the 33 % channel, L622). A v2 file has neither and
+    # is read the old way, loudly.
+    v3 = "collectionsAfter" in header
     for row in rows:
         card = int(row["cardId"])
         points = int(row["points"])
         price = int(row["price"])
         total = int(row["totalRounds"])
         built = int(row["roundBuilt"])
-        rounds_left = max(0, total - built)
+        periods = int(row["collectionsAfter"]) if v3 else max(0, total - built)
         income = 0.0
         for column, weight in weights.items():
             if column in row and row[column] not in ("", "None"):
-                income += weight * int(row[column]) * rounds_left
-        per_card[card].append(points + income - price)
+                income += weight * int(row[column]) * periods
+        resources = int(row["resourcePoints"]) if row.get("resourcePoints") else 0
+        per_card[card].append(points + resources + income - price)
 
     summary = []
     for card, yields in per_card.items():
@@ -91,7 +96,7 @@ def main():
     summary.sort(key=lambda item: item["mean_points_minus_price"])
 
     has_income = "dMc" in header
-    print(f"{len(rows)} built cards over {len(per_card)} identities"
+    print(f"{len(rows)} built cards over {len(per_card)} identities" + (" [v3: observed collections + resource points]" if v3 else ""))
           + ("" if has_income else "  (v1 file: no income deltas - points-minus-price only, sd is zero by construction)"))
     print()
     print("worst cards by realised points-minus-price:")

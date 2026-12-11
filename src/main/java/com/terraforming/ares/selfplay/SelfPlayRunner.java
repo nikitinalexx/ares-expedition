@@ -132,7 +132,7 @@ public class SelfPlayRunner {
             decisionLogs.startRecordingAfterExisting(options.out(), options.gamesPerChunk());
         }
         AgentPerfStats.reset();
-        CardYieldWriter cardYields = new CardYieldWriter(options.out(), cardService);
+        CardYieldWriter cardYields = new CardYieldWriter(options.out(), cardService, winPointsService);
         CardYieldWriter.setCurrent(cardYields);
         System.out.println("[SELFPLAY] card yields -> " + cardYields.describe());
 

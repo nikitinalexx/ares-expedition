@@ -254,6 +254,34 @@ public class WinPointsService {
      * produce" needs the card's own component - its points from its resource, its Jupiter/forest/earth multipliers -
      * not the sum over everything.
      */
+    /**
+     * The points THIS card's resources contribute in the final position (L661). `winPointsOfCard` above excludes the
+     * half-point/animal cards because it exists for the float-vs-int check; this one is the SAME rule the final score uses
+     * (`getWinPointsFromResourceCards`, the integer rule), one card at a time, so a sum over a player's cards equals the score
+     * breakdown's `resourceCards` term. It is the yield instrument's 33 % channel.
+     */
+    public int resourcePointsOfCard(Player player, MarsGame game, Card card) {
+        WinPointsInfo winPointsInfo = card.getCardMetadata().getWinPointsInfo();
+        if (winPointsInfo == null || winPointsInfo.getResources() <= 0) {
+            return 0;
+        }
+        int resources = winPointsInfo.getType() == card.getCollectableResource()
+                ? player.getCardResourcesCount().getOrDefault(card.getClass(), 0)
+                : 0;
+        if (winPointsInfo.getType() == CardCollectableResource.FOREST) {
+            resources = player.getForests();
+        } else if (winPointsInfo.getType() == CardCollectableResource.JUPITER) {
+            resources = cardService.countPlayedTags(player, Set.of(Tag.JUPITER));
+        } else if (winPointsInfo.getType() == CardCollectableResource.BLUE_CARD) {
+            resources = cardService.countPlayedCards(player, Set.of(CardColor.BLUE));
+        } else if (winPointsInfo.getType() == CardCollectableResource.ANY_CARD) {
+            resources = cardService.countPlayedCards(player, Set.of(CardColor.BLUE, CardColor.GREEN, CardColor.RED));
+        } else if (winPointsInfo.getType() == CardCollectableResource.EARTH) {
+            resources = cardService.countPlayedTags(player, Set.of(Tag.EARTH));
+        }
+        return getWinPoints(resources, winPointsInfo.getPoints(), winPointsInfo.getResources());
+    }
+
     public int winPointsOfCard(Player player, MarsGame game, Card card) {
         WinPointsInfo winPointsInfo = card.getCardMetadata().getWinPointsInfo();
         if (winPointsInfo == null || CARDS_TO_EXCLUDE_FROM_FLOAT_WIN_POINTS_CHECK.contains(card.getClass())) {

@@ -30,6 +30,11 @@ public class CollectIncomeTurnProcessor implements TurnProcessor<CollectIncomeTu
     public TurnResponse processTurn(CollectIncomeTurn turn, MarsGame game) {
         Player player = game.getPlayerByUuid(turn.getPlayerUuid());
 
+        if (com.terraforming.ares.selfplay.CardYieldWriter.active() != null) {
+            // L661: the number of times a build's income actually pays is observed here, not inferred from rounds.
+            com.terraforming.ares.selfplay.CardYieldWriter.noteCollection(player.getUuid());
+        }
+
         int extraMcForPhasePick = 0;
 
         if (player.getChosenPhase() == 4) {
