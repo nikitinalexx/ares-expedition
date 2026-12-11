@@ -82,7 +82,10 @@ def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none",
         if same_bundle and text is not None:
             text["question"] = (f"what does the seat-B clamp cost {bundle_name(seat_a_root)} itself? (the baseline of the "
                                 f"opponent-strength cell - the arm is the clamp, not the bundle)")
-        league_run.run_cell("bundle", "cand", "opp", out, games, 14, swap=False, force=True, extra=extra,
+        # ONE CELL AT A TIME (owner, 11/12): concurrency 14 on a 16-CPU box means a single cell already owns the machine, and
+        # two of them (or a cell plus a corpus) starve each other. The default is 8; a caller can raise it when nothing else runs.
+        concurrency = int(os.environ.get("ARES_CELL_CONCURRENCY", "8"))
+        league_run.run_cell("bundle", "cand", "opp", out, games, concurrency, swap=False, force=True, extra=extra,
                             design=text, seed=seed)
     result = json.load(open(forward_path, encoding="utf-8"))
     half = 0.5 * (result["aScoreCi95High"] - result["aScoreCi95Low"])
