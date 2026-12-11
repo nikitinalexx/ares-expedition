@@ -68,6 +68,32 @@ def validate(design, a, b, extra=None, bundles=None):
                 flags = json.load(handle).get("flags") or {}
             value = flags.get("ares.agent.valueModel", "")
             shapes[key] = len([part for part in value.split(",") if part.strip()])
+    # THE CAPACITY GUARD (11/12, L665/L666): the same class as the member count. Every 1260 value member in the record was trained
+    # at [256,128] (the trainer's old default) while the champion's are [512,256], and a cell comparing them measured the WIDTH as
+    # well as the bricks. A width difference must be declared, like a member-count difference.
+    capacities = {}
+    for key in (a, b):
+        entry = bundles.get(key, "")
+        path = entry.get("models", "") if isinstance(entry, dict) else entry
+        recipe = os.path.join(os.path.dirname(os.path.abspath(path)), "RUN.json") if path else ""
+        if not (recipe and os.path.exists(recipe)):
+            continue
+        with open(recipe, encoding="utf-8-sig") as handle:
+            value = (json.load(handle).get("flags") or {}).get("ares.agent.valueModel", "")
+        widths = set()
+        for member in [part.strip() for part in value.split(",") if part.strip()]:
+            model = os.path.join(member, "model.json")
+            if os.path.exists(model):
+                with open(model, encoding="utf-8") as handle:
+                    widths.add(tuple(json.load(handle).get("hidden") or ()))
+        if widths:
+            capacities[key] = widths
+    if len(capacities) == 2 and capacities[a] != capacities[b] and not design.get("capacity_differs"):
+        failures.append(
+            "the value ensembles have DIFFERENT capacities (%s) - a net of another width is a different estimator, so the cell "
+            "measures the width as well as the bricks. Declare `capacity_differs: true` and say why, or compare equal widths "
+            "(L665/L666)" % {key: sorted(widths) for key, widths in capacities.items()})
+
     if len(shapes) == 2:
         counts = sorted(shapes.values())
         if counts[0] != counts[1] and not design.get("member_count_differs"):

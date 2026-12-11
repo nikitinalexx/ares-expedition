@@ -26,12 +26,30 @@ import ares_data  # noqa: E402
 LABEL_FIELDS = ("outcome", "margin", "seat", "context", "round", "game", "step", "keep")
 
 
+def free_bytes(path):
+    usage = shutil.disk_usage(os.path.abspath(path))
+    return usage.free
+
+
 def merge(packs, out):
     manifests = [ares_data.open_pack(p) for p in packs]
     obs_size = manifests[0]["obsSize"]
     for path, manifest in zip(packs, manifests):
         if manifest["obsSize"] != obs_size:
             raise SystemExit(f"{path}: observation size {manifest['obsSize']} against {obs_size} - refusing to merge")
+
+    # A MERGE WRITES AS MUCH AS ITS INPUTS (11/12): three 1260 packs needed 48 GB, the disk had 47, and the merge filled it to
+    # 0.1 GB free and died mid-type - leaving a half-written pack that then had to be deleted by hand, with no room to diagnose.
+    # Refuse before writing when the inputs do not fit with a margin, and never leave a partial output behind.
+    needed = 0
+    for path in packs:
+        for root, _dirs, files in os.walk(path):
+            for name in files:
+                needed += os.path.getsize(os.path.join(root, name))
+    available = free_bytes(os.path.dirname(os.path.abspath(out)) or ".")
+    if needed * 1.1 > available:
+        raise SystemExit("merging %s needs %.1f GiB, %.1f GiB are free - refusing (a full disk leaves no room to diagnose the "
+                         "failure; free space or merge fewer packs)" % (", ".join(packs), needed / 2**30, available / 2**30))
 
     os.makedirs(out, exist_ok=True)
     types = {}
@@ -162,7 +180,14 @@ def main():
     if os.path.isdir(args.out):
         shutil.rmtree(args.out)
     print(f"merging {len(packs)} packs into {args.out}")
-    manifest = merge(packs, args.out)
+    try:
+        manifest = merge(packs, args.out)
+    except BaseException:
+        # a failed merge leaves nothing behind: a partial pack is indistinguishable from a finished one to every reader.
+        if os.path.isdir(args.out) and os.path.exists(os.path.join(args.out, "manifest.json")) is False:
+            shutil.rmtree(args.out, ignore_errors=True)
+            print("[MERGE] removed the partial output " + args.out, flush=True)
+        raise
     print(f"merged: {manifest['rows']} rows, {len(manifest['types'])} types")
 
 

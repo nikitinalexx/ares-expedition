@@ -530,3 +530,34 @@ executable check now:
 
 The lesson is METHOD 14's, applied to shapes rather than to flags: a comparison that differs from its control in an undeclared way is
 not a comparison, and the fix is a guard that REFUSES the cell, not a sentence in a review.
+
+## 33. The ESTIMATOR's shape is part of the treatment (11/12)
+
+Three times in two days, a difference in the *shape of the estimator* was read as a difference in its inputs:
+
+1. **The ensemble's member count**: a two-member candidate against a three-member base (METHOD 32.1).
+2. **The ensemble's actual members**: a helper truncated every ensemble to its first three, so a four-member bundle played the
+   base against itself (L659) - the cells read exactly 50.00 % three times and nobody looked.
+3. **The network's WIDTH**: every 1260 value member in the record was trained at `hidden [256,128]` (the trainer's default) while
+   the champion's trio is `[512,256]`, so "a fresh trio costs ~14.6 points of R2" was measured across a quarter-size net (L665).
+   Measured properly the width explains **nothing** (L666) - which is the point: the claim could not be settled until the shape
+   was held fixed, and the answer changed the next step from "the brick is weak" to "the corpus is small".
+
+What this law costs and what it fixes:
+
+- **A default must be the deployed shape.** `train_value` now defaults to `[512,256]`, the champion's width; a member trained
+  without the flag is no longer silently quarter-size (L665).
+- **Every shape difference is DECLARED or REFUSED, in the tool.** `cell_design` refuses a cell whose two sides differ in member
+  count or network width unless the declaration says so (`member_count_differs`, `capacity_differs`), with six cases in
+  `ml/tests/test_cell_design_shape.py`; `common_pack_score` refuses a comparison of different widths unless `--capacity-differs`.
+- **A gain is not a gain until the shape is held.** The same rule as METHOD 14 for flags: if two runs differ in the number of
+  members, the width, the mask or the row cap, the difference is a property of the comparison, not of the idea.
+- **The other shapes to name before a cell**: the training mask (`--drop-prefix`), the row cap, the scale of the target `clip`, the
+  epoch count and best-epoch (a big net on small data peaks at epoch 1 and then decays - L666), and the corpus' own recipe
+  (`recipe.json`, METHOD 32.4).
+- **A merge writes as much as its inputs.** `pack_merge` filled a 47 GiB disk to 0.1 GiB and died mid-type, leaving a half-written
+  pack that had to be deleted by hand; it now refuses before writing when the inputs do not fit with a 10 % margin and deletes a
+  partial output. A runner that fills the disk destroys the evidence of its own failure.
+
+The lesson in one line: **before asking what a brick learned, ask what was held fixed** - and if the answer is not in the tool, the
+tool is the work.

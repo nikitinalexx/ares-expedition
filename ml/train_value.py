@@ -829,7 +829,11 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--epochs", type=int, default=6)
     parser.add_argument("--steps", type=int, default=0, help="batches between two validations (0 = one pass)")
-    parser.add_argument("--hidden", default="256,128")
+    parser.add_argument("--hidden", default="512,256",
+                        help="hidden layers. The default is the DEPLOYED shape: the champion's value members are [512,256] and "
+                             "every 1260 member in the record was trained on the old default [256,128] - a quarter of the "
+                             "parameters - which then read as a corpus verdict (L665/L666). A member is not comparable with the "
+                             "champion unless its width is declared")
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--weight-decay", type=float, default=1e-5)
     parser.add_argument("--batch", type=int, default=DEFAULT_BATCH)
