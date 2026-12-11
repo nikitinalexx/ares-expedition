@@ -47,6 +47,10 @@ def main():
                              "any other number has to be asked for out loud so it cannot happen by accident")
     parser.add_argument("--phase", required=True)
     parser.add_argument("--mulligan", required=True)
+    parser.add_argument("--allow-identical-members", action="store_true",
+                        help="declare that the value ensemble is ONE net in every slot. The champion deploys three DIFFERENT "
+                             "nets (b43f/3279/79bf); replacing them with one net copied three times removes two thirds of the "
+                             "ensemble and every cell then measures that, not the change (L682)")
     parser.add_argument("--force", action="store_true",
                         help="rebuild a bundle directory that already exists with a DIFFERENT recipe")
     parser.add_argument("--flags-from", default=os.path.join(CHAMPION, "RUN.json"),
@@ -63,6 +67,19 @@ def main():
     for path in values:
         if not os.path.isdir(path):
             raise SystemExit(f"--value member {path} is not a directory")
+    # THE MEMBERS' IDENTITY IS PART OF THE RECIPE (11/12, L682): the champion deploys three DIFFERENT nets (b43f/3279/79bf), and
+    # every candidate bundle of 11/12 carried one net in all three slots - so each cell measured a one-third ensemble, not the
+    # change it declared. Identical members are allowed only when the call says so out loud.
+    if len(values) > 1 and not args.allow_identical_members:
+        def digest(directory):
+            import hashlib
+            with open(os.path.join(directory, "weights.bin"), "rb") as handle:
+                return hashlib.sha256(handle.read()).hexdigest()[:16]
+        hashes = [digest(path) for path in values]
+        if len(set(hashes)) < len(hashes):
+            raise SystemExit("the value ensemble repeats a member (%s) - three copies of one net is a different ensemble from the "
+                             "champion's three (the search averages them, so a copied slot removes diversity the opponent has). "
+                             "Pass --allow-identical-members if a one-net ensemble is the DECLARED treatment (L682)" % hashes)
 
     # A bundle directory that already exists is NOT rebuilt by the chains (`if not exists(RUN.json)`), so a changed spec used to
     # leave the OLD bricks in place while the caller believed it had built the new ones - which is exactly what happened to the
