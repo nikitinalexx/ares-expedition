@@ -23,6 +23,8 @@ REMAPPED = "D:/ares/bundles/2026-12-10_j117_remap"
 TRIO1 = "D:/ares/bundles/2026-12-11_trio1"
 TRIO1_VALUE = ",".join(os.path.join(TRIO1, "models", "value_%d" % i) for i in (1, 2, 3))
 REMAPPED_VALUE_1 = os.path.join(REMAPPED, "models", "value_1")
+REMAPPED_VALUE_2 = os.path.join(REMAPPED, "models", "value_2")
+REMAPPED_VALUE_3 = os.path.join(REMAPPED, "models", "value_3")
 CURR5_S1 = "C:/ares/runs/value/2026-12-11_trio1/from_pack_0"
 CURR5_S2 = "C:/ares/runs/value/2026-12-11_trio1/from_pack_0"      # placeholder, replaced below if missing
 CURR5_SEEDS = "C:/ares/runs/value/2026-12-11_L1260b"                # value_s1..s3 on curr5
@@ -47,6 +49,12 @@ ARMS = {
     "T6": (",".join([REMAPPED_VALUE_1, CURR5_S1, CURR9]), None),   # against T3: explored vs plain self-play
     "T7": (",".join([REMAPPED_VALUE_1, CURR8_SCORE]), None),       # the TARGET question, in the T1 shape
     "T8": (",".join([REMAPPED_VALUE_1, CURR11]), None),            # the CONDITIONAL plan world, in the T1 shape
+    # The DEPLOYMENT question the critic says was never run (L656): a fresh member ADDED to the base's trio, and the three swaps
+    # that replace ONE base member. The mean aggregation decides whether a fresh member dilutes or adds exactly here.
+    "T9": (",".join([REMAPPED_VALUE_1, REMAPPED_VALUE_2, CURR8]), None),
+    "T10": (",".join([REMAPPED_VALUE_1, REMAPPED_VALUE_3, CURR8]), None),
+    "T11": (",".join([REMAPPED_VALUE_2, REMAPPED_VALUE_3, CURR8]), None),
+    "T12": (",".join([REMAPPED_VALUE_1, REMAPPED_VALUE_2, REMAPPED_VALUE_3, CURR8]), None),
 }
 
 
