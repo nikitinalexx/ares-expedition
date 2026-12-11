@@ -44,10 +44,19 @@ class BundleValueTest(unittest.TestCase):
         self.assertEqual(len([part for part in value.split(",") if part]), 5, value)
 
     def test_without_a_recipe_every_value_dir_counts(self):
-        models = bundle(os.path.join(self.root, "bare"), ["value_1", "value_2", "value_3", "value_4"],
-                        recipe_members=["value_1"])
+        # NO RUN.json at all: the bricks a cell loads are a fact about the directory
+        models = bundle(os.path.join(self.root, "bare"), ["value_1", "value_2", "value_3", "value_4"])
+        os.remove(os.path.join(os.path.dirname(models), "RUN.json"))
         value = league_run.bundle_value(models)
         self.assertEqual(len([part for part in value.split(",") if part]), 4, value)
+
+    def test_one_declared_member_is_one_member(self):
+        # a recipe that declares ONE member means ONE member (the critic's catch: the old fallback made the recipe decide only
+        # above one, so a one-member ensemble silently became every value_* directory on disk)
+        models = bundle(os.path.join(self.root, "single"), ["value_1", "value_2", "value_3"],
+                        recipe_members=["value_1"])
+        value = league_run.bundle_value(models)
+        self.assertEqual(len([part for part in value.split(",") if part]), 1, value)
 
 
 if __name__ == "__main__":

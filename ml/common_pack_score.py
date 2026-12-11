@@ -61,10 +61,27 @@ def main():
     parser.add_argument("--types", default="PICK_PHASE,BUILD_CARD,DRAFT_CARDS")
     parser.add_argument("--rows", type=int, default=20000)
     parser.add_argument("--seed", type=int, default=3)
+    parser.add_argument("--members", default="", help="the member count of each model (comma, in --models order); a difference "
+                                                       "between them is refused unless --member-count-differs is declared")
+    parser.add_argument("--member-count-differs", action="store_true")
+    parser.add_argument("--foreign-to", default="", help="the training pack(s) these models saw (comma): the tool refuses a "
+                                                         "common pack that is inside them - a pack the champion trained on is not a "
+                                                         "foreign pack (L671)")
     parser.add_argument("--capacity-differs", action="store_true",
                         help="declare that the models compared have different hidden widths (L665); without it the tool refuses")
     args = parser.parse_args()
     names = json.load(open(args.names, encoding="utf-8"))
+    if args.foreign_to:
+        inside = [part.strip() for part in args.foreign_to.split(",") if part.strip()]
+        for source in inside:
+            if os.path.abspath(source) == os.path.abspath(args.pack):
+                raise SystemExit("the common pack %s IS one of the models' training packs (%s) - a common pack must be foreign "
+                                 "to every model compared (L671)" % (args.pack, source))
+    if args.members:
+        counts = [int(part) for part in args.members.split(",") if part.strip()]
+        if len(set(counts)) > 1 and not args.member_count_differs:
+            raise SystemExit("the models deploy DIFFERENT member counts (%s) - declare it with --member-count-differs (METHOD 32)"
+                             % counts)
     rng = np.random.default_rng(args.seed)
     obs, margin = rows_of(args.pack, names, [t.strip() for t in args.types.split(",") if t.strip()], args.rows, rng)
     target = np.clip(margin / 20.0, -3.0, 3.0)
@@ -78,7 +95,8 @@ def main():
     for directory in [d.strip() for d in args.models.split(",") if d.strip()]:
         meta_path = os.path.join(directory, "model.json")
         if not os.path.exists(meta_path):
-            continue
+            # a model without model.json was SILENTLY skipped, so a comparison could read as if it included a model it never saw
+            raise SystemExit("%s has no model.json - a model that cannot be read is not a model that agrees" % directory)
         with open(meta_path, encoding="utf-8") as handle:
             meta = json.load(handle)
         shapes[directory] = tuple(meta.get("hidden") or ())

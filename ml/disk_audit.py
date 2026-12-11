@@ -173,6 +173,13 @@ def main():
                 print("deleted raw %s" % name)
         if args.delete_packs:
             index_path = os.path.join(PACK_ROOTS[0], "deleted_packs.json")
+            # THE PACK'S OWN ROOT (11/12): deletion used the first root only, so a D: pack was classified EXPERIMENT, printed
+            # as deletable and never touched - a guard half fixed is a guard that cannot fire.
+            def pack_root(name):
+                for candidate in PACK_ROOTS:
+                    if os.path.isdir(os.path.join(candidate, name)):
+                        return candidate
+                return PACK_ROOTS[0]
             index = {}
             if os.path.exists(index_path):
                 try:

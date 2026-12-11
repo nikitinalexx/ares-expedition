@@ -17,6 +17,40 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def _level_point(level):
+    """The point estimate a level cell printed (the number before the first % on its [NET] line)."""
+    import re
+    for line in level:
+        match = re.search(r"(\d+(?:\.\d+)?)\s*%", line)
+        if match:
+            value = float(match.group(1))
+            return value / 100.0 if value > 1.0 else value
+    return None
+
+
+def _level_interval(level):
+    """(lower bound, point) from the level cell's own line.
+
+    The interval usually prints WITHOUT the percent sign ("66.12 % [65.14, 67.08]"), so it is read from the bracket, not by
+    scanning for '%' - a first version matched only the first number and called both bounds the point (caught by the smoke print).
+    """
+    import re
+    for line in level:
+        point_match = re.search(r"(\d+(?:\.\d+)?)\s*%", line)
+        if not point_match:
+            continue
+        point = float(point_match.group(1))
+        point = point / 100.0 if point > 1.0 else point
+        bracket = re.search(r"\[([^\]]+)\]", line)
+        if bracket:
+            bounds = [float(value) for value in re.findall(r"\d+(?:\.\d+)?", bracket.group(1))]
+            bounds = [value / 100.0 if value > 1.0 else value for value in bounds]
+            if bounds:
+                return min(bounds), point
+        return point, point
+    return None, None
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--candidate", required=True)
@@ -70,14 +104,44 @@ def main():
             raise SystemExit("the level cell failed:\n" + (run_anchor.stdout or "")[-1500:])
         payload["level"] = [line.strip() for line in (run_anchor.stdout or "").splitlines() if line.startswith("[NET]")]
         level = payload["level"]
+    # THE SECOND TIER IS A VERDICT, NOT A SENTENCE (11/12, the critic's catch): the previous version printed "DEPLOYABLE:
+    # UNKNOWN" and returned 0, so a caller could not tell a deployable candidate from an unmeasured one - the exact L658 failure
+    # the tier exists to catch. The rule, fixed before any number: ship at >= 66.0 with the LOWER bound >= 65.0; 64.5-66.0 needs
+    # one replication; below 64.5 the line is closed; no level cell = UNKNOWN and a non-zero exit.
     champion_level = 0.6658
+    deployable = None
+    exit_code = 0
     if level is None:
         print("  DEPLOYABLE: UNKNOWN - no level cell was run. A mirror at parity is not a level; pass --anchor-games 8000")
+        deployable = "unknown"
+        exit_code = 3
     else:
+        numbers = [line for line in level if "%%" in line or "%" in line]
+        low, point = _level_interval(level)
         print("  the level cell: " + " | ".join(level[-1:]))
-        print("  the champion's level: %.2f %% (L627) - DEPLOYABLE only if the level's interval overlaps it" % (100 * champion_level))
+        if point is None:
+            print("  DEPLOYABLE: UNKNOWN - the level cell printed no parseable score")
+            deployable = "unknown"
+            exit_code = 3
+        else:
+            print("  the champion's level: %.2f %% (L627); the cell reads %.2f %% with the lower bound %.2f %%"
+                  % (100 * champion_level, 100 * point, 100 * low))
+            if point >= 0.660 and low >= 0.650:
+                print("  DEPLOYABLE: YES - the level clears the champion's bar with its lower bound")
+                deployable = True
+            elif point >= 0.645:
+                print("  DEPLOYABLE: NOT YET - 64.5-66.0 needs one 8 000-game replication before the decision")
+                deployable = False
+            else:
+                print("  DEPLOYABLE: NO - below 64.5 the line is closed")
+                deployable = False
+            exit_code = 0 if deployable else 4
+    payload["deployable"] = deployable
+    payload["levelPoint"] = None if level is None else _level_point(level)
     json.dump(payload, open(os.path.join(out, "verdict.json"), "w", encoding="utf-8"), indent=1)
     print("  written: " + os.path.join(out, "verdict.json"))
+    if exit_code:
+        raise SystemExit(exit_code)
 
 
 if __name__ == "__main__":

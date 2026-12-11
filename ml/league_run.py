@@ -90,7 +90,9 @@ def bundle_value(root):
             if part and os.path.isdir(part) and os.path.normcase(os.path.abspath(part)).startswith(
                     os.path.normcase(os.path.abspath(root))):
                 declared.append(part)
-    if len(declared) > 1:
+    if declared:
+        # A recipe that declares ONE member means ONE member: the old fallback to "every value_* directory" made the recipe
+        # decide only above one (the critic's catch on L659's own fix). A one-member ensemble is a deliberate shape.
         return ",".join(declared)
     present = sorted(os.path.join(root, name) for name in os.listdir(root)
                      if name.startswith("value_") and os.path.isdir(os.path.join(root, name)))
