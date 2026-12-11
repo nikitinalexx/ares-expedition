@@ -276,6 +276,26 @@ def main():
                         help="make the run reproducible game for game (game i draws from Random(seed * 1_000_003 + i)), so two "
                              "runs with the same seed see the same decks and can be compared PAIRED; 0 = off")
     args = parser.parse_args()
+    # ONE WRITER PER OUTPUT DIRECTORY (11/12): two JVMs were alive on the same `curr12chain_0` and the chunk writer's rename would
+    # have raced (the class of failure the record already paid for). A lock file with the owner's pid makes the second launch
+    # refuse instead of corrupting, and a dead owner's lock is cleared.
+    lock_path = os.path.join(args.out, ".run.lock")
+    if os.path.exists(lock_path):
+        try:
+            owner = int(open(lock_path, encoding="utf-8").read().strip() or 0)
+        except (ValueError, OSError):
+            owner = 0
+        alive = False
+        if owner:
+            listing = subprocess.run(["tasklist", "/FI", "PID eq %d" % owner], capture_output=True, text=True)
+            alive = str(owner) in (listing.stdout or "")
+        if alive:
+            raise SystemExit("%s is being written by pid %d right now - two writers on one chunk name is the rename race this "
+                             "record already paid for; wait for it or use another --out" % (args.out, owner))
+        print("[GEN] clearing a stale lock from pid %d" % owner, flush=True)
+        os.remove(lock_path)
+    with open(lock_path, "w", encoding="utf-8") as handle:
+        handle.write(str(os.getpid()))
     done = finished_games(args.out, args.games_per_chunk)
     if done:
         remaining = args.games - done
@@ -289,12 +309,32 @@ def main():
         args.resume = True
     check_space(args.out, args.games, args.megabytes_per_game)
 
+
     os.makedirs(args.out, exist_ok=True)
+    # THE RECIPE IS RECORDED, not remembered (11/12, L656): `curr11cond` was described in the ledger as "the champion's conditional
+    # plan world" while it was that world ALONE at 7.5k games, and `planmix` was the world MERGED with 20k own-play games. A corpus
+    # whose generator arguments live only in a shell history cannot be compared with another one.
+    recipe_path = os.path.join(args.out, "recipe.json")
+    recipe = {"generator": os.path.abspath(args.bundle), "games": args.games, "threads": args.threads,
+              "matchups": args.matchups, "max_rows_per_game_type": args.max_rows_per_game_type,
+              "megabytes_per_game": args.megabytes_per_game, "seed": args.seed,
+              "explore": args.explore, "prefer_cards": args.prefer_cards,
+              "prefer_corporation": getattr(args, "prefer_corporation", -1),
+              "phase_profile": args.phase_profile, "phase_profile_rate": args.phase_profile_rate,
+              "phase_profile_when": args.phase_profile_when, "phase_profile_condition": args.phase_profile_condition,
+              "opponent_bundle": args.opponent_bundle, "opponent_code": args.opponent_code,
+              "opponent_prefer_phase": args.opponent_prefer_phase}
+    with open(recipe_path, "w", encoding="utf-8") as handle:
+        json.dump(recipe, handle, indent=1)
     flags = json.load(open(os.path.join(args.bundle, "RUN.json"), encoding="utf-8-sig"))["flags"]
     command = build_command(args, flags, classpath())
     print("[GEN] " + " ".join(command[:6]) + " ... " + " ".join(command[-10:]), flush=True)
-    result = subprocess.run(command, cwd=ROOT, text=True, encoding="utf-8", errors="replace")
-    return 0 if result.returncode == 0 else 1
+    try:
+        result = subprocess.run(command, cwd=ROOT, text=True, encoding="utf-8", errors="replace")
+        return 0 if result.returncode == 0 else 1
+    finally:
+        if os.path.exists(lock_path):
+            os.remove(lock_path)
 
 
 if __name__ == "__main__":

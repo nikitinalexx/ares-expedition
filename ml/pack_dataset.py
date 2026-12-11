@@ -243,6 +243,20 @@ def pack(data_dirs, out, limit_chunks=0, types=None, candidates=False, verbose=T
 
     total = sum(manifest["types"][t]["obsBytes"] for t in manifest["types"])
     manifest["obsBytes"] = int(total)
+    # THE GENERATOR'S RECIPE travels with the pack (11/12, L656): a pack whose recipe lives only in a shell history cannot be
+    # compared with another one - which is how "the champion's conditional plan world" turned out to be that world alone at 7.5k
+    # games, while planmix was the world merged with 20k own-play games.
+    recipes = []
+    for directory in directories:
+        path = os.path.join(directory, "recipe.json")
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as handle:
+                recipes.append(json.load(handle))
+    if recipes:
+        manifest["recipe"] = recipes if len(recipes) > 1 else recipes[0]
+    else:
+        print("[PACK] WARNING: no recipe.json next to the corpus - its generator flags are not recoverable here", flush=True)
+
     with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=1)
     if verbose:

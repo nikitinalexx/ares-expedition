@@ -498,3 +498,35 @@ offers** (95 % CI [-20.50, -2.91], L634). The weight was right and the rule-shap
 5. **A direction that a probe suggests is a hypothesis until the arm signs it.** The check that keeps this executable: a cue
    change is accepted on the paired arm - take rate AND margin - and the probe's reading is recorded as an explanation, never as
    a licence.
+
+## 32. The SHAPE of a comparison is a variable (11/12)
+
+The owner's question after the layout block was blunt: "you are struggling - launch the critic". The critic's review found that most of
+what I had reported for two days was not a property of the bricks but of the COMPARISON'S SHAPE, and every gap it found has an
+executable check now:
+
+1. **The number of ensemble members is part of the treatment.** Twenty cells compared a TWO-member candidate with a THREE-member base
+   and read the difference as brick quality - and a mean of N members is a different estimator for every N. The check: `cell_design`
+   refuses a pair whose value ensembles have different member counts unless the declaration says `member_count_differs`, and the test
+   is `ml/tests/test_cell_design_shape.py` (three cases).
+2. **A mirror at parity is transductive; a level is not.** `2026-12-11_abl_T12` read **50.00 %** against the base and **62.65 %**
+   against NETWORK (L658) - one shape says "no worse", the other says "four points worse". The check: `curriculum_accept` prints a
+   TWO-TIER verdict - `candidate` (the mirror cells) and `deployable` (only with `--anchor-games`, the level cell against NETWORK and
+   the champion's 66.6).
+3. **A critic's quality is only comparable on the same FOREIGN pack.** AUCs from different corpora were used as a quality claim while
+   the ledger said they are not a comparison, and a model on its own training corpus reads its leakage (curr8sp's own member 0.789 R2
+   against the base's 0.641). The check: `ml/common_pack_score.py --pack P --models ...` scores every model on one pack's rows; on the
+   foreign `curr11cond` the base reads 0.663/0.624/0.603 and the fresh 0.604/0.586/0.581.
+4. **A corpus's recipe is recorded, not remembered.** `curr11cond` was written down as "the champion's conditional plan world" while it
+   was that world ALONE at 7.5k games, and `planmix` was the world MERGED with 20k own-play games. The check: `gen_corpus` writes
+   `recipe.json` into the corpus (every generator flag), and `pack_dataset` copies it into the pack's manifest; a pack without one
+   warns loudly.
+5. **One writer per output directory.** Two JVMs were alive on one corpus dir, which is the chunk-rename race the record already paid
+   for. The check: `gen_corpus` takes a pid lock (`.run.lock`) BEFORE the resume decision, refuses a live owner and clears a stale one -
+   both behaviours tested.
+6. **Where a brick came from is a hash, not a name.** The claim "the base's trio is three eras, accumulated over a chain" was false:
+   `2026-12-09_j117/models/value_1..3` is byte-identical to `2026-12-04_planmix/models/value_1..3` (L656). The check:
+   `ml/brick_lineage.py` prints every member's `weightsSha256` across bundles and the groups that share content.
+
+The lesson is METHOD 14's, applied to shapes rather than to flags: a comparison that differs from its control in an undeclared way is
+not a comparison, and the fix is a guard that REFUSES the cell, not a sentence in a review.

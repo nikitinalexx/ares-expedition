@@ -24,6 +24,10 @@ def main():
     parser.add_argument("--seed", type=int, default=201)
     parser.add_argument("--out", default="")
     parser.add_argument("--no-reuse", action="store_true", help="re-run every cell, even a finished one")
+    parser.add_argument("--anchor-games", type=int, default=0,
+                        help="the LEVEL cell against NETWORK (0 = skip). A candidate is not DEPLOYABLE without it: a mirror at "
+                             "parity is transductive (L658: 50.00 %% against the base and 62.65 %% against NETWORK), so the verdict "
+                             "has two tiers - candidate (mirror) and deployable (mirror + level)")
     args = parser.parse_args()
 
     candidate = args.candidate.rstrip("\\/")
@@ -51,6 +55,27 @@ def main():
                                              if payload["coverage_min"] is not None else "no cell ran"))
     print("  VERDICT: %s" % payload["verdict"].upper())
     print("  " + payload["reading"])
+    # THE TWO-TIER VERDICT (11/12): the mirror says "no worse than the ruler", the level says whether the player still beats the
+    # anchor. L658 is the case: a bundle at 50.00 %% against the base and 62.65 %% against NETWORK is not deployable, and only the
+    # anchor shows it.
+    level = None
+    if args.anchor_games > 0:
+        anchor_out = os.path.join(out, "anchor")
+        os.makedirs(anchor_out, exist_ok=True)
+        command = [sys.executable, "ml/bundle_vs_network.py", "--bundle", candidate, "--games", str(args.anchor_games),
+                   "--seed", "700", "--heap", "12g"]
+        print("[ACCEPT] the LEVEL cell: %d games against NETWORK ..." % args.anchor_games, flush=True)
+        run_anchor = subprocess.run(command, cwd=os.path.dirname(HERE), capture_output=True, text=True)
+        if run_anchor.returncode != 0:
+            raise SystemExit("the level cell failed:\n" + (run_anchor.stdout or "")[-1500:])
+        payload["level"] = [line.strip() for line in (run_anchor.stdout or "").splitlines() if line.startswith("[NET]")]
+        level = payload["level"]
+    champion_level = 0.6658
+    if level is None:
+        print("  DEPLOYABLE: UNKNOWN - no level cell was run. A mirror at parity is not a level; pass --anchor-games 8000")
+    else:
+        print("  the level cell: " + " | ".join(level[-1:]))
+        print("  the champion's level: %.2f %% (L627) - DEPLOYABLE only if the level's interval overlaps it" % (100 * champion_level))
     json.dump(payload, open(os.path.join(out, "verdict.json"), "w", encoding="utf-8"), indent=1)
     print("  written: " + os.path.join(out, "verdict.json"))
 

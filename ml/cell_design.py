@@ -55,6 +55,27 @@ def validate(design, a, b, extra=None, bundles=None):
 
     failures = []
     kind = design.get("kind")
+    # THE SHAPE GUARD (11/12, L656): a candidate with TWO value members was compared with a THREE-member base twenty times, and
+    # every conclusion inherited the shape (the "8 points behind", the "ceiling = (base + fresh)/2", the "history" story). A mean
+    # of N members is a different estimator for every N, so a pair whose counts differ must SAY SO in its declaration.
+    shapes = {}
+    for key in (a, b):
+        entry = bundles.get(key, "")
+        path = entry.get("models", "") if isinstance(entry, dict) else entry
+        recipe = os.path.join(os.path.dirname(os.path.abspath(path)), "RUN.json") if path else ""
+        if recipe and os.path.exists(recipe):
+            with open(recipe, encoding="utf-8-sig") as handle:
+                flags = json.load(handle).get("flags") or {}
+            value = flags.get("ares.agent.valueModel", "")
+            shapes[key] = len([part for part in value.split(",") if part.strip()])
+    if len(shapes) == 2:
+        counts = sorted(shapes.values())
+        if counts[0] != counts[1] and not design.get("member_count_differs"):
+            failures.append(
+                "the value ensembles have DIFFERENT member counts (%s) - the mean of %d members is a different estimator from "
+                "the mean of %d, so the cell measures the SHAPE as well as the bricks. Declare `member_count_differs: true` and "
+                "say in the question what the shape difference is, or compare equal shapes (L656)"
+                % (shapes, counts[0], counts[1]))
     if kind not in ("mirror", "vs_opponent", "flag"):
         failures.append(f"kind '{kind}' is not 'mirror', 'vs_opponent' or 'flag'")
     if not str(design.get("question", "")).strip():
