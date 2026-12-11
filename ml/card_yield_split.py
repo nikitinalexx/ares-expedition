@@ -113,7 +113,7 @@ def spearman(first, second):
     return pearson(ranks(first), ranks(second))
 
 
-def advantage_of(directory, value_model, minimum):
+def advantage_rows(directory, value_model):
     """The realised card advantage from the decision chunks (never saw the yield): needs torch and a value model."""
     try:
         import sys
@@ -129,9 +129,18 @@ def advantage_of(directory, value_model, minimum):
     value = {k: torch.as_tensor(v if getattr(v, "ndim", 0) else float(v), dtype=torch.float32, device=device)
              for k, v in params.items()}
     value["clip"] = float(params["clip"])
-    rows = card_advantage.load(directory, value, device)
-    ranking, counts = card_advantage.ranking(rows)
-    return {card: value for card, value in ranking.items() if counts[card] >= minimum}, ""
+    return card_advantage.load(directory, value, device), ""
+
+
+def advantage_per_card(rows, minimum, games=None):
+    """Mean advantage per card, optionally restricted to a set of game ids - the same ids the yields carry."""
+    totals, counts = collections.defaultdict(float), collections.Counter()
+    for game, card, advantage in rows:
+        if games is not None and int(game) not in games:
+            continue
+        totals[card] += advantage
+        counts[card] += 1
+    return {card: totals[card] / counts[card] for card in counts if counts[card] >= minimum}
 
 
 def main():
@@ -167,16 +176,25 @@ def main():
 
     agreement = None
     if args.advantage:
-        ranking, error = advantage_of(args.advantage, args.value_model, args.minimum)
-        if ranking is None:
+        rows_advantage, error = advantage_rows(args.advantage, args.value_model)
+        if rows_advantage is None:
             print("\nagreement   NOT MEASURED: the card advantage needs torch and a value model (%s)" % error)
         else:
-            shared = sorted(set(common) & set(ranking))
+            # THE JOIN (L661): the yield file's `game` IS the decision log's game id, so the advantage can be measured on the
+            # games the yield was NOT fitted to - a cross-estimate on disjoint games, not two rankings over one pool.
+            odd_games = {int(game) for game in games if game not in even}
+            yield_side = first
+            advantage_side = advantage_per_card(rows_advantage, args.minimum, odd_games)
+            shared = sorted(set(yield_side) & set(advantage_side))
+            print("\njoin        %d yield games and %d advantage games overlap by id: %s"
+                  % (len(games), len({int(game) for game, _, _ in rows_advantage}),
+                     "yes" if (odd_games & {int(game) for game, _, _ in rows_advantage}) else "NO (different runs)"))
             if len(shared) < 10:
-                print("\nagreement   NOT MEASURED: only %d cards in both rankings" % len(shared))
+                print("agreement   NOT MEASURED: only %d cards ranked on both sides" % len(shared))
             else:
-                agreement = spearman([first[card] for card in shared], [ranking[card] for card in shared])
-                print("\nagreement   rho(yield, realised card advantage) = %+.3f   (n=%d)" % (agreement, len(shared)))
+                agreement = spearman([yield_side[card] for card in shared], [advantage_side[card] for card in shared])
+                print("agreement   rho(yield on half A, advantage on half B) = %+.3f   (n=%d, games disjoint)"
+                      % (agreement, len(shared)))
 
     print("\nverdict (fixed before the numbers, METHOD 14.3):")
     stable = stability >= 0.50

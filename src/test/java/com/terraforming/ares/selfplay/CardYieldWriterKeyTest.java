@@ -77,4 +77,13 @@ class CardYieldWriterKeyTest extends EngineTestBase {
         assertNotEquals(key, CardYieldWriter.currentGameToken(second), "two games must not share a key");
         assertFalse(CardYieldWriter.countsHooks(first), "the previous game is no longer the real one");
     }
+
+    @Test
+    void theDecisionLogGameIdCanBeTheKey() {
+        MarsGame game = game();
+        CardYieldWriter.setCurrent(new CardYieldWriter(directory, null, null));
+        CardYieldWriter.beginRealGame(game, 4608230579798802432L);
+        assertEquals("4608230579798802432", CardYieldWriter.currentGameToken(game),
+                "the yields must be joinable to the decision rows by the decision log's own game id");
+    }
 }

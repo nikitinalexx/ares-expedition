@@ -183,8 +183,10 @@ public class SelfPlayRunner {
                                 .dummyHand(true)
                                 .build());
                         // L661: the search simulates turns on COPIES; only this object is the game being played, so the yield
-                        // instrument's hooks fire on it and nowhere else (a 22-turn game reported 90 "collections" without this).
-                        CardYieldWriter.beginRealGame(game);
+                        // instrument's hooks fire on it and nowhere else (a 22-turn game reported 90 "collections" without
+                        // this). The key is the DECISION LOG's id, reserved here, so the yields join the decisions game by game.
+                        long decisionGameId = decisionLogs.reserveGameId();
+                        CardYieldWriter.beginRealGame(game, decisionGameId);
                         simulationProcessorService.processSimulation(game,
                                 netDataWriter.enabled() ? netDataWriter::afterStep : null);
                         netDataWriter.finish(game);
@@ -201,7 +203,7 @@ public class SelfPlayRunner {
                                     breakdown.cards(), breakdown.resourceCards(), breakdown.milestones(),
                                     breakdown.awards(), breakdown.extra());
                         }
-                        decisionLogs.finish(game);
+                        decisionLogs.finish(game, decisionGameId);
                         perMatchup.get(label(matchup)).incrementAndGet();
                         played.incrementAndGet();
                     } catch (Throwable t) {

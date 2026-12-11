@@ -367,7 +367,21 @@ public class DecisionLogs {
     /**
      * Labels the decisions of a finished game, encodes them on this thread, and enqueues bytes for the writer.
      */
+    /**
+     * L661: the game id is RESERVED when the game starts, not assigned when it finishes, so every sidecar written during the game
+     * (the per-card yields, the draws, the score channels) carries the SAME id as the decision rows and RANKING lines. Without
+     * this an instrument could not be joined to the decisions it exists to explain, and the only possible test was a ranking
+     * comparison across two id spaces.
+     */
+    public long reserveGameId() {
+        return gameIdBase + gameCounter.getAndIncrement();
+    }
+
     public void finish(MarsGame game) {
+        finish(game, reserveGameId());
+    }
+
+    public void finish(MarsGame game, long gameId) {
         rethrowWriteFailure();
         Buffer buffer = pending.remove(game);
         if (buffer == null || directory == null) {
@@ -390,7 +404,6 @@ public class DecisionLogs {
             points.put(player.getUuid(), winPointsService.countWinPoints(player, game));
         }
 
-        long gameId = gameIdBase + gameCounter.getAndIncrement();
         list = sampled(list, maxRowsPerGameType);
         List<EncodedRow> encoded = new ArrayList<>(list.size());
         List<String> rankings = new ArrayList<>();

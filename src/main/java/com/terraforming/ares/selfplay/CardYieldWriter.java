@@ -67,10 +67,25 @@ public final class CardYieldWriter {
     private final java.util.concurrent.atomic.AtomicLong gameCounter = new java.util.concurrent.atomic.AtomicLong();
 
     public static void beginRealGame(MarsGame game) {
-        REAL_GAME.set(game);
         CardYieldWriter writer = current;
-        if (writer != null) {
-            REAL_TOKEN.set(writer.runId + "-" + writer.gameCounter.incrementAndGet());
+        beginRealGame(game, writer == null ? null : writer.runId + "-" + writer.gameCounter.incrementAndGet());
+    }
+
+    /**
+     * With the DECISION LOG's own game id (L661): the yields, the draws and the score channels then join the decision rows and the
+     * RANKING lines by the same key, which is what makes the yield testable against the card advantage game by game.
+     */
+    public static void beginRealGame(MarsGame game, Long gameId) {
+        REAL_GAME.set(game);
+        if (gameId != null) {
+            REAL_TOKEN.set(String.valueOf(gameId));
+        }
+    }
+
+    public static void beginRealGame(MarsGame game, String token) {
+        REAL_GAME.set(game);
+        if (token != null) {
+            REAL_TOKEN.set(token);
         }
     }
 
