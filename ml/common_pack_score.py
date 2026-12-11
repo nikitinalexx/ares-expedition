@@ -61,12 +61,34 @@ def main():
     parser.add_argument("--types", default="PICK_PHASE,BUILD_CARD,DRAFT_CARDS")
     parser.add_argument("--rows", type=int, default=20000)
     parser.add_argument("--seed", type=int, default=3)
+    parser.add_argument("--capacity-differs", action="store_true",
+                        help="declare that the models compared have different hidden widths (L665); without it the tool refuses")
     args = parser.parse_args()
     names = json.load(open(args.names, encoding="utf-8"))
     rng = np.random.default_rng(args.seed)
     obs, margin = rows_of(args.pack, names, [t.strip() for t in args.types.split(",") if t.strip()], args.rows, rng)
     target = np.clip(margin / 20.0, -3.0, 3.0)
     print("%s: %d rows from %s" % (args.pack, len(obs), ", ".join(args.types.split(","))))
+
+    # THE CAPACITY GUARD (11/12, L665): every 1260 value member in the record was trained at hidden [256,128] while the champion's
+    # trio is [512,256] - a quarter of the parameters - and the "fresh trio is 14.6 points behind" was read as a corpus verdict.
+    # A comparison of nets with different widths measures the width as well as the bricks, exactly like the member-count truncation
+    # (L659). Refuse unless the caller declares it.
+    shapes = {}
+    for directory in [d.strip() for d in args.models.split(",") if d.strip()]:
+        meta_path = os.path.join(directory, "model.json")
+        if not os.path.exists(meta_path):
+            continue
+        with open(meta_path, encoding="utf-8") as handle:
+            meta = json.load(handle)
+        shapes[directory] = tuple(meta.get("hidden") or ())
+    if len({shape for shape in shapes.values()}) > 1:
+        listing = "; ".join("%s %s" % (os.path.basename(os.path.dirname(d)), shape) for d, shape in shapes.items())
+        if not args.capacity_differs:
+            raise SystemExit("the models have DIFFERENT capacities (%s) - a net of half the width is a different estimator, so this\n"
+                             "comparison would measure the width as well as the bricks. Declare it (--capacity-differs) or compare equal\n"
+                             "capacities (L665)." % listing)
+        print("[CAPACITY] DECLARED difference: " + listing)
     print("%-56s %8s %8s" % ("model", "R2", "AUC"))
     for directory in [d.strip() for d in args.models.split(",") if d.strip()]:
         meta, params = load_model(directory)
