@@ -108,8 +108,9 @@ def main():
         print("%-16s %5d %8.4f %8.4f %+9.4f %s" % (note + ("=" + str(recipe.get(note)) if note != "reference" else ""),
                                                     seed, r2, auc, delta, marker))
     print("\nreading (fixed before the numbers): a variant is a GAIN only if it beats the reference by MORE than the seed spread")
-    print("(%.4f here) - otherwise the difference is a seed, and picking the winner of a seed draw is how a recipe is chosen that")
-    print("does not reproduce. One knob at a time: a combination that wins has to be re-run on its own." % spread)
+    print("(%.4f here) - otherwise the difference is a seed, and picking the winner of a seed draw is how a recipe is chosen that"
+          % spread)
+    print("does not reproduce. One knob at a time: a combination that wins has to be re-run on its own.")
 
 
 if __name__ == "__main__":
