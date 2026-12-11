@@ -100,16 +100,23 @@ def mask_features(params, columns):
 
 
 def column_indices(names_path, prefixes):
-    """The observation columns whose name starts with one of the prefixes (None when no prefix was asked for)."""
+    """The observation columns matching the patterns: a PREFIX, or a GLOB when it contains * (None when none were asked for).
+
+    Why the glob (11/12): the achievement columns end with _achievedByMe/_achievedByOpponent, so a prefix cannot select
+    exactly them - milestone_ would also train the 44 existing milestone columns. milestone_*_achievedBy* selects the 22.
+    """
+    import fnmatch
     prefixes = [part.strip() for part in str(prefixes or "").split(",") if part.strip()]
     if not prefixes:
         return None
     if not names_path:
         raise SystemExit("--train-columns needs --names: a column is named, not numbered")
     names = json.load(open(names_path, encoding="utf-8"))
-    found = [index for index, name in enumerate(names) if any(name.startswith(prefix) for prefix in prefixes)]
+    found = [index for index, name in enumerate(names)
+             if any((fnmatch.fnmatchcase(name, pattern) if "*" in pattern else name.startswith(pattern))
+                    for pattern in prefixes)]
     if not found:
-        raise SystemExit("no observation column starts with %s - the prefix is wrong" % prefixes)
+        raise SystemExit("no observation column matches %s - the pattern is wrong" % prefixes)
     return found
 
 
