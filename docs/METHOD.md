@@ -577,6 +577,9 @@ about space:
   directory is still there**; five tests pin it, including "the deletion actually removes a pack from the second root".
 - **The audit scans every root** (`C:/ares/pack` and `D:/ares/pack`) and reports where things are; a pack written to another
   volume is not outside the rule.
+- **D: is cold storage, not a workspace (owner, 10/12, repeated 11/12)**: its throughput is too low, so every NEW corpus, pack,
+  training run and cell writes to **C:** (the SSD). Existing bundles on D: stay; deletions there are allowed; nothing new is
+  created there, and D: having 400 GiB free is never a reason to write to it - when C: is short, delete per the classes.
 - **The classes stay**: a pack is PROVENANCE (a brick of a frozen bundle was trained on it), PINNED (a ruler), or EXPERIMENT (its
   finding lives in the ledger; it goes). A MIX dies the moment the member it trained exists.
 - **The number is recorded**: a failed 48 GiB merge filled C: to **0.1 GiB** and killed the tool that was diagnosing it. Every

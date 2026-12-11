@@ -4,7 +4,9 @@ BEFORE ANY RUN THAT REFUSES FOR SPACE, RUN THIS (owner, 11/12; METHOD 34): C: he
 night it mattered, while 186 GiB of packs sat on the two ares volumes and 12.7 GiB of them were EXPERIMENT - already deletable.
 The owner's instruction, in full: the ares tree ALWAYS contains a lot that can be deleted; when space is short, look for what can
 go FIRST, without being asked - never shrink the experiment. A deletion this tool prints must actually happen (delete_pack
-verifies), because a tool that lies about freed bytes makes the next decision on a false number.
+verifies), because a tool that lies about freed bytes makes the next decision on a false number. D: IS NOT FOR NEW WORK (owner, 10/12 and
+11/12): its throughput is too low - every new corpus, pack and run writes to C:, and D: having 400 GiB is never a reason to write
+there; when C: is short, delete per the classes.
 
 Why (owner, 07/12): free space on C: was ~200 GiB before this work and sits at 60-85 GiB after every cleanup - a floor that keeps
 rising, because rule 7 ("pack once, keep the pack, delete the raw") was applied to EVERY experimental world, not just to the
