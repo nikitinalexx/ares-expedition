@@ -34,6 +34,10 @@ def main():
     parser.add_argument("--threads", type=int, default=14)
     parser.add_argument("--cap", type=int, default=16)
     parser.add_argument("--tag", default="curr7net")
+    parser.add_argument("--bundle", default=CANDIDATE,
+                        help="the GENERATOR: the bundle whose search plays the games (default: the remapped champion, the "
+                             "strongest player; the CHAIN uses the lineage's own best bundle instead, which is how the base's "
+                             "three corpora came from three different eras)")
     parser.add_argument("--phase-profile", default="", help="a PLAN world: seat A's phase distribution (the generator's)")
     parser.add_argument("--phase-profile-when", default="",
                         help="the CONDITIONAL profile: played while --phase-profile-condition holds (planmix's real shape, "
@@ -56,7 +60,7 @@ def main():
                 shutil.rmtree(data, ignore_errors=True)
             run([sys.executable, "ml/gen_corpus.py", "--out", data, "--games", str(args.games),
                  "--games-per-chunk", str(args.games), "--threads", str(args.threads),
-                 "--bundle", CANDIDATE, "--matchups", args.matchups,
+                 "--bundle", args.bundle, "--matchups", args.matchups,
                  "--max-rows-per-game-type", str(args.cap), "--megabytes-per-game", "4.4"]
                 + (["--explore", args.explore] if args.explore else [])
                 + (["--phase-profile", args.phase_profile] if args.phase_profile else [])
