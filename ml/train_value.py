@@ -99,6 +99,27 @@ def mask_features(params, columns):
     return masked
 
 
+def load_exported_value(directory):
+    """The parameters and metadata of an exported value model (weights.bin layout = mean, std, w1, b1, w2, b2, w3, b3).
+
+    Why (11/12, the critic after L674): the only value that plays at the champion's level is the champion's own, and the padded
+    champion (`pad_model.py`, and the 1260 remap) already carries the BUILDER columns at weight 0. Fine-tuning THAT on a small
+    1260 corpus preserves the working function and makes BUILDER live, instead of gambling 14 points of play on a from-scratch
+    member trained on a corpus whose world is not the champion's.
+    """
+    meta = json.load(open(os.path.join(directory, "model.json"), encoding="utf-8"))
+    raw = np.fromfile(os.path.join(directory, "weights.bin"), dtype="<f4")
+    params, position = {}, 0
+    for name, shape in value_weight_layout(meta["obsSize"], meta["hidden"]):
+        size = int(np.prod(shape))
+        chunk = raw[position:position + size]
+        if len(chunk) != size:
+            raise SystemExit("%s: weights.bin is shorter than its model.json layout" % directory)
+        params[name] = np.array(chunk, dtype=np.float32).reshape(shape)
+        position += size
+    return params, meta
+
+
 def export_value(out_dir, observation_hash, obs_size, hidden, clip, params, reference):
     layout = value_weight_layout(obs_size, hidden)
     chunks = []
@@ -201,7 +222,7 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
               train_idx=None, val_idx=None, target=None, target_kind="outcome", stats_idx=None,
               clip=40.0, scale="mean", optimizer="adam", momentum=0.9, game=None, batch_probe=0,
               shuffle=True, train_eval_rows=0, train_eval_games=200,
-              dropout_first=0.0, dropout_second=0.0, fixed_scale=None, fixed_clip=1e6):
+              dropout_first=0.0, dropout_second=0.0, fixed_scale=None, fixed_clip=1e6, init_from=None):
     """Trains V on (obs f16/f32 [n, obsSize], outcome f32 [n]). Returns the best epoch as numpy parameters.
 
     The split is by game (`train_idx` / `val_idx` from the caller, or a hash of the row's game id), so the same game
@@ -250,8 +271,29 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
         seen_idx = train_idx[np.isin(game[train_idx], pick)]
     elif train_eval_rows > 0:
         seen_idx = train_idx[-train_eval_rows:]
+    if init_from:
+        # THE WARM START (11/12, L674): keep the source model's own input transform (mean/std) and every weight, then train.
+        # The source's mean/std ARE the transform the weights were learned in; recomputing them here would silently rotate the
+        # function the warm start is supposed to preserve.
+        source, source_meta = load_exported_value(init_from)
+        if int(source_meta["obsSize"]) != int(obs.shape[1]) or list(source_meta["hidden"]) != list(hidden):
+            raise SystemExit("init-from %s is %dx%s, this run is %dx%s - a warm start must keep the shape"
+                             % (init_from, source_meta["obsSize"], source_meta["hidden"], obs.shape[1], list(hidden)))
+        mean = source["mean"]
+        std = source["std"]
+        clip = float(source_meta.get("clip", clip))
     model = ValueNet(obs.shape[1], list(hidden), mean, std, clip=clip,
                      dropout_first=dropout_first, dropout_second=dropout_second).to(device)
+    if init_from:
+        with torch.no_grad():
+            model.w1.weight.copy_(torch.as_tensor(source["w1"]))
+            model.w1.bias.copy_(torch.as_tensor(source["b1"]))
+            model.w2.weight.copy_(torch.as_tensor(source["w2"]))
+            model.w2.bias.copy_(torch.as_tensor(source["b2"]))
+            model.w3.weight.copy_(torch.as_tensor(source["w3"]).reshape(1, -1))
+            model.w3.bias.copy_(torch.as_tensor(source["b3"]).reshape(1))
+        if verbose:
+            print("  warm start from %s (mean/std and all weights loaded; clip %.1f)" % (init_from, clip), flush=True)
     optimizer = (torch.optim.SGD(model.parameters(), lr=lr, momentum=momentum, weight_decay=weight_decay)
                  if optimizer == "sgd"
                  else torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay))
@@ -835,6 +877,10 @@ def main():
                              "weight_decay 1e-3 (L669). A default of 6 epochs at batch 64 with 1e-5 read as a corpus verdict "
                              "for two days")
     parser.add_argument("--steps", type=int, default=0, help="batches between two validations (0 = one pass)")
+    parser.add_argument("--init-from", default="",
+                        help="warm-start from an exported value model (model.json + weights.bin): its input transform and every "
+                             "weight are loaded and then trained. The shortest honest path to a BUILDER-aware member (L674): the "
+                             "padded champion already carries the four new columns at weight 0")
     parser.add_argument("--hidden", default="512,256",
                         help="hidden layers. The default is the DEPLOYED shape: the champion's value members are [512,256] and "
                              "every 1260 member in the record was trained on the old default [256,128] - a quarter of the "
@@ -1170,7 +1216,8 @@ def main():
                        train_eval_rows=args.train_eval_rows, train_eval_games=args.train_eval_games,
                        scale=args.scale, optimizer=args.optimizer, momentum=args.momentum,
                        game=pool["game"], batch_probe=args.batch_probe, shuffle=not args.no_shuffle,
-                       dropout_first=args.dropout_first, dropout_second=args.dropout_second)
+                       dropout_first=args.dropout_first, dropout_second=args.dropout_second,
+                       init_from=(args.init_from or None))
     params, history = fitted["params"], fitted["history"]
     if drop:
         # The A/B may drop a block; then the DEPLOYED model must ignore it, not just the training rows.
