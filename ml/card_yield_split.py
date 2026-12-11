@@ -81,6 +81,40 @@ def yield_of(row):
     return float(total)
 
 
+def check_resource_identity(yield_path, rows):
+    """The resource channel must REPRODUCE the game's own score breakdown, seat by seat (L662).
+
+    `resourcePoints` is `WinPointsService.resourcePointsOfCard`, the same integer rule the final score uses, summed over a seat's
+    played cards - so it has to equal `scores.csv`'s `resourceCards` term exactly. A mismatch means the 33 % channel is measured
+    by a rule of the instrument's own invention, which is the defect the whole line exists to avoid. Returns (checked, mismatches).
+    """
+    directory = os.path.dirname(yield_path)
+    scores_path = os.path.join(directory, "scores.csv")
+    if not os.path.exists(scores_path):
+        return None, None
+    totals = collections.defaultdict(int)
+    for row in rows:
+        if "resourcePoints" in row and row["resourcePoints"] not in ("", "None"):
+            totals[(row["game"], row["seat"])] += int(row["resourcePoints"])
+    checked = mismatches = 0
+    with open(scores_path, encoding="utf-8") as handle:
+        header = handle.readline().strip().split(",")
+        if "resourceCards" not in header or "game" not in header:
+            return None, None
+        for line in handle:
+            parts = line.rstrip("\n").split(",")
+            if len(parts) != len(header):
+                continue
+            score = dict(zip(header, parts))
+            key = (score["game"], score["seat"])
+            if key not in totals:
+                continue
+            checked += 1
+            if int(score["resourceCards"]) != totals[key]:
+                mismatches += 1
+    return checked, mismatches
+
+
 def per_card(rows, minimum):
     totals, counts = collections.defaultdict(float), collections.Counter()
     for row in rows:
@@ -153,6 +187,15 @@ def main():
 
     path = find_yields(args.yields)
     rows = read_rows(path)
+    checked, mismatches = check_resource_identity(path, rows)
+    if checked is None:
+        print("%s: no scores.csv next to it, so the resource channel cannot be checked against the game's own breakdown" % path)
+    else:
+        print("%s: the resource channel reproduces the score breakdown on %d seats, mismatches %d" % (path, checked, mismatches))
+        if mismatches:
+            raise SystemExit(
+                "the resource channel DISAGREES with the game's own resourceCards term on %d seats - the instrument is measuring a\n"
+                "different quantity from the one the game scores; fix `resourcePointsOfCard` before any test of the column." % mismatches)
     games = sorted({row["game"] for row in rows})
     if len(games) < 40:
         raise SystemExit("%s holds %d games - too few for a game-disjoint split that can say anything" % (path, len(games)))

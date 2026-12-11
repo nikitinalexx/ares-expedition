@@ -80,6 +80,18 @@ class CardYieldSplitTest(unittest.TestCase):
             split.read_rows(os.path.join(directory, "card_yields.csv"))
         self.assertIn("physically impossible", str(caught.exception))
 
+    def test_the_resource_channel_must_match_the_games_own_breakdown(self):
+        rows = [v3_row("game%04d" % game, 101, 1, resource_points=3) for game in range(4)]
+        directory = self.file(V3, rows)
+        path = os.path.join(directory, "card_yields.csv")
+        with open(os.path.join(directory, "scores.csv"), "w", encoding="utf-8") as handle:
+            handle.write("game,seat,player,difficulty,terraformingRating,forests,cards,resourceCards,milestones,awards,extra\n")
+            handle.write("game0000,0,a,AGENT,10,2,5,3,0,0,0\n")
+            handle.write("game0001,0,a,AGENT,10,2,5,2,0,0,0\n")  # 3 recorded vs 2 scored: a mismatch
+        checked, mismatches = split.check_resource_identity(path, split.read_rows(path))
+        self.assertEqual(checked, 2)
+        self.assertEqual(mismatches, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
