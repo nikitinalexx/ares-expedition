@@ -50,6 +50,21 @@ BUNDLE_MEMBERS = {
 # way past it and it says so in the log.
 GATE_PACK = os.environ.get("ARES_GATE_PACK", "C:/ares/pack/fresh20k")
 GATE = {"off": False, "extra_mask": False}
+# THE COMMON PACK MUST BE ON THE CANDIDATE'S LAYOUT (11/12, L670/L674): `GATE_PACK` is 1256, so every 1260 cell either ran
+# gate-off or was refused for a broadcast error. The gate now resolves the pack from the CANDIDATE's own observation width, and a
+# layout port can be declared so the phase/mulligan of the champion (content-identical) are not treated as foreign bricks.
+GATE_PACK_BY_WIDTH = {1256: "C:/ares/pack/fresh20k", 1260: "C:/ares/pack/curr7net"}
+
+
+def gate_pack_for(models_root):
+    """The common pack for this bundle's width, or the historical default when the width is unreadable."""
+    model = os.path.join(models_root, "value_1", "model.json")
+    try:
+        with open(model, encoding="utf-8") as handle:
+            width = int(json.load(handle).get("obsSize") or 0)
+    except (OSError, ValueError):
+        width = 0
+    return GATE_PACK_BY_WIDTH.get(width, GATE_PACK)
 VALUE_PAIRS = [("champion", "gate_off"), ("champion", "gate_on"), ("champion", "hand_u1"),
                ("gate_off", "gate_on"), ("hand_u1", "hand_m1"), ("gate_off", "hand_u1")]
 
@@ -120,24 +135,41 @@ def member_models(axis, name):
     return policy, bundle_value(root)
 
 
-def gate_member(axis, name, strict=True, champion_models=""):
+def gate_member(axis, name, strict=True, champion_models="", port_of=""):
     """Refuse a cell on a bundle whose bricks fail the gate. Returns a short line for the log.
 
     `strict` applies the CURRENT recipe rules (distinct corpora) and belongs to the CANDIDATE - the `a` side of a cell.
     A past champion used as the opponent was built before the rule existed and is gated leniently, or no cell against a
     past self could ever run.
+
+    `port_of` DECLARES that this bundle is the named bundle's player ported to another layout: its phase and mulligan are that
+    bundle's bricks (compared by CONTENT) and only the value member is this candidate's. Without the declaration the gate
+    refuses the champion's own remapped bricks, which is why every 1260 cell of 11/12 ran GATE-OFF (the critic's catch, L674).
     """
     import brick_gate
     if axis == "bundle":
         root = BUNDLE_MEMBERS[name]
         found = brick_gate.parts(root)
+        pack = gate_pack_for(os.path.join(root, "models") if os.path.isdir(os.path.join(root, "models")) else root)
         # The recipe's size is the bundle's own size: a 4-member candidate must be gated as four, not refused for being
         # four (the saturation question needs exactly that experiment, L452).
         members = len([part for part in found["value"].split(",") if part])
         rows, failures, depth = brick_gate.gate_pieces(
-            found["policy"], found["value"], found["phase"], found["mulligan"], GATE_PACK,
+            found["policy"], found["value"], found["phase"], found["mulligan"], pack,
             champion=champion_models or brick_gate.comparable.CHAMPION,
             members=members, require_distinct_corpora=strict, allow_extra_mask=GATE.get("extra_mask", False))
+        if port_of:
+            port = brick_gate.parts(port_of)
+            kept = []
+            for failure in failures:
+                if failure.startswith("phase:") and brick_gate.fingerprint(found["phase"]) == brick_gate.fingerprint(port["phase"]):
+                    print("[GATE] DECLARED port: the phase critic is " + port_of + "'s (same content)", flush=True)
+                    continue
+                if failure.startswith("mulligan:") and brick_gate.fingerprint(found["mulligan"]) == brick_gate.fingerprint(port["mulligan"]):
+                    print("[GATE] DECLARED port: the mulligan critic is " + port_of + "'s (same content)", flush=True)
+                    continue
+                kept.append(failure)
+            failures = kept
     else:
         if name not in VALUE_MEMBERS:
             raise SystemExit(f"unknown value member '{name}'")
@@ -148,7 +180,7 @@ def gate_member(axis, name, strict=True, champion_models=""):
                                                        expect_trio=False)
     if failures:
         raise SystemExit("[GATE] " + name + " is NOT comparable, the cell is refused:\n  - " + "\n  - ".join(failures))
-    return f"[GATE] {name}: comparable on {os.path.basename(GATE_PACK)} ({len(rows)} checks, chain {depth})"
+    return f"[GATE] {name}: comparable on {os.path.basename(pack) if axis == 'bundle' else os.path.basename(GATE_PACK)} "           f"({len(rows)} checks, chain {depth})"
 
 
 def shared_critics(axis, a, b):
@@ -214,7 +246,11 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
         # The gate's `champion` argument is a MODELS ROOT (it needs `<root>/value_1` for the same-rows score), not the
         # seat's policy directory - passing the policy path made the check fail on a missing value_1/model.json.
         reference = BUNDLE_MEMBERS[b] if axis == "bundle" else CHAMPION
-        print(gate_member(axis, a, True, reference), flush=True)
+        # THE DECLARED PORT REACHES THE GATE (11/12, L674): the guard lived in the brick_gate CLI while the runner called
+        # gate_pieces directly, so every 1260 cell ran GATE-OFF and the guard was a document relative to the cells it was written
+        # for. The declaration now travels with the cell.
+        port = (design or {}).get("port_of", "")
+        print(gate_member(axis, a, True, reference, port_of=port), flush=True)
         # The opponent is sanity-checked as a bundle: its bricks must be its own (distinct corpora, mask), but its LEVEL is
         # not compared with the judged bundle - a held-out past self is expected to be below it, and the champion measured
         # in the same cell is the ruler (L628/L634). Before this, every past self was refused once our phase critic passed

@@ -38,12 +38,16 @@ def bundle_name(path):
     return parts[-2] if parts[-1] == "models" else parts[-1]
 
 
-def declaration(judged, opponent, kind, behaviour, shape=False):
+def declaration(judged, opponent, kind, behaviour, shape=False, port_of=""):
     payload = {"question": f"does {judged} beat {opponent} in the held-out league?",
                "kind": kind, "candidate": judged, "opponent": opponent,
                "opponent_behaviour": behaviour,
                "rule": "coverage: the minimum candidate score over the held-out set must exceed 50, and the candidate must not "
                        "be worse than the champion in the same cell (same opponent, same seed, one way)"}
+    if port_of:
+        # this bundle is the named bundle's player PORTED to another layout: its phase/mulligan are that bundle's (compared by
+        # content), only the value member is this candidate's (L670/L674)
+        payload["port_of"] = port_of
     if shape:
         # The caller DELIBERATELY compares ensembles of different sizes (the member ablation does); cell_design's guard needs it
         # said out loud (METHOD 32).
@@ -51,7 +55,8 @@ def declaration(judged, opponent, kind, behaviour, shape=False):
     return payload
 
 
-def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none", reuse=False, shape=False):
+def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none", reuse=False, shape=False,
+            port_of=""):
     """One direction: `seat_a` is the judged bundle. The opponent is gated as a bundle (its bricks are its own), not by its
     level against the judged one - a past self is expected to be weaker, and the champion baseline is what prices that."""
     forward_path = os.path.join(out, "cand-vs-opp.json")
@@ -66,7 +71,7 @@ def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none",
         # `flag`: the arm is the seat-B clamp, not the bundle.
         same_bundle = bundle_name(seat_a_root) == bundle_name(seat_b_root)
         kind = "flag" if same_bundle else ("vs_opponent" if behaviour != "none" else "mirror")
-        text = declaration(bundle_name(seat_a_root), bundle_name(seat_b_root), kind, behaviour, shape)
+        text = declaration(bundle_name(seat_a_root), bundle_name(seat_b_root), kind, behaviour, shape, port_of)
         if same_bundle:
             text["question"] = (f"what does the seat-B clamp cost {bundle_name(seat_a_root)} itself? (the baseline of the "
                                 f"opponent-strength cell - the arm is the clamp, not the bundle)")
@@ -78,14 +83,16 @@ def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none",
             "ci": [float(result["aScore"]) - half, float(result["aScore"]) + half]}
 
 
-def mirror(candidate_root, opponent_root, out, games, seed, extra=None, shape=False):
+def mirror(candidate_root, opponent_root, out, games, seed, extra=None, shape=False, port_of=""):
     """A/B of two bundles in the SAME layout: both directions, each with its own declaration, averaged (METHOD 29).
 
     Used instead of `run_cell(swap=True)` because that reuses the forward's declaration for the reverse leg, where its `candidate`
     would sit in the opponent seat and `cell_design` refuses it (the reason the held-out league is one-way with a baseline).
     """
-    forward = one_way(candidate_root, opponent_root, os.path.join(out, "candidate"), games, extra or [], seed, shape=shape)
-    backward = one_way(opponent_root, candidate_root, os.path.join(out, "opponent"), games, extra or [], seed, shape=shape)
+    forward = one_way(candidate_root, opponent_root, os.path.join(out, "candidate"), games, extra or [], seed, shape=shape,
+                      port_of=port_of)
+    backward = one_way(opponent_root, candidate_root, os.path.join(out, "opponent"), games, extra or [], seed, shape=shape,
+                       port_of=port_of)
     # `one_way` returns the candidate's score from seat A; in the reverse leg that is the OPPONENT's score, so the candidate's is
     # one minus it
     score = 0.5 * (forward["score"] + (1.0 - backward["score"]))
