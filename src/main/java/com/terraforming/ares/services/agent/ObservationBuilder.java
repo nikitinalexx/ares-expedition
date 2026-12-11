@@ -156,6 +156,14 @@ public class ObservationBuilder {
     public static final int BLUE_TABLE_SIZE = 2 * PlayableCards.BLUE.size();
 
     /**
+     * Two columns per milestone type when the layout says who achieved it (11/12): achieved by me, achieved by the opponent.
+     * Public information (the milestones are on the board), so {@link #buildPublic} does not touch them - they sit BEFORE the
+     * private hand summary and the plan in the vector.
+     */
+    public static final int ACHIEVEMENT_SIZE = ObservationLayout.ACHIEVEMENTS
+            ? 2 * com.terraforming.ares.services.ai.AiConstants.MILESTONE_TYPES.size() : 0;
+
+    /**
      * An aggregate description of the hand. Until now the observation contained the table, the money and only five bits of
      * specific hand cards, so a state value could not see "I still hold three building-tag cards I can pay for" - and
      * "build now or wait" was judged blind. The block is a summary, not a strategy: how many cards, per colour, per tag,
@@ -195,6 +203,9 @@ public class ObservationBuilder {
      */
     public static final String LAYOUT = BASE_LAYOUT + (ObservationLayout.BUILDER
             ? " ; layout 2026-12: the milestone block carries BUILDER (11 types, 4 more columns per block)"
+            : "")
+            + (ObservationLayout.ACHIEVEMENTS
+            ? " ; layout 2026-12a: two columns per milestone saying WHO achieved it (achievedByMe, achievedByOpponent)"
             : "");
 
     private static final Set<StateType> PICKS_ARE_KNOWN = Set.of(StateType.BUILD_GREEN_PROJECTS, StateType.BUILD_BLUE_RED_PROJECTS,
@@ -276,7 +287,8 @@ public class ObservationBuilder {
 
     public static int size() {
         return KEEP.length + CONTEXT_SIZE + CARDS_SIZE + SCORE_SIZE + EXTRAS_SIZE + DOUBLE_PAYMENT_SIZE
-                + PHASE_START_SIZE + OCEAN_SIZE + TAG_SIZE + BLUE_TABLE_SIZE + HAND_SUMMARY_SIZE + PLAN_SIZE;
+                + PHASE_START_SIZE + OCEAN_SIZE + TAG_SIZE + BLUE_TABLE_SIZE + ACHIEVEMENT_SIZE + HAND_SUMMARY_SIZE
+                + PLAN_SIZE;
     }
 
     /**
@@ -406,6 +418,15 @@ public class ObservationBuilder {
         names.add("hand:affordable_cards/10");
         for (int bit = 0; bit < PLAN_SIZE; bit++) {
             names.add("plan:my_code_bit_" + bit);
+        }
+        if (ObservationLayout.ACHIEVEMENTS) {
+            // APPENDED AT THE END (11/12), never in the middle: a remap of a frozen brick must be a pure zero-append, and the
+            // layout batch's tooling (remap_bundle.py, layout_golden.py) only knows how to insert at the tail.
+            for (com.terraforming.ares.model.milestones.MilestoneType type
+                    : com.terraforming.ares.services.ai.AiConstants.MILESTONE_TYPES) {
+                names.add("milestone_" + type.name() + "_achievedByMe");
+                names.add("milestone_" + type.name() + "_achievedByOpponent");
+            }
         }
         return names;
     }
@@ -659,6 +680,20 @@ public class ObservationBuilder {
         for (int bit = 0; bit < PLAN_SIZE; bit++) {
             observation[pos++] = (code >> bit & 1) == 1 ? 1f : 0f;
         }
+        if (ObservationLayout.ACHIEVEMENTS) {
+            // WHO ACHIEVED WHAT (11/12): the milestone block erases an achieved milestone to zeros, so the claim and the denial
+            // have no input; these two columns per type restore them. Public information, and appended last (see names()).
+            java.util.Map<com.terraforming.ares.model.milestones.MilestoneType, com.terraforming.ares.model.milestones.Milestone>
+                    byType = game.getMilestones().stream().collect(
+                    java.util.stream.Collectors.toMap(
+                            com.terraforming.ares.model.milestones.Milestone::getType, m -> m));
+            for (com.terraforming.ares.model.milestones.MilestoneType type
+                    : com.terraforming.ares.services.ai.AiConstants.MILESTONE_TYPES) {
+                com.terraforming.ares.model.milestones.Milestone milestone = byType.get(type);
+                observation[pos++] = milestone != null && milestone.isAchieved(player) ? 1f : 0f;
+                observation[pos++] = milestone != null && milestone.isAchieved(opponent) ? 1f : 0f;
+            }
+        }
         if (pos != observation.length) {
             throw new IllegalStateException("The observation layout is inconsistent: wrote " + pos + " of " + observation.length);
         }
@@ -673,8 +708,10 @@ public class ObservationBuilder {
             for (int i = handStart; i < handStart + HAND_CARDS.size(); i++) {
                 observation[i] = 0f;
             }
-            // the latent plan and the hand summary are private as well
-            for (int i = observation.length - PLAN_SIZE - HAND_SUMMARY_SIZE; i < observation.length; i++) {
+            // the latent plan and the hand summary are private as well; the achievement block (when present) is PUBLIC and sits
+            // AFTER them, so the private range is addressed explicitly instead of as "the last N"
+            int privateEnd = observation.length - (ObservationLayout.ACHIEVEMENTS ? ACHIEVEMENT_SIZE : 0);
+            for (int i = privateEnd - PLAN_SIZE - HAND_SUMMARY_SIZE; i < privateEnd; i++) {
                 observation[i] = 0f;
             }
         }
