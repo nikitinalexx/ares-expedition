@@ -96,7 +96,8 @@ def main():
     summary.sort(key=lambda item: item["mean_points_minus_price"])
 
     has_income = "dMc" in header
-    print(f"{len(rows)} built cards over {len(per_card)} identities" + (" [v3: observed collections + resource points]" if v3 else ""))
+    print(f"{len(rows)} built cards over {len(per_card)} identities"
+          + (" [v3: observed collections + resource points]" if v3 else "")
           + ("" if has_income else "  (v1 file: no income deltas - points-minus-price only, sd is zero by construction)"))
     print()
     print("worst cards by realised points-minus-price:")
