@@ -68,19 +68,15 @@ replaced it.
 
 ## What is open
 
-0. **The new lineage's bricks** (the live line), measured against the remapped champion (= the served player's level):
-   **22.05 %** one corpus x 10 000 games (L645), **30.84 %** one corpus x 20 000 (L646), **38.26 %** a trio (L649, whose +7.4 was
-   RETRACTED: with the phase held equal the member change is +2.9 +- 2.3, L650). The member ablation (L651) then settled the shape:
-   **the only lever is dropping a weak member** - T1 {champion's remapped value_1, curr5} **41.47 %**, T2 (a second curr5 seed)
-   41.18, T3 (a foreign family, curr8sp) 42.03, T4 (median aggregation) 38.03 - so members, seeds, families and aggregation are all
-   within noise, because the ensemble is a MEAN and its ceiling is `(base + best fresh) / 2`. Two more explanations were tested and
-   REFUTED: exploration (`curr9ex`) gave a WEAKER member (T5 36.80 %, T6 41.65 %, L653); the target (`myscore`) reads 42.12 %
-   (T7, L654); and the champion's own CONDITIONAL plan world - the last tradition the new layout had not seen - is the worst of all
-   (T8 29.97 %, L655). **The ablation is CLOSED and flat**: every recipe variant lands in 41.2-42.1 % (or worse), the only clear
-   effect is negative (a weak member dilutes the mean), and the remaining cause is the base's HISTORY - its trio is 3.1M / 1.57M /
-   1.55M rows from `planmix`, `it2` and `nocode`, i.e. three corpora from three DIFFERENT eras of the lineage, while every fresh
-   member here is a view of one player. The path is the chain (generate -> train -> play -> generate), and the lineage's first rung
-   is `abl_T7` at 42.12 % against the base.
+0. **The new lineage's bricks** (the live line). The block that ended at L655 rested on a SHAPE artefact, corrected by the
+   review (L656/L657): every "failed" candidate was a TWO-member mean of the base's strongest member and a fresh one, against a
+   THREE-member base - a mean of a strong and a weaker critic scores below both, so the "8 points behind", the "ceiling", and the
+   "history" story all inherited that defect. The cell that settles it, the DEPLOYMENT shape, was run: **{base v1, v2, v3, one fresh
+   1260 member} = 50.00 % [48.45, 51.55] against the base** - the fresh member neither dilutes nor adds, and the new layout enters
+   play at parity. The base's trio is byte-identical to the 04/12 planmix trio (one training run on three KINDS of corpus, L656);
+   on a common pack it reads R2 0.615/0.591/0.584 against the fresh 0.574/0.568/0.558. What remains of the line is the CORRECTNESS
+   claim (a quarter of the value ensemble, and any fresh phase critic, can finally see the eleventh milestone), and its deploy gate
+   is the level: `2026-12-11_abl_T12` vs NETWORK at 8 000 games against the champion's **66.58 +- 1.03**.
 1. **The layout batch (BUILDER) is EXECUTING** - `docs/PLAN_LAYOUT_BATCH.md` rev 4, signed, ~17-21 h, a new brick lineage, a
    correctness fix under the owner's rule (L625). The controls all pass (L644): OFF is byte-identical (1256 names, 16 schemas at
    their historical hashes, `--mode layouthash` reproduces `99e231bd30b9cf8e` exactly), ON is **1260** with a new hash
