@@ -60,7 +60,7 @@ def declaration(judged, opponent, kind, behaviour, shape=False, port_of="", decl
 
 
 def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none", reuse=False, shape=False,
-            port_of=""):
+            port_of="", control=False):
     """One direction: `seat_a` is the judged bundle. The opponent is gated as a bundle (its bricks are its own), not by its
     level against the judged one - a past self is expected to be weaker, and the champion baseline is what prices that."""
     forward_path = os.path.join(out, "cand-vs-opp.json")
@@ -75,8 +75,11 @@ def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none",
         # `flag`: the arm is the seat-B clamp, not the bundle.
         same_bundle = bundle_name(seat_a_root) == bundle_name(seat_b_root)
         kind = "flag" if same_bundle else ("vs_opponent" if behaviour != "none" else "mirror")
-        text = declaration(bundle_name(seat_a_root), bundle_name(seat_b_root), kind, behaviour, shape, port_of)
-        if same_bundle:
+        # A CONTROL CELL has no declaration: a self-mirror (the same bundle on both seats) is the harness's null, and the design
+        # check refuses a symmetric flag cell by design - which is right for a treatment and wrong for a control.
+        text = None if control else declaration(bundle_name(seat_a_root), bundle_name(seat_b_root), kind, behaviour, shape,
+                                                port_of)
+        if same_bundle and text is not None:
             text["question"] = (f"what does the seat-B clamp cost {bundle_name(seat_a_root)} itself? (the baseline of the "
                                 f"opponent-strength cell - the arm is the clamp, not the bundle)")
         league_run.run_cell("bundle", "cand", "opp", out, games, 14, swap=False, force=True, extra=extra,
@@ -87,16 +90,16 @@ def one_way(seat_a_root, seat_b_root, out, games, extra, seed, behaviour="none",
             "ci": [float(result["aScore"]) - half, float(result["aScore"]) + half]}
 
 
-def mirror(candidate_root, opponent_root, out, games, seed, extra=None, shape=False, port_of=""):
+def mirror(candidate_root, opponent_root, out, games, seed, extra=None, shape=False, port_of="", control=False):
     """A/B of two bundles in the SAME layout: both directions, each with its own declaration, averaged (METHOD 29).
 
     Used instead of `run_cell(swap=True)` because that reuses the forward's declaration for the reverse leg, where its `candidate`
     would sit in the opponent seat and `cell_design` refuses it (the reason the held-out league is one-way with a baseline).
     """
     forward = one_way(candidate_root, opponent_root, os.path.join(out, "candidate"), games, extra or [], seed, shape=shape,
-                      port_of=port_of)
+                      port_of=port_of, control=control)
     backward = one_way(opponent_root, candidate_root, os.path.join(out, "opponent"), games, extra or [], seed, shape=shape,
-                       port_of=port_of)
+                       port_of=port_of, control=control)
     # `one_way` returns the candidate's score from seat A; in the reverse leg that is the OPPONENT's score, so the candidate's is
     # one minus it
     score = 0.5 * (forward["score"] + (1.0 - backward["score"]))
