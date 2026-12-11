@@ -52,6 +52,9 @@ to `main` or change `system.properties`/pom without an explicit ask.
    failed 48 GiB merge filled C: to **0.1 GiB** and killed the tool that was diagnosing it; D: has ~400 GiB and a pack written
    there escapes nothing (the audit scans every root and deletes on the pack's OWN root). A shrinking experiment because of a
    full disk is the owner's least favourite failure: **look for what can be deleted first, every time, without being asked.**
+   **D: IS NOT FOR NEW WORK (owner, 10/12 and again 11/12)**: its throughput is too low - every NEW corpus, pack, run and cell
+   writes to **C:** (the SSD). D: keeps what already lives there (frozen bundles) and may be deleted from, but nothing new is
+   created on it, and "D: has 400 GiB" is NEVER a reason to write there: when C: is short, delete per the classes above.
    **Never delete models or bundles.** Corpora: pack once, delete the raw the moment the pack exists; delete a **mix** as soon as
    the member it trained exists - mixes are the largest objects on disk and two nights filled it (L521). The free space still
    fell from 200 to 60 GiB because every experimental world pack was kept forever, so retention is now a RULE with an
