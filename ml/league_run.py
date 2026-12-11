@@ -70,13 +70,30 @@ def classpath():
 
 
 def bundle_value(root):
-    """The bundle's critic: the TRIO when it exists (the champion deploys value_1..3 as one ensemble), else value_1.
+    """The bundle's value ensemble - from its RECIPE, and with EVERY member (11/12).
 
-    Using value_1 alone is not the deployed player - the ensemble is worth 10.28 % against 8.63 % for one member
-    (ensemble_check.py), so a league cell that silently used one member would compare a bundle against a weaker champion.
+    This used to return `value_1..3` unconditionally. Every 4- or 5-member bundle was therefore silently truncated to its first
+    three members in every league cell, and the deployment cells T12/T13/T14 (the base's trio plus fresh members) compared the
+    base's trio with itself and read exactly 50.00 % while their anchors - which read the RUN.json - read 62.65 %. A helper that
+    decides for the caller how many members a critic has is the same class as a flag that cannot fire.
+
+    Order: the recipe's `ares.agent.valueModel` when it exists (filtered to directories that really are under this root), else
+    every `value_*` directory present. Never fewer than two if two exist: one member is not the deployed player (ensemble_check.py).
     """
-    trio = [os.path.join(root, f"value_{index}") for index in (1, 2, 3)]
-    present = [path for path in trio if os.path.isdir(path)]
+    recipe = os.path.join(os.path.dirname(os.path.abspath(root)), "RUN.json")
+    declared = []
+    if os.path.exists(recipe):
+        with open(recipe, encoding="utf-8-sig") as handle:
+            flags = json.load(handle).get("flags") or {}
+        for part in str(flags.get("ares.agent.valueModel", "")).split(","):
+            part = part.strip()
+            if part and os.path.isdir(part) and os.path.normcase(os.path.abspath(part)).startswith(
+                    os.path.normcase(os.path.abspath(root))):
+                declared.append(part)
+    if len(declared) > 1:
+        return ",".join(declared)
+    present = sorted(os.path.join(root, name) for name in os.listdir(root)
+                     if name.startswith("value_") and os.path.isdir(os.path.join(root, name)))
     if len(present) > 1:
         return ",".join(present)
     return present[0] if present else os.path.join(root, "value_1")
