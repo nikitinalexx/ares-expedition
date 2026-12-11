@@ -68,13 +68,15 @@ replaced it.
 
 ## What is open
 
-0. **The new lineage's bricks** (the live line), measured as a ladder against the remapped champion:
-   **22.05 %** one corpus x 10 000 games (L645), **30.84 %** one corpus x 20 000 (L646), **38.26 %** [36.76, 39.77] THREE DISTINCT
-   corpora x 20 000 each (L649) - the last is the largest brick-level move this project has measured. The attribution (L648) says
-   the trio costs ~14.6 points and the phase ~3.3; the trio's defect was "three seeds of one corpus", and three corpora fixed
-   +7.4 of it. The third member of `trio1` (games against NETWORK) is weak (AUC 0.8793, R2 0.327: those margins are tens of points,
-   so the regression is tail-dominated), so `curr8sp` - self-play of the remapped champion, whose margins are informative like
-   `planmix`'s - is the third family, and the next trio is {champion's remapped value_1, curr5, curr8sp}.
+0. **The new lineage's bricks** (the live line), measured against the remapped champion (= the served player's level):
+   **22.05 %** one corpus x 10 000 games (L645), **30.84 %** one corpus x 20 000 (L646), **38.26 %** a trio (L649, whose +7.4 was
+   RETRACTED: with the phase held equal the member change is +2.9 +- 2.3, L650). The member ablation (L651) then settled the shape:
+   **the only lever is dropping a weak member** - T1 {champion's remapped value_1, curr5} **41.47 %**, T2 (a second curr5 seed)
+   41.18, T3 (a foreign family, curr8sp) 42.03, T4 (median aggregation) 38.03 - so members, seeds, families and aggregation are all
+   within noise, because the ensemble is a MEAN and its ceiling is `(base + best fresh) / 2`. **The ceiling's cause is named**: the
+   corpus is the deployment search's argmax (METHOD 17), so it never contains an action that search would not take - `curr9ex` is
+   the first EXPLORED corpus (self-play with 0.2 random on BUILD_CARD/PICK_PHASE/DRAFT_CARDS, 15 000 games at cap 16) and T5/T6
+   test whether it lifts the fresh member.
 1. **The layout batch (BUILDER) is EXECUTING** - `docs/PLAN_LAYOUT_BATCH.md` rev 4, signed, ~17-21 h, a new brick lineage, a
    correctness fix under the owner's rule (L625). The controls all pass (L644): OFF is byte-identical (1256 names, 16 schemas at
    their historical hashes, `--mode layouthash` reproduces `99e231bd30b9cf8e` exactly), ON is **1260** with a new hash
