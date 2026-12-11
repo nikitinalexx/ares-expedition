@@ -71,14 +71,16 @@ replaced it.
 0. **The new lineage's bricks** (the live line). The block that ended at L655 rested on a SHAPE artefact, corrected by the
    review (L656/L657): every "failed" candidate was a TWO-member mean of the base's strongest member and a fresh one, against a
    THREE-member base - a mean of a strong and a weaker critic scores below both, so the "8 points behind", the "ceiling", and the
-   "history" story all inherited that defect. The cell that settles it, the DEPLOYMENT shape, was run: **{base v1, v2, v3, one fresh
-   1260 member} = 50.00 % [48.45, 51.55] against the base** - the fresh member neither dilutes nor adds, and the new layout enters
-   play at parity. The base's trio is byte-identical to the 04/12 planmix trio (one training run on three KINDS of corpus, L656);
-   on a common pack it reads R2 0.615/0.591/0.584 against the fresh 0.574/0.568/0.558. What remains of the line is the CORRECTNESS
-   claim (a quarter of the value ensemble, and any fresh phase critic, can finally see the eleventh milestone). **The deploy gate
+   "history" story all inherited that defect. The cell that settles it, the DEPLOYMENT shape, was run: with the truncation fixed it
+   reads **48.55 % [47.00, 50.10] in the mirror and 62.65 % [61.58, 63.70] over 8 000 on the level** (L660) - the fresh member is
+   ~neutral head-to-head and costs ~4 points of level, so the deploy stays NO. (L657's "parity" was the base against ITSELF: a helper
+   truncated every ensemble to three members, L659.) The base's trio is byte-identical to the 04/12 planmix trio (one training run on
+   three KINDS of corpus, L656); on a common pack it reads R2 0.615/0.591/0.584 against the fresh 0.574/0.568/0.558. What remains of
+   the line is the CORRECTNESS claim (a quarter of the value ensemble, and any fresh phase critic, can finally see the eleventh
+   milestone). **The deploy gate
    FAILED**: `2026-12-11_abl_T12` reads **62.65 % [61.58, 63.70] over 8 000** against NETWORK, four points behind the champion's
    66.58 - so parity in a mirror is transductive and a level is not (L658). The served champion stays; the new layout is a BRANCH
-   with its frozen bundles (`abl_T1` 41.47, `abl_T7` 42.12, `abl_T12` 50.00 in the mirror, 62.65 on the level), the validated
+   with its frozen bundles (`abl_T1` 41.47, `abl_T7` 42.12, `abl_T12` 48.55 in the mirror, 62.65 on the level), the validated
    encoder and the measured map of every recipe that does not work. **The next block is the card objective** - the one unmeasured
    lever of its kind - and the 1260 encoder is the right place for it, because a card-objective brick can now be tested against a
    base that is provably the champion's own function.
@@ -92,7 +94,15 @@ replaced it.
    of ~2 points inside the cells' +-2.7 - the champion's own corpus is gone and no rebuild reproduces it. The new lineage trains
    the phase brick once, on its own corpus.
 3. **The value trio on the new corpus** (three seeds): the same volume question on the more important brick.
-4. **The card objective** (a target that rewards a card) - the only unmeasured lever of its kind (L613/L614, DIRECTION ch. 3-4).
+4. **The card objective**: the critic REFUSED the yield-as-a-feature plan as written (L661) - the data did not exist, 67 % of the
+   proposed column is a between-card catalogue constant, and the label had no resources-on-cards channel (the 33 % one) and priced
+   income by rounds (2.5x too high). The instrument is fixed (L661: a **game id that IS the decision log's id**, so the yields join
+   the decisions; **`resourcesOnCard`/`resourcePoints`**, the engine's own rule; **`collectionsAfter`**, the OBSERVED income
+   collections; hooks fire only on the game being played, never on a simulated copy). The deciding offline test is
+   `ml/card_yield_split.py` with its gates fixed before the numbers: **stability rho >= 0.50 across GAME-disjoint halves** and
+   **agreement > 0 with the realised card advantage measured on the games the yield was not fitted to**. Failing either closes the
+   line; passing it licenses pack-side augmentation (two summed columns, table only) and a 10 000-game LEVEL arm with the full fresh
+   trio.
 
 ## The instruments (what to run)
 
@@ -108,4 +118,7 @@ replaced it.
 | does a critic use a cue? | `ml/critic_probe.py --models ... --pack ...` (per member AND the deployed aggregate) |
 | the player's profile | `ml/check_player.py --model DIR --games 60 --search --value-model ...` |
 | the disk | `py -3 ml/disk_audit.py` (PROVENANCE / PINNED / EXPERIMENT / RAW) |
+| is a card's yield a signal? | `ml/card_yield_split.py --yields DIR [--advantage DIR --value-model DIR]` (game-disjoint halves; refuses a file with no game key or an impossible collection count) |
+| where a brick came from | `ml/brick_lineage.py` (content hashes, not names) |
+| are two cells secretly the same? | `ml/cell_fingerprints.py --root DIR` (identical results with different members = a self-mirror) |
 | a new plan | the critic signs it first; the dossier lives in `docs/CRITIQUES.md` |
