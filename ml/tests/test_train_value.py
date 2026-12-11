@@ -167,5 +167,43 @@ class MaskedColumns(unittest.TestCase):
             self.assertEqual(tuple(shape), train_value.mask_features(random_params(), [1])[name].shape)
 
 
+class WarmStart(unittest.TestCase):
+    """`load_exported_value` must return exactly what `export_value` wrote, byte for byte, tensor for tensor.
+
+    Why (11/12, L675): the warm start is the shortest honest path to a BUILDER-aware member, and it works by keeping the
+    champion's own input transform and weights. A loader that silently transposed a tensor, or that skipped `mean`/`std`,
+    would produce a member that looks fine in `train_metrics` and plays nothing like the model it was started from.
+    """
+
+    def test_export_and_load_round_trip(self):
+        import tempfile
+        params = random_params(obs_size=24, hidden=(8, 6))
+        params["mean"] = np.linspace(-1, 1, 24).astype(np.float32)
+        params["std"] = np.linspace(0.5, 1.5, 24).astype(np.float32)
+        directory = tempfile.mkdtemp(prefix="warmstart_")
+        train_value.export_value(directory, "hash", 24, (8, 6), 40.0, params, {"reference": 1})
+        loaded, meta = train_value.load_exported_value(directory)
+        self.assertEqual(meta["obsSize"], 24)
+        self.assertEqual(list(meta["hidden"]), [8, 6])
+        for name in ("mean", "std", "w1", "b1", "w2", "b2", "w3", "b3"):
+            np.testing.assert_allclose(loaded[name], params[name], rtol=0, atol=1e-7, err_msg=name)
+
+    def test_a_warm_start_keeps_the_source_transform(self):
+        # the transform belongs to the weights: a warm start that recomputed mean/std would rotate the function it preserves
+        import tempfile
+        params = random_params(obs_size=24, hidden=(8, 6))
+        params["mean"] = np.full(24, 0.25, dtype=np.float32)
+        params["std"] = np.full(24, 2.0, dtype=np.float32)
+        directory = tempfile.mkdtemp(prefix="warmstart2_")
+        train_value.export_value(directory, "hash", 24, (8, 6), 40.0, params, {})
+        rng = np.random.default_rng(9)
+        obs = rng.normal(0, 1, (200, 24)).astype(np.float32)
+        outcome = rng.normal(0, 1, 200).astype(np.float32)
+        fitted = train_value.fit_value(obs, outcome, hidden=(8, 6), epochs=1, batch=64, seed=1, verbose=False,
+                                       init_from=directory)
+        np.testing.assert_allclose(fitted["params"]["mean"], params["mean"], atol=1e-6)
+        np.testing.assert_allclose(fitted["params"]["std"], params["std"], atol=1e-6)
+
+
 if __name__ == "__main__":
     unittest.main()
