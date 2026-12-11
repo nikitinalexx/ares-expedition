@@ -226,6 +226,20 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
                 print("[DESIGN] REFUSED: " + failure, flush=True)
             raise SystemExit("the cell does not match its declaration (ml/cell_design.py)")
         cell_design.write(design, out, a, b)
+        # THE TREATMENT IS THE ONLY DIFFERENCE (11/12, L674): checked on CONTENT before the JVM starts. A port declares that its
+        # corpus is the opponent's own world by construction (the champion's own function, warm-started).
+        declared = design.get("declared_brick")
+        if declared and axis == "bundle":
+            import treatment_check  # noqa: E402 - local: only declared cells need it
+            reason = design.get("port_of") and "declared port: the candidate is the opponent's own function ported" or ""
+            rows, failures = treatment_check.check(BUNDLE_MEMBERS[a], BUNDLE_MEMBERS[b], declared_brick=declared,
+                                                   allow_opponent_world=reason)
+            for row in rows:
+                print("[TREATMENT] " + row, flush=True)
+            if failures:
+                for failure in failures:
+                    print("[TREATMENT] REFUSED: " + failure, flush=True)
+                raise SystemExit("the treatment is not the only difference (ml/treatment_check.py)")
     else:
         print("[DESIGN] WARNING: this cell has no declaration - who is judged and against what is only in the call site",
               flush=True)

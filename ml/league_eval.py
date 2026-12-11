@@ -38,12 +38,16 @@ def bundle_name(path):
     return parts[-2] if parts[-1] == "models" else parts[-1]
 
 
-def declaration(judged, opponent, kind, behaviour, shape=False, port_of=""):
+def declaration(judged, opponent, kind, behaviour, shape=False, port_of="", declared_brick="value"):
     payload = {"question": f"does {judged} beat {opponent} in the held-out league?",
                "kind": kind, "candidate": judged, "opponent": opponent,
                "opponent_behaviour": behaviour,
                "rule": "coverage: the minimum candidate score over the held-out set must exceed 50, and the candidate must not "
                        "be worse than the champion in the same cell (same opponent, same seed, one way)"}
+    if declared_brick:
+        # THE ONE RULE, DECLARED (L674): the cell may change exactly one brick; everything else must be the same by CONTENT.
+        # `treatment_check` reads the bytes and the recipes before the JVM starts.
+        payload["declared_brick"] = declared_brick
     if port_of:
         # this bundle is the named bundle's player PORTED to another layout: its phase/mulligan are that bundle's (compared by
         # content), only the value member is this candidate's (L670/L674)
