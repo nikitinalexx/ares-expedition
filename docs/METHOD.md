@@ -561,3 +561,26 @@ What this law costs and what it fixes:
 
 The lesson in one line: **before asking what a brick learned, ask what was held fixed** - and if the answer is not in the tool, the
 tool is the work.
+
+## 34. The disk is never the constraint until it has been audited (owner, 11/12)
+
+C: held **~200 GiB free** before this work. It held 38 GiB tonight, and `C:/ares/pack` + `D:/ares/pack` hold **186 GiB of packs**
+between them (`C:` 169.6, `D:` 16.6 after tonight's deletions). The owner's rule, and it is a rule about HOW to react, not only
+about space:
+
+- **When a run refuses for space, the FIRST action is `py -3 ml/disk_audit.py` and a deletion per its classes** - never a smaller
+  experiment. Tonight a 12 000-game corpus was cut to 8 000 "because of the disk" while **12.7 GiB of EXPERIMENT packs sat
+  undeleted on D:**, and the audit had *printed them as deleted*.
+- **A deletion must PROVE it happened.** `--delete-packs` printed "deleted experiment policy_it7" while the 5.8 GiB stayed on D: -
+  the helper that resolves the pack's root existed but the call still used the hard-coded `C:` root, and `rmtree(ignore_errors=True)`
+  swallowed the failure. `delete_pack` now resolves the pack's OWN root, removes it without `ignore_errors`, and **fails if the
+  directory is still there**; five tests pin it, including "the deletion actually removes a pack from the second root".
+- **The audit scans every root** (`C:/ares/pack` and `D:/ares/pack`) and reports where things are; a pack written to another
+  volume is not outside the rule.
+- **The classes stay**: a pack is PROVENANCE (a brick of a frozen bundle was trained on it), PINNED (a ruler), or EXPERIMENT (its
+  finding lives in the ledger; it goes). A MIX dies the moment the member it trained exists.
+- **The number is recorded**: a failed 48 GiB merge filled C: to **0.1 GiB** and killed the tool that was diagnosing it. Every
+  runner that writes more than a gigabyte must check free space BEFORE writing (`pack_merge` does; `gen_corpus` does).
+
+The lesson in one line: **a full disk is a claim about the filesystem, and a claim is checked before it is believed** - especially
+when printed by a tool I wrote.

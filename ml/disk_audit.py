@@ -1,5 +1,11 @@
 """Disk audit: what a corpus costs, what is still PROVENANCE, and what is only leftovers.
 
+BEFORE ANY RUN THAT REFUSES FOR SPACE, RUN THIS (owner, 11/12; METHOD 34): C: held ~200 GiB free before this work and 38 GiB on the
+night it mattered, while 186 GiB of packs sat on the two ares volumes and 12.7 GiB of them were EXPERIMENT - already deletable.
+The owner's instruction, in full: the ares tree ALWAYS contains a lot that can be deleted; when space is short, look for what can
+go FIRST, without being asked - never shrink the experiment. A deletion this tool prints must actually happen (delete_pack
+verifies), because a tool that lies about freed bytes makes the next decision on a false number.
+
 Why (owner, 07/12): free space on C: was ~200 GiB before this work and sits at 60-85 GiB after every cleanup - a floor that keeps
 rising, because rule 7 ("pack once, keep the pack, delete the raw") was applied to EVERY experimental world, not just to the
 corpora that a frozen brick was trained on. 132 GiB of packs, 22 GiB of raw, 8 GiB of old benchmark output: the audit names the
@@ -104,6 +110,24 @@ def resolve_pack_root(name, roots=None):
     return roots[0] if roots else PACK
 
 
+def delete_pack(name, roots=None):
+    """Delete a pack from the root it actually lives under, and FAIL if it is still there.
+
+    Why (11/12, found while exercising the guard): `--delete-packs` printed "deleted experiment policy_it7" and left the 5.8 GiB
+    on D: - the helper that resolves the root existed but the call still used the hard-coded `PACK`, and `rmtree(ignore_errors=True)`
+    swallowed the result. A tool that reports a deletion it did not perform is worse than one that does nothing, because the next
+    decision is taken on a false number.
+    """
+    root = resolve_pack_root(name, roots)
+    target = os.path.join(root, name)
+    if not os.path.isdir(target):
+        return None
+    shutil.rmtree(target)
+    if os.path.isdir(target):
+        raise SystemExit("the pack %s is still at %s after the deletion - refusing to report a freed byte" % (name, target))
+    return target
+
+
 def free_gib(letter):
     try:
         import ctypes
@@ -199,7 +223,10 @@ def main():
                 for name, bytes_, age, _note in classes[label]:
                     if age >= args.min_age_days:
                         ingredients = [name[:-3], "it3"] if name.endswith("mix") else []
-                        shutil.rmtree(os.path.join(PACK, name), ignore_errors=True)
+                        removed = delete_pack(name)
+                        if removed is None:
+                            print("NOT PRESENT (nothing deleted): %s" % name)
+                            continue
                         freed += bytes_ / gb
                         index[name] = {"deleted": time.strftime("%Y-%m-%d %H:%M"), "class": label,
                                        "ingredients": ingredients, "gib": round(bytes_ / gb, 1)}
