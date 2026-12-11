@@ -52,10 +52,12 @@ class BatchSize(unittest.TestCase):
         self.assertGreaterEqual(small, 10, "400 rows at batch 32 must be ~12 updates")
         self.assertGreater(small, big * 5)
 
-    def test_the_default_batch_is_not_a_cosmic_one(self):
-        # Not a style rule: 4096 is what the champion's critic silently used, and it made 140 updates in total. If the
-        # default ever returns there, this fails and the next run has to say so out loud.
-        self.assertLessEqual(train_value.DEFAULT_BATCH, 256)
+    def test_the_default_batch_is_the_deployed_recipe(self):
+        # REVERSED BY MEASUREMENT (11/12, L669/L672): this test used to forbid batch 4096 because it "made 140 updates in
+        # total" - but the champion's value members were trained at exactly 4096 with weight_decay 1e-3, and the same corpus at
+        # batch 64 reads 0.5762 on a foreign pack against 0.6367 at 4096, while the sweep finds 1024/2048 clearly WORSE. The
+        # default must be the deployed recipe, so the test now asserts that, and a change must be a measurement.
+        self.assertEqual(train_value.DEFAULT_BATCH, 4096)
 
 
 class NestedSubset(unittest.TestCase):
