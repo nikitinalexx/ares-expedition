@@ -27,6 +27,9 @@ CURR5_S1 = "C:/ares/runs/value/2026-12-11_trio1/from_pack_0"
 CURR5_S2 = "C:/ares/runs/value/2026-12-11_trio1/from_pack_0"      # placeholder, replaced below if missing
 CURR5_SEEDS = "C:/ares/runs/value/2026-12-11_L1260b"                # value_s1..s3 on curr5
 CURR8 = "C:/ares/runs/value/2026-12-11_curr8sp_s1"
+CURR9 = "C:/ares/runs/value/2026-12-11_curr9ex_s1"   # the explored corpus member (self-play with 0.2 random on three types)
+CURR8_SCORE = "C:/ares/runs/value/2026-12-11_curr8sp_score"   # the same corpus, target `myscore` instead of `margin`
+CURR11 = "C:/ares/runs/value/2026-12-11_curr11cond_s1"        # the champion's own CONDITIONAL plan world (planmix's shape)
 PHASE = os.path.join(REMAPPED, "models", "phase")
 
 sys.path.insert(0, HERE)
@@ -40,6 +43,10 @@ ARMS = {
                      os.path.join(CURR5_SEEDS, "value_s2")]), None),
     "T3": (",".join([REMAPPED_VALUE_1, CURR5_S1, CURR8]), None),
     "T4": (TRIO1_VALUE, "median"),
+    "T5": (",".join([REMAPPED_VALUE_1, CURR9]), None),
+    "T6": (",".join([REMAPPED_VALUE_1, CURR5_S1, CURR9]), None),   # against T3: explored vs plain self-play
+    "T7": (",".join([REMAPPED_VALUE_1, CURR8_SCORE]), None),       # the TARGET question, in the T1 shape
+    "T8": (",".join([REMAPPED_VALUE_1, CURR11]), None),            # the CONDITIONAL plan world, in the T1 shape
 }
 
 
