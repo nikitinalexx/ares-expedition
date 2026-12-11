@@ -235,7 +235,7 @@ public class StateTransitionService {
                                 // The reveal leaves no decision row (L619/L620's census gap): what it dealt and what it kept is
                                 // the only record that these cards were SEEN at all.
                                 com.terraforming.ares.selfplay.CardYieldWriter.active()
-                                        .recordDraw(player.getUuid(), String.valueOf(player.getDifficulty()), "reveal3",
+                                        .noteDraw(game, player.getUuid(), String.valueOf(player.getDifficulty()), "reveal3",
                                                 cards, kept);
                             }
                         }

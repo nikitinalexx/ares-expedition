@@ -32,7 +32,7 @@ public class CollectIncomeTurnProcessor implements TurnProcessor<CollectIncomeTu
 
         if (com.terraforming.ares.selfplay.CardYieldWriter.active() != null) {
             // L661: the number of times a build's income actually pays is observed here, not inferred from rounds.
-            com.terraforming.ares.selfplay.CardYieldWriter.noteCollection(player.getUuid());
+            com.terraforming.ares.selfplay.CardYieldWriter.noteCollection(game, player.getUuid());
         }
 
         int extraMcForPhasePick = 0;
@@ -63,7 +63,7 @@ public class CollectIncomeTurnProcessor implements TurnProcessor<CollectIncomeTu
         if (!cards.isEmpty() && com.terraforming.ares.selfplay.CardYieldWriter.active() != null) {
             // Card income leaves no decision row either: without this the census cannot see the cards the economy handed out.
             com.terraforming.ares.selfplay.CardYieldWriter.active()
-                    .recordDraw(player.getUuid(), String.valueOf(player.getDifficulty()), "income", cards, cards);
+                    .noteDraw(game, player.getUuid(), String.valueOf(player.getDifficulty()), "income", cards, cards);
         }
 
         if (turn.getDoubleCollectCardId() != null) {

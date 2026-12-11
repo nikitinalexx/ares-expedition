@@ -71,6 +71,15 @@ class CardYieldSplitTest(unittest.TestCase):
                "roundBuilt": "3", "dMc": "1", "dPlants": "0", "dHeat": "0", "dCards": "0", "dSteel": "0", "dTitanium": "0"}
         self.assertEqual(split.yield_of(row), -8.0)
 
+    def test_impossible_collections_are_refused(self):
+        # 90 collections in a 22-turn game is the signature of simulated turns being counted (L661)
+        rows = [v3_row("game%04d" % game, 101, 1) for game in range(50)]
+        rows[7] = "game0007,0,0007,AGENT,101,3,22,90,1,0,0,0,10,0,0,0,0,0,0\n"
+        directory = self.file(V3, rows)
+        with self.assertRaises(SystemExit) as caught:
+            split.read_rows(os.path.join(directory, "card_yields.csv"))
+        self.assertIn("physically impossible", str(caught.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

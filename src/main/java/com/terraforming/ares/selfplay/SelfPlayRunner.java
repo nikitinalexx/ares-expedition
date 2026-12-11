@@ -182,6 +182,9 @@ public class SelfPlayRunner {
                                 .expansion(Expansion.BASE).expansion(Expansion.BUFFED_CORPORATION).expansion(Expansion.DISCOVERY)
                                 .dummyHand(true)
                                 .build());
+                        // L661: the search simulates turns on COPIES; only this object is the game being played, so the yield
+                        // instrument's hooks fire on it and nowhere else (a 22-turn game reported 90 "collections" without this).
+                        CardYieldWriter.beginRealGame(game);
                         simulationProcessorService.processSimulation(game,
                                 netDataWriter.enabled() ? netDataWriter::afterStep : null);
                         netDataWriter.finish(game);
@@ -209,6 +212,7 @@ public class SelfPlayRunner {
                         }
                         logError(options.out(), "game " + first + " vs " + second + " failed", t);
                     } finally {
+                        CardYieldWriter.endRealGame();
                         inFlight.release();
                     }
                     long now = System.currentTimeMillis();

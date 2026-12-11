@@ -40,7 +40,16 @@ def read_rows(path):
             parts = line.rstrip("\n").split(",")
             if len(parts) != len(header):
                 continue
-            rows.append(dict(zip(header, parts)))
+            row = dict(zip(header, parts))
+            if "collectionsAfter" in row and row["collectionsAfter"] not in ("", "None"):
+                collections_after = int(row["collectionsAfter"])
+                total_rounds = int(row["totalRounds"])
+                if collections_after > total_rounds:
+                    raise SystemExit(
+                        "%s has a row with collectionsAfter=%d over %d rounds - physically impossible, so the collection hook is\n"
+                        "counting simulated turns (the search plays copies of the game). Refusing the file: fix the instrument\n"
+                        "(CardYieldWriter.beginRealGame) and re-generate." % (path, collections_after, total_rounds))
+            rows.append(row)
         return rows
 
 

@@ -87,7 +87,7 @@ public abstract class GenericBuildProjectProcessor<T extends GenericBuildProject
 
         player.getBuilds().remove(buildOption);
 
-        com.terraforming.ares.selfplay.CardYieldWriter.noteIncome(player.getUuid(), turn.getProjectId(),
+        com.terraforming.ares.selfplay.CardYieldWriter.noteIncome(game, player.getUuid(), turn.getProjectId(),
                 player.getMcIncome() - yldMc, player.getPlantsIncome() - yldPlants,
                 player.getHeatIncome() - yldHeat, player.getCardIncome() - yldCards,
                 player.getSteelIncome() - yldSteel, player.getTitaniumIncome() - yldTitanium);

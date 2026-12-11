@@ -50,6 +50,57 @@ public final class CardYieldWriter {
     private static volatile CardYieldWriter current;
 
     /**
+     * The game object the RUNNER is actually playing (L661). The agent's search simulates turns on COPIES (`new MarsGame(game)`),
+     * and a simulated build/collection used to be counted as a real one: a 22-turn game reported 90 "collections", which is
+     * physically impossible. Both hooks fire only on this object.
+     */
+    private static final ThreadLocal<MarsGame> REAL_GAME = new ThreadLocal<>();
+
+    /**
+     * The GAME KEY (L661). The two seats of one game do NOT share a uuid prefix - the engine draws an independent uuid per player
+     * (`MarsGame`: `new UUID(random.nextLong(), random.nextLong())` inside the per-player loop) - so a key derived from a uuid
+     * split seats, i.e. split one game across both halves of a "game-disjoint" fit. The key is therefore assigned when the runner
+     * starts the game: a per-run prefix (a resumed run must not collide with the run before it) and a counter.
+     */
+    private static final ThreadLocal<String> REAL_TOKEN = new ThreadLocal<>();
+    private final String runId = java.util.UUID.randomUUID().toString().substring(0, 8);
+    private final java.util.concurrent.atomic.AtomicLong gameCounter = new java.util.concurrent.atomic.AtomicLong();
+
+    public static void beginRealGame(MarsGame game) {
+        REAL_GAME.set(game);
+        CardYieldWriter writer = current;
+        if (writer != null) {
+            REAL_TOKEN.set(writer.runId + "-" + writer.gameCounter.incrementAndGet());
+        }
+    }
+
+    public static void endRealGame() {
+        REAL_GAME.remove();
+        REAL_TOKEN.remove();
+    }
+
+    private static boolean isReal(MarsGame game) {
+        return game != null && game == REAL_GAME.get();
+    }
+
+    /** Package-private probe for the test: does a hook fired on this object count? */
+    static boolean countsHooks(MarsGame game) {
+        return isReal(game);
+    }
+
+    /** The key of the game being played on this thread, or a stable fallback for a game started outside the runner. */
+    static String currentGameToken(MarsGame game) {
+        String token = REAL_TOKEN.get();
+        if (token != null) {
+            return token;
+        }
+        if (game == null || game.getPlayerUuidToPlayer() == null || game.getPlayerUuidToPlayer().isEmpty()) {
+            return "";
+        }
+        return game.getPlayerUuidToPlayer().keySet().stream().sorted().findFirst().orElse("");
+    }
+
+    /**
      * (player uuid + "/" + card id) -> the six income deltas of that build plus the player's collection count when it was built
      * (index 6), until the game ends.
      */
@@ -79,10 +130,10 @@ public final class CardYieldWriter {
     /**
      * Called by the build processor with the six income channels before and after one build. Never throws into the game.
      */
-    public static void noteIncome(String playerUuid, int cardId, int mc, int plants, int heat, int cards, int steel,
-                                  int titanium) {
+    public static void noteIncome(MarsGame game, String playerUuid, int cardId, int mc, int plants, int heat,
+                                  int cards, int steel, int titanium) {
         CardYieldWriter writer = current;
-        if (writer == null || playerUuid == null) {
+        if (writer == null || playerUuid == null || !isReal(game)) {
             return;
         }
         writer.deltas.put(playerUuid + "/" + cardId, new int[]{mc, plants, heat, cards, steel, titanium,
@@ -93,9 +144,9 @@ public final class CardYieldWriter {
      * Called by the income processor once per income collection (L661): how many times a build's income actually paid is an
      * observed quantity, not `totalRounds - roundBuilt`. Never throws into the game.
      */
-    public static void noteCollection(String playerUuid) {
+    public static void noteCollection(MarsGame game, String playerUuid) {
         CardYieldWriter writer = current;
-        if (writer == null || playerUuid == null) {
+        if (writer == null || playerUuid == null || !isReal(game)) {
             return;
         }
         writer.collections.merge(playerUuid, 1, Integer::sum);
@@ -110,7 +161,7 @@ public final class CardYieldWriter {
         return Character.isDigit(last) ? String.valueOf(last) : "";
     }
 
-    /** The game key: the player uuid without its seat suffix, so both seats of one game share it. */
+    /** A stable per-player key for a file written OUTSIDE a game context (`scores.csv` from an external caller). */
     static String gameOf(String playerUuid) {
         if (playerUuid == null) {
             return "";
@@ -130,7 +181,7 @@ public final class CardYieldWriter {
                     continue;
                 }
                 String playerUuid = entry.getKey();
-                String gameKey = gameOf(playerUuid);
+                String gameKey = currentGameToken(game);
                 String seat = seatOf(playerUuid);
                 int collectionsTotal = collections.getOrDefault(playerUuid, 0);
                 for (Integer cardId : player.getPlayed().getCards()) {
@@ -210,13 +261,22 @@ public final class CardYieldWriter {
      * A card DRAW that leaves no decision row: the phase-3 reveal (three cards, only blue/red kept) and the card-income draw.
      * Review 28: without these the census cannot tell "not seen" from "seen and not chosen".
      */
+    public static void noteDraw(MarsGame game, String playerUuid, String difficulty, String source,
+                                java.util.List<Integer> dealt, java.util.List<Integer> kept) {
+        CardYieldWriter writer = current;
+        if (writer == null || !isReal(game)) {
+            return;
+        }
+        writer.recordDraw(playerUuid, difficulty, source, dealt, kept);
+    }
+
     public void recordDraw(String playerUuid, String difficulty, String source, java.util.List<Integer> dealt,
                            java.util.List<Integer> kept) {
         if (dealt.isEmpty()) {
             return;
         }
         StringBuilder line = new StringBuilder();
-        String gameKey = gameOf(playerUuid);
+        String gameKey = REAL_TOKEN.get() != null ? REAL_TOKEN.get() : gameOf(playerUuid);
         String seat = seatOf(playerUuid);
         for (Integer card : dealt) {
             boolean keptNow = kept != null && kept.contains(card);
@@ -230,7 +290,7 @@ public final class CardYieldWriter {
     /** The final score, channel by channel - the resources-on-cards half is the largest and is absent from every decision row. */
     public void recordScore(String playerUuid, String difficulty, int terraformingRating, int forests, int cards,
                             int resourceCards, int milestones, int awards, int extra) {
-        String gameKey = gameOf(playerUuid);
+        String gameKey = REAL_TOKEN.get() != null ? REAL_TOKEN.get() : gameOf(playerUuid);
         String seat = seatOf(playerUuid);
         String line = gameKey + "," + seat + "," + playerUuid + "," + difficulty + "," + terraformingRating + ","
                 + forests + "," + cards + "," + resourceCards + "," + milestones + "," + awards + "," + extra + "\n";
