@@ -55,6 +55,11 @@ ARMS = {
     "T10": (",".join([REMAPPED_VALUE_1, REMAPPED_VALUE_3, CURR8]), None),
     "T11": (",".join([REMAPPED_VALUE_2, REMAPPED_VALUE_3, CURR8]), None),
     "T12": (",".join([REMAPPED_VALUE_1, REMAPPED_VALUE_2, REMAPPED_VALUE_3, CURR8]), None),
+    # The deployment shape ABSORBS a fresh member (T12 = 50.00 %, L657), so the next question is whether it absorbs MORE: the
+    # ensemble is a mean, and extra members with different corpora/targets add diversity at no measured cost.
+    "T13": (",".join([REMAPPED_VALUE_1, REMAPPED_VALUE_2, REMAPPED_VALUE_3, CURR8_SCORE]), None),
+    "T14": (",".join([REMAPPED_VALUE_1, REMAPPED_VALUE_2, REMAPPED_VALUE_3, CURR5_S1, CURR8]), None),
+    "T15": (",".join([REMAPPED_VALUE_1, REMAPPED_VALUE_2, REMAPPED_VALUE_3, CURR5_S1, CURR8, CURR9]), None),
 }
 
 
