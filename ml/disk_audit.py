@@ -27,6 +27,10 @@ import time
 
 BUNDLES = "D:/ares/bundles"
 PACK = "C:/ares/pack"
+# THE HOLE THE CRITIC FOUND (11/12): this audit scanned one root, so a pack written to another volume escaped rule 7 entirely -
+# and pack_merge judges free space on the --out volume, so writing to D: (which has 430 GiB) is the natural next move. Every
+# root is audited; a missing root is skipped, not an error.
+PACK_ROOTS = [path for path in ("C:/ares/pack", "D:/ares/pack") if os.path.isdir(path)]
 DATA = "C:/ares/data"
 TMP = "C:/ares/tmp"
 # The RULERS only: the gate's common pack, the neutral reference, the measured own-play pack, the base corpus every mix uses.
@@ -115,13 +119,16 @@ def main():
 
     keep = referenced_packs()
     packs = {}
-    for path in sorted(glob.glob(os.path.join(PACK, "*"))):
+    pack_dirs = []
+    for root in PACK_ROOTS:
+        pack_dirs.extend(glob.glob(os.path.join(root, "*")))
+    for path in sorted(pack_dirs):
         if os.path.isdir(path):
-            packs[os.path.basename(path)] = size(path)
+            packs[os.path.basename(path)] = (path, size(path))
 
     classes = {"MIX": [], "PROVENANCE": [], "PINNED": [], "EXPERIMENT": []}
-    for name, bytes_ in packs.items():
-        age = (time.time() - os.path.getmtime(os.path.join(PACK, name))) / 86400.0
+    for name, (path, bytes_) in packs.items():
+        age = (time.time() - os.path.getmtime(path)) / 86400.0
         if name.endswith("mix") and name not in keep:
             # rule 7: a mix is deleted as soon as the member it trained exists. `planmix` is a corpus in its own right (the
             # deployed value member was trained on it) and is protected by provenance like any other corpus.
@@ -138,7 +145,7 @@ def main():
         if not os.path.isdir(path):
             continue
         name = os.path.basename(path)
-        packed = os.path.isdir(os.path.join(PACK, name))
+        packed = any(os.path.isdir(os.path.join(root, name)) for root in PACK_ROOTS)
         raws.append((name, size(path), packed))
 
     gb = 2 ** 30
@@ -165,7 +172,7 @@ def main():
                 freed += bytes_ / gb
                 print("deleted raw %s" % name)
         if args.delete_packs:
-            index_path = os.path.join(PACK, "deleted_packs.json")
+            index_path = os.path.join(PACK_ROOTS[0], "deleted_packs.json")
             index = {}
             if os.path.exists(index_path):
                 try:
