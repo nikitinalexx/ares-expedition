@@ -27,7 +27,11 @@ import comparable  # noqa: E402
 DEFAULT_COMMON_PACK = "C:/ares/pack/fresh20k"
 # THE COMMON PACK MUST BE ON THE CANDIDATE'S LAYOUT (11/12, L669): the gate scored a 1260 candidate against resh20k (1256) and
 # every same-rows number read shifted columns. A pack per layout, chosen by the candidate's own observation width.
-COMMON_PACK_BY_WIDTH = {1256: "C:/ares/pack/fresh20k", 1260: "C:/ares/pack/curr11cond"}
+# THE COMMON PACK MUST BE FOREIGN TO BOTH SIDES (11/12, L671). `curr11cond` is documented as the CHAMPION'S OWN plan world (L656),
+# so as a common pack it gave every candidate a handicap against a brick that had already seen that distribution: the branch read
+# -0.0106 there and -0.004 on a pack foreign to both. `curr7net` (games against NETWORK, 4 chunks) is outside every 1260 training
+# corpus on disk and is the default for 1260.
+COMMON_PACK_BY_WIDTH = {1256: "C:/ares/pack/fresh20k", 1260: "C:/ares/pack/curr7net"}
 MAX_PREV_HOPS = 40
 
 
