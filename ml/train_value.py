@@ -99,6 +99,20 @@ def mask_features(params, columns):
     return masked
 
 
+def column_indices(names_path, prefixes):
+    """The observation columns whose name starts with one of the prefixes (None when no prefix was asked for)."""
+    prefixes = [part.strip() for part in str(prefixes or "").split(",") if part.strip()]
+    if not prefixes:
+        return None
+    if not names_path:
+        raise SystemExit("--train-columns needs --names: a column is named, not numbered")
+    names = json.load(open(names_path, encoding="utf-8"))
+    found = [index for index, name in enumerate(names) if any(name.startswith(prefix) for prefix in prefixes)]
+    if not found:
+        raise SystemExit("no observation column starts with %s - the prefix is wrong" % prefixes)
+    return found
+
+
 def load_exported_value(directory):
     """The parameters and metadata of an exported value model (weights.bin layout = mean, std, w1, b1, w2, b2, w3, b3).
 
@@ -222,7 +236,8 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
               train_idx=None, val_idx=None, target=None, target_kind="outcome", stats_idx=None,
               clip=40.0, scale="mean", optimizer="adam", momentum=0.9, game=None, batch_probe=0,
               shuffle=True, train_eval_rows=0, train_eval_games=200,
-              dropout_first=0.0, dropout_second=0.0, fixed_scale=None, fixed_clip=1e6, init_from=None):
+              dropout_first=0.0, dropout_second=0.0, fixed_scale=None, fixed_clip=1e6, init_from=None,
+              train_columns=None):
     """Trains V on (obs f16/f32 [n, obsSize], outcome f32 [n]). Returns the best epoch as numpy parameters.
 
     The split is by game (`train_idx` / `val_idx` from the caller, or a hash of the row's game id), so the same game
@@ -294,6 +309,23 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
             model.w3.bias.copy_(torch.as_tensor(source["b3"]).reshape(1))
         if verbose:
             print("  warm start from %s (mean/std and all weights loaded; clip %.1f)" % (init_from, clip), flush=True)
+    frozen = None
+    if train_columns is not None:
+        # THE MINIMAL INTERVENTION (11/12, after L677): a warm start that trains every weight drifts away from the function that
+        # plays at the champion's level - 2 000 games cost 8 points of mirror, 8 000 cost 5.4. Training ONLY the declared columns
+        # of the first layer keeps every other number exactly as it was, so the model can learn the new channel and nothing else.
+        if init_from is None:
+            raise SystemExit("--train-columns needs --init-from: there is nothing to preserve otherwise")
+        columns = np.asarray(sorted(train_columns), dtype=np.int64)
+        mask = torch.zeros(model.w1.weight.shape[1], dtype=torch.bool, device=device)
+        mask[torch.as_tensor(columns, device=device)] = True
+        frozen = {"mask": mask,
+                  "w1": model.w1.weight.detach().clone(),
+                  "b1": model.w1.bias.detach().clone(),
+                  "w2w": model.w2.weight.detach().clone(), "w2b": model.w2.bias.detach().clone(),
+                  "w3w": model.w3.weight.detach().clone(), "w3b": model.w3.bias.detach().clone()}
+        if verbose:
+            print("  minimal intervention: only %d observation column(s) of the first layer train" % len(columns), flush=True)
     optimizer = (torch.optim.SGD(model.parameters(), lr=lr, momentum=momentum, weight_decay=weight_decay)
                  if optimizer == "sgd"
                  else torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay))
@@ -348,6 +380,16 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 5.0)
             optimizer.step()
+            if frozen is not None:
+                # project back everything the intervention did not declare: the model stays the champion's function except for
+                # the columns being taught
+                with torch.no_grad():
+                    model.w1.weight[:, ~frozen["mask"]] = frozen["w1"][:, ~frozen["mask"]]
+                    model.w1.bias.copy_(frozen["b1"])
+                    model.w2.weight.copy_(frozen["w2w"])
+                    model.w2.bias.copy_(frozen["w2b"])
+                    model.w3.weight.copy_(frozen["w3w"])
+                    model.w3.bias.copy_(frozen["w3b"])
             running += float(loss) * len(slice_)
             seen += len(slice_)
         val_logits = evaluate(val_idx)
@@ -877,6 +919,10 @@ def main():
                              "weight_decay 1e-3 (L669). A default of 6 epochs at batch 64 with 1e-5 read as a corpus verdict "
                              "for two days")
     parser.add_argument("--steps", type=int, default=0, help="batches between two validations (0 = one pass)")
+    parser.add_argument("--train-columns", default="",
+                        help="comma-separated observation-column PREFIXES to train (with --init-from): every other weight is "
+                             "projected back after each step, so the model keeps the source's function and learns only the declared "
+                             "columns - the minimal intervention for a new channel (L677/L679)")
     parser.add_argument("--init-from", default="",
                         help="warm-start from an exported value model (model.json + weights.bin): its input transform and every "
                              "weight are loaded and then trained. The shortest honest path to a BUILDER-aware member (L674): the "
@@ -1217,7 +1263,8 @@ def main():
                        scale=args.scale, optimizer=args.optimizer, momentum=args.momentum,
                        game=pool["game"], batch_probe=args.batch_probe, shuffle=not args.no_shuffle,
                        dropout_first=args.dropout_first, dropout_second=args.dropout_second,
-                       init_from=(args.init_from or None))
+                       init_from=(args.init_from or None),
+                       train_columns=column_indices(args.names, args.train_columns))
     params, history = fitted["params"], fitted["history"]
     if drop:
         # The A/B may drop a block; then the DEPLOYED model must ignore it, not just the training rows.
