@@ -41,11 +41,11 @@ def _level_interval(level):
             continue
         point = float(point_match.group(1))
         point = point / 100.0 if point > 1.0 else point
-        bracket = re.search(r"\[([^\]]+)\]", line)
-        if bracket:
-            bounds = [float(value) for value in re.findall(r"\d+(?:\.\d+)?", bracket.group(1))]
-            bounds = [value / 100.0 if value > 1.0 else value for value in bounds]
-            if bounds:
+        # a line starts with the "[NET]" TAG, so the first bracket is not the interval: take the first bracket that holds numbers
+        for content in re.findall(r"\[([^\]]*)\]", line):
+            bounds = [float(value) for value in re.findall(r"\d+(?:\.\d+)?", content)]
+            if len(bounds) >= 2:
+                bounds = [value / 100.0 if value > 1.0 else value for value in bounds]
                 return min(bounds), point
         return point, point
     return None, None

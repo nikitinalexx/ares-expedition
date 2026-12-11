@@ -276,6 +276,7 @@ def main():
                         help="make the run reproducible game for game (game i draws from Random(seed * 1_000_003 + i)), so two "
                              "runs with the same seed see the same decks and can be compared PAIRED; 0 = off")
     args = parser.parse_args()
+    os.makedirs(args.out, exist_ok=True)  # the lock lives in it, and a lock on a missing directory is a crash, not a guard
     # ONE WRITER PER OUTPUT DIRECTORY (11/12): two JVMs were alive on the same `curr12chain_0` and the chunk writer's rename would
     # have raced (the class of failure the record already paid for). A lock file with the owner's pid makes the second launch
     # refuse instead of corrupting, and a dead owner's lock is cleared.
