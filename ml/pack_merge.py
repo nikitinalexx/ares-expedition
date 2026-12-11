@@ -83,6 +83,13 @@ def merge(packs, out):
                 "merged": True}
     if "breakdown" in manifests[0]:
         manifest["breakdown"] = manifests[0]["breakdown"]
+    # THE RECIPES TRAVEL WITH A MERGE (11/12): a merged pack kept only source paths, so curr12mix lost what its inputs were
+    # generated with - the same class as a corpus whose recipe lives in a shell history (METHOD 32.4). Every input's recipe is kept.
+    recipes = [manifest_in.get("recipe") for manifest_in in manifests if manifest_in.get("recipe")]
+    if recipes:
+        manifest["recipe"] = recipes if len(recipes) > 1 else recipes[0]
+    else:
+        print("[MERGE] WARNING: no input pack carries a recipe - the merged pack cannot say what its games were", flush=True)
     with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=1)
     return manifest
