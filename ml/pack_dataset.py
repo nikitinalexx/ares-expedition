@@ -243,6 +243,23 @@ def pack(data_dirs, out, limit_chunks=0, types=None, candidates=False, verbose=T
 
     total = sum(manifest["types"][t]["obsBytes"] for t in manifest["types"])
     manifest["obsBytes"] = int(total)
+    # THE SIDECARS travel with the pack (11/12): the card yields (`card_yields.csv`, the L615/L618 instrument: a card's realised
+    # points plus the income it added times the rounds it then pays), the per-card draws and the per-seat score channels are written
+    # next to the RAW corpus, and the raw is deleted the moment the pack exists - so an instrument whose data is not copied here is
+    # lost with it. Full columns, no summarising: a later question must not need the raw corpus back.
+    import shutil as _shutil
+    sidecars = []
+    for directory in directories:
+        for name in ("card_yields.csv", "card_draws.csv", "scores.csv"):
+            source = os.path.join(directory, name)
+            if os.path.exists(source):
+                target = os.path.join(out, name if len(directories) == 1 else os.path.basename(directory) + "_" + name)
+                _shutil.copy2(source, target)
+                sidecars.append(os.path.basename(target))
+    if sidecars:
+        manifest["sidecars"] = sidecars
+        print("[PACK] sidecars kept: " + ", ".join(sidecars), flush=True)
+
     # THE GENERATOR'S RECIPE travels with the pack (11/12, L656): a pack whose recipe lives only in a shell history cannot be
     # compared with another one - which is how "the champion's conditional plan world" turned out to be that world alone at 7.5k
     # games, while planmix was the world merged with 20k own-play games.
