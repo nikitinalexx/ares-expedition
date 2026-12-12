@@ -53,7 +53,11 @@ GATE = {"off": False, "extra_mask": False}
 # THE COMMON PACK MUST BE ON THE CANDIDATE'S LAYOUT (11/12, L670/L674): `GATE_PACK` is 1256, so every 1260 cell either ran
 # gate-off or was refused for a broadcast error. The gate now resolves the pack from the CANDIDATE's own observation width, and a
 # layout port can be declared so the phase/mulligan of the champion (content-identical) are not treated as foreign bricks.
-GATE_PACK_BY_WIDTH = {1256: "C:/ares/pack/fresh20k", 1260: "C:/ares/pack/curr7net"}
+GATE_PACK_BY_WIDTH = {1256: "C:/ares/pack/fresh20k", 1260: "C:/ares/pack/curr7net",
+                      # 1282 (12/12): the only pack written at the served layout. It is the corpus `value_1` was
+                      # fine-tuned on, so value_1's score on it is leakage-INFLATED - but both arms of a trio swap carry
+                      # the same value_1, so the comparison stays fair; declare it if a cell reads the members alone.
+                      1282: "C:/ares/pack/champ1282sp"}
 
 
 def gate_pack_for(models_root):
@@ -412,6 +416,9 @@ def main():
     parser.add_argument("--members", default="", help="comma-separated extra bundle members: name=path")
     parser.add_argument("--gate-off", action="store_true",
                         help="skip the brick gate; the cell is then a diagnostic, not evidence")
+    parser.add_argument("--seed", type=int, default=0,
+                        help="the cell's game seed; it used to be accepted by run_cell and DROPPED by this call site, so "
+                             "every league cell ran unseeded while the caller believed it had pinned the deals")
     args = parser.parse_args()
 
     GATE["off"] = bool(args.gate_off)
@@ -424,7 +431,7 @@ def main():
     if args.pairs:
         pairs = [(p.split(":")[0], p.split(":")[1]) for p in args.pairs.split(",")]
     for a, b in pairs:
-        run_cell(args.axis, a, b, args.out, args.games, args.concurrency, args.swap)
+        run_cell(args.axis, a, b, args.out, args.games, args.concurrency, args.swap, seed=args.seed)
     subprocess.run([sys.executable, os.path.join(ROOT, "ml", "league.py"), "--dir", args.out], cwd=ROOT)
 
 
