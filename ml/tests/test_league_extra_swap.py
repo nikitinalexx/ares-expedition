@@ -25,6 +25,19 @@ class ExtraTravelsWithSwapTest(unittest.TestCase):
 
         original = (league_run.member_models, league_run.shared_critics, league_run.gate_member,
                     league_run.classpath, league_run.subprocess.run, league_run.GATE["off"])
+        original_members = dict(league_run.BUNDLE_MEMBERS)
+        # run_cell reads the CANDIDATE's RUN.json for the deployment flags (since 11/12, L674), so a member that is only a
+        # mock path is not a bundle - the test must give it a real directory with a RUN.json, as every cell does.
+        import tempfile
+        import json as _json
+        roots = {}
+        for name in ("a", "b"):
+            root = tempfile.mkdtemp()
+            os.makedirs(os.path.join(root, "models"), exist_ok=True)
+            with open(os.path.join(root, "RUN.json"), "w", encoding="utf-8") as handle:
+                _json.dump({"flags": {}}, handle)
+            roots[name] = os.path.join(root, "models")
+        league_run.BUNDLE_MEMBERS.update(roots)
         import types
         fake_cell_log = types.ModuleType("cell_log")
         fake_cell_log.check = lambda *a, **k: ([], [])
@@ -35,7 +48,16 @@ class ExtraTravelsWithSwapTest(unittest.TestCase):
         league_run.gate_member = lambda *a, **k: "[GATE] ok"
         league_run.classpath = lambda: "cp"
         league_run.GATE["off"] = True
-        league_run.subprocess.run = lambda command, **kwargs: commands.append(command) or Result()
+
+        def fake_run(command, **kwargs):
+            # A cell that RAN and wrote nothing is refused (L553): the fake must produce the result file the runner reads.
+            commands.append(command)
+            path = command[command.index("--out") + 1]
+            with open(path, "w", encoding="utf-8") as handle:
+                _json.dump({"games": 10, "aWins": 5, "bWins": 5, "draws": 0, "aScore": 0.5}, handle)
+            return Result()
+
+        league_run.subprocess.run = fake_run
         try:
             import tempfile
             with tempfile.TemporaryDirectory() as out:
@@ -44,6 +66,8 @@ class ExtraTravelsWithSwapTest(unittest.TestCase):
         finally:
             (league_run.member_models, league_run.shared_critics, league_run.gate_member, league_run.classpath,
              league_run.subprocess.run, league_run.GATE["off"]) = original
+            league_run.BUNDLE_MEMBERS.clear()
+            league_run.BUNDLE_MEMBERS.update(original_members)
             if previous_cell_log is None:
                 sys.modules.pop("cell_log", None)
             else:

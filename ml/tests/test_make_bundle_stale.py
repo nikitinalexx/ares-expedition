@@ -6,6 +6,7 @@ believed it had built the new ones. That is exactly what happened to the wife ca
 """
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,14 @@ def brick(directory):
     os.makedirs(directory, exist_ok=True)
     with open(os.path.join(directory, "train_metrics.json"), "w") as handle:
         json.dump({"auc": 0.9, "val_r2": 0.6, "games": 20000, "dropped_columns": 268, "target": "margin"}, handle)
+    # make_bundle digests weights.bin (weightsSha256 in RUN.json): a fixture with metrics alone is not a brick (12/13).
+    with open(os.path.join(directory, "model.json"), "w") as handle:
+        json.dump({"obsSize": 4, "hidden": [2], "weightsCount": 2, "weightsSha256": "0" * 64}, handle)
+    # DISTINCT bytes per brick: make_bundle refuses three copies of one net (the L682 guard), so a fixture whose members
+    # are byte-identical is not a legal ensemble - the fixture must look like three different nets.
+    seed = float(1 + sum((index + 1) * ord(character) for index, character in enumerate(directory)) % 997)
+    with open(os.path.join(directory, "weights.bin"), "wb") as handle:
+        handle.write(struct.pack("<2f", seed, seed * 0.5))
 
 
 def run(out, policy, values, phase, mulligan, force=False):

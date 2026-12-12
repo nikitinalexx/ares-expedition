@@ -30,14 +30,17 @@ untouched. The notes below are kept for the record:
    menu filter was fixed in `8944c212`);
 2. or the card's second application becomes a no-op instead of a throw (keeps games alive, silently wastes the card).
 
-## Python test suite (ml/tests) - 7 red, all stale fixtures (01/12)
+## Python test suite (ml/tests) - GREEN 12/13: 402 tests, 3 skips, 0 failures
 
-`py -3 -m unittest discover -s ml/tests` gives 298 tests, 7 errors: 6 in `test_corpus_audit` and 1 in `test_pipeline.PhaseMix`.
-Cause: the synthetic fixture writes an **8-column** observation (`test_pipeline.OBS = 8`) while `phase_mix.mix_from_pack` reads
-its phase columns **by name** (index 994 of the real encoder), so it indexes past the fixture's width. Not caused by any
-change of 01/12; the fix is to widen the fixture to the encoder's width and write the one-hot into the named columns (or to
-make `phase_mix` fall back to the last five columns for a pack narrower than the names).
+The last red tests were stale FIXTURES, and all five are repaired: `test_make_bundle` x2 and `test_make_bundle_stale` x2
+created a "brick" with only `train_metrics.json` - `make_bundle` now digests `weights.bin` and refuses three copies of one
+net (the L682 guard), so the fixtures were not legal bricks; they now write a model.json, a weights.bin and DISTINCT bytes
+per member. `test_league_extra_swap` mocked `member_models` but not the candidate's `RUN.json`, which `run_cell` reads for
+the deployment flags (11/12), and its fake JVM wrote no result file, which a cell refuses (L553); it now registers two real
+bundle dirs and writes the result file.
 
+The earlier note (7 errors in `test_corpus_audit` and `test_pipeline.PhaseMix`, 01/12) is history: that module no longer
+exists and `test_pipeline` is green.
 
 ## FIXED
 
