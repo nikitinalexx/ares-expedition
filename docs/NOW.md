@@ -85,6 +85,16 @@ reaches >= 0.5 / >= 65 %, the ruler is affordable and a 64-world judged corpus i
 0.25, the terminal-playout judge cannot rank phases at any affordable W, and the next constraint change is a **different
 label** (a model of the phase's effect without terminal playouts) or the owner's own games, priced before it is proposed.
 
+**L717 - N3: the label ordering approaches the bar, the value does not.** At 64 worlds the 32/32 ordering Spearman is
+**+0.468** [+0.370, +0.565] (argmax 50.0 %; Spearman-Brown predicted 0.53-0.71), but the 108-parameter learner's banded
+value is still **~0** (-0.31 all, -0.27 band, CI covers 0) on 100 decisions. Even a near-reliable label yields a learner
+no better than the playout, so the 144 h 64-world corpus is **not licensed**. The label's ordering does scale
+(0.126 -> 0.223 -> 0.468), which says the noise model is right; the value is the blocker. RULE ZERO: the next attempt is
+the **cheap-label first task** (1 h, the existing 466 decisions) - a learner on a **non-terminal** phase payoff (the
+immediate round's TR/income/resources, which needs no playout) to test whether any affordable label carries value; if
+yes, the design is ~2 days; if no, the next constraint change is the owner's own games (priced) or the ruler. A fresh
+co-planner is building the v4 direction now.
+
 ## 12/13: the strength line is CLOSED by measurement, and the ruler is the binding constraint
 
 *(Superseded 13/12 by the phase-Q line above: the closures below are findings about designs, not the end of the search -
