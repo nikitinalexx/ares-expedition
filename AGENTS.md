@@ -32,6 +32,25 @@ players of different strength. Production is Heroku (auto-deploy from `main`).
 Do not put ND4J/DL4J/CUDA back into `pom.xml` (inference is pure Java: `NNService` -> `PureJavaValueNetwork`). Do not push
 to `main` or change `system.properties`/pom without an explicit ask.
 
+## RULE ZERO: THE SEARCH NEVER ENDS (owner, 13/12)
+
+**This project is a machine for finding a better player, and that search is the permanent task - not a phase, not a campaign
+with an end.** "Stopping" is not a thing this project does. A closed axis is a FINDING that moves the search to the next
+question; it is never a reason to stop, and "we are strong enough" is never an answer. Modern AI did not stop when a benchmark
+was beaten; it kept searching, and that is why newer models exist.
+
+What this means for every reply that contains a closure:
+1. **A closure must name the next attempt.** A row that closes an axis without a named next experiment is an unfinished
+   record. If the critic refuses a plan, the reply names the smallest thing it WOULD sign, or the constraint that would make
+   a plan signable - never "closed, therefore done".
+2. **A refutation must name what would make it pass.** "Measured null" is a statement about this design, not about the goal.
+3. **The stop rules of a plan stop a LINE, not the search.** Pre-declared stop conditions (plan v3/v4) exist so a line is not
+   run forever; they hand the search to the next line, they do not end it.
+4. **If every lever inside the constraints is closed, the next move is to name and change a constraint** (a data source, a
+   ruler, an architecture, a compute budget) - explicitly, as a proposal, with its cost, not as a verdict of impossibility.
+5. **Never present "closed" to the owner as an endpoint.** He does not accept it and he is right: the record's closures are
+   facts about designs, not about the possibility of a stronger player.
+
 ## The rules that cost nights (read `docs/METHOD.md` for the full list)
 
 1. **A treatment that changes BEHAVIOUR without changing the TRAINING DATA is a statement about the current player**

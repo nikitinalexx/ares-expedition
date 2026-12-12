@@ -37,6 +37,21 @@ What the day bought instead: the gate's blindness is written down and its ruler 
 deleted 63.2 GiB of closed-branch provenance in one verified run (L698); and the next line is named - the 2-column
 used-count of activated blue cards (L691), priced by a paired level at 1282.
 
+## 12/13 (the permanent task, owner): the search never ends
+
+**The permanent task is to find a better player. There is no end state.** Every "closed" row in the ledger is a fact about a
+DESIGN, not a ceiling on the player: it retires a line and hands the search to the next one. A reply that closes an axis
+without naming the next attempt is an unfinished reply; a reply that says "we are strong enough" is a wrong reply.
+
+**The standing queue** (a closing item is replaced, never left as the last word):
+1. The 20 000-game 1282 self-play corpus (generating 13/12) -> one value member at the deployed recipe -> one slot of the
+   real trio -> gate on `served_net1282` -> mirror 2 000/dir (bar 49.5) -> level 16k x 2 (bar 67.0). Closes the VOLUME axis
+   with the strongest generator, or licenses the level.
+2. If the volume closes: the owner's own games as data (the only genuinely new information; needs his rule change), a ruler
+   below 1 point (sequential stopping, never built), or a new architecture (a sequence encoder over the game's history - the
+   observation is a snapshot, the game is a sequence; no measured deficit, a bet with a plan).
+3. Never "nothing left": if a class closes, the next class is named in the same reply with its cost.
+
 ## 12/12 (evening): the Test player on Heroku had NO configuration at all
 
 The deployed player was the raw policy - "only standard projects, builds nothing" - and the cause is not the champion: the
