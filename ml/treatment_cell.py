@@ -13,6 +13,7 @@ A/B swap makes the seat effect cancel: in the reverse leg the treated bundle sit
 policy path.
 """
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -30,6 +31,19 @@ import current_champion  # noqa: E402
 CHAMPION = os.path.join("D:/ares/bundles", current_champion.read() or "2026-12-09_j117")
 TREAT = CHAMPION + "_treat"
 TREAT_MODELS = os.path.join(TREAT, "models")
+
+
+def _tree_hash(root):
+    digest = hashlib.sha256()
+    for base, dirs, files in os.walk(root):
+        dirs.sort()
+        for name in sorted(files):
+            path = os.path.join(base, name)
+            digest.update(os.path.relpath(path, root).replace("\\", "/").encode("utf-8"))
+            with open(path, "rb") as handle:
+                for chunk in iter(lambda: handle.read(1 << 20), b""):
+                    digest.update(chunk)
+    return digest.hexdigest()
 
 
 def ensure_copy():
@@ -50,11 +64,17 @@ def ensure_copy():
     with open(notes, "w", encoding="utf-8") as handle:
         handle.write(
             "# treatment copy - identical weights at a second path (instrument, 08/12)\n\n"
-            "Not a champion: a copy of `2026-12-08_policyit6/models`, used only so `-Dares.agent.search.treatPolicy` can apply a\n"
+            "Not a champion: the served champion's own models at a second path, used only so `-Dares.agent.search.treatPolicy`\n"
+            "can apply a\n"
             "search treatment to ONE seat (L588: the same bundle on both seats with a global flag is a symmetric mirror).\n"
             "Nothing here is trained or measured as a player; delete nothing (rule 7), it is 54 MiB and it is the instrument that\n"
             "makes every treatment cell valid.\n")
-    print("[TREAT] copied the champion's models to " + target, flush=True)
+    source_hash = _tree_hash(source)
+    target_hash = _tree_hash(target)
+    if source_hash != target_hash:
+        raise SystemExit("[TREAT] the copy is NOT byte-identical to the champion's models: %s vs %s"
+                         % (source_hash, target_hash))
+    print("[TREAT] models byte-identical to the champion (sha256 " + source_hash + ")", flush=True)
 
 
 def main():

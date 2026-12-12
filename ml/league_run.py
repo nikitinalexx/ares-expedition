@@ -268,12 +268,11 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
         # gate_pieces directly, so every 1260 cell ran GATE-OFF and the guard was a document relative to the cells it was written
         # for. The declaration now travels with the cell.
         port = (design or {}).get("port_of", "")
-        strict = not (design or {}).get("treatment", False)
-        if not strict:
-            print("[GATE] DECLARED treatment copy: the candidate is the opponent's own bricks at a second path; gated "
-                  "leniently (the distinct-corpora rule belongs to a new candidate brick, not to an instrument copy)",
-                  flush=True)
-        print(gate_member(axis, a, strict, reference, port_of=port), flush=True)
+        if (design or {}).get("treatment", False):
+            print("[GATE] DECLARED treatment copy: the candidate's models are byte-identical to the opponent's (checked "
+                  "by ml/treatment_cell.py); the candidate-brick gate is not applicable to an instrument copy", flush=True)
+        else:
+            print(gate_member(axis, a, True, reference, port_of=port), flush=True)
         # The opponent is sanity-checked as a bundle: its bricks must be its own (distinct corpora, mask), but its LEVEL is
         # not compared with the judged bundle - a held-out past self is expected to be below it, and the champion measured
         # in the same cell is the ruler (L628/L634). Before this, every past self was refused once our phase critic passed
