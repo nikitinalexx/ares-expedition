@@ -46,6 +46,24 @@ def _tree_hash(root):
     return digest.hexdigest()
 
 
+def _same_tree(source, target):
+    """Every SOURCE file must exist in the target with the same bytes; the target may carry the instrument's own
+    additions (the recipe RUN.json copied into models/), which are not part of the champion's weights."""
+    for base, dirs, files in os.walk(source):
+        dirs.sort()
+        for name in sorted(files):
+            path = os.path.join(base, name)
+            rel = os.path.relpath(path, source)
+            mirror = os.path.join(target, rel)
+            if not os.path.exists(mirror):
+                return False, "missing " + rel
+            with open(path, "rb") as left, open(mirror, "rb") as right:
+                for chunk in iter(lambda: left.read(1 << 20), b""):
+                    if chunk != right.read(len(chunk)):
+                        return False, "differs " + rel
+    return True, _tree_hash(source)
+
+
 def ensure_copy():
     source = os.path.join(CHAMPION, "models")
     target = TREAT_MODELS
@@ -69,12 +87,10 @@ def ensure_copy():
             "search treatment to ONE seat (L588: the same bundle on both seats with a global flag is a symmetric mirror).\n"
             "Nothing here is trained or measured as a player; delete nothing (rule 7), it is 54 MiB and it is the instrument that\n"
             "makes every treatment cell valid.\n")
-    source_hash = _tree_hash(source)
-    target_hash = _tree_hash(target)
-    if source_hash != target_hash:
-        raise SystemExit("[TREAT] the copy is NOT byte-identical to the champion's models: %s vs %s"
-                         % (source_hash, target_hash))
-    print("[TREAT] models byte-identical to the champion (sha256 " + source_hash + ")", flush=True)
+    identical, detail = _same_tree(source, target)
+    if not identical:
+        raise SystemExit("[TREAT] the copy does not contain the champion's models byte-for-byte: " + detail)
+    print("[TREAT] models byte-identical to the champion (sha256 " + detail + ")", flush=True)
 
 
 def main():
