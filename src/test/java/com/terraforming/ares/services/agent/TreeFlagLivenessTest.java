@@ -155,9 +155,13 @@ class TreeFlagLivenessTest extends EngineTestBase {
         props.put("ares.agent.search.rank", "false");
         props.put("ares.agent.search.tree", "BUILD_CARD");
         props.put("ares.agent.search.tree.turn", Boolean.toString(lineTurn));
-        props.put("ares.agent.search.tree.depth", "2");
-        props.put("ares.agent.search.tree.breadth", "3");
-        props.put("ares.agent.search.tree.iterations", "8");
+        if (lineTurn) {
+            // The depth/breadth/iterations flags are read ONLY under tree.turn=true (they feed treeTurnChoice). Setting them
+            // with turn=false is the silent no-op the 12/12 pilot fell into, and the constructor now refuses it.
+            props.put("ares.agent.search.tree.depth", "2");
+            props.put("ares.agent.search.tree.breadth", "3");
+            props.put("ares.agent.search.tree.iterations", "8");
+        }
         return props;
     }
 
