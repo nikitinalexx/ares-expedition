@@ -136,7 +136,10 @@ public class ObservationBuilder {
     public static final int PLAN_SIZE = PlanCodes.BITS;
 
     /**
-     * Tags on the table, per player, and the number of activatable blue cards each side has.
+     * Tags on the table, per player. (The tag block is 2 x 11 and carries ONLY tags: an "activatable blue cards" column was
+     * promised by this docblock and never existed - the counters below were computed and dropped, the silent-no-op class. The
+     * count of USED activations is in the round context (`ctx:*_activated_blue_cards`); the SIZE of the engine is not encoded,
+     * and adding it would be a 2-column bump, not a doc fix.)
      * <p>
      * Why (owner, 2026-11-16): a tag is not a requirement, it is a *price*. Dozens of cards scale with tags - one card pays
      * 1 income per science tag, another scores 1 VP per two earth tags - so the value of a card in hand depends wildly on
@@ -585,11 +588,10 @@ public class ObservationBuilder {
         observation[pos++] = mc / 40f;
         observation[pos++] = plants / 40f;
         observation[pos++] = revealed / 9f;
-        // Tags on the table and the activatable-card count, per side (public information).
+        // Tags on the table, per side (public information). Nothing else is computed here: a counter that is not written is a
+        // silent no-op, and this block used to count the activatable cards into two locals nobody read (12/12).
         int[] myTags = new int[com.terraforming.ares.model.Tag.values().length];
         int[] otherTags = new int[com.terraforming.ares.model.Tag.values().length];
-        int myActivatable = 0;
-        int otherActivatable = 0;
         for (Integer id : player.getPlayed().getCards()) {
             Card played = cardService.getCard(id);
             if (played == null) {
@@ -597,9 +599,6 @@ public class ObservationBuilder {
             }
             for (com.terraforming.ares.model.Tag tag : played.getTags()) {
                 myTags[tag.ordinal()]++;
-            }
-            if (played.isActiveCard()) {
-                myActivatable++;
             }
         }
         for (Integer id : opponent.getPlayed().getCards()) {
@@ -609,9 +608,6 @@ public class ObservationBuilder {
             }
             for (com.terraforming.ares.model.Tag tag : played.getTags()) {
                 otherTags[tag.ordinal()]++;
-            }
-            if (played.isActiveCard()) {
-                otherActivatable++;
             }
         }
         for (int count : myTags) {
