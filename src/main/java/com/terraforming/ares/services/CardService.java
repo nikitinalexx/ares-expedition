@@ -455,17 +455,28 @@ public class CardService {
     }
 
     public Integer dealCardWithTag(Tag tag, MarsGame game) {
-        while (true) {
-            List<Integer> cards = dealCards(game, 1);
-            if (CollectionUtils.isEmpty(cards)) {
-                break;
+        // THE CARDS PASSED ON THE WAY GO TO THE BOTTOM, NOT OUT OF THE GAME (12/13). This loop used to deal until it found the
+        // tagged card and drop everything it revealed: the deck is a finite, fully accounted set of cards, so every build of
+        // ProcessingPlant / BuffedEcoline / BuffedMiningGuild silently deleted a handful of cards from the game.
+        List<Integer> passed = new ArrayList<>();
+        try {
+            while (true) {
+                List<Integer> cards = dealCards(game, 1);
+                if (CollectionUtils.isEmpty(cards)) {
+                    break;
+                }
+                Integer cardId = cards.get(0);
+
+                final Card card = getCard(cardId);
+
+                if (card.getTags().contains(tag) || card.getTags().contains(Tag.DYNAMIC)) {
+                    return cardId;
+                }
+                passed.add(cardId);
             }
-            Integer cardId = cards.get(0);
-
-            final Card card = getCard(cardId);
-
-            if (card.getTags().contains(tag) || card.getTags().contains(Tag.DYNAMIC)) {
-                return cardId;
+        } finally {
+            for (Integer cardId : passed) {
+                game.getProjectsDeck().addCard(cardId);   // addCard appends: the bottom of the LinkedList deck
             }
         }
         throw new IllegalStateException("Unable to find a card with tag");
