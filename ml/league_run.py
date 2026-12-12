@@ -54,10 +54,9 @@ GATE = {"off": False, "extra_mask": False}
 # gate-off or was refused for a broadcast error. The gate now resolves the pack from the CANDIDATE's own observation width, and a
 # layout port can be declared so the phase/mulligan of the champion (content-identical) are not treated as foreign bricks.
 GATE_PACK_BY_WIDTH = {1256: "C:/ares/pack/fresh20k", 1260: "C:/ares/pack/curr7net",
-                      # 1282 (12/12): the only pack written at the served layout. It is the corpus `value_1` was
-                      # fine-tuned on, so value_1's score on it is leakage-INFLATED - but both arms of a trio swap carry
-                      # the same value_1, so the comparison stays fair; declare it if a cell reads the members alone.
-                      1282: "C:/ares/pack/champ1282sp"}
+                      # 1282 (12/12): the FOREIGN ruler - 1 000 games of the served player against NETWORK. `champ1282sp`
+                      # is the player's own play and is inside value_1's fine-tune, so it can license, never judge.
+                      1282: "C:/ares/pack/served_net1282"}
 
 
 def gate_pack_for(models_root):

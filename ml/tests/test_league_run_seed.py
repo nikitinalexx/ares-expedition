@@ -36,9 +36,11 @@ class SeedReachesTheCellTest(unittest.TestCase):
 
     def test_the_1282_gate_pack_is_registered(self):
         # Without a pack for the candidate's width the gate falls back to the 1256 `fresh20k` and scores shifted columns -
-        # the 11/12 refusal (L670). The mapping must name a 1282 pack, and it must be the one that exists.
+        # the 11/12 refusal (L670). The 1282 entry must be the FOREIGN ruler (L699): `champ1282sp` is the player's own play
+        # and sits inside value_1's fine-tune, so it can license a member but never judge one.
         self.assertIn(1282, league_run.GATE_PACK_BY_WIDTH)
-        self.assertTrue(league_run.GATE_PACK_BY_WIDTH[1282].endswith("champ1282sp"))
+        self.assertTrue(league_run.GATE_PACK_BY_WIDTH[1282].endswith("served_net1282"))
+        self.assertFalse(league_run.GATE_PACK_BY_WIDTH[1282].endswith("champ1282sp"))
 
 
 if __name__ == "__main__":

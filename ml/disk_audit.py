@@ -56,7 +56,10 @@ PINNED = {"fresh20k", "planflat", "onpolicy3", "it3",
           # THE GATE PACKS BY WIDTH (12/12): `league_run.gate_pack_for` reads `curr7net` for a 1260 candidate and
           # `champ1282sp` for 1282. They are rulers, not provenance of a line, and deleting one silently disables the gate
           # for a whole width - the class of failure this file exists to prevent.
-          "curr7net", "champ1282sp"}
+          "curr7net", "champ1282sp",
+          # 12/12: the FOREIGN 1282 ruler (1 000 games of the served player against NETWORK) - the only 1282 pack that a
+          # candidate's own generator did not write, so it judges instead of licensing.
+          "served_net1282"}
 CLOSED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "closed_branches.json")
 
 

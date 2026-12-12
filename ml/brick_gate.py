@@ -31,7 +31,12 @@ DEFAULT_COMMON_PACK = "C:/ares/pack/fresh20k"
 # so as a common pack it gave every candidate a handicap against a brick that had already seen that distribution: the branch read
 # -0.0106 there and -0.004 on a pack foreign to both. `curr7net` (games against NETWORK, 4 chunks) is outside every 1260 training
 # corpus on disk and is the default for 1260.
-COMMON_PACK_BY_WIDTH = {1256: "C:/ares/pack/fresh20k", 1260: "C:/ares/pack/curr7net"}
+COMMON_PACK_BY_WIDTH = {1256: "C:/ares/pack/fresh20k", 1260: "C:/ares/pack/curr7net",
+                        # 1282 (12/12): the FOREIGN pack - 1 000 games of the served player against NETWORK, written by the
+                        # served bundle but by no candidate's generator lineage, so a member trained on the player's own
+                        # play can be scored out of distribution. `champ1282sp` is the player's own play and leaks into any
+                        # member trained from it (L671); it stays only as the disk audit's fallback.
+                        1282: "C:/ares/pack/served_net1282"}
 MAX_PREV_HOPS = 40
 
 

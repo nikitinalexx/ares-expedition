@@ -7,6 +7,19 @@ every measurement crawls. When several experiments are queued, run them SEQUENTI
 a corpus while a cell is running. If a run must be abandoned to make room, kill the JVM by its command line (the python parent
 alone leaves the JVM alive).
 
+## 12/12 (night): the value-freshness line is CLOSED, the disk paid for the instrument
+
+S2 was signed to settle whether a from-scratch member on the SERVED player's own play can hold one slot of the real trio.
+A 1 000-game 1282 pack of the served player against NETWORK (`served_net1282`, 87 677 rows) became the first 1282 pack that
+JUDGES - every earlier one was written by the candidate's own generator. On it the member reads **-0.0309 by its slot**
+(0.4904 against 0.5213), below the pre-declared -0.010; on the player's own pack the same bytes read +0.0241. The difference
+is the pack. C2's 20 000 games are refused, and the lever "more of the player's own recent play" is closed for this player
+(L699).
+
+What the day bought instead: the gate's blindness is written down and its ruler exists (L697); the disk's CLOSED class
+deleted 63.2 GiB of closed-branch provenance in one verified run (L698); and the next line is named - the 2-column
+used-count of activated blue cards (L691), priced by a paired level at 1282.
+
 ## 12/12 (evening): the Test player on Heroku had NO configuration at all
 
 The deployed player was the raw policy - "only standard projects, builds nothing" - and the cause is not the champion: the
