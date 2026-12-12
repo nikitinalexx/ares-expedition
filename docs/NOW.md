@@ -7,7 +7,41 @@ every measurement crawls. When several experiments are queued, run them SEQUENTI
 a corpus while a cell is running. If a run must be abandoned to make room, kill the JVM by its command line (the python parent
 alone leaves the JVM alive).
 
+## 13/12 (night): the phase-Q line is SIGNED - a candidate-aware Q from cross-fitted terminal labels
+
+**The first new signal in months.** The three fresh co-planners (game economy, architecture, learning signal) were run per
+the owner's protocol and their proposals were checked against the ledger, not adopted. `ml/judge_crossfit.py` on the L702
+pilot log: on the 146 audited PICK_PHASE decisions (4 paired worlds), the within-game cross-fit reads **+2.74** margin
+points per decision [2.04, 3.51], **split-half reliability 78.8 %** (chance 20 %), and the mean survives dropping the top
+10 decisions (+1.80). That is a real, stable terminal ordering - **but it is an ORACLE over the phase-start `v`, not the
+deployed playout** (`applyOn(PICK_PHASE)` ends at `performStateTransferFromPhase(copy, 0)`; the served picker is
+`roundScore`, `phasePlayout=true`). The record's prior over the deployed picker is ~0 (L585 +0.04, L50 +0.56).
+
+**The signed plan** (`docs/PLAN_PHASE_Q.md`; the adversarial critic refused twice and signed after six edits plus two
+residual clauses): a candidate-aware `Q(s,c)` (`MlpPhaseModel` shape, 6 candidate features), target = menu-centred,
+winsorised (+-3 sd) paired-world mean terminal margin; treatment = a hard switch in the band
+`playout_top - playout_second < T`, default OFF, `phaseQ` + `phasePlayout=false` fails startup.
+- **P0-A** (ceiling, no training): the within-game cross-fit over the **playout's** pick, game-clustered. Bar **>= +1.0**.
+- **P0-B** (the licence): a **capacity-matched** learner (~108 parameters: candidate features x a pre-registered 17-summary
+  state set), trained on 350 games, validated on 150 **game-disjoint**, **banded**. Bar: clustered CI low > 0, mean
+  >= +0.5 / treated, winsorised-5 % >= +0.25, positive >= 45 %, drop-top-5 > 0, agreement with the fold-B pick
+  >= reliability - 0.10 and >= 45 % raw. **Kill on any one.** The 5 000-game corpus and the level are downstream only.
+- **Pre-registered before the dump was analysed:** `N = 100` treated decisions; `T` = the smallest band with >= N treated
+  on the **train** split (never the argmax on the licence sample); the level = two independent 16 000-game arms vs NETWORK
+  (700/701), the **unpaired** difference CI low > 0 **and** the absolute point >= 67.0 (L574).
+- RULE ZERO: a P0-A weakness goes to the 16-world tail diagnosis; P0-A strong + P0-B fail goes to a capacity/corpus-matched
+  2 000-game learnability run before the mechanism is called dead; all fail -> the continuation teacher (priced, ~2 days).
+
+**Instrument (built, suite 309/0/3):** `JudgeDump` writes one JSON line per audited decision (game id, seat, round, the
+1282 obs, candidate ids/features, the [4][5] matrix, the phase-start `v`, the playout's pick, the policy's pick, the
+`argmax v`, the top-2 gap, the picker tag, `phasePlayout`); `judgeSample` (default 1 = the old audit) spreads the P0
+audits across games/rounds; `judgeDump` without `judgeAudit` or with `judgeSample=0` **fails startup** (the no-op rule).
+P0-ran: 500 games of the served bundle, `judgeSample=0.02`, `judgeMax=500`.
+
 ## 12/13: the strength line is CLOSED by measurement, and the ruler is the binding constraint
+
+*(Superseded 13/12 by the phase-Q line above: the closures below are findings about designs, not the end of the search -
+RULE ZERO. The ruler remains the binding constraint for any cell, and the phase-Q plan measures from 16 000 x 2.)*
 
 Today closed the last two axes with numbers, not opinions: the observation (L701 - the 2-column engine bump is a linear
 functional of the 83 class bits, 0 information, and the served trio already prices the encoded engine at V t +23.2/+27.4

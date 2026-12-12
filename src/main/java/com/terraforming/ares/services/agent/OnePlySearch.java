@@ -338,6 +338,17 @@ public class OnePlySearch {
     /** How many decisions to audit; the audit is ~4 candidates x K full games per decision. */
     private final int judgeMax;
     /**
+     * Per-decision sampling rate for the judge audit ({@code -Dares.agent.search.judgeSample}, 0 = off). The P0 dump
+     * uses a small rate so audits spread across games and rounds instead of filling the global {@link #judgeMax} cap
+     * with the earliest rounds of the first games - the population bias the plan's critic named.
+     */
+    private final double judgeSample;
+    /** The audit's per-world margins and phase-start values, kept by audit id for the post-choice dump line. */
+    private final java.util.concurrent.ConcurrentHashMap<Long, float[][]> judgeMargins =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<Long, float[]> judgeValues =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /**
      * The display calibration of {@link #winProbability}: {@code -Dares.agent.winProbability.a} and {@code .b} turn the critics' raw output into a
      * probability, {@code sigmoid(a * logit + b)}. The critics are trained with {@code --target margin}, so their raw output is a predicted score
      * difference over the trainer's {@code margin_scale} (20), not a log-odds: a plain {@code sigmoid(logit)} would call a margin of 0 a 50% chance.
@@ -567,6 +578,11 @@ public class OnePlySearch {
         int configuredJudgeMax = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.judgeMax", "200")));
         java.util.Set<DecisionType> configuredJudgeTypes =
                 parseTypes(System.getProperty("ares.agent.search.judgeTypes", "PICK_PHASE"));
+        // Default 1.0 = audit every decision, the old behaviour; the P0 dump sets a small rate so audits spread
+        // across games and rounds instead of filling the global judgeMax cap with the first games' early rounds.
+        double configuredJudgeSample =
+                Math.max(0.0, Math.min(1.0, Double.parseDouble(System.getProperty("ares.agent.search.judgeSample", "1"))));
+        String configuredJudgeDump = System.getProperty("ares.agent.search.judgeDump", "").trim();
         boolean configuredProjectBuilds =
                 Boolean.parseBoolean(System.getProperty("ares.agent.search.projectBuilds", "false"));
         boolean configuredHorizonStop =
@@ -626,6 +642,7 @@ public class OnePlySearch {
             this.judgeOpponent = null;
             this.judgeWorlds = 1;
             this.judgeMax = 1;
+            this.judgeSample = 0.0;
             this.projectBuilds = false;
             this.horizonStop = false;
             return;
@@ -664,6 +681,19 @@ public class OnePlySearch {
                 : com.terraforming.ares.model.PlayerDifficulty.valueOf(judgeOpponentName.toUpperCase(java.util.Locale.ROOT));
         this.judgeWorlds = configuredJudgeWorlds;
         this.judgeMax = configuredJudgeMax;
+        this.judgeSample = configuredJudgeSample;
+        if (!configuredJudgeDump.isEmpty()) {
+            // A dump flag that can only produce an empty file is a silent no-op: refuse it at startup.
+            if (!configuredJudgeAudit) {
+                throw new IllegalStateException("ares.agent.search.judgeDump is set but judgeAudit=false: the dump "
+                        + "would be empty (the audit is the only producer of the rows)");
+            }
+            if (configuredJudgeSample <= 0.0) {
+                throw new IllegalStateException("ares.agent.search.judgeDump is set but judgeSample=0: the dump would "
+                        + "be empty (no decision would be audited)");
+            }
+            JudgeDump.open(configuredJudgeDump);
+        }
         this.projectBuilds = configuredProjectBuilds;
         this.horizonStop = configuredHorizonStop;
         this.models = loadNets(spec);
@@ -1949,8 +1979,9 @@ public class OnePlySearch {
             }
         }
         float[] scores = new float[options.size()];
-        if (judgeAudit && judgeTypes.contains(decision.type())) {
-            auditEndJudge(game, player, decision, options, seed);
+        long auditHere = -1L;
+        if (judgeAudit && judgeTypes.contains(decision.type()) && judgeSample()) {
+            auditHere = auditEndJudge(game, player, decision, options, seed);
         }
         // The stop's value must be on the SAME scale as the candidates (`score()` returns round(V*1000)); the plain branch used
         // raw V units while the horizon branch converted, so the comparison was "candidate vs ~0" - harmless only while the
@@ -2202,7 +2233,61 @@ public class OnePlySearch {
         if (!models.isEmpty()) {
             SearchScores.put(decision, scores.clone());
         }
+        if (auditHere > 0 && JudgeDump.enabled()) {
+            dumpJudgeRow(auditHere, game, player, decision, options, scores, best, policy, seed);
+        }
         return best;
+    }
+
+    /** The per-decision audit sample: 0 disables it, 1 audits everything (the old behaviour). */
+    private boolean judgeSample() {
+        return judgeSample > 0.0 && java.util.concurrent.ThreadLocalRandom.current().nextDouble() < judgeSample;
+    }
+
+    /**
+     * Writes the P0 dump line at the choice point, where the live pick, the policy's pick and the top-two gap exist.
+     * The audit itself runs before the score loop and cannot know them; it leaves the margins and the phase-start
+     * values under the audit id, which is the same join key the {@code [TREE-PICK]} lines use.
+     */
+    private void dumpJudgeRow(long auditId, MarsGame game, Player player, Decision decision,
+                              List<Candidate> options, float[] scores, int best, int policy, long seed) {
+        float[][] margins = judgeMargins.remove(auditId);
+        float[] values = judgeValues.remove(auditId);
+        if (margins == null || values == null || best < 0 || best >= options.size()) {
+            return;
+        }
+        int argmaxV = -1;
+        float bestV = Float.NEGATIVE_INFINITY;
+        for (int c = 0; c < values.length; c++) {
+            if (values[c] > bestV) {
+                bestV = values[c];
+                argmaxV = c;
+            }
+        }
+        float top1 = Float.NEGATIVE_INFINITY;
+        float top2 = Float.NEGATIVE_INFINITY;
+        for (float value : scores) {
+            if (!Float.isFinite(value)) {
+                continue;
+            }
+            if (value > top1) {
+                top2 = top1;
+                top1 = value;
+            } else if (value > top2) {
+                top2 = value;
+            }
+        }
+        int top2Gap = top1 == Float.NEGATIVE_INFINITY ? Integer.MIN_VALUE : Math.round(top1 - top2);
+        String gameKey = game.getId() != null ? String.valueOf(game.getId()) : "h" + System.identityHashCode(game);
+        int policyId = policy >= 0 && policy < options.size() ? options.get(policy).id() : -1;
+        try {
+            JudgeDump.current().row(gameKey, player.getUuid(), game.getTurns(), auditId, phasePlayout,
+                    options.get(best).id(), policyId, argmaxV >= 0 ? options.get(argmaxV).id() : -1, top2Gap, seed,
+                    options, values, margins, observationBuilder.build(game, player));
+        } catch (RuntimeException e) {
+            // A dump row that fails must not change the game; it is loud, once per failure class.
+            System.out.println("[JUDGE-DUMP] row failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
     }
 
     /**
@@ -2746,6 +2831,10 @@ public class OnePlySearch {
                 }
                 margins[k][c] = endMargin(copy, player.getUuid(), seed + k);
             }
+        }
+        if (JudgeDump.enabled() && auditId > 0) {
+            judgeMargins.put(auditId, margins);
+            judgeValues.put(auditId, values);
         }
         // The number is the JOIN KEY with `[TREE-PICK]`: the two lines are printed by different threads and games, so the
         // candidate ids alone paired the wrong menus (8 pairs out of 30 audited, 08/12).
