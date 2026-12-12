@@ -75,6 +75,16 @@ re-judge a small fixed set of decisions under a **different continuation** (`jud
 measure the candidate-ordering correlation. If stable, the label is not policy-conditional and N2 is not worth its ~2
 days, leaving N3 (the ruler, the owner's call); if unstable, N2 has a lever.
 
+**L716 - the null: the 4-world judge's phase ordering is nearly random, and the ruler is the binding constraint.**
+The same-continuation split-half ordering Spearman is **+0.126** [+0.074, +0.182] with argmax agreement **32.8 %** at 4
+worlds (464 decisions), and **+0.223** [+0.107, +0.336] / **44.0 %** at 16 worlds (100 decisions). The phase candidate
+ordering is dominated by each world's deal; the 4-world judge cannot rank phases, so the N2 pre-screen (is the label
+policy-conditional?) is undecidable at 4 worlds and the Q/horizon lines inherited this noise. The next attempt is
+**N3's scaling pre-screen**: 100 decisions at 64 worlds (~2 h), the 32/32 ordering Spearman and argmax agreement. If it
+reaches >= 0.5 / >= 65 %, the ruler is affordable and a 64-world judged corpus is the next plan; if it saturates near
+0.25, the terminal-playout judge cannot rank phases at any affordable W, and the next constraint change is a **different
+label** (a model of the phase's effect without terminal playouts) or the owner's own games, priced before it is proposed.
+
 ## 12/13: the strength line is CLOSED by measurement, and the ruler is the binding constraint
 
 *(Superseded 13/12 by the phase-Q line above: the closures below are findings about designs, not the end of the search -
