@@ -59,6 +59,13 @@ gated by the **Q's predicted spread**; pre-screened by (a) corr(Q spread, actual
 held-out games. If the Q's spread is as uninformative as the playout's gap, the next attempt is a state-feature gate,
 then the continuation teacher.
 
+**L714 - Q0.1 kills the high-spread licence before any corpus.** The v3 co-planner named the cheapest kill: the
++14.68 stratum was selected by a spread computed on **all four** worlds, including the two that score the gain. Recomputing
+with the spread on the **choosing** fold only: fold A top 10 % **-0.10** [-6.95, +6.72], fold B **+5.01** [-3.63, +13.66],
+top 20 % +1.07/+1.93 - the pre-declared bar (>= +4.0, CI low > 0) fails. **The stratum was selection on the scored fold,
+not a learnable state property.** The phase-Q line stops here. The next attempt is **N1, the horizon**: a 2-round phase
+playout (`pick2`) scored by the same 4-world terminal margins, a search-shape change with no learning and no corpus.
+
 ## 12/13: the strength line is CLOSED by measurement, and the ruler is the binding constraint
 
 *(Superseded 13/12 by the phase-Q line above: the closures below are findings about designs, not the end of the search -
