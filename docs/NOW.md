@@ -47,6 +47,18 @@ property of the depth line's divergent states. The **16-world tail diagnosis** (
 survives, the label is real and the corpus needs 16 worlds (x4); if not, the mechanism is dead and the continuation
 teacher is the named constraint change.
 
+**L713 - the uniform population is dead, the high-spread line is a replicated licence.** The 16-world diagnosis
+(100 decisions) reads +4.63 [-1.41, +10.21] on the uniform sample (n=32 val, reliability 40.6 %, learner -1.14): positive
+but not significant. **Stratified by the terminal candidate spread**, however, the 4-world cross-fit over the playout's
+pick is **+7.10** [+2.41, +11.95] in the top 20 %, **+14.68** [+6.85, +22.64] in the top 10 % (n=48, reliability 52.1 %),
+**+20.80** [+8.45, +32.90] in the top 5 %; the 16-world dump reproduces it (top 10 %: +15.68, positive 70 %). The playout's
+own top-2 gap is **uncorrelated** with the terminal spread (r = 0.070), and the cross-fit is negative in every top2Gap
+quartile - so the playout is myopic exactly where the choice matters, and its confidence cannot gate the fix. The next
+plan (v3, built with a fresh co-planner): a **spread-gated candidate-aware Q**, trained on a 4-world judged corpus and
+gated by the **Q's predicted spread**; pre-screened by (a) corr(Q spread, actual spread) and (b) the gated paired gain on
+held-out games. If the Q's spread is as uninformative as the playout's gap, the next attempt is a state-feature gate,
+then the continuation teacher.
+
 ## 12/13: the strength line is CLOSED by measurement, and the ruler is the binding constraint
 
 *(Superseded 13/12 by the phase-Q line above: the closures below are findings about designs, not the end of the search -
