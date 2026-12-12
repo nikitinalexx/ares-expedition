@@ -61,7 +61,10 @@ to `main` or change `system.properties`/pom without an explicit ask.
    instrument, `ml/disk_audit.py` (L548): a pack is **PROVENANCE** (a brick of a frozen bundle was trained on it) or **PINNED**
    (the gate's `fresh20k`, the neutral `planflat`, the measured own-play `onpolicy3`, `it3`, and the world a champion's mix can be
    rebuilt from) and stays; every other pack is an **EXPERIMENT** whose finding lives in the ledger and is deleted once its row
-   is closed; a rejected candidate's mix goes with it. `py -3 ml/disk_audit.py` prints the classes before anything is deleted.
+   is closed; a rejected candidate's mix goes with it. `py -3 ml/disk_audit.py` prints the classes before anything is deleted. **CLOSED BRANCHES (owner, 12/12)**: a pack whose only dependants are bundles listed in `ml/closed_branches.json` is
+an EXPERIMENT whose row is closed - the bundles stay frozen, the 65 GiB they were trained on does not. The audit names
+the dependants next to the pack, pins the rulers (`curr7net` and `champ1282sp` are the GATE packs by width), and
+`--apply --delete-packs` deletes the class with verification (12/12: 63.2 GiB, C: 42.4 -> 105.6 GiB).
 8. **Measure before you build**: one 2 000-game cell carries +-2.5; four identical trios span 42.2-50.9 (L173, L204).
 
 ## The instruments (what to run)

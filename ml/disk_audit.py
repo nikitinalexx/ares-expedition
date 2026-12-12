@@ -15,6 +15,10 @@ classes so the answer is a policy, not a manual sweep.
 
 The classes (and why each is safe or not):
   PROVENANCE  a pack referenced by a frozen bundle's `built_from` (a champion's brick was trained on it) -> never delete.
+  CLOSED      a pack whose ONLY dependants are branches listed in `ml/closed_branches.json`: the bundles stay frozen, the
+              line is closed by a ledger row, and the owner decided on 12/12 that the 160 GiB of provenance of CLOSED lines
+              is not a monument - a rejected candidate's corpus is an EXPERIMENT whose row is closed. Deletable with
+              `--delete-packs`, and the report names the bundles so the decision can be checked.
   PINNED      a pack an instrument reads as a ruler (`fresh20k` = the gate's common pack, `planflat` = the neutral reference,
               `onpolicy3` = the measured "own play" reference) -> never delete.
   EXPERIMENT  a pack no bundle references and no instrument pins: a closed null, or the corpus of a member that exists -> the
@@ -48,7 +52,60 @@ TMP = "C:/ares/tmp"
 # The RULERS only: the gate's common pack, the neutral reference, the measured own-play pack, the base corpus every mix uses.
 # A champion's world is protected through provenance (it prefixes its mix), not by being listed here - the old list named
 # `phaseworld4`, which would have made the NEXT champion's world deletable (review 9).
-PINNED = {"fresh20k", "planflat", "onpolicy3", "it3"}
+PINNED = {"fresh20k", "planflat", "onpolicy3", "it3",
+          # THE GATE PACKS BY WIDTH (12/12): `league_run.gate_pack_for` reads `curr7net` for a 1260 candidate and
+          # `champ1282sp` for 1282. They are rulers, not provenance of a line, and deleting one silently disables the gate
+          # for a whole width - the class of failure this file exists to prevent.
+          "curr7net", "champ1282sp"}
+CLOSED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "closed_branches.json")
+
+
+def pack_owners():
+    """pack -> the FROZEN BUNDLES whose bricks were trained on it (bundle names, not member dirs).
+
+    `referenced_packs` answers "is there any dependant"; this answers "which", because a pack of a CLOSED branch (a rejected
+    candidate, a measured null) is deletable while a pack of a bundle that is still played is not - and the difference is a
+    list of names, not a boolean (owner, 12/12).
+    """
+    owners = {}
+    for root in BUNDLE_ROOTS:
+        for run in glob.glob(os.path.join(root, "*", "RUN.json")):
+            bundle = os.path.basename(os.path.dirname(run))
+            try:
+                data = json.load(open(run, encoding="utf-8-sig"))
+            except Exception:  # noqa: BLE001
+                continue
+            members = []
+            for value in data.get("built_from", {}).values():
+                members.extend(value if isinstance(value, list) else [value])
+            for member in members:
+                if not isinstance(member, str):
+                    continue
+                metrics = os.path.join(member, "train_metrics.json")
+                if not os.path.exists(metrics):
+                    continue
+                try:
+                    blob = json.load(open(metrics, encoding="utf-8-sig"))
+                except Exception:  # noqa: BLE001
+                    continue
+                for raw in str(blob.get("data", "")).split(","):
+                    raw = raw.strip().replace("\\", "/")
+                    if "/pack/" in raw:
+                        owners.setdefault(raw.rsplit("/pack/", 1)[1].split("/")[0], set()).add(bundle)
+    for name in list(owners):
+        if name.endswith("mix"):
+            owners.setdefault(name[:-3], set()).update(owners[name])
+    return owners
+
+
+def closed_branches():
+    """The bundles whose line is closed BY A LEDGER ROW and whose corpora the owner has released (12/12)."""
+    if not os.path.exists(CLOSED_FILE):
+        return set()
+    try:
+        return set(json.load(open(CLOSED_FILE, encoding="utf-8")))
+    except Exception:  # noqa: BLE001 - a broken list must not silently close everything
+        return set()
 
 
 def size(path):
@@ -164,6 +221,8 @@ def main():
                          "--i-know-it-is-fresh to override, or delete older packs first.")
 
     keep = referenced_packs()
+    owners = pack_owners()
+    closed = closed_branches()
     packs = {}
     pack_dirs = []
     for root in PACK_ROOTS:
@@ -172,7 +231,7 @@ def main():
         if os.path.isdir(path):
             packs[os.path.basename(path)] = (path, size(path))
 
-    classes = {"MIX": [], "PROVENANCE": [], "PINNED": [], "EXPERIMENT": []}
+    classes = {"MIX": [], "PROVENANCE": [], "CLOSED": [], "PINNED": [], "EXPERIMENT": []}
     for name, (path, bytes_) in packs.items():
         age = (time.time() - os.path.getmtime(path)) / 86400.0
         if name.endswith("mix") and name not in keep:
@@ -182,7 +241,11 @@ def main():
         elif name in PINNED:
             classes["PINNED"].append((name, bytes_, age, "instrument or a frozen champion's world"))
         elif name in keep:
-            classes["PROVENANCE"].append((name, bytes_, age, ",".join(keep[name])[:60]))
+            dependants = owners.get(name, set())
+            if dependants and not (dependants - closed):
+                classes["CLOSED"].append((name, bytes_, age, ",".join(sorted(dependants))[:70]))
+            else:
+                classes["PROVENANCE"].append((name, bytes_, age, ",".join(keep[name])[:60]))
         else:
             classes["EXPERIMENT"].append((name, bytes_, age, "no frozen brick was trained on it"))
 
@@ -228,7 +291,7 @@ def main():
                     index = json.load(open(index_path, encoding="utf-8"))
                 except Exception:  # noqa: BLE001 - a corrupt index is rebuilt, not fatal
                     index = {}
-            for label in ("MIX", "EXPERIMENT"):
+            for label in ("MIX", "EXPERIMENT", "CLOSED"):
                 for name, bytes_, age, _note in classes[label]:
                     if age >= args.min_age_days:
                         ingredients = [name[:-3], "it3"] if name.endswith("mix") else []

@@ -2014,3 +2014,30 @@ control/update rule (a corpus), B without the sequential/same-compute control (m
 
 **SIGNED: the 2x2 method experiment with A's arm as the first cell. REFUSED: A as a corpus, B without its control, C as a
 single self, and the full joint refit before the method is shown.**
+
+
+## Review 31 - 12/12 (external critic: the gate's refusal, C1, C2)
+
+**Retraction, where it lived.** Review 30's P1 used the trio's AUC on `champ1282sp` as a novelty instrument. That is wrong:
+AUC does not move with the distribution (the champion's `value_1` reads 0.9223 in distribution, L669, and 0.9267 on a foreign
+pack, L666), so it cannot see a new world. The novelty instrument must be the state/decision mix.
+
+**A. The gate.** Declaring 1282 cells gate-off by convention is refused - that is L674 written into the protocol. The port
+rule is extended as a PROVENANCE CHAIN, and only because the artefacts are broken: `remap_model` drops `train_metrics.json`
+and `train_value` omits `init_from`/`train_columns`/frozen-delta, so a 1282 port cannot prove its corpora and a 2 000-game
+minimal fine-tune is indistinguishable from a from-scratch member. Required: the artefact carries those fields; the remap
+copies the metrics and declares `ported_from`; effective volume = parent + games only for a declared minimal fine-tune with
+zero frozen-delta; the port exemption is earned by a byte/hash check; the volume bar is PER SLOT (0.9x the slot it replaces;
+the served trio's volumes are 39 999 / 20 000 / 19 999, so the flat 18 000 is wrong in both directions). Teeth that stay:
+a member with no `data` and no verifiable port; a remap whose bytes differ beyond the padding; three members whose corpora
+collapse to fewer than three paths; a full fine-tune claiming the parent's volume. Acceptance test: the SERVED bundle's
+self-gate must exit 0 - it cannot today, which is the proof the guard is blind.
+
+**B. C1 closes without a cell.** 8 000 games against a 19 999-game slot = 40 %; its in-distribution R2 0.5859 sits on the
+volume curve; and its +0.0241 was measured on a pack its own generator wrote, so it is an upper bound, not a quality number.
+It licenses the foreign-pack test, not the corpus.
+
+**C. S2 signed (1.5 h, ~3 GiB).** Generate a 1 000-game 1282 pack of the SERVED player against NETWORK (cap 8, seed 1500),
+register it in `COMMON_PACK_BY_WIDTH[1282]`, re-gate C1 with `--port-of`/`--champion` = the served bundle, and read the C1
+member's same-slot dR2 on a pack its generator never saw. Rule: >= -0.010 licenses C2's 20 000 games; < -0.010 closes the
+value-freshness line with a row and the next line is the observation's own debt (the 2-column used-count, L691).
