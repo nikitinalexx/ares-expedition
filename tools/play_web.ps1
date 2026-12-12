@@ -44,31 +44,37 @@ if (-not $Value) { $Value = "$bundle/models/value_1,$bundle/models/value_2,$bund
 
 Push-Location $root
 try {
-    $jvm = @(
-        "-Xmx12g",
-        # The "Test" option in the UI is AGENT_V2, which plays the SECOND model set.
+    # THE DEPLOYMENT CONFIG IS THE BUNDLE'S, NOT THIS SCRIPT'S (12/12). This list used to hard-code the search flags - including
+    # `junkMargin=50` while the served champion's RUN.json declares 117, and no `ares.obs.layout` at all, so a 1282-wide bundle
+    # could not be served. The pointer already makes the BRICKS follow the champion; the FLAGS must follow it too, or the served
+    # player runs a config nobody measured. The overrides (-Policy/-Value/...) still win, because they come last.
+    $runJson = "$bundle/RUN.json"
+    if (-not (Test-Path $runJson)) { throw "$runJson does not exist - a bundle without its recipe cannot be served" }
+    $bundleFlags = (Get-Content $runJson -Raw | ConvertFrom-Json).flags
+    if (-not $bundleFlags) { throw "$runJson has no flags - the deployment config is missing" }
+    $layout = $bundleFlags.'ares.obs.layout'
+    if (-not $layout) { $layout = "2026-01" }
+    $jvm = @("-Xmx12g")
+    # Every flag the bundle declares (models, value critics, phase, mulligan, layout, search config) - read, not remembered.
+    foreach ($property in $bundleFlags.PSObject.Properties) {
+        $value = $property.Value
+        if ($value -is [System.Object[]]) { $value = $value -join ',' }
+        $jvm += "-D$($property.Name)=$value"
+    }
+    # The overrides win (Java keeps the LAST -D), then the display critic, which is a UI choice and not a deployment brick.
+    $jvm += @(
         "-Dares.agent.models2=$Policy",
         "-Dares.agent.valueModel2=$Value",
-        # The first set too, so a normal computer works in the same server.
         "-Dares.agent.models=$Policy",
         "-Dares.agent.valueModel=$Value",
         "-Dares.agent.valueModel.phase=$Phase",
         "-Dares.agent.valueModel.phase2=$Phase",
         "-Dares.agent.valueModel.mulligan=$Mulligan",
         "-Dares.agent.valueModel.mulligan2=$Mulligan",
-        "-Dares.agent.valueModel.display=$Display",
-        "-Dares.agent.search=oneply",
-        "-Dares.agent.search.symmetric=true",
-        "-Dares.agent.search.pairs=true",
-        "-Dares.agent.search.phasePlayout=true",
-        "-Dares.agent.search.playout=MULLIGAN",
-        "-Dares.agent.search.junkGate=MULLIGAN",
-        "-Dares.agent.search.junkMargin=50",
-        "-Dares.agent.search.determinize=true",
-        "-Dares.agent.search.determinizeSamples=1",
-        "-Dares.agent.search.types=BUILD_CARD,DRAFT_CARDS,PICK_PHASE,STANDARD_ACTION,PERFORM_BLUE_ACTION,DISCARD_CARDS,SELL_CARDS,SELL_CARDS_LAST_ROUND,BUILD_PAYMENT,PICK_CORPORATION,BLUE_INPUT,BUILD_INPUT,MULLIGAN"
+        "-Dares.agent.valueModel.display=$Display"
     )
     "Serving: $champion  ($bundle)"
+    "Layout:  $layout   (read from the bundle's RUN.json)"
     "Policy:  $Policy"
     "Value:   $Value"
     "Display: $Display   (outcome critic, identity map)"
