@@ -7,6 +7,23 @@ every measurement crawls. When several experiments are queued, run them SEQUENTI
 a corpus while a cell is running. If a run must be abandoned to make room, kill the JVM by its command line (the python parent
 alone leaves the JVM alive).
 
+## 12/13: the strength line is CLOSED by measurement, and the ruler is the binding constraint
+
+Today closed the last two axes with numbers, not opinions: the observation (L701 - the 2-column engine bump is a linear
+functional of the 83 class bits, 0 information, and the served trio already prices the encoded engine at V t +23.2/+27.4
+against the margin's +18.7/+20.7) and the search (L702 - the PICK_PHASE line costs 36x and picks WORSE on the 40 % of states
+where it diverges: +0.35 margin points, positive 16.4 %, against an oracle's +2.51). The pilot also exposed two live silent
+no-ops, now refused at startup and pinned.
+
+The final question was the ruler (L703): three candidates with KNOWN play effects (+2.8, +2.4, -14) were remapped to 1282 and
+scored on the foreign ruler - the static score ranks them EXACTLY BACKWARDS (rho = -1; the -14 player reads best), and the
+mirror's two known pairs are transductive. So no instrument cheaper than a 16 000-game level orders a 1-point difference, and
+every remaining mechanism is smaller than that.
+
+Program: accept the player (65.83 pooled, the strongest measured, the two correctness fixes, league clean), keep the gate and
+the disk instruments, and spend the next nights on the game's correctness (BUGS #3) and the UI. Another corpus, layout or
+architecture is 0 for 3 at parity - the record now says so with rows, not with a feeling.
+
 ## 12/12 (night): the value-freshness line is CLOSED, the disk paid for the instrument
 
 S2 was signed to settle whether a from-scratch member on the SERVED player's own play can hold one slot of the real trio.
