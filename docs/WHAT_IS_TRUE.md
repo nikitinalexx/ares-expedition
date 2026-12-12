@@ -11,9 +11,9 @@ replaced it.
 
 | fact | value | row |
 |---|---|---|
-| served champion | `2026-12-09_j117` (pointer in `D:/ares/CURRENT_CHAMPION.txt`) | L591/L612 |
-| its level | **66.58 % +- 1.03** vs NETWORK, 8 000 games, on the current code | L627 |
-| what the current code adds | the search's projection sees milestone points and Austellar's +3 TR | L623-L625 |
+| served champion | `2026-12-12_ach1282` (pointer in `D:/ares/CURRENT_CHAMPION.txt`; the SAME bricks ship in the repo's `models/` and Heroku serves them through the `Procfile`) | L692/L696 |
+| its level | **66.34 % [65.29, 67.36]** vs NETWORK, 8 000 (seed 700), replication 65.33 % [64.28, 66.37] (seed 701) - parity with `2026-12-09_j117`'s 66.58 +- 1.03 (L627); the difference is the two correctness fixes, not strength | L688/L693 |
+| what the current code adds | the search's projection sees milestone points and Austellar's +3 TR; the observation says WHO achieved each milestone (22 columns, layout 2026-12a) | L623-L625, L685 |
 | the bar a candidate must clear | 66.6, not 65.8 | L627 |
 | NETWORK is a weak ruler | the honest player is ~a coin flip against it (48.8 % [47.3, 50.4], 4 000) - our past selves are the ruler | L201 |
 | **the new lineage's base** | `2026-12-10_j117_remap` = the champion's six models remapped to 1260 (identity on the 1 256 shared names, 0/0/1 on the four new ones). Its 67.1 % [65.6, 68.6] against NETWORK is the SAME 4 000 games as L627's sample 1 - an exact identity, not an independent sample, and it must never be averaged with 66.58 | L647 |
