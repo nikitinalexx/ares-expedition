@@ -77,12 +77,13 @@ Basis of all AI projections. `CopyFidelityTest` reflection-compares game vs copy
 ### 6. Effects that lower TR
 Rules, not bugs — invariants must account for them.
 
-### 7. `ObservationCompletenessTest.theDoublePaymentIsTheBestCardPerDimensionNotTheSum` is flaky
-It picks two "can pay again" cards from a freshly shuffled projects deck, puts them on the table and compares the
-observation's max-single-payment feature with the maximum it measures card by card. When the two cards synergise (a
-payment that depends on the other card being on the table) the encoder's shared-copy measurement sees the combined
-payment and the test fails (observed 2026-11-15: expected 0.1, got 0.3, then passed on the next run). The encoder is
-right - the test needs a fixed pair of cards instead of whatever the shuffle deals.
+### 7. `ObservationCompletenessTest.theDoublePaymentIsTheBestCardPerDimensionNotTheSum` was flaky - CLOSED 12/13
+
+The test picked two `canPayAgain` cards from the shuffled deck and, when their payments synergise, asserted the encoder's
+max-single-payment feature was below the two-card sum. With synergy ONE payment can equal the sum by construction, so that
+branch could not distinguish "the feature is the sum" from "a payment that grew" - which is why it passed alone and
+failed in the full run. The assertion is now made only for an independent pair (`sum == max`, where the feature must equal
+the max); the synergy case is documented instead of asserted. The encoder was right; the test now says what it can prove.
 
 ## `DecisionLogs` leaked its ranking sidecar across recordings (fixed 18/11)
 

@@ -322,6 +322,10 @@ class AgentDecisionAuditTest extends EngineTestBase {
         int cardId = cards.get(0).id();
         Map<Integer, List<Integer>> input = blueInputDecisions.fill(game, player, cardService.getCard(cardId),
                 decision -> 0);
+        // The engine RE-OPENS a used card while `blueActionExtraActivationsLeft > 0` (L691): that is legal, not a menu bug.
+        // The snapshot may carry extra activations from the natural game, which made this test order-dependent; the premise
+        // "an activation removes the card" only holds when no extra activation is available.
+        player.setBlueActionExtraActivationsLeft(0);
         aiTurnService.performBlueAction(game, player, cardId, input);
         Decision after = blueActionDecisions.build(game, player);
         assertTrue(after.candidates().stream().noneMatch(candidate -> candidate.id() == cardId),

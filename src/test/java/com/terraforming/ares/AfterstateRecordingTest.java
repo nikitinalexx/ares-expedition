@@ -52,6 +52,17 @@ class AfterstateRecordingTest extends EngineTestBase {
     @TempDir
     Path dir;
 
+    @org.junit.jupiter.api.BeforeEach
+    void enableAfterstates() {
+        // The stream is off by default (it costs 3.7 points when trained on) and is now read per call, so the test can turn it on.
+        System.setProperty("ares.agent.afterstates", "true");
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void disableAfterstates() {
+        System.clearProperty("ares.agent.afterstates");
+    }
+
     private List<int[]> playAndRecord() {
         return playAndRecord(0);
     }

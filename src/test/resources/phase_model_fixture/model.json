@@ -2,14 +2,14 @@
  "kind": "phase_mlp",
  "version": 1,
  "decisionType": "PICK_PHASE",
- "schemaHash": "5d537bb0e99e44e8",
- "obsSize": 780,
+ "schemaHash": "d5e4b733b39ce89c",
+ "obsSize": 1256,
  "candFeatures": 6,
  "hidden": [
   8,
   4
  ],
  "clip": 5.0,
- "weightsCount": 7897,
- "weightsSha256": "2f6bd2cb260e91866caa02e1a970968370beacdb338a34f2e24227ba27292466"
+ "weightsCount": 12657,
+ "weightsSha256": "5056eb53dd837be517c8946e98fec426c46783c835da551314378be1fb17183e"
 }

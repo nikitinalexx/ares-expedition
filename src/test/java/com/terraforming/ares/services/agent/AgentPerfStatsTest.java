@@ -25,6 +25,9 @@ class AgentPerfStatsTest {
         // 4ms of neural work over 1s * 8 threads => 0.0005 of the CPU budget
         assertEquals(0.0005, snap.neuralCpuShare(1.0, 8), 1e-6);
         assertTrue(snap.progressLine(1.0, 8, 12.0).contains("games/s"));
-        assertTrue(snap.toMap(1.0, 8, 12.0).get("hint").toString().contains("GPU unlikely"));
+        // The hint's wording is part of the instrument's contract, not its marketroid history: at 0.0005 of the CPU budget with
+        // no search recorded the honest conclusion is "a GPU would not help yet" (the old "GPU unlikely" text is gone).
+        assertTrue(snap.toMap(1.0, 8, 12.0).get("hint").toString().contains("GPU would not help"),
+                "hint=" + snap.toMap(1.0, 8, 12.0).get("hint"));
     }
 }

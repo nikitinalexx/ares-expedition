@@ -291,16 +291,21 @@ public final class MlpValueModel {
                 hidden1[j] = pre > 0f ? pre : 0f;
             }
             for (int j = 0; j < h2; j++) {
-                float sum = b2[j];
-                int offset = j * h1;
+                // w2T is [h1][h2] (the constructor transposes the file's [h2][h1]); the batched path indexed it as [h2][h1]
+                // until 12/13, i.e. it multiplied by the TRANSPOSED second layer. In bounds for 512x256, wrong values: every
+                // batched critic computed a different function from the one the trainer exported (and from logit()).
+                float sum = 0f;
                 for (int i = 0; i < h1; i++) {
-                    sum += w2T[offset + i] * hidden1[i];
+                    sum += w2T[i * h2 + j] * hidden1[i];
                 }
-                hidden2[j] = sum > 0f ? sum : 0f;
+                float pre = sum + b2[j];
+                hidden2[j] = pre > 0f ? pre : 0f;
             }
             float logit = b3;
             for (int j = 0; j < h2; j++) {
-                logit += w3[j] * hidden2[j];
+                if (hidden2[j] > 0f) {
+                    logit += w3[j] * hidden2[j];
+                }
             }
             result[k] = logit;
         }

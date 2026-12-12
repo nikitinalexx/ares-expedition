@@ -36,7 +36,11 @@ class CopyFidelityTest extends EngineTestBase {
             "$.planet.measurableGlobalParameters[*].levels",
             "$.playerUuidToPlayer[*].builds",
             "$.playerUuidToPlayer[*].corporations",
-            "$.playerUuidToPlayer[*].nextTurns"
+            "$.playerUuidToPlayer[*].nextTurns",
+            // Payment implementations are immutable: the value is final and Lombok generates no setter for it; `apply` only
+            // reads the player. The LIST is copied (BuildContext), only the elements are shared - a deep copy would need a
+            // per-type factory to protect no state. (12/13: the inputParams lists WERE shared and are now deep-copied.)
+            "$.playerUuidToPlayer[*].buildContext.payments[*]"
     );
 
     @Autowired

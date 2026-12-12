@@ -71,13 +71,18 @@ public class AgentDecisionService {
      * Afterstates are a diagnostic stream (the value of the state one action later); off by default because they add a
      * third of the data volume and, measured 2026-11-15, training the critic on them costs 3.7 points of win rate.
      * {@code -Dares.agent.afterstates=true} turns them back on.
+     * <p>
+     * Read PER CALL, not into a static final (12/13): a static final freezes the value at class load, so a test (or a cell
+     * wrapper that sets the property later) could not turn the stream on at all - the same class as a flag that does
+     * nothing, and it made AfterstateRecordingTest fail with "no afterstate rows" while the switch existed.
      */
-    private static final boolean RECORD_AFTERSTATES =
-            Boolean.parseBoolean(System.getProperty("ares.agent.afterstates", "false"));
+    private static boolean recordAfterstates() {
+        return Boolean.parseBoolean(System.getProperty("ares.agent.afterstates", "false"));
+    }
 
     /** Records "the state one action after my previous decision" before the new decision is made. */
     private void recordAfterstate(MarsGame game, Player player) {
-        if (!RECORD_AFTERSTATES) {
+        if (!recordAfterstates()) {
             return;
         }
         Decision previous = lastDecision.remove(key(game, player));
@@ -1403,7 +1408,7 @@ public class AgentDecisionService {
                 return fromTree;
             }
         }
-        if (RECORD_AFTERSTATES) {
+        if (recordAfterstates()) {
             recordAfterstate(game, player);
             lastDecision.put(key(game, player), decision);
         }

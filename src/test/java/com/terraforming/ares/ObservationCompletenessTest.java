@@ -520,9 +520,11 @@ class ObservationCompletenessTest extends EngineTestBase {
         if (max > 0 && sum == max) {
             org.junit.jupiter.api.Assertions.assertEquals(max / 10f, observation[index], 1e-4,
                     "the feature must be the maximum single payment");
-        } else if (sum > max) {
-            assertTrue(observation[index] < sum / 10f, "the feature must not be the sum over the table");
         }
+        // NO ASSERTION WHEN sum > max (12/13): that is the SYNERGY case - a card's payAgain can depend on the other card being
+        // on the table, so ONE payment may equal the sum of the two isolated measurements by construction, and "the feature is
+        // not the sum" cannot be distinguished from "the feature is one payment that grew". This branch used to assert it and
+        // was the documented flake (BUGS #7); the independent case above is the claim this test can make on two cards.
     }
 
     /**

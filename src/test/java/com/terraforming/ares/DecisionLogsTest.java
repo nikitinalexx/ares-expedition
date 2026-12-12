@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -301,9 +302,20 @@ class DecisionLogsTest extends EngineTestBase {
         }
         decisionLogs.stopRecording();
 
+        Set<Integer> seats = new java.util.TreeSet<>();
         for (DecisionFile.Row row : readAll(dir).rows()) {
-            assertEquals(row.seat(), row.context(), "seat 0 is AGENT (SMART rest), seat 1 is AGENT_R (RANDOM rest)");
+            seats.add(row.seat());
+            if (row.seat() == 0) {
+                // AGENT keeps its position as the seat, and its context is 0 (PlayerDifficulty.agentContext).
+                assertEquals(0, row.context(), "seat 0 is AGENT: context 0");
+            } else if (row.seat() == 3) {
+                // Since 27/11 a non-AGENT agent seat (here AGENT_R) is marked 3 so training can drop it; its context is 1.
+                // The old assertion (seat == context) predates the marker and only held while AGENT_R sat in position 1.
+                assertEquals(1, row.context(), "seat 3 marks the non-AGENT agent (AGENT_R), whose context is 1");
+            }
         }
+        assertTrue(seats.contains(0) && seats.contains(3),
+                "the game must contain both the AGENT seat (0) and the marked non-AGENT agent (3): " + seats);
     }
 
     @Test

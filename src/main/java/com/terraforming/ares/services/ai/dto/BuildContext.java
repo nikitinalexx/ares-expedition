@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Getter
 public class BuildContext {
@@ -21,7 +22,16 @@ public class BuildContext {
     }
 
     public BuildContext(BuildContext copy) {
-        this(new ArrayList<>(copy.getPayments()), new HashMap<>(copy.getInputParams()), copy.cardId);
+        // THE MAP WAS COPIED, ITS LISTS WERE NOT (12/13, CopyFidelityTest): `new HashMap<>(copy.getInputParams())` shares every
+        // value list, so a projection that edits an input list of the copy edits the REAL game's build context. The lists are
+        // deep-copied now; the Payment elements stay shared on purpose - every implementation is immutable (a final `value`, no
+        // setters), and a deep copy would need a per-type factory for no state to protect.
+        this(copy.getPayments() == null ? new ArrayList<>() : new ArrayList<>(copy.getPayments()),
+                copy.getInputParams() == null ? new HashMap<>() : copy.getInputParams().entrySet().stream()
+                        .collect(Collectors.toMap(Map.Entry::getKey,
+                                entry -> entry.getValue() == null ? null : new ArrayList<>(entry.getValue()),
+                                (first, second) -> first, HashMap::new)),
+                copy.cardId);
     }
 
 }
