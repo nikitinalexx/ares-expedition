@@ -570,6 +570,17 @@ public class OnePlySearch {
         float configuredJunkMargin =
                 Float.parseFloat(System.getProperty("ares.agent.search.junkMargin", "0"));
         if (!mode.equals("oneply") || (spec.isEmpty() && spec2.isEmpty())) {
+            // A search that is asked for but has no critic would silently do nothing: refuse it instead. A search that is
+            // simply off is legal (RANDOM/SMART/NETWORK never need it) but must be LOUD, because a deployment whose JVM
+            // flags did not arrive is indistinguishable from one that chose the heuristic player - and on 12/12 the
+            // Heroku Test player was diagnosed twice as "weak" before anyone noticed the flags were not there at all.
+            if (mode.equals("oneply")) {
+                throw new IllegalStateException("ares.agent.search=oneply with an empty ares.agent.valueModel and"
+                        + " valueModel2: the search would silently do nothing (was the model path set?)");
+            }
+            System.out.println("[SEARCH] OFF: ares.agent.search=" + mode + ", valueModel=" + spec
+                    + " - the served player plays the RAW POLICY with no critic and no lookahead; the JVM flags did not"
+                    + " reach the process (see Procfile)");
             this.models = List.of();
             this.models2 = List.of();
             this.phaseModels = List.of();

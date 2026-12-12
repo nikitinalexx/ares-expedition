@@ -46,6 +46,18 @@ public class NeuralPolicy {
                 throw new UncheckedIOException("Can not load the agent model from " + dir, e);
             }
         }
+        // Say it at boot, and say it in the same place whether it worked or not. The agent is configured only by
+        // -Dares.*, and a deployment that passes no flags used to look exactly like a working one until someone played
+        // a game and watched it do nothing (Heroku, 12/12). One grep decides: `heroku logs | grep POLICY`.
+        if (models.isEmpty() && strongModels.isEmpty()) {
+            System.out.println("[POLICY] NO MODEL LOADED: ares.agent.models=" + root + ", ares.agent.models2=" + strongRoot
+                    + " - every decision falls back to the heuristic DecisionAgent; the JVM flags did not reach the"
+                    + " process (see Procfile)");
+        } else {
+            System.out.println("[POLICY] models=" + models.size() + " from " + root + ", strong=" + strongModels.size()
+                    + " from " + strongRoot + ", layout=" + ObservationLayout.VERSION
+                    + ", maxHeap=" + (Runtime.getRuntime().maxMemory() >> 20) + "m");
+        }
     }
 
     private void loadInto(ConcurrentHashMap<DecisionType, MlpPhaseModel> target, String root, double configured) {

@@ -39,7 +39,14 @@ class ObservationMaskTest extends EngineTestBase {
 
     private JsonNode mask() throws IOException {
         try (InputStream in = getClass().getResourceAsStream("/observation/v3_mask.json")) {
-            return new ObjectMapper().readTree(in);
+            // The file is one entry per layout; the encoder under test is the one ObservationLayout selects, so the mask
+            // must be that entry - reading the root has been a NullPointerException since the entries were introduced,
+            // which quietly retired this check.
+            JsonNode entries = new ObjectMapper().readTree(in).get("entries");
+            JsonNode entry = entries.get(com.terraforming.ares.services.agent.ObservationLayout.VERSION);
+            assertTrue(entry != null, "no mask entry for layout "
+                    + com.terraforming.ares.services.agent.ObservationLayout.VERSION + "; entries: " + entries.fieldNames());
+            return entry;
         }
     }
 
@@ -61,7 +68,10 @@ class ObservationMaskTest extends EngineTestBase {
         assertEquals(ObservationBuilder.keptColumns().length + ObservationBuilder.CONTEXT_SIZE
                         + ObservationBuilder.CARDS_SIZE + ObservationBuilder.SCORE_SIZE
                         + ObservationBuilder.EXTRAS_SIZE + ObservationBuilder.DOUBLE_PAYMENT_SIZE
-                        + ObservationBuilder.PHASE_START_SIZE + ObservationBuilder.OCEAN_SIZE,
+                        + ObservationBuilder.PHASE_START_SIZE + ObservationBuilder.OCEAN_SIZE
+                        + ObservationBuilder.TAG_SIZE + ObservationBuilder.BLUE_TABLE_SIZE
+                        + ObservationBuilder.ACHIEVEMENT_SIZE + ObservationBuilder.HAND_SUMMARY_SIZE
+                        + ObservationBuilder.PLAN_SIZE,
                 ObservationBuilder.size(), "the blocks must add up to the observation size");
     }
 

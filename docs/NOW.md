@@ -7,6 +7,17 @@ every measurement crawls. When several experiments are queued, run them SEQUENTI
 a corpus while a cell is running. If a run must be abandoned to make room, kill the JVM by its command line (the python parent
 alone leaves the JVM alive).
 
+## 12/12 (evening): the Test player on Heroku had NO configuration at all
+
+The deployed player was the raw policy - "only standard projects, builds nothing" - and the cause is not the champion: the
+agent reads `System.getProperty("ares.*")` only, so neither a Spring property file nor a Heroku config var reaches it, and
+`SPRING_PROFILES_ACTIVE=prod` being set only proves that the prod file was read, not that it could configure anything. The
+Heroku default web process for Spring Boot also ignores `$JAVA_OPTS`. The configuration now lives in the **`Procfile`** at the
+repo root (the champion's RUN.json flags, model paths at `models/` in the slug) and `ProcfileConfigTest` checks the artefact
+itself. The pass/fail after a deploy is one grep of `heroku logs` for `SEARCH` and `POLICY`; `[SEARCH] OFF` or
+`[POLICY] NO MODEL LOADED` means the flags did not arrive (L695/L696). The push is the owner's; nothing is red in the tests
+this change touches (21/21 + 3/3).
+
 ## 11/12 (evening): the live line is the WARM START
 
 The card line is closed by rule (L663). The card-objective and the per-card yield are done; nothing about a card is measured
