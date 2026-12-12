@@ -78,6 +78,10 @@ def main():
         "opponent": os.path.basename(CHAMPION),
         "opponent_behaviour": "none",
         "rule": args.rule,
+        # A treatment copy is NOT a candidate brick: it is the opponent's own weights at a second path so `treatPolicy`
+        # can one-seat a flag. The gate's distinct-corpora rule belongs to a new brick; declared here so the lenient
+        # gate is loud, never a silent bypass (the L410/L412/L416 class).
+        "treatment": True,
     }
     extra = ["ares.agent.search.treatPolicy=" + TREAT_MODELS + "/policy"] + list(args.flag)
     league_run.BUNDLE_MEMBERS["treat"] = TREAT_MODELS
