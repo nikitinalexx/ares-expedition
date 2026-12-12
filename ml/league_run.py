@@ -160,7 +160,8 @@ def gate_member(axis, name, strict=True, champion_models="", port_of=""):
         rows, failures, depth = brick_gate.gate_pieces(
             found["policy"], found["value"], found["phase"], found["mulligan"], pack,
             champion=champion_models or brick_gate.comparable.CHAMPION,
-            members=members, require_distinct_corpora=strict, allow_extra_mask=GATE.get("extra_mask", False))
+            members=members, require_distinct_corpora=strict, allow_extra_mask=GATE.get("extra_mask", False),
+            port_values=brick_gate.parts(port_of)["value"] if port_of else "")
         if port_of:
             port = brick_gate.parts(port_of)
             kept = []

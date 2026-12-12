@@ -14,6 +14,7 @@ Exit 0 = the bricks are comparable; exit 1 = the list of failing bricks, and no 
 import argparse
 import json
 import os
+import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -73,9 +74,85 @@ def metrics(directory, kind):
         blob = json.load(handle)
     if kind == "value":
         return {"r2": blob.get("val_r2"), "auc": blob.get("auc"), "dropped": blob.get("dropped_columns"),
-                "games": blob.get("games"), "target": blob.get("target")}
+                "games": blob.get("games"), "target": blob.get("target"),
+                "init_from": blob.get("init_from"), "train_columns": blob.get("train_columns"),
+                "frozen_delta_max": blob.get("frozen_delta_max"), "ported_from": blob.get("ported_from")}
     return {"auc": blob.get("auc"), "dropped": blob.get("dropped_columns"), "games": blob.get("games"),
             "target": blob.get("target")}
+
+
+def effective_volume(directory, depth=0):
+    """The games a brick is EVIDENCE of, not the games of its last run.
+
+    A from-scratch member is worth its own corpus. A MINIMAL INTERVENTION (`--init-from` + `--train-columns` + a frozen delta
+    of exactly 0) keeps the parent's function on every other column, so it is worth the parent's volume PLUS its own 2 000
+    games - that is what makes the served `value_1` (2 000 games of an achievement fine-tune) a 39 999-game brick instead of
+    a 2 000-game one. A full-weight warm start (`--init-from` alone) moves every weight and is worth only its own games (L680:
+    it drifts). Unknown provenance is None, and `check` treats None as "cannot prove", never as a pass.
+    """
+    if not directory or depth > 8:
+        return None
+    found = metrics(directory, "value")
+    if found is None or found["games"] is None:
+        return None
+    parent = found.get("init_from") or {}
+    parent_path = parent.get("path") if isinstance(parent, dict) else None
+    minimal = bool(found.get("train_columns")) and (found.get("frozen_delta_max") == 0.0)
+    if parent_path and minimal:
+        inherited = effective_volume(parent_path, depth + 1)
+        return None if inherited is None else inherited + int(found["games"])
+    return int(found["games"])
+
+
+def _weights(directory):
+    path = os.path.join(directory, "weights.bin")
+    if not os.path.exists(path):
+        return None
+    raw = open(path, "rb").read()
+    return struct.unpack("<%df" % (len(raw) // 4), raw)
+
+
+def _declared_port(directory, port_dir):
+    """True when `directory` DECLARES itself a remap of `port_dir` and the bytes honour the declaration.
+
+    The declaration is `ported_from.source_weights_sha256`; the check is the artefact, not the claim: the port's weights must
+    be a PREFIX of the remap's and every appended value must be exactly zero (a zero column is no information - the remap is
+    the same function on the shared part). A remap that reordered columns or invented weights fails here.
+    """
+    try:
+        with open(os.path.join(directory, "train_metrics.json"), encoding="utf-8-sig") as handle:
+            blob = json.load(handle)
+    except (OSError, ValueError):
+        return False
+    declared = (blob.get("ported_from") or {}).get("source_weights_sha256")
+    if not declared:
+        return False
+    try:
+        with open(os.path.join(port_dir, "model.json"), encoding="utf-8-sig") as handle:
+            port_hash = json.load(handle).get("weightsSha256")
+    except (OSError, ValueError):
+        return False
+    if declared != port_hash:
+        return False
+    source = _weights(port_dir)
+    remapped = _weights(directory)
+    if source is None or remapped is None or len(remapped) < len(source):
+        return False
+    return remapped[:len(source)] == source and all(value == 0.0 for value in remapped[len(source):])
+
+
+def is_port_member(directory, port_dir):
+    """The port's own member (same bytes) or a declared remap of it: either way its provenance is the PORT's."""
+    if not port_dir:
+        return False
+    with open(os.path.join(directory, "model.json"), encoding="utf-8-sig") as handle:
+        mine = json.load(handle).get("weightsSha256")
+    try:
+        with open(os.path.join(port_dir, "model.json"), encoding="utf-8-sig") as handle:
+            theirs = json.load(handle).get("weightsSha256")
+    except OSError:
+        return False
+    return mine == theirs or _declared_port(directory, port_dir)
 
 
 def same_rows(candidate_values, common_pack, max_rows=0, champion=CHAMPION, metric="r2"):
@@ -165,23 +242,44 @@ def model_width(directory):
 
 
 def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0,
-          expect_trio=True, members=3, require_distinct_corpora=False, allow_extra_mask=False):
+          expect_trio=True, members=3, require_distinct_corpora=False, allow_extra_mask=False, port_values=""):
     """The list of failures. Empty means the candidate is comparable; anything else forbids the cell.
 
     `expect_trio=False` is for a VALUE-axis cell, which swaps ONE member against the champion's trio on purpose: the
     probe there is the member, so the deployed-ensemble rule does not apply to it.
+
+    `port_values` is the DECLARED PORT's value list (review 31): a member byte-identical to the port's same slot, or a
+    declared remap of it (`ported_from` + a byte check), IS the port's brick - it inherits the port's provenance and volume
+    instead of being refused for lacking its own. Everything that is not the port's stays a failure.
     """
     failures = []
     rows = []
 
     value_dirs = [part.strip() for part in values.split(",") if part.strip()]
+    port_dirs = [part.strip() for part in port_values.split(",") if part.strip()]
+
+    def port_of(index):
+        return port_dirs[index] if index < len(port_dirs) else ""
+
+    def ported_member(index, directory):
+        try:
+            return is_port_member(directory, port_of(index))
+        except (OSError, ValueError):
+            return False
+
+    def effective_corpus(index, directory):
+        if ported_member(index, directory):
+            return corpus(port_of(index)) or "port:" + port_of(index)
+        return corpus(directory)
+
     if expect_trio and len(value_dirs) != members:
         failures.append(f"value: the recipe deploys {members} members, the candidate has {len(value_dirs)}")
     if require_distinct_corpora and len(value_dirs) > 1:
         # The rule the day adopted (L430-L444) is one member per CORPUS. Counting members does not enforce it: three
         # copies of one critic, or three seeds of one corpus, satisfy the count, and the champion of 27/11 was exactly
-        # that (three seeds of `1123_champ20k`). The corpus each member trained on is in its train_metrics.json.
-        corpora = [corpus(directory) for directory in value_dirs]
+        # that (three seeds of `1123_champ20k`). The corpus each member trained on is in its train_metrics.json; a PORTED
+        # member's corpus is the port's, by the port declaration (review 31).
+        corpora = [effective_corpus(index, directory) for index, directory in enumerate(value_dirs)]
         missing = [directory for directory, found in zip(value_dirs, corpora) if not found]
         if missing:
             # An unprovable corpus is a failure, not a pass: "unknown" counted three times would read as three distinct.
@@ -203,6 +301,10 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
                                 f"that shares its corpus with another adds a seed, not a sample (L438/L444): "
                                 f"{sorted(duplicates)}")
     for index, directory in enumerate(value_dirs, start=1):
+        if ported_member(index - 1, directory):
+            rows.append(("value[%d]" % index, "port of %s" % os.path.basename(os.path.dirname(port_of(index - 1))),
+                         "same content", True))
+            continue
         found = metrics(directory, "value")
         if found is None:
             failures.append(f"value[{index}]: no train_metrics.json in {directory}")
@@ -214,11 +316,16 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         # for it by name, only above the champion's mask, and the fact is printed; the cell remains the verdict.
         ok_mask = found["dropped"] == CHAMPION_BRICKS["value"]["dropped"] or (
             allow_extra_mask and (found["dropped"] or 0) > CHAMPION_BRICKS["value"]["dropped"])
-        ok_games = (found["games"] or 0) >= CHAMPION_BRICKS["value"]["games"] * VOLUME_SHARE
+        # THE VOLUME BAR IS PER SLOT (review 31): the champion's trio was trained on 39 999 / 20 000 / 19 999 games, so a flat
+        # 18 000 is wrong in both directions. A minimal-intervention fine-tune counts its PARENT's volume (it keeps the
+        # parent's function on every undeclared column by proof), a full warm start counts only its own games (L680).
+        slot_volume = effective_volume(port_of(index - 1)) if port_of(index - 1) else None
+        bar_games = int((slot_volume or CHAMPION_BRICKS["value"]["games"]) * VOLUME_SHARE)
+        own_volume = effective_volume(directory)
+        ok_games = (own_volume or 0) >= bar_games
         rows.append(("value[%d]" % index, f"R2 {found['r2']}", f">= {bar:.4f}", ok_r2))
         rows.append(("value[%d]" % index, f"masked {found['dropped']}", str(CHAMPION_BRICKS["value"]["dropped"]), ok_mask))
-        rows.append(("value[%d]" % index, f"games {found['games']}",
-                     f">= {int(CHAMPION_BRICKS['value']['games'] * VOLUME_SHARE)}", ok_games))
+        rows.append(("value[%d]" % index, f"games {own_volume}", f">= {bar_games}", ok_games))
         if not ok_r2 and not common_pack:
             # With a common pack the same-rows dR2 is the bar (critic 01/12, finding 1): a model trained on a different
             # corpus reads lower on ITS own rows without being worse, so the absolute number is information, not a gate.
@@ -228,8 +335,8 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
             failures.append(f"value[{index}]: {found['dropped']} dropped columns, the champion drops "
                             f"{CHAMPION_BRICKS['value']['dropped']} (the hand mask)")
         if not ok_games:
-            failures.append(f"value[{index}]: {found['games']} games, the champion's brick used "
-                            f"{CHAMPION_BRICKS['value']['games']}")
+            failures.append(f"value[{index}]: effective volume {own_volume} is below {bar_games} (0.9 x the port's same "
+                            f"slot, {slot_volume or CHAMPION_BRICKS['value']['games']} games)")
 
     if common_pack:
         value_dirs = [part.strip() for part in values.split(",") if part.strip()]

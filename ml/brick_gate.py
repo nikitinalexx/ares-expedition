@@ -114,8 +114,14 @@ def laps(policy):
 
 def gate_pieces(policy, values, phase, mulligan, common_pack=DEFAULT_COMMON_PACK, max_rows=10000,
                 allow_extra_mask=False,
-                champion=comparable.CHAMPION, expect_trio=True, members=3, require_distinct_corpora=True):
-    """(rows, failures, laps) for an explicit brick list. A non-empty failure list forbids the cell."""
+                champion=comparable.CHAMPION, expect_trio=True, members=3, require_distinct_corpora=True,
+                port_values=""):
+    """(rows, failures, laps) for an explicit brick list. A non-empty failure list forbids the cell.
+
+    `port_values` (review 31) is the DECLARED PORT's value list: a member byte-identical to the port's same slot, or a
+    declared remap of it, is the port's brick and needs no provenance of its own. Passed down, not filtered here, so the
+    dependency-corpora and per-slot volume rules see the real provenance.
+    """
     depth = laps(policy)
     if not common_pack:
         # The fallback in comparable.py scores each member on ITS OWN rows, which is a distribution statement, not
@@ -128,7 +134,8 @@ def gate_pieces(policy, values, phase, mulligan, common_pack=DEFAULT_COMMON_PACK
     rows, failures = comparable.check(policy, values, phase, mulligan, depth, None, champion, common_pack, max_rows,
                                      allow_extra_mask=allow_extra_mask,
                                       expect_trio=expect_trio, members=members,
-                                      require_distinct_corpora=require_distinct_corpora)
+                                      require_distinct_corpora=require_distinct_corpora,
+                                      port_values=port_values)
     return rows, failures, depth
 
 
@@ -160,7 +167,8 @@ def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=compa
         if resolved and os.path.isdir(resolved):
             print("[GATE] common pack for a %d-wide candidate: %s" % (width, resolved), flush=True)
             common_pack = resolved
-    rows, failures, depth = _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora)
+    port_values = parts(port_of)["value"] if port_of else ""
+    rows, failures, depth = _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora, port_values)
     if port_of:
         # A DECLARED PORT (11/12, L669): a bundle can be the champion's own player PORTED to another observation layout - its
         # policy, phase and mulligan are the champion's bricks remapped (identity on every shared column), and the only NEW brick
@@ -181,10 +189,10 @@ def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=compa
     return rows, failures, depth
 
 
-def _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora):
+def _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora, port_values=""):
     return gate_pieces(found["policy"], found["value"], found["phase"], found["mulligan"], common_pack, max_rows,
                        champion=champion, expect_trio=True, members=members,
-                       require_distinct_corpora=require_distinct_corpora)
+                       require_distinct_corpora=require_distinct_corpora, port_values=port_values)
 
 
 def main():

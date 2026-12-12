@@ -128,6 +128,21 @@ def main():
         meta, values = read_model(args.value)
         new_meta, out_values, missing = remap(meta, values, old_names, new_names, layout_hash=args.layout_hash or None)
         write_model(args.out, new_meta, out_values)
+        # PROVENANCE TRAVELS WITH THE ARTEFACT (review 31): this branch used to copy only model.json/weights.bin, so a
+        # 1282 port had NO train_metrics.json and the gate refused the served player for lacking a corpus it demonstrably
+        # has. The declaration is `ported_from` and `comparable.is_port_member` verifies it against the bytes.
+        source_metrics = os.path.join(args.value, "train_metrics.json")
+        if os.path.exists(source_metrics):
+            blob = json.load(open(source_metrics, encoding="utf-8-sig"))
+            blob["ported_from"] = {"member": os.path.abspath(args.value),
+                                   "source_weights_sha256": meta.get("weightsSha256"),
+                                   "old_names": os.path.abspath(args.old_names),
+                                   "new_names": os.path.abspath(args.new_names),
+                                   "layout_hash": args.layout_hash or None,
+                                   "appended": len(missing)}
+            with open(os.path.join(args.out, "train_metrics.json"), "w", encoding="utf-8") as handle:
+                json.dump(blob, handle, indent=1)
+            print(f"[REMAP] provenance carried: train_metrics.json + ported_from ({len(missing)} appended) -> {args.out}")
         print(f"{args.value}: {meta['obsSize']} -> {new_meta['obsSize']} values, "
               f"{len(missing)} new features at zero -> {args.out}")
         return

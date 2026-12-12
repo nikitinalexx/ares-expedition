@@ -1354,6 +1354,25 @@ def main():
                "data": args.packed or args.data, "observation_hash": pool["observationHash"],
                "dropped_columns": len(drop), "masked_gain": masked_gain, "token_twins": int((pool or {}).get("twins", 0) or 0),
                "seconds": round(time.time() - started, 1), "weightsSha256": meta["weightsSha256"]}
+    # THE INTERVENTION IS PART OF THE ARTEFACT (review 31): without these three fields a 2 000-game minimal fine-tune is
+    # indistinguishable from a from-scratch 2 000-game member, and the gate refused the served player's own value_1 for
+    # being "2 000 games". `frozen_delta_max` is measured, not claimed: it is the max |delta| over every tensor the
+    # declared columns did NOT touch, and it must be exactly 0.0 for the volume to be inherited from the parent.
+    if init_from:
+        with open(os.path.join(init_from, "weights.bin"), "rb") as handle:
+            source_sha = hashlib.sha256(handle.read()).hexdigest()
+        metrics["init_from"] = {"path": init_from, "weights_sha256": source_sha}
+    if train_columns is not None and frozen is not None:
+        metrics["train_columns"] = args.train_columns
+        with torch.no_grad():
+            untouched = ~frozen["mask"]
+            metrics["frozen_delta_max"] = float(max(
+                (model.w1.weight.detach()[:, untouched] - frozen["w1"][:, untouched]).abs().max(),
+                (model.w1.bias.detach() - frozen["b1"]).abs().max(),
+                (model.w2.weight.detach() - frozen["w2w"]).abs().max(),
+                (model.w2.bias.detach() - frozen["b2"]).abs().max(),
+                (model.w3.weight.detach() - frozen["w3w"]).abs().max(),
+                (model.w3.bias.detach() - frozen["w3b"]).abs().max()))
     with open(os.path.join(args.out, "train_metrics.json"), "w", encoding="utf-8") as f:
         json.dump(metrics, f, indent=1)
     with open(os.path.join(args.out, "history.json"), "w", encoding="utf-8") as f:
