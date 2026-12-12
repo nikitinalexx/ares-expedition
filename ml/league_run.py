@@ -269,15 +269,17 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
         # for. The declaration now travels with the cell.
         port = (design or {}).get("port_of", "")
         if (design or {}).get("treatment", False):
-            print("[GATE] DECLARED treatment copy: the candidate's models are byte-identical to the opponent's (checked "
-                  "by ml/treatment_cell.py); the candidate-brick gate is not applicable to an instrument copy", flush=True)
+            print("[GATE] DECLARED treatment cell: both sides are the served champion's own bricks (the copy is "
+                  "byte-identical by ml/treatment_cell.py; the champion itself is the ruler); the candidate-brick gate "
+                  "is not applicable", flush=True)
         else:
             print(gate_member(axis, a, True, reference, port_of=port), flush=True)
         # The opponent is sanity-checked as a bundle: its bricks must be its own (distinct corpora, mask), but its LEVEL is
         # not compared with the judged bundle - a held-out past self is expected to be below it, and the champion measured
         # in the same cell is the ruler (L628/L634). Before this, every past self was refused once our phase critic passed
         # the pinned 0.9108 bar, and the held-out league became empty.
-        print(gate_member(axis, b, False, BUNDLE_MEMBERS[b] if axis == "bundle" else ""), flush=True)
+        if not (design or {}).get("treatment", False):
+            print(gate_member(axis, b, False, BUNDLE_MEMBERS[b] if axis == "bundle" else ""), flush=True)
     phase_a, phase_b, mulligan_a, mulligan_b = shared_critics(axis, a, b)
     # THE DEPLOYMENT CONFIG COMES FROM THE CANDIDATE'S RUN.json, not from PROPERTIES (11/12, the critic's finding): the comment
     # below claimed the flags come from the bundles, but the command was built from the module constant, so every league cell ran
