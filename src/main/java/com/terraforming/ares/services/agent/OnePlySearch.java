@@ -361,6 +361,17 @@ public class OnePlySearch {
     private final java.util.concurrent.atomic.AtomicLong oppUniformPicks = new java.util.concurrent.atomic.AtomicLong();
     private final PickPhaseDecisions pickPhaseDecisions;
     /**
+     * The END-GAME window ({@code -Dares.agent.search.terminalWindow=R}, 0 = off): when
+     * {@code max(oxygen_left, temperature_left, oceans_left) <= R} the candidate is scored by the full-game
+     * {@link #endMargin} (the exact final margin) instead of {@code V(afterstate)} - the terminal read is nearly
+     * deterministic there, and a misfire is a COST (the playout still ends), not a wrong value.
+     */
+    private final float terminalWindow;
+    private final int terminalWorlds;
+    private final java.util.concurrent.atomic.AtomicLong terminalSeen = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong terminalFired = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong terminalNanos = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * The display calibration of {@link #winProbability}: {@code -Dares.agent.winProbability.a} and {@code .b} turn the critics' raw output into a
      * probability, {@code sigmoid(a * logit + b)}. The critics are trained with {@code --target margin}, so their raw output is a predicted score
      * difference over the trainer's {@code margin_scale} (20), not a log-odds: a plain {@code sigmoid(logit)} would call a margin of 0 a 50% chance.
@@ -601,6 +612,10 @@ public class OnePlySearch {
                 Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.playoutRounds", "1")));
         boolean configuredOpponentPickPolicy =
                 "POLICY".equalsIgnoreCase(System.getProperty("ares.agent.search.opponentPick", "UNIFORM").trim());
+        float configuredTerminalWindow =
+                Math.max(0f, Float.parseFloat(System.getProperty("ares.agent.search.terminalWindow", "0")));
+        int configuredTerminalWorlds =
+                Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.terminalWorlds", "4")));
         boolean configuredProjectBuilds =
                 Boolean.parseBoolean(System.getProperty("ares.agent.search.projectBuilds", "false"));
         boolean configuredHorizonStop =
@@ -663,6 +678,8 @@ public class OnePlySearch {
             this.judgeSample = 0.0;
             this.playoutRounds = 1;
             this.opponentPickPolicy = false;
+            this.terminalWindow = 0f;
+            this.terminalWorlds = 1;
             this.projectBuilds = false;
             this.horizonStop = false;
             return;
@@ -704,6 +721,8 @@ public class OnePlySearch {
         this.judgeSample = configuredJudgeSample;
         this.playoutRounds = configuredPlayoutRounds;
         this.opponentPickPolicy = configuredOpponentPickPolicy;
+        this.terminalWindow = configuredTerminalWindow;
+        this.terminalWorlds = configuredTerminalWorlds;
         if (configuredOpponentPickPolicy
                 && !neuralPolicy.hasModel(DecisionType.PICK_PHASE)
                 && !neuralPolicy.hasStrongModel(DecisionType.PICK_PHASE)) {
@@ -812,6 +831,10 @@ public class OnePlySearch {
                     || System.getProperty("ares.agent.search.tree.iterations") != null)) {
             dead.add("tree.depth/tree.breadth/tree.iterations with tree.turn=false: they are read only under tree.turn=true "
                     + "(they feed treeTurnChoice) and the flat PUCT runs instead - the config would be measured as a line");
+        }
+        if (configuredTerminalWindow > 0f && !treeTypes.isEmpty()) {
+            dead.add("terminalWindow with tree=" + treeTypes + ": the tree returns before the score branch where the "
+                    + "terminal read lives, so the window would silently do nothing");
         }
         if (treeTypes.contains(DecisionType.PICK_PHASE) && configuredPhasePlayout) {
             dead.add("tree=PICK_PHASE with phasePlayout=true: the tree returns before the rank block where the playout lives, "
@@ -2539,6 +2562,38 @@ public class OnePlySearch {
                         .filter(p -> !p.getUuid().equals(me.getUuid()))
                         .mapToInt(p -> winPointsService.countWinPoints(p, copy)).max().orElse(0);
                 return Math.round((minePoints - theirPoints) / 20f * 1000f);
+            }
+            if (terminalWindow > 0f && treatedSeat(me)
+                    && (type == DecisionType.PICK_PHASE || type == DecisionType.STANDARD_ACTION
+                        || type == DecisionType.BUILD_CARD)) {
+                float[] windowObs = observationBuilder.build(copy, me);
+                float maxLeft = Math.max(windowObs[0], Math.max(windowObs[1], windowObs[2]));
+                if (Float.isFinite(maxLeft) && maxLeft <= terminalWindow) {
+                    terminalSeen.incrementAndGet();
+                    long started = System.nanoTime();
+                    float sum = 0f;
+                    int ok = 0;
+                    for (int k = 0; k < terminalWorlds; k++) {
+                        float margin = endMargin(copy, me.getUuid(), seed + k);
+                        if (!Float.isNaN(margin)) {
+                            sum += margin;
+                            ok++;
+                        }
+                    }
+                    if (ok > 0) {
+                        long fired = terminalFired.incrementAndGet();
+                        terminalNanos.addAndGet(System.nanoTime() - started);
+                        if (fired == 1 || fired % 500 == 0) {
+                            System.out.println("[TERMINAL] window=" + terminalWindow + " seen=" + terminalSeen.get()
+                                    + " fired=" + fired + " ms=" + (terminalNanos.get() / 1_000_000L));
+                        }
+                        float mineTerminal = sum / ok / 20f;
+                        if (type == DecisionType.PICK_PHASE) {
+                            mineTerminal += phaseBias.getOrDefault(cardId, 0f);
+                        }
+                        return Math.round(mineTerminal * 1000f);
+                    }
+                }
             }
             if (projectBuilds && treatedSeat(me)
                     && (type == DecisionType.BUILD_CARD || type == DecisionType.STANDARD_ACTION)) {
