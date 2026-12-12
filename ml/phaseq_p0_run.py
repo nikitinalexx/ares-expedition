@@ -34,6 +34,9 @@ def main():
     parser.add_argument("--judge-max", type=int, default=500)
     parser.add_argument("--seed", type=int, default=95)
     parser.add_argument("--bundle", default=BUNDLE)
+    parser.add_argument("--dump", default=DUMP)
+    parser.add_argument("--log", default=LOG)
+    parser.add_argument("--out", default=OUT_DIR)
     args = parser.parse_args()
 
     run = json.load(open(os.path.join(args.bundle, "RUN.json"), encoding="utf-8-sig"))
@@ -50,26 +53,26 @@ def main():
         f"-Dares.agent.search.judgeWorlds={args.worlds}",
         f"-Dares.agent.search.judgeMax={args.judge_max}",
         f"-Dares.agent.search.judgeSample={args.sample}",
-        f"-Dares.agent.search.judgeDump={DUMP}",
+        f"-Dares.agent.search.judgeDump={args.dump}",
         "-cp", gen_corpus.classpath(), "com.terraforming.ares.selfplay.SelfPlayMain",
-        "--mode", "play", "--out", OUT_DIR, "--games", str(args.games),
+        "--mode", "play", "--out", args.out, "--games", str(args.games),
         "--games-per-chunk", str(args.games), "--threads", str(args.threads),
         "--seed", str(args.seed), "--max-rows-per-game-type", "1",
     ]
-    if os.path.isdir(OUT_DIR):
-        shutil.rmtree(OUT_DIR, ignore_errors=True)
-    if os.path.exists(DUMP):
-        os.remove(DUMP)
+    if os.path.isdir(args.out):
+        shutil.rmtree(args.out, ignore_errors=True)
+    if os.path.exists(args.dump):
+        os.remove(args.dump)
     print("[P0] " + " ".join(command[-16:]), flush=True)
-    with open(LOG, "w", encoding="utf-8") as handle:
+    with open(args.log, "w", encoding="utf-8") as handle:
         result = subprocess.run(command, cwd=".", stdout=handle, stderr=subprocess.STDOUT, text=True)
-    rows = sum(1 for _ in open(DUMP, encoding="utf-8", errors="replace")) if os.path.exists(DUMP) else 0
+    rows = sum(1 for _ in open(args.dump, encoding="utf-8", errors="replace")) if os.path.exists(args.dump) else 0
     print("exit", result.returncode, "dump rows", rows)
     if result.returncode != 0 or rows == 0:
-        tail = open(LOG, encoding="utf-8", errors="replace").read().strip().splitlines()[-8:]
+        tail = open(args.log, encoding="utf-8", errors="replace").read().strip().splitlines()[-8:]
         raise SystemExit("the P0 run produced no dump: " + " | ".join(tail))
     # the corpus output is an experiment, not a brick: delete it after the dump exists
-    shutil.rmtree(OUT_DIR, ignore_errors=True)
+    shutil.rmtree(args.out, ignore_errors=True)
 
 
 if __name__ == "__main__":

@@ -38,6 +38,15 @@ winsorised (+-3 sd) paired-world mean terminal margin; treatment = a hard switch
 audits across games/rounds; `judgeDump` without `judgeAudit` or with `judgeSample=0` **fails startup** (the no-op rule).
 P0-ran: 500 games of the served bundle, `judgeSample=0.02`, `judgeMax=500`.
 
+**P0 result (L712): the 4-world judge fails over the deployed playout.** 466 audited decisions over 305 games: the
+ceiling is **-2.25** [-4.72, +0.46] (positive 23.4 %), in the pre-registered band **-3.73** [-6.62, -0.51]; split-half
+reliability **33.6 %** (chance 20 %); the 108-parameter learner -2.09 [-4.12, -0.14] with agreement 27.7 %. But
+in-sample the 4-world oracle over the playout's pick is **+8.38** (median +3.25, positive 64.4 %; the playout equals it
+on 35 % of decisions), so the headroom exists - **4 terminal worlds cannot select it**, and the pilot's 78.8 % was a
+property of the depth line's divergent states. The **16-world tail diagnosis** (100 decisions) is running; if it
+survives, the label is real and the corpus needs 16 worlds (x4); if not, the mechanism is dead and the continuation
+teacher is the named constraint change.
+
 ## 12/13: the strength line is CLOSED by measurement, and the ruler is the binding constraint
 
 *(Superseded 13/12 by the phase-Q line above: the closures below are findings about designs, not the end of the search -
