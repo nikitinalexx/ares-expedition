@@ -215,6 +215,8 @@ public final class SelfPlayMain {
                     return phaseDist(context, arguments);
                 case "cardaudit":
                     return cardAudit(context, arguments);
+                case "dumpcandidates":
+                    return dumpCandidates(context, arguments);
                 default:
                     throw new IllegalArgumentException("unknown --mode " + mode);
             }
@@ -537,6 +539,117 @@ public final class SelfPlayMain {
             result.put(args[i].substring(2), args[++i]);
         }
         return result;
+    }
+
+    /**
+     * Dumps the CANDIDATE AFTERSTATE observations of a decision (the vectors the search actually scores), for the risk
+     * pre-screen of Review 40: within one decision the common variance cancels, so only the action's own spread can change a
+     * ranking, and the pack stores no candidate afterstates. Selfplay tool only; no rule, no deployed path.
+     */
+    private static int dumpCandidates(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        Path out = Path.of(required(a, "out"));
+        int games = Integer.parseInt(a.getOrDefault("games", "200"));
+        int limit = Integer.parseInt(a.getOrDefault("decisions", "300"));
+        java.util.Set<com.terraforming.ares.services.agent.DecisionType> types =
+                java.util.EnumSet.noneOf(com.terraforming.ares.services.agent.DecisionType.class);
+        for (String name : a.getOrDefault("types", "PICK_PHASE").split(",")) {
+            if (!name.isBlank()) {
+                types.add(com.terraforming.ares.services.agent.DecisionType.valueOf(name.trim()));
+            }
+        }
+        com.terraforming.ares.services.agent.ObservationBuilder observation =
+                context.getBean(com.terraforming.ares.services.agent.ObservationBuilder.class);
+        com.terraforming.ares.services.agent.OnePlySearch search =
+                context.getBean(com.terraforming.ares.services.agent.OnePlySearch.class);
+        com.terraforming.ares.services.agent.AgentDecisionService agent =
+                context.getBean(com.terraforming.ares.services.agent.AgentDecisionService.class);
+        com.terraforming.ares.services.GameService gameService =
+                context.getBean(com.terraforming.ares.services.GameService.class);
+        com.terraforming.ares.services.SimulationProcessorService simulation =
+                context.getBean(com.terraforming.ares.services.SimulationProcessorService.class);
+        if (out.toAbsolutePath().getParent() != null) {
+            Files.createDirectories(out.toAbsolutePath().getParent());
+        }
+        int[] dumped = {0};
+        int[] decisionIndex = {0};
+        try (java.io.DataOutputStream handle = new java.io.DataOutputStream(
+                new java.io.BufferedOutputStream(Files.newOutputStream(out)))) {
+            handle.writeInt(0x5249534B);
+            handle.writeInt(limit);
+            for (int g = 0; g < games && dumped[0] < limit; g++) {
+                com.terraforming.ares.mars.MarsGame game = gameService.createNewSimulation(
+                        com.terraforming.ares.model.GameParameters.builder()
+                                .playerNames(new ArrayList<>(List.of("A", "B")))
+                                .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT))
+                                .mulligan(true)
+                                .expansion(com.terraforming.ares.model.Expansion.BASE)
+                                .expansion(com.terraforming.ares.model.Expansion.DISCOVERY)
+                                .expansion(com.terraforming.ares.model.Expansion.BUFFED_CORPORATION)
+                                .dummyHand(true).build());
+                com.terraforming.ares.services.agent.DecisionProbe.Hook hook =
+                        new com.terraforming.ares.services.agent.DecisionProbe.Hook() {
+                            @Override
+                            public int beforeChoice(com.terraforming.ares.services.agent.Decision decision,
+                                                    com.terraforming.ares.mars.MarsGame current,
+                                                    com.terraforming.ares.model.Player player) {
+                                if (agent.inSearch() || dumped[0] >= limit || !types.contains(decision.type())) {
+                                    return -1;
+                                }
+                                List<Integer> ids = new ArrayList<>();
+                                List<float[]> rows = new ArrayList<>();
+                                for (com.terraforming.ares.services.agent.Candidate candidate : decision.candidates()) {
+                                    com.terraforming.ares.mars.MarsGame copy =
+                                            new com.terraforming.ares.mars.MarsGame(current);
+                                    com.terraforming.ares.model.Player me = copy.getPlayerByUuid(player.getUuid());
+                                    com.terraforming.ares.services.agent.Determinizer.shuffle(copy, me.getUuid(),
+                                            0x9E3779B97F4A7C15L + candidate.id());
+                                    try {
+                                        if (!search.applyOn(copy, me, candidate.id(), decision.type(), 7L)) {
+                                            continue;
+                                        }
+                                        rows.add(observation.build(copy, me));
+                                        ids.add(candidate.id());
+                                    } catch (RuntimeException e) {
+                                        // an afterstate the engine refuses is not one the search scores either
+                                    }
+                                }
+                                if (ids.size() < 2) {
+                                    return -1;
+                                }
+                                try {
+                                    handle.writeInt(decision.type().ordinal());
+                                    handle.writeInt(decisionIndex[0]++);
+                                    handle.writeInt(ids.size());
+                                    for (int i = 0; i < ids.size(); i++) {
+                                        handle.writeInt(ids.get(i));
+                                        for (float value : rows.get(i)) {
+                                            handle.writeFloat(value);
+                                        }
+                                    }
+                                } catch (java.io.IOException e) {
+                                    throw new java.io.UncheckedIOException(e);
+                                }
+                                dumped[0]++;
+                                return -1;
+                            }
+
+                            @Override
+                            public void afterChoice(com.terraforming.ares.services.agent.Decision decision,
+                                                    com.terraforming.ares.mars.MarsGame current,
+                                                    com.terraforming.ares.model.Player player, int index) {
+                            }
+                        };
+                com.terraforming.ares.services.agent.DecisionProbe.Hook previous =
+                        com.terraforming.ares.services.agent.DecisionProbe.set(hook);
+                try {
+                    simulation.processSimulation(game);
+                } finally {
+                    com.terraforming.ares.services.agent.DecisionProbe.set(previous);
+                }
+            }
+            System.out.println("[DUMP] " + dumped[0] + " decisions -> " + out);
+        }
+        return 0;
     }
 
     private static String required(Map<String, String> arguments, String name) {
