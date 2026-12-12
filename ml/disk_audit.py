@@ -34,6 +34,10 @@ import shutil
 import time
 
 BUNDLES = "D:/ares/bundles"
+# EVERY BUNDLE ROOT (12/12): new work goes on C: (the owner's rule), so the frozen bundles live on C: while the old ones live on
+# D: - and the audit scanned only D:, which made the corpus of the newly frozen candidate look like an EXPERIMENT. A provenance
+# classifier that misses a root proposes deletions of provenance, which is the worst failure this tool can have.
+BUNDLE_ROOTS = [path for path in ("D:/ares/bundles", "C:/ares/bundles") if os.path.isdir(path)]
 PACK = "C:/ares/pack"
 # THE HOLE THE CRITIC FOUND (11/12): this audit scanned one root, so a pack written to another volume escaped rule 7 entirely -
 # and pack_merge judges free space on the --out volume, so writing to D: (which has 430 GiB) is the natural next move. Every
@@ -66,7 +70,10 @@ def referenced_packs():
     bundle -> member dir -> `train_metrics.json.data` -> pack (a comma-separated list for ensembles).
     """
     members = set()
-    for run in glob.glob(os.path.join(BUNDLES, "*", "RUN.json")):
+    runs = []
+    for root in BUNDLE_ROOTS:
+        runs.extend(glob.glob(os.path.join(root, "*", "RUN.json")))
+    for run in runs:
         try:
             data = json.load(open(run, encoding="utf-8-sig"))
         except Exception:  # noqa: BLE001 - an unreadable bundle is reported by other tools, not here
