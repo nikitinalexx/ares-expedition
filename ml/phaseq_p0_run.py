@@ -34,6 +34,7 @@ def main():
     parser.add_argument("--judge-max", type=int, default=500)
     parser.add_argument("--seed", type=int, default=95)
     parser.add_argument("--bundle", default=BUNDLE)
+    parser.add_argument("--rounds", type=int, default=1, help="N1: the audit-only 2-round playout diagnostic")
     parser.add_argument("--dump", default=DUMP)
     parser.add_argument("--log", default=LOG)
     parser.add_argument("--out", default=OUT_DIR)
@@ -54,6 +55,7 @@ def main():
         f"-Dares.agent.search.judgeMax={args.judge_max}",
         f"-Dares.agent.search.judgeSample={args.sample}",
         f"-Dares.agent.search.judgeDump={args.dump}",
+        f"-Dares.agent.search.playoutRounds={args.rounds}",
         "-cp", gen_corpus.classpath(), "com.terraforming.ares.selfplay.SelfPlayMain",
         "--mode", "play", "--out", args.out, "--games", str(args.games),
         "--games-per-chunk", str(args.games), "--threads", str(args.threads),

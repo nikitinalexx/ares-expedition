@@ -349,6 +349,13 @@ public class OnePlySearch {
     private final java.util.concurrent.ConcurrentHashMap<Long, float[]> judgeValues =
             new java.util.concurrent.ConcurrentHashMap<>();
     /**
+     * N1 diagnostic horizon ({@code -Dares.agent.search.playoutRounds}, default 1): the audit also records a
+     * {@code rounds}-round phase playout per candidate. Audit-only - the live pick keeps the literal 1 round.
+     */
+    private final int playoutRounds;
+    private final java.util.concurrent.ConcurrentHashMap<Long, float[]> judgeScores2 =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /**
      * The display calibration of {@link #winProbability}: {@code -Dares.agent.winProbability.a} and {@code .b} turn the critics' raw output into a
      * probability, {@code sigmoid(a * logit + b)}. The critics are trained with {@code --target margin}, so their raw output is a predicted score
      * difference over the trainer's {@code margin_scale} (20), not a log-odds: a plain {@code sigmoid(logit)} would call a margin of 0 a 50% chance.
@@ -583,6 +590,8 @@ public class OnePlySearch {
         double configuredJudgeSample =
                 Math.max(0.0, Math.min(1.0, Double.parseDouble(System.getProperty("ares.agent.search.judgeSample", "1"))));
         String configuredJudgeDump = System.getProperty("ares.agent.search.judgeDump", "").trim();
+        int configuredPlayoutRounds =
+                Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.playoutRounds", "1")));
         boolean configuredProjectBuilds =
                 Boolean.parseBoolean(System.getProperty("ares.agent.search.projectBuilds", "false"));
         boolean configuredHorizonStop =
@@ -643,6 +652,7 @@ public class OnePlySearch {
             this.judgeWorlds = 1;
             this.judgeMax = 1;
             this.judgeSample = 0.0;
+            this.playoutRounds = 1;
             this.projectBuilds = false;
             this.horizonStop = false;
             return;
@@ -682,6 +692,11 @@ public class OnePlySearch {
         this.judgeWorlds = configuredJudgeWorlds;
         this.judgeMax = configuredJudgeMax;
         this.judgeSample = configuredJudgeSample;
+        this.playoutRounds = configuredPlayoutRounds;
+        if (configuredPlayoutRounds > 1 && (!configuredJudgeAudit || configuredJudgeDump.isEmpty())) {
+            throw new IllegalStateException("ares.agent.search.playoutRounds>1 is an audit-only N1 diagnostic: set "
+                    + "judgeAudit=true and judgeDump=PATH, or the 2-round scores are computed nowhere");
+        }
         if (!configuredJudgeDump.isEmpty()) {
             // A dump flag that can only produce an empty file is a silent no-op: refuse it at startup.
             if (!configuredJudgeAudit) {
@@ -2253,8 +2268,19 @@ public class OnePlySearch {
                               List<Candidate> options, float[] scores, int best, int policy, long seed) {
         float[][] margins = judgeMargins.remove(auditId);
         float[] values = judgeValues.remove(auditId);
+        float[] scores2 = judgeScores2.remove(auditId);
         if (margins == null || values == null || best < 0 || best >= options.size()) {
             return;
+        }
+        int pick2 = -1;
+        if (scores2 != null) {
+            float best2 = Float.NEGATIVE_INFINITY;
+            for (int c = 0; c < scores2.length; c++) {
+                if (scores2[c] > best2) {
+                    best2 = scores2[c];
+                    pick2 = c;
+                }
+            }
         }
         int argmaxV = -1;
         float bestV = Float.NEGATIVE_INFINITY;
@@ -2283,6 +2309,7 @@ public class OnePlySearch {
         try {
             JudgeDump.current().row(gameKey, player.getUuid(), game.getTurns(), auditId, phasePlayout,
                     options.get(best).id(), policyId, argmaxV >= 0 ? options.get(argmaxV).id() : -1, top2Gap, seed,
+                    pick2 >= 0 ? options.get(pick2).id() : -1, scores2,
                     options, values, margins, observationBuilder.build(game, player));
         } catch (RuntimeException e) {
             // A dump row that fails must not change the game; it is loud, once per failure class.
@@ -2756,6 +2783,16 @@ public class OnePlySearch {
      * complete rounds rather than between the phases' opening gifts.
      */
     private float roundScore(MarsGame copy, Player me, long seed) {
+        return roundScore(copy, me, seed, 1);
+    }
+
+    /**
+     * The N1 diagnostic horizon: {@code rounds} rounds played in place. The first {@link #playRound} stops AT the next
+     * pick, so the second call makes that pick with the POLICY and plays the round - the leaf is the candidate's phase
+     * plus the next round played by the policy. <b>The k == 0 sample plays the PASSED object in place</b>, so a caller
+     * that needs its copy afterwards must pass a fresh one.
+     */
+    private float roundScore(MarsGame copy, Player me, long seed, int rounds) {
         String uuid = me.getUuid();
         // A playout needs both seats to be playable by the engine; against a human the search simply has no opinion and
         // the policy decides (the same fallback as an unusable candidate).
@@ -2773,6 +2810,9 @@ public class OnePlySearch {
             float leaf;
             try {
                 leaf = playRound(sim, uuid);
+                for (int r = 1; r < rounds; r++) {
+                    leaf = playRound(sim, uuid);
+                }
             } finally {
                 ScopedRandom.pop(previous);
             }
@@ -2800,6 +2840,7 @@ public class OnePlySearch {
         int count = options.size();
         float[][] margins = new float[judgeWorlds][count];
         float[] values = new float[count];
+        float[] scores2 = playoutRounds > 1 ? new float[count] : null;
         for (int k = 0; k < judgeWorlds; k++) {
             for (int c = 0; c < count; c++) {
                 margins[k][c] = Float.NaN;
@@ -2828,6 +2869,13 @@ public class OnePlySearch {
                 // two rankings on the same state; without V in the line the script would have nothing to compare against.
                 if (k == 0) {
                     values[c] = leafValue(copy, player.getUuid());
+                    if (scores2 != null) {
+                        MarsGame diag = new MarsGame(copy);
+                        Player diagMe = diag.getPlayerByUuid(player.getUuid());
+                        if (diagMe != null) {
+                            scores2[c] = roundScore(diag, diagMe, seed, playoutRounds);
+                        }
+                    }
                 }
                 margins[k][c] = endMargin(copy, player.getUuid(), seed + k);
             }
@@ -2835,6 +2883,9 @@ public class OnePlySearch {
         if (JudgeDump.enabled() && auditId > 0) {
             judgeMargins.put(auditId, margins);
             judgeValues.put(auditId, values);
+            if (scores2 != null) {
+                judgeScores2.put(auditId, scores2);
+            }
         }
         // The number is the JOIN KEY with `[TREE-PICK]`: the two lines are printed by different threads and games, so the
         // candidate ids alone paired the wrong menus (8 pairs out of 30 audited, 08/12).

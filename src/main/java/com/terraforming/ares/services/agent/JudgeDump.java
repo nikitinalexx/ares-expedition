@@ -71,6 +71,7 @@ public final class JudgeDump {
 
     public synchronized void row(String gameKey, String seat, int round, long auditId, boolean phasePlayout,
                                  int chosen, int policy, int argmaxV, int top2Gap, long seed,
+                                 int pick2, float[] scores2,
                                  List<Candidate> options, float[] values, float[][] margins, float[] obs) {
         try {
             StringBuilder b = new StringBuilder(24576);
@@ -86,6 +87,12 @@ public final class JudgeDump {
             b.append("\"argmaxV\":").append(argmaxV).append(',');
             b.append("\"top2Gap\":").append(top2Gap).append(',');
             b.append("\"seed\":").append(seed).append(',');
+            b.append("\"pick2\":").append(pick2).append(',');
+            if (scores2 != null) {
+                b.append("\"scores2\":");
+                appendFloats(b, scores2);
+                b.append(',');
+            }
             b.append("\"ids\":[");
             for (int c = 0; c < options.size(); c++) {
                 if (c > 0) {
