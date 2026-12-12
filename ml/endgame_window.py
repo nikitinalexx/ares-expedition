@@ -19,7 +19,10 @@ def load(path, window):
         line = line.strip()
         if not line:
             continue
-        d = json.loads(line)
+        try:
+            d = json.loads(line)
+        except json.JSONDecodeError:
+            continue  # the run may still be writing its last row
         max_left = max(d["obs"][0], d["obs"][1], d["obs"][2])
         if max_left > window:
             continue
