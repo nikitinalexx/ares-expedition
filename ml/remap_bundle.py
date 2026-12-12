@@ -36,10 +36,29 @@ def main():
     parser.add_argument("--names-off", required=True)
     parser.add_argument("--names-on", required=True)
     parser.add_argument("--schemas", required=True, help="`--mode schemas` under the NEW layout")
-    parser.add_argument("--layout-hash", required=True, help="`--mode layouthash` under the NEW layout")
+    parser.add_argument("--layout-hash", required=True,
+                        help="the NEW layout's hash: either the string (`bb5a02d3f816b7bb`) or the JSON file that `--mode "
+                             "layouthash` wrote - passing the FILE PATH under a string-expecting tool wrote the path into every "
+                             "model's observationHash and the JVM refused at startup (11/12)")
     parser.add_argument("--layout", default="2026-12")
     parser.add_argument("--work", default="", help="where the raw remapped model dirs go (default: <out>/models)")
     args = parser.parse_args()
+    # THE HASH IS A HASH, NOT A PATH (11/12): `--mode layouthash --out FILE` writes {"layout": ..., "observationHash": "bb5a.."};
+    # the remap passed the path through to the model writer, so every remapped model claimed to have been trained on
+    # `C:/ares/tmp/layouthash_2026-12a.txt` - and the JVM's layout guard refused the bundle at startup, which is the guard
+    # working and the contract being wrong. A file is read, a plain string is used as-is, and the value is checked for shape.
+    if os.path.exists(args.layout_hash):
+        import json as _json
+        with open(args.layout_hash, encoding="utf-8") as handle:
+            payload = _json.load(handle)
+        value = payload.get("observationHash") if isinstance(payload, dict) else None
+        if not value:
+            raise SystemExit("%s holds no observationHash - pass the hash itself" % args.layout_hash)
+        args.layout_hash = str(value)
+    if not (len(args.layout_hash) == 16 and all(c in "0123456789abcdef" for c in args.layout_hash)):
+        raise SystemExit("--layout-hash must be a 16-character hex hash, got %r (pass the hash, not a path)"
+                         % args.layout_hash)
+    print("[REMAP] layout hash " + args.layout_hash)
 
     source = os.path.abspath(args.bundle)
     out = os.path.abspath(args.out)
