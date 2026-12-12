@@ -95,6 +95,18 @@ immediate round's TR/income/resources, which needs no playout) to test whether a
 yes, the design is ~2 days; if no, the next constraint change is the owner's own games (priced) or the ruler. A fresh
 co-planner is building the v4 direction now.
 
+**L718 - v4.1, the live opponent model, is NULL.** The one-seat cell (the served champion 2026-12-12_ach1282, the
+byte-identical `_treat` copy on C:, `treatPolicy` + `opponentPick=POLICY`, 4000 games/direction, A/B swap, unpaired)
+reads forward **0.5231** [0.5076, 0.5386], reverse **0.477**, **pooled 0.500 [0.489, 0.511] REJECT**. The forward's +2.3
+was the AGENT-vs-AGENT_V2 **seat** effect - exactly what the swap cancels (L574); the `[OPPONENT-PICK]` counter fired, so
+the policy path is live, not a no-op. The uniform opponent in the phase playout is **not** a strength defect: pricing the
+real opponent's concentration (phase 3 ~30 %, phase 4 ~12 %) does not pay. The phase lever is now closed on every axis
+the record has measured (Q, horizon, opponent model). RULE ZERO: the next attempt is the **cheap-label value task**
+(1-2 h: a learner on a **non-terminal** phase payoff at the existing 466 decisions plus a small cheap-label dump), then
+the **ruler** (sequential stopping / a lower-variance paired design), priced before proposed. The owner's own games are
+**not** re-proposed (his explicit instruction); the 144 h Q corpus is not licensed (value ~0 at 64 worlds). The 20k corpus
+arm 3 was stopped to give the cell the CPU (15k/20k; arm 3 to re-run).
+
 ## 12/13: the strength line is CLOSED by measurement, and the ruler is the binding constraint
 
 *(Superseded 13/12 by the phase-Q line above: the closures below are findings about designs, not the end of the search -
