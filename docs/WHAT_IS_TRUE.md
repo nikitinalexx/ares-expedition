@@ -19,6 +19,21 @@ replaced it.
 | **the new lineage's base** | `2026-12-10_j117_remap` = the champion's six models remapped to 1260 (identity on the 1 256 shared names, 0/0/1 on the four new ones). Its 67.1 % [65.6, 68.6] against NETWORK is the SAME 4 000 games as L627's sample 1 - an exact identity, not an independent sample, and it must never be averaged with 66.58 | L647 |
 | **the new lineage's fresh bundles** | `2026-12-11_L1260` (10 000 games) 22.05 % and `_L1260b` (20 000 games) 30.84 % against the remapped champion: **the transition is free, the BRICKS are not** - and which brick costs the 69 points is being attributed (fresh trio + champion's phase vs champion's trio + fresh phase) | L645/L646/L647 |
 
+## What actually paid (the owner's question, 13/12)
+
+| mechanism | number | row |
+|---|---|---|
+| a value member on the player's OWN recent play | it1 +2.8, qmatch +3.6, it2 +2.4 | L460 |
+| the PHASE critic refitted on a league/plan world | +3.1 self-play, +2.8 vs NETWORK | L507 |
+| a conditional PLAN world + the player's own 20 000 | +1.2 over 10 000 | L489 |
+| the row cap 16 (phase rows at zero simulation cost) | +2.3 coverage | L639 |
+| a correctness fix in the search's projection | +0.78 | L627 |
+
+Nothing else measured pays. The BUILDER era was a RULER failure, not a brick failure: 66.34/65.33 vs 66.58 is parity, the
+knowledge is free (50.10/50.04), and the "-14" is 6.6 of ensemble shape plus ~7.4 of the member (L682/L684). The corpus
+story ends at L699 (own play no longer yields a better member). Search-as-teacher (METHOD 17), exploration (L168/METHOD 22)
+and leagues (L638/L639) are each closed by measurement, and the world axis closes with two numbers (L708).
+
 ## The rulers (how a claim is accepted)
 
 1. **A/B swap** for a mirror; **one-way with the CHAMPION in the same cell** for a past self or a clamped opponent (the opponent's
