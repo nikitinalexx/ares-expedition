@@ -66,6 +66,15 @@ top 20 % +1.07/+1.93 - the pre-declared bar (>= +4.0, CI low > 0) fails. **The s
 not a learnable state property.** The phase-Q line stops here. The next attempt is **N1, the horizon**: a 2-round phase
 playout (`pick2`) scored by the same 4-world terminal margins, a search-shape change with no learning and no corpus.
 
+**L715 - N1, the horizon, is killed by its signed pre-screen.** A 2-round phase playout changes the pick on **59.2 %** of
+decisions but buys only **+0.65** [-0.32, +1.68] terminal margin points over the live 1-round playout (positive 31.3 %,
+n=483, 302 games) - the bar was mean >= +4.0 with CI low > 0. The playout's myopia is **not** a one-round-vs-two-round
+artefact; the same null as the generic horizon lever, now on the strongest search feature. The phase-Q line (L712-L714)
+and the horizon line (L715) are both dead. The next attempt is **N2's pre-screen**: a 1-2 h ordering-stability check -
+re-judge a small fixed set of decisions under a **different continuation** (`judgeOpponent=NETWORK` vs `AGENT`) and
+measure the candidate-ordering correlation. If stable, the label is not policy-conditional and N2 is not worth its ~2
+days, leaving N3 (the ruler, the owner's call); if unstable, N2 has a lever.
+
 ## 12/13: the strength line is CLOSED by measurement, and the ruler is the binding constraint
 
 *(Superseded 13/12 by the phase-Q line above: the closures below are findings about designs, not the end of the search -
