@@ -64,6 +64,7 @@ replaced it.
 | the counterfactual twins for the Austellar cue | **rejected before its cells**: it pushes toward the action the paired arm measures as harmful (an action's entailment carries its opportunity cost) | L634 |
 | the "missing bankroll" layout argument | **false**: the bankroll is visible for the three currencies that have one | L640 |
 | the phase brick's rebuilds | **closed**: four honest rebuilds sit 2-4 points behind the champion's brick, spread ~2 inside the cells' noise | L642/L643 |
+| the PICK_PHASE depth line | **closed by its pre-screen**: 36x the cost (352.7 vs 9.7 s/game) and picks worse than the ranking on the 40.4 % of states where it diverges (+0.35 margin points, positive 16.4 %, oracle +2.51) | L702 |
 | the engine-size bump (`2026-12b`, 2 columns) | **refused by algebra**: the count is `sum of the 46 active class bits` over a 268-card deck, i.e. a linear functional of encoded columns - 0 bits of information | L701 |
 | does the net use what is encoded (the opponent's engine) | **yes, at or above the margin's own coefficient**: V t +23.2 (PICK_PHASE) and +27.4 (BUILD_CARD) against the margin's +18.7 / +20.7; nothing for a retrain to learn | L701 |
 | the value trio's FRESHNESS (a from-scratch member on the served player's own play) | **closed**: on a foreign 1282 pack it reads -0.0309 by the slot it would replace (0.4904 against 0.5213), so the +0.0241 measured on the player's own pack was the pack; C2's 20 000 games refused | L699 |
