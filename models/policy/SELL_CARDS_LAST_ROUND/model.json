@@ -1,0 +1,16 @@
+{
+ "kind": "phase_mlp",
+ "version": 1,
+ "decisionType": "SELL_CARDS_LAST_ROUND",
+ "schemaHash": "e00112d521d88620",
+ "obsSize": 1282,
+ "candFeatures": 270,
+ "hidden": [
+  256,
+  128
+ ],
+ "clip": 5.0,
+ "weightsCount": 433157,
+ "weightsSha256": "14cba0dd8425d3efcd063415b79cbcb1b33255afd612be5b0a8b5f45d5db8860",
+ "modelHash": "a8265ab06b6cce57"
+}

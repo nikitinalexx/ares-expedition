@@ -1,0 +1,16 @@
+{
+ "kind": "phase_mlp",
+ "version": 1,
+ "decisionType": "MULLIGAN",
+ "schemaHash": "b62e5afe6cef97ad",
+ "obsSize": 1282,
+ "candFeatures": 269,
+ "hidden": [
+  256,
+  128
+ ],
+ "clip": 5.0,
+ "weightsCount": 432901,
+ "weightsSha256": "603484a0e21771d617b1848fd6b83e4e5aa33013fefa60973c87ae2dd2f1b558",
+ "modelHash": "2485d45763de9ffe"
+}

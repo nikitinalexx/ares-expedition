@@ -1,0 +1,16 @@
+{
+ "kind": "phase_mlp",
+ "version": 1,
+ "decisionType": "BUILD_CARD",
+ "schemaHash": "6c7f954ec4d05e94",
+ "obsSize": 1282,
+ "candFeatures": 269,
+ "hidden": [
+  256,
+  128
+ ],
+ "clip": 5.0,
+ "weightsCount": 432901,
+ "weightsSha256": "703ca12a3a27d045a9e8d1b3e0f65ff77023336057dabec163b32771fa14625b",
+ "modelHash": "2773f40e76a04475"
+}

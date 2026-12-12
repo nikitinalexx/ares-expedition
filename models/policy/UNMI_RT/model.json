@@ -1,0 +1,16 @@
+{
+ "kind": "phase_mlp",
+ "version": 1,
+ "decisionType": "UNMI_RT",
+ "schemaHash": "ff0ad2cd5a2b5cd4",
+ "obsSize": 1282,
+ "candFeatures": 5,
+ "hidden": [
+  256,
+  128
+ ],
+ "clip": 5.0,
+ "weightsCount": 365317,
+ "weightsSha256": "68c0305c0fada7966d1f2ee195fa568085ba430d9e38d2ade494d6ed2821763a",
+ "modelHash": "9ffac4e5b4e77bff"
+}

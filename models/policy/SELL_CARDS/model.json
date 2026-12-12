@@ -1,0 +1,16 @@
+{
+ "kind": "phase_mlp",
+ "version": 1,
+ "decisionType": "SELL_CARDS",
+ "schemaHash": "c23a1e10c07bc3dc",
+ "obsSize": 1282,
+ "candFeatures": 270,
+ "hidden": [
+  256,
+  128
+ ],
+ "clip": 5.0,
+ "weightsCount": 433157,
+ "weightsSha256": "5864578269b4b0116c53bf998765c9468fd02daa02555b2e0ca9bb899e22052d",
+ "modelHash": "5e7756a68e66a2c6"
+}

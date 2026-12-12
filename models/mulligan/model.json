@@ -1,0 +1,13 @@
+{
+ "kind": "value_mlp",
+ "version": 1,
+ "observationHash": "bb5a02d3f816b7bb",
+ "obsSize": 1282,
+ "hidden": [
+  512,
+  256
+ ],
+ "clip": 40.0,
+ "weightsCount": 791045,
+ "weightsSha256": "1db41d7f92266c80006ace42ec89a6332ebaa19792c80c74dfa387a03878ba45"
+}

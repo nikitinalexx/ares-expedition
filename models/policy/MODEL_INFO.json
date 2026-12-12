@@ -1,0 +1,9 @@
+{
+ "trainer": "train_policy_ce",
+ "target": "candidate cross-entropy",
+ "outcome_weight": 0.0,
+ "epochs": 2,
+ "rows_per_game": 8,
+ "data": "C:/ares/pack/policy_it6",
+ "prev": "D:/ares/bundles/2026-12-07_policyit5_s2\\models\\policy"
+}
