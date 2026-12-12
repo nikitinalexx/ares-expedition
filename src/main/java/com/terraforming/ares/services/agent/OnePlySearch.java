@@ -493,6 +493,10 @@ public class OnePlySearch {
     private final AtomicLong nanos = new AtomicLong();
     /** Diagnostics of the flat PUCT: how many menus it saw and how many candidates it never visited (they cannot win). */
     private final AtomicLong treeMenus = new AtomicLong();
+    /** Menus answered by the tree, split by whether the seat is the TREATED one (treatPolicy / search.seat). A same-bundle
+     * mirror with a global flag is symmetric again (L588); only these two numbers prove the treatment reached one seat. */
+    private final AtomicLong treeMenusTreated = new AtomicLong();
+    private final AtomicLong treeMenusOther = new AtomicLong();
     private final AtomicLong treeZeroVisits = new AtomicLong();
     /** Diagnostics of the line tree: how many root menus it built, and how much of the menu the prior's breadth dropped. */
     private final AtomicLong treeRootMenus = new AtomicLong();
@@ -735,6 +739,21 @@ public class OnePlySearch {
         if (!java.util.Collections.disjoint(treeTypes, policyChoiceTypes)) {
             dead.add("tree and policyChoice overlap: " + intersection(treeTypes, policyChoiceTypes)
                     + " (the tree returns before policyChoice is applied)");
+        }
+        // THE TWO SILENT NO-OPS THE DEPTH PILOT EXPOSED (12/12, L701): the pilot "measured a depth-2 line" with tree.turn=false,
+        // where depth and breadth are read only under tree.turn=true and never used - the flat PUCT was what ran. And
+        // tree=PICK_PHASE returns before the rank block, so phasePlayout=true is silently discarded: the treatment would be
+        // the deployed player MINUS its best phase estimator (+5.9, the only winning deepening). Both must refuse at startup.
+        if (!treeTurn && !treeTypes.isEmpty()
+                && (System.getProperty("ares.agent.search.tree.depth") != null
+                    || System.getProperty("ares.agent.search.tree.breadth") != null
+                    || System.getProperty("ares.agent.search.tree.iterations") != null)) {
+            dead.add("tree.depth/tree.breadth/tree.iterations with tree.turn=false: they are read only under tree.turn=true "
+                    + "(they feed treeTurnChoice) and the flat PUCT runs instead - the config would be measured as a line");
+        }
+        if (treeTypes.contains(DecisionType.PICK_PHASE) && configuredPhasePlayout) {
+            dead.add("tree=PICK_PHASE with phasePlayout=true: the tree returns before the rank block where the playout lives, "
+                    + "so the phase playout would be silently dropped - declare phasePlayout=false as the treatment");
         }
         if (!dead.isEmpty()) {
             throw new IllegalStateException("silent no-op configuration: " + String.join("; ", dead)
@@ -1889,6 +1908,7 @@ public class OnePlySearch {
 
     private int search(Decision decision, MarsGame game, Player player) {
         if (treeTypes.contains(decision.type()) && treeAllowed(player)) {
+            (treatedSeat(player) ? treeMenusTreated : treeMenusOther).incrementAndGet();
             // `tree.turn=true` is the LINE tree over several of our decisions; without it the FLAT PUCT (`treeChoice`) is the
             // tree. Before 23/11 the whole block required `tree.turn`, so `-Dares.agent.search.tree=TYPE` alone was a no-op and
             // the 71.65% "tree" run could not have used the flat tree it claimed to test (ledger row 96).
@@ -3202,7 +3222,8 @@ public class OnePlySearch {
         }
         long n = decisions.get();
         if (treeMenus.get() > 0) {
-            System.out.println("[TREE] " + treeMenus.get() + " menus, " + treeZeroVisits.get()
+            System.out.println("[TREE] " + treeMenus.get() + " menus (" + treeMenusTreated.get() + " on the treated seat, "
+                    + treeMenusOther.get() + " on the other), " + treeZeroVisits.get()
                     + " candidates the PUCT never sampled (they cannot win)");
         }
         if (treeRootMenus.get() > 0) {

@@ -41,7 +41,9 @@ class SearchConfigLivenessTest extends EngineTestBase {
             "ares.agent.search.types", "ares.agent.search.rank", "ares.agent.search.pairs",
             "ares.agent.search.junkGate", "ares.agent.search.tree", "ares.agent.search.playout",
             "ares.agent.search.policyChoice", "ares.agent.search.phasePlayout",
-            "ares.agent.search.junkGateExtra"};
+            "ares.agent.search.junkGateExtra",
+            "ares.agent.search.tree.turn", "ares.agent.search.tree.depth", "ares.agent.search.tree.breadth",
+            "ares.agent.search.tree.iterations"};
 
     @Autowired ObservationBuilder observationBuilder;
     @Autowired NeuralPolicy neuralPolicy;
@@ -142,6 +144,38 @@ class SearchConfigLivenessTest extends EngineTestBase {
     }
 
     @Test
+    void theDepthFlagsWithoutTheLineAreRejected() {
+        // 12/12 (L701): the PICK_PHASE "depth pilot" ran tree.turn=false, where depth/breadth/iterations are read only under
+        // tree.turn and never used - the flat PUCT was measured as if it were a depth-2 line. L279's class, still live.
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.search.tree", "BUILD_CARD");
+        props.put("ares.agent.search.tree.turn", "false");
+        props.put("ares.agent.search.tree.depth", "2");
+        props.put("ares.agent.search.tree.breadth", "3");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "tree.depth with tree.turn=false is inert: the flat PUCT runs and the config looks like a line");
+            assertTrue(e.getMessage().contains("tree.turn"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void thePhaseTreeWithThePhasePlayoutIsRejected() {
+        // The tree returns before the rank block, where the phase round playout lives (+5.9, the only winning deepening):
+        // tree=PICK_PHASE with phasePlayout=true silently drops it, so the treatment would measure a removal.
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("PICK_PHASE");
+        props.put("ares.agent.search.tree", "PICK_PHASE");
+        props.put("ares.agent.search.phasePlayout", "true");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "the phase playout lives inside the rank block the tree returns before");
+            assertTrue(e.getMessage().contains("phasePlayout"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
     void junkGateExtraWithRankFalseIsRejectedInsteadOfSilentlyIgnored() {
         // The additive, one-seated gate (`junkGateExtra`, the `playoutExtra` pattern) lives inside the rank block like the
         // global one: with `rank=false` it could never fire, so the constructor must refuse (L280's class, review 20).
@@ -185,9 +219,11 @@ class SearchConfigLivenessTest extends EngineTestBase {
         Map<String, String> champion = base("BUILD_CARD,DRAFT_CARDS,PICK_PHASE,STANDARD_ACTION,PERFORM_BLUE_ACTION,"
                 + "DISCARD_CARDS,BUILD_PAYMENT,PICK_CORPORATION,BLUE_INPUT,BUILD_INPUT,MULLIGAN");
         champion.put("ares.agent.search.rank", "false");
-        champion.put("ares.agent.search.phasePlayout", "true");
+        // The tree returns before the rank block, so a tree on PICK_PHASE DISCARDS the phase round playout; the fixture now
+        // declares the replacement instead of relying on the silent drop (the served bundle has no tree and keeps it on).
+        champion.put("ares.agent.search.phasePlayout", "false");
         champion.put("ares.agent.search.tree", "BUILD_CARD,PICK_PHASE");
         withProps(champion, () -> assertDoesNotThrow(this::make,
-                "the flat-PUCT champion (rank=false, no pairs/junk, tree on two menus) must still construct"));
+                "the flat-PUCT champion (rank=false, no pairs/junk, tree on two menus, playout declared replaced) must construct"));
     }
 }

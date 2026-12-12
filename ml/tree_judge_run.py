@@ -1,9 +1,14 @@
-"""S1's judge pre-screen: does the line pick a candidate the end-of-game judge prefers, on the states where it diverges?
+"""S1's judge pre-screen, parametrised by decision type: does the LINE pick a candidate the end-of-game judge prefers?
 
-This is review 19's falsifier, run before any cell: `judgeAudit` plays every candidate of an audited BUILD_CARD menu to the end
-in K paired worlds and prints each world's margin; the line prints its own pick on the same menu. 20 audited decisions x ~7
-candidates x 4 worlds is cheap (about a quarter of an hour) and it answers the only question a 5 000-game mirror cannot.
+The original hard-coded BUILD_CARD (and `tree.turn=true`, `iterations=4`), which is the menu the record priced at 12.8x. The
+PICK_PHASE line is a different object - the menu itself, 23.4 picks per seat per game, no round boundary - and costs 1.56x
+(measured 12/12: 9.7 -> 15.1 s/game at budget 12). This script keeps the BUILD_CARD defaults byte-for-byte and lets the
+caller ask the same question about another menu.
+
+    py -3 ml/tree_judge_run.py --type PICK_PHASE --no-turn --budget 12 --games 60
+    py -3 ml/tree_judge_run.py                      # the historical BUILD_CARD shape
 """
+import argparse
 import json
 import os
 import subprocess
@@ -18,25 +23,41 @@ CHAMPION = os.path.join("D:/ares/bundles", current_champion.read() or "2026-12-0
 
 
 def main():
-    games = int(sys.argv[1]) if len(sys.argv) > 1 else 60
-    threads = int(sys.argv[2]) if len(sys.argv) > 2 else 10
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--games", type=int, default=60)
+    parser.add_argument("--threads", type=int, default=10)
+    parser.add_argument("--type", default="BUILD_CARD", help="the menu the line and the judge audit")
+    parser.add_argument("--turn", dest="turn", action="store_true", default=True,
+                        help="the round-spanning line (the historical BUILD_CARD shape)")
+    parser.add_argument("--no-turn", dest="turn", action="store_false")
+    parser.add_argument("--budget", type=int, default=0, help="the per-decision line's budget; 0 keeps the type's default")
+    parser.add_argument("--iterations", type=int, default=4, help="tree.turn iterations (only with --turn)")
+    parser.add_argument("--judge-max", type=int, default=60, help="audited decisions")
+    parser.add_argument("--worlds", type=int, default=4)
+    args = parser.parse_args()
+
     data = json.load(open(os.path.join(CHAMPION, "RUN.json"), encoding="utf-8-sig"))
-    command = ["java", "-Xmx12g"]   # two 12g JVMs on a 32 GiB box OOM (08/12): a lone JVM
+    command = ["java", "-Xmx12g"]
     for key, value in data["flags"].items():
         command.append(f"-D{key}={value}")
-    command += ["-Dares.agent.search.pairs=false",          # the line returns before the pairs block (the guard refuses both)
-                "-Dares.agent.search.tree=BUILD_CARD",
-                "-Dares.agent.search.tree.turn=true",
+    if args.type == "BUILD_CARD":
+        # the historical shape: the line returns before the pairs block, so pairs must be off (the guard refuses both)
+        command.append("-Dares.agent.search.pairs=false")
+    command += [f"-Dares.agent.search.tree={args.type}",
+                f"-Dares.agent.search.tree.turn={'true' if args.turn else 'false'}",
                 "-Dares.agent.search.tree.depth=2",
-                "-Dares.agent.search.tree.breadth=3",
-                "-Dares.agent.search.tree.iterations=4",    # 12 iterations measured 12.8x the champion per game (L592)
-                "-Dares.agent.search.judgeAudit=true",
-                "-Dares.agent.search.judgeTypes=BUILD_CARD",
-                "-Dares.agent.search.judgeWorlds=4",
-                "-Dares.agent.search.judgeMax=60"]
+                "-Dares.agent.search.tree.breadth=3"]
+    if args.budget:
+        command.append(f"-Dares.agent.search.tree.budget={args.budget}")
+    if args.turn:
+        command.append(f"-Dares.agent.search.tree.iterations={args.iterations}")
+    command += ["-Dares.agent.search.judgeAudit=true",
+                f"-Dares.agent.search.judgeTypes={args.type}",
+                f"-Dares.agent.search.judgeWorlds={args.worlds}",
+                f"-Dares.agent.search.judgeMax={args.judge_max}"]
     command += ["-cp", gen_corpus.classpath(), "com.terraforming.ares.selfplay.SelfPlayMain", "--mode", "play",
-                "--out", "C:/ares/data/treejudge", "--games", str(games), "--games-per-chunk", str(games),
-                "--threads", str(threads), "--seed", "95", "--max-rows-per-game-type", "1"]
+                "--out", "C:/ares/data/treejudge", "--games", str(args.games), "--games-per-chunk", str(args.games),
+                "--threads", str(args.threads), "--seed", "95", "--max-rows-per-game-type", "1"]
     log = "C:/ares/tmp/tree_judge.log"
     with open(log, "w", encoding="utf-8") as handle:
         result = subprocess.run(command, cwd=".", stdout=handle, stderr=subprocess.STDOUT, text=True)
@@ -46,7 +67,7 @@ def main():
     if result.returncode != 0 or judges == 0 or picks == 0:
         tail = open(log, encoding="utf-8", errors="replace").read().strip().splitlines()[-6:]
         raise SystemExit("the pre-screen produced no usable log: " + " | ".join(tail))
-    subprocess.run([sys.executable, "ml/tree_judge.py", "--log", log, "--worlds", "4",
+    subprocess.run([sys.executable, "ml/tree_judge.py", "--log", log, "--worlds", str(args.worlds),
                     "--out", "C:/ares/tmp/tree_judge.json"], check=True)
 
 
