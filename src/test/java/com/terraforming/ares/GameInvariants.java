@@ -118,7 +118,20 @@ public class GameInvariants {
 
         // 6. every raised global parameter is credited to somebody's TR
         if (!game.isCrysis() && totalTrGained + terraformingLost < terraformingProgress) {
-            violations.add("FREE_TERRAFORMING progress=" + terraformingProgress + " (temperature+oxygen+oceans+infrastructure) but players gained only " + totalTrGained + " net TR (+" + terraformingLost + " lost on purpose)");
+            // THE CONTEXT IS THE POINT (12/13): the previous message named the arithmetic and nothing else, so the root cause
+            // could not be found. Name every player's TR and the planet's own levels - the difference between what rose and
+            // who was paid is the bug.
+            StringBuilder state = new StringBuilder();
+            for (Player p : game.getPlayerUuidToPlayer().values()) {
+                state.append(p.getName()).append(" tr=").append(p.getTerraformingRating()).append(' ');
+            }
+            violations.add("FREE_TERRAFORMING progress=" + terraformingProgress
+                    + " (temperature " + game.getPlanet().getCurrentLevel(GlobalParameter.TEMPERATURE)
+                    + " + oxygen " + game.getPlanet().getCurrentLevel(GlobalParameter.OXYGEN)
+                    + " + oceans " + game.getPlanet().oceansBuilt()
+                    + " + infrastructure " + infrastructureProgress(game)
+                    + ") but players gained only " + totalTrGained + " net TR (+" + terraformingLost + " lost on purpose)"
+                    + " {players: " + state.toString().trim() + "}");
         }
 
         return violations;

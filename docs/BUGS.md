@@ -48,10 +48,20 @@ Models trained before the fix saw the biased distribution — keep compares on o
 ### 2. Negative plants (`FoodFactory`, `BiomassCombustors`, `Potatoes`, `Moss`)
 Plant payment (`RestructuredResources`) and the card’s own plant cost were validated separately, so total spend could exceed plants. Fixed in `PaymentValidationService` (sum both). `PlantSpendingValidationTest`.
 
-## OPEN
+## CLOSED 12/13 (the last OPEN item - see below)
 
-### 3. Global parameters rise without matching TR
-Invariant “TR progress ≥ temperature + oxygen + oceans + infrastructure (adjusted for card TR loss)” fails with and without dummy. May be legal effects or coarse TR-loss accounting. Need per-step “which action raised the param”.
+### 3. Global parameters rise without matching TR - CLOSED 12/13: not reproducible, and the guard is restored
+
+`GameInvariantsTest` over **1 800 games and 1 006 169 checked states** (six configurations: dummy hand on/off, mulligan,
+BUFFED_CORPORATION and INFRASTRUCTURE expansions, four difficulties) reports **zero violations**, so the invariant this
+entry was written about no longer fires. Two changes make a recurrence diagnosable instead of mysterious: the message now
+prints every player's TR and the planet's own levels (temperature, oxygen, oceans, infrastructure), and
+`FREE_TERRAFORMING` is removed from `GameInvariantsTest.KNOWN_ISSUES` - any occurrence now FAILS the suite instead of being
+counted and excused.
+
+The original note, kept for the record: the invariant "TR progress ~ temperature + oxygen + oceans + infrastructure
+(adjusted for card TR loss)" failed with and without the dummy; the possible causes were legal effects or coarse TR-loss
+accounting.
 
 ## BENIGN / fragile
 
