@@ -41,6 +41,7 @@ class SearchConfigLivenessTest extends EngineTestBase {
             "ares.agent.search.types", "ares.agent.search.rank", "ares.agent.search.pairs",
             "ares.agent.search.junkGate", "ares.agent.search.tree", "ares.agent.search.playout",
             "ares.agent.search.policyChoice", "ares.agent.search.phasePlayout",
+            "ares.agent.search.opponentPick",
             "ares.agent.search.junkGateExtra",
             "ares.agent.search.tree.turn", "ares.agent.search.tree.depth", "ares.agent.search.tree.breadth",
             "ares.agent.search.tree.iterations"};
@@ -63,12 +64,13 @@ class SearchConfigLivenessTest extends EngineTestBase {
     @Autowired AiCardBuildParamsService buildParamsService;
     @Autowired AiCardActionHelper actionHelper;
     @Autowired com.terraforming.ares.services.CardResourceService cardResourceService;
+    @Autowired PickPhaseDecisions pickPhaseDecisions;
 
     private OnePlySearch make() {
         return new OnePlySearch(observationBuilder, neuralPolicy, buildInputDecisions, buildPaymentDecisions,
                 blueInputDecisions, handCardDecisions, aiTurnService, cardService, stateTransitionService,
                 pickPhaseProcessor, pickCorporationProcessor, corporationDecisions, collectIncomeTurnProcessor,
-                simulation, winPointsService, buildParamsService, actionHelper, cardResourceService);
+                simulation, winPointsService, buildParamsService, actionHelper, cardResourceService, pickPhaseDecisions);
     }
 
     /** Runs {@code body} with the given agent properties, restoring the previous values afterwards. */
@@ -101,6 +103,21 @@ class SearchConfigLivenessTest extends EngineTestBase {
         props.put("ares.agent.valueModel", MODEL.toString());
         props.put("ares.agent.search.types", types);
         return props;
+    }
+
+    @Test
+    void opponentPickPolicyWithoutAPhaseModelIsRejected() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Assumptions.assumeFalse(neuralPolicy.hasModel(DecisionType.PICK_PHASE)
+                        || neuralPolicy.hasStrongModel(DecisionType.PICK_PHASE),
+                "a PICK_PHASE policy head is loaded in this context: the no-head case is unreachable here");
+        Map<String, String> props = base("PICK_PHASE");
+        props.put("ares.agent.search.opponentPick", "POLICY");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "opponentPick=POLICY with no PICK_PHASE head would silently fall back to UNIFORM (the no-op rule)");
+            assertTrue(e.getMessage().contains("opponentPick"), "the failure must name the dead flag: " + e.getMessage());
+        });
     }
 
     @Test

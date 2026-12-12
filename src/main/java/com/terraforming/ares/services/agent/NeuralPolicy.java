@@ -115,6 +115,15 @@ public class NeuralPolicy {
         return !strongModels.isEmpty();
     }
 
+    /** A per-type check: {@code opponentPick=POLICY} needs a PICK_PHASE head, not just any head. */
+    public boolean hasModel(DecisionType type) {
+        return models.containsKey(type);
+    }
+
+    public boolean hasStrongModel(DecisionType type) {
+        return strongModels.containsKey(type);
+    }
+
     /**
      * @return the index of the chosen candidate, or -1 when there is no model for this decision
      */

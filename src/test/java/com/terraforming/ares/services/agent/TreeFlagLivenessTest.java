@@ -79,6 +79,7 @@ class TreeFlagLivenessTest extends EngineTestBase {
     @Autowired AiCardActionHelper actionHelper;
     @Autowired GameService gameService;
     @Autowired com.terraforming.ares.services.CardResourceService cardResourceService;
+    @Autowired PickPhaseDecisions pickPhaseDecisions;
 
     /** One captured BUILD_CARD menu with a copy of its state, so a second search can be asked the same question. */
     private record Menu(Decision decision, MarsGame state, Player seat) {
@@ -88,7 +89,7 @@ class TreeFlagLivenessTest extends EngineTestBase {
         return new OnePlySearch(observationBuilder, neuralPolicy, buildInputDecisions, buildPaymentDecisions,
                 blueInputDecisions, handCardDecisions, aiTurnService, cardService, stateTransitionService,
                 pickPhaseProcessor, pickCorporationProcessor, corporationDecisions, collectIncomeTurnProcessor,
-                simulation, winPointsService, buildParamsService, actionHelper, cardResourceService);
+                simulation, winPointsService, buildParamsService, actionHelper, cardResourceService, pickPhaseDecisions);
     }
 
     /** Runs {@code body} with the given agent properties, restoring the previous values afterwards. */

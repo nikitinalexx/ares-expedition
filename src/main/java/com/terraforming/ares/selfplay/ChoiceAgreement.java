@@ -24,6 +24,7 @@ import com.terraforming.ares.services.agent.HandCardDecisions;
 import com.terraforming.ares.services.agent.NeuralPolicy;
 import com.terraforming.ares.services.agent.ObservationBuilder;
 import com.terraforming.ares.services.agent.OnePlySearch;
+import com.terraforming.ares.services.agent.PickPhaseDecisions;
 import com.terraforming.ares.services.ai.helpers.AiCardActionHelper;
 import com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService;
 import com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor;
@@ -164,11 +165,13 @@ public class ChoiceAgreement {
         return report;
     }
 
+    private final PickPhaseDecisions pickPhaseDecisions;
+
     private OnePlySearch make() {
         return new OnePlySearch(observationBuilder, neuralPolicy, buildInputDecisions, buildPaymentDecisions,
                 blueInputDecisions, handCardDecisions, aiTurnService, cardService, stateTransitionService,
                 pickPhaseProcessor, pickCorporationProcessor, corporationDecisions, collectIncomeTurnProcessor,
-                simulation, winPointsService, buildParamsService, actionHelper, cardResourceService);
+                simulation, winPointsService, buildParamsService, actionHelper, cardResourceService, pickPhaseDecisions);
     }
 
     private MarsGame newGame() {

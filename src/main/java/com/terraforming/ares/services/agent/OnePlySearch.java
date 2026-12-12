@@ -355,6 +355,11 @@ public class OnePlySearch {
     private final int playoutRounds;
     private final java.util.concurrent.ConcurrentHashMap<Long, float[]> judgeScores2 =
             new java.util.concurrent.ConcurrentHashMap<>();
+    /** v4.1: the opponent's phase in OUR playout - UNIFORM (the deployed behaviour) or POLICY (L501). */
+    private final boolean opponentPickPolicy;
+    private final java.util.concurrent.atomic.AtomicLong oppPolicyPicks = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong oppUniformPicks = new java.util.concurrent.atomic.AtomicLong();
+    private final PickPhaseDecisions pickPhaseDecisions;
     /**
      * The display calibration of {@link #winProbability}: {@code -Dares.agent.winProbability.a} and {@code .b} turn the critics' raw output into a
      * probability, {@code sigmoid(a * logit + b)}. The critics are trained with {@code --target margin}, so their raw output is a predicted score
@@ -532,8 +537,10 @@ public class OnePlySearch {
                         @Lazy SimulationProcessorService simulationProcessorService, WinPointsService winPointsService,
                         com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService buildParamsService,
                         com.terraforming.ares.services.ai.helpers.AiCardActionHelper actionHelper,
-                        com.terraforming.ares.services.CardResourceService cardResourceService) {
+                        com.terraforming.ares.services.CardResourceService cardResourceService,
+                        PickPhaseDecisions pickPhaseDecisions) {
         this.observationBuilder = observationBuilder;
+        this.pickPhaseDecisions = pickPhaseDecisions;
         this.neuralPolicy = neuralPolicy;
         this.buildInputDecisions = buildInputDecisions;
         this.buildPaymentDecisions = buildPaymentDecisions;
@@ -592,6 +599,8 @@ public class OnePlySearch {
         String configuredJudgeDump = System.getProperty("ares.agent.search.judgeDump", "").trim();
         int configuredPlayoutRounds =
                 Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.playoutRounds", "1")));
+        boolean configuredOpponentPickPolicy =
+                "POLICY".equalsIgnoreCase(System.getProperty("ares.agent.search.opponentPick", "UNIFORM").trim());
         boolean configuredProjectBuilds =
                 Boolean.parseBoolean(System.getProperty("ares.agent.search.projectBuilds", "false"));
         boolean configuredHorizonStop =
@@ -653,6 +662,7 @@ public class OnePlySearch {
             this.judgeMax = 1;
             this.judgeSample = 0.0;
             this.playoutRounds = 1;
+            this.opponentPickPolicy = false;
             this.projectBuilds = false;
             this.horizonStop = false;
             return;
@@ -693,6 +703,13 @@ public class OnePlySearch {
         this.judgeMax = configuredJudgeMax;
         this.judgeSample = configuredJudgeSample;
         this.playoutRounds = configuredPlayoutRounds;
+        this.opponentPickPolicy = configuredOpponentPickPolicy;
+        if (configuredOpponentPickPolicy
+                && !neuralPolicy.hasModel(DecisionType.PICK_PHASE)
+                && !neuralPolicy.hasStrongModel(DecisionType.PICK_PHASE)) {
+            throw new IllegalStateException("opponentPick=POLICY with no PICK_PHASE policy loaded: the opponent's pick "
+                    + "would silently fall back to UNIFORM (the no-op rule)");
+        }
         if (configuredPlayoutRounds > 1 && (!configuredJudgeAudit || configuredJudgeDump.isEmpty())) {
             throw new IllegalStateException("ares.agent.search.playoutRounds>1 is an audit-only N1 diagnostic: set "
                     + "judgeAudit=true and judgeDump=PATH, or the 2-round scores are computed nowhere");
@@ -3259,13 +3276,66 @@ public class OnePlySearch {
         pickPhaseProcessor.processTurn(new PhaseChoiceTurn(me.getUuid(), phaseId), copy);
         Player other = otherPlayer(copy, me);
         if (other != null && other.getChosenPhase() == null) {
-            List<Integer> legal = PickPhaseDecisions.legalPhases(other);
-            if (!legal.isEmpty()) {
-                int pick = legal.get((int) Math.floorMod(seed, legal.size()));
+            int pick = chooseOpponentPhase(copy, me, other, seed);
+            if (pick > 0) {
                 pickPhaseProcessor.processTurn(new PhaseChoiceTurn(other.getUuid(), pick), copy);
             }
         }
         stateTransitionService.performStateTransferFromPhase(copy, 0);
+    }
+
+    /**
+     * The opponent's phase in OUR playout. UNIFORM is the deployed behaviour; POLICY samples the opponent's own policy
+     * distribution, because the phase pick is SIMULTANEOUS - our phase's value depends on what the opponent will pick
+     * (the income clock resolves for both seats, and two picks of 3 activate jointly), and uniform misprices both
+     * (L501). The per-seat gate keeps the treatment on the treated seat (the L588 class); package-private for the
+     * liveness test.
+     */
+    int chooseOpponentPhase(MarsGame copy, Player me, Player other, long seed) {
+        List<Integer> legal = PickPhaseDecisions.legalPhases(other);
+        if (legal.isEmpty()) {
+            return -1;
+        }
+        boolean policyHere = opponentPickPolicy && treatedSeat(me);
+        if (policyHere) {
+            Decision decision = pickPhaseDecisions.build(copy, other);
+            float[] probabilities = neuralPolicy.probabilities(decision, strongSeat(other));
+            int index = probabilities == null ? -1 : sampleProb(probabilities, seed);
+            if (index >= 0 && index < decision.candidates().size()) {
+                long n = oppPolicyPicks.incrementAndGet();
+                if (n == 1 || n % 500 == 0) {
+                    System.out.println("[OPPONENT-PICK] policy=" + n + " uniform=" + oppUniformPicks.get()
+                            + " seat=" + other.getUuid());
+                }
+                return decision.candidates().get(index).id();
+            }
+        }
+        oppUniformPicks.incrementAndGet();
+        return legal.get((int) Math.floorMod(seed, legal.size()));
+    }
+
+    /** A seeded sample from a policy distribution: common random numbers across a menu's candidates. */
+    private static int sampleProb(float[] probabilities, long seed) {
+        float total = 0f;
+        for (float p : probabilities) {
+            if (Float.isFinite(p) && p > 0) {
+                total += p;
+            }
+        }
+        if (total <= 0) {
+            return -1;
+        }
+        float r = new java.util.Random(seed ^ 0x9E3779B97F4A7C15L).nextFloat() * total;
+        for (int i = 0; i < probabilities.length; i++) {
+            if (!Float.isFinite(probabilities[i]) || probabilities[i] <= 0) {
+                continue;
+            }
+            r -= probabilities[i];
+            if (r <= 0) {
+                return i;
+            }
+        }
+        return probabilities.length - 1;
     }
 
     /** Applies one build on the copy exactly as the live game does (sync variants), including its inputs and payment. */
