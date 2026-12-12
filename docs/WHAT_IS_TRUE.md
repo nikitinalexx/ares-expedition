@@ -47,6 +47,7 @@ replaced it.
 | milestone scales | one column per type, normalised by that type's own target (Gardener 0/1/3/2/3/1, Energizer 1/10) - not mixed | L636 |
 | resource stocks | `mc`, `plants`, `heat` ARE encoded; `steel`/`titanium` have **no stock** - they are discounts (2 MC/point on building, 3 on space) | L640 |
 | the hand block | masked in every critic; worth +1.6 honestly, and ~29 points against NETWORK in the product config | L195/L239 |
+| the PEEK (future cards) | **closed for the learned agent**: the observation is invariant to the order of the projects deck, the corporations deck and the opponent's hand (bit for bit, both seats); the determinizer permutes them and keeps only the multiset; every ranking path determinizes, and the single real-order call only detects a draw and is discarded | L705 |
 | what the critics CANNOT price | a card's identity: correlation with printed points +0.09..+0.14; the objective (margin) does not reward cards | L613/L614 |
 
 ## What is closed (do not reopen without a new measurement)
