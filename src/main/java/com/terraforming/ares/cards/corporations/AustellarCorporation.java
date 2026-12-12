@@ -34,9 +34,8 @@ public class AustellarCorporation implements CorporationCard {
     public void postProjectBuiltEffect(MarsContext marsContext, Card project, Map<Integer, List<Integer>> inputParams) {
         List<Integer> tagInput = inputParams.get(InputFlag.TAG_INPUT.getId());
 
-        final Tag tag = Tag.byIndex(tagInput.get(0));
-
-        assert tag != null;
+        final Tag tag = java.util.Objects.requireNonNull(Tag.byIndex(tagInput.get(0)),
+                "Austellar: the chosen tag is not a tag: " + tagInput);
 
         marsContext.getPlayer().getCardToTag().put(AustellarCorporation.class, List.of(tag));
 

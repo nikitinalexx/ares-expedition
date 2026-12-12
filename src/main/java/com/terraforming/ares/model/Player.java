@@ -170,25 +170,24 @@ public class Player {
         this.terraformingRating = terraformingRating;
     }
 
-    // checked only with -ea (tests); a negative stockpile means a card or payment spent more than the player had
+    // The negative-stock checks used to be `assert`, which does NOTHING without `-ea` - a check that cannot fire (BUGS #4).
+    // The executable gate is `GameInvariantsTest` (negatives over 1 800 games / 1 006 169 states, L704); a setter-level throw
+    // would kill a live game on a hot path for a violation the suite already proves absent, so the check lives where it runs.
     public void setPlants(int plants) {
-        assert plants >= 0 : "Negative plants: " + plants;
         this.plants = plants;
     }
 
     public void setHeat(int heat) {
-        assert heat >= 0 : "Negative heat: " + heat;
         this.heat = heat;
     }
 
     public void setMc(int mc) {
-        assert mc >= 0 : "Negative mc: " + mc;
         this.mc = mc;
     }
 
     public void setCardIncome(int cardIncome) {
         if (cardIncome < 0) {
-            System.out.println("CARD INCOME NEGATIVE");
+            System.out.println("[VIOLATION] CARD_INCOME_NEGATIVE " + cardIncome);
         }
         this.cardIncome = cardIncome;
     }

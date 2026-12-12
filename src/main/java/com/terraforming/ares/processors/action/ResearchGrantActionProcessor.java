@@ -33,9 +33,10 @@ public class ResearchGrantActionProcessor implements BlueActionCardProcessor<Res
     public TurnResponse process(MarsGame game, Player player, Card actionCard, Map<Integer, List<Integer>> inputParameters) {
         final List<Tag> cardTags = player.getCardToTag().get(ResearchGrant.class);
 
-        final Tag inputTag = Tag.byIndex(inputParameters.get(InputFlag.TAG_INPUT.getId()).get(0));
-
-        assert inputTag != null;
+        // A null tag would silently enter the player's card-to-tag map (no NPE anywhere): a dead `assert` is not a check
+        // (BUGS #4), so this throws with the input named.
+        final Tag inputTag = java.util.Objects.requireNonNull(Tag.byIndex(inputParameters.get(InputFlag.TAG_INPUT.getId()).get(0)),
+                "Research Grant: the chosen tag is not a tag: " + inputParameters.get(InputFlag.TAG_INPUT.getId()));
 
         for (int i = 0; i < cardTags.size(); i++) {
             if (cardTags.get(i) == Tag.DYNAMIC) {

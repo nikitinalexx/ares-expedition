@@ -68,8 +68,17 @@ accounting.
 
 ## BENIGN / fragile
 
-### 4. `assert` in main code
-Ignored without `-ea`. Extra checks in `Player.setPlants/setHeat/setMc`. `setCardIncome` still only prints on negative.
+### 4. `assert` in main code - CLOSED 13/12: the checks that matter are real, the dead ones are gone
+
+`assert` is ignored unless the JVM runs with `-ea`, which production never does. Disposition: (a) `Player.setPlants/Heat/Mc`
+had negative-stock `assert`s - removed, because the executable gate for negatives is `GameInvariantsTest` (1 800 games /
+1 006 169 states, L704) and a setter-level throw would kill a live game on a hot path for a violation the suite proves
+absent; `setCardIncome`'s silent print became a searchable `[VIOLATION] CARD_INCOME_NEGATIVE`; (b) `GameController`'s
+encoder-width `assert` now THROWS with both sizes (a dead check let a changed encoder train every simulation on shifted
+features); (c) the three card/action `tag != null` asserts became `Objects.requireNonNull` with the input named (a null
+tag could silently enter the player's card-to-tag map in ResearchGrant); (d) the remaining asserts live only in the
+benchmark-only NETWORK_V2/frontier code, and the whole suite passes with assertions ENABLED
+(`mvn test -DargLine=-ea`: 305/0/3), which is the command that keeps them honest without changing production.
 
 ### 5. Game copy (`new MarsGame(game)`)
 Basis of all AI projections. `CopyFidelityTest` reflection-compares game vs copy. Some shared immutable-in-practice objects (`BuildDto`, param grades, …) — mutating them would corrupt the live game.

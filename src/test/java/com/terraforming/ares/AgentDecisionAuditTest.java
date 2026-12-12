@@ -248,6 +248,7 @@ class AgentDecisionAuditTest extends EngineTestBase {
                 continue;
             }
             int before = winPointsService.countWinPoints(player, game);
+            int trBefore = player.getTerraformingRating();
             MarsGame copy = new MarsGame(game);
             Player copyPlayer = copy.getPlayerByUuid(player.getUuid());
             try {
@@ -260,9 +261,13 @@ class AgentDecisionAuditTest extends EngineTestBase {
                 continue; // a card whose on-built input our menu does not model: another one will do
             }
             int after = winPointsService.countWinPoints(copyPlayer, copy);
-            assertTrue(after >= before + card.getWinningPoints(),
+            // A card can COST TR (StripMine, Lunar Beam, ... - BUGS #6): TR is a point, so the floor is the printed points PLUS
+            // the TR the build moved. Without the term this failed whenever the snapshot's hand held a TR-costing card, i.e. it
+            // depended on how many games ran before it.
+            int trDelta = copyPlayer.getTerraformingRating() - trBefore;
+            assertTrue(after >= before + card.getWinningPoints() + trDelta,
                     "building " + card.getClass().getSimpleName()
-                            + " must add at least its printed points to the score the value net reads");
+                            + " must add at least its printed points (plus its TR change) to the score the value net reads");
             List<String> names = ObservationBuilder.names();
             float[] scales = ObservationBuilder.scales();
             int scoreIndex = names.indexOf("score:my_winning_points");

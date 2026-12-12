@@ -454,29 +454,25 @@ public class CardService {
         return game.dealCards(count);
     }
 
+    /**
+     * Deals until it finds a card carrying the tag; every card passed on the way is DISCARDED - this is the game's rule, not
+     * a leak (owner, 13/12): the deck is not a fixed queue that must account for every card, and when it runs short
+     * {@link #dealCards} merges a NEW deck (`MarsGame.mergeDeck`), which excludes everything already in the deck, on the
+     * tables and in the players' hands. So the cards revealed on the way are gone for good and the refill is built from the
+     * unused cards. Do not "fix" this by returning them: that would change the composition of every later refill.
+     */
     public Integer dealCardWithTag(Tag tag, MarsGame game) {
-        // THE CARDS PASSED ON THE WAY GO TO THE BOTTOM, NOT OUT OF THE GAME (12/13). This loop used to deal until it found the
-        // tagged card and drop everything it revealed: the deck is a finite, fully accounted set of cards, so every build of
-        // ProcessingPlant / BuffedEcoline / BuffedMiningGuild silently deleted a handful of cards from the game.
-        List<Integer> passed = new ArrayList<>();
-        try {
-            while (true) {
-                List<Integer> cards = dealCards(game, 1);
-                if (CollectionUtils.isEmpty(cards)) {
-                    break;
-                }
-                Integer cardId = cards.get(0);
-
-                final Card card = getCard(cardId);
-
-                if (card.getTags().contains(tag) || card.getTags().contains(Tag.DYNAMIC)) {
-                    return cardId;
-                }
-                passed.add(cardId);
+        while (true) {
+            List<Integer> cards = dealCards(game, 1);
+            if (CollectionUtils.isEmpty(cards)) {
+                break;
             }
-        } finally {
-            for (Integer cardId : passed) {
-                game.getProjectsDeck().addCard(cardId);   // addCard appends: the bottom of the LinkedList deck
+            Integer cardId = cards.get(0);
+
+            final Card card = getCard(cardId);
+
+            if (card.getTags().contains(tag) || card.getTags().contains(Tag.DYNAMIC)) {
+                return cardId;
             }
         }
         throw new IllegalStateException("Unable to find a card with tag");

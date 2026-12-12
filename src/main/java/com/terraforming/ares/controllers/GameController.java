@@ -678,7 +678,12 @@ public class GameController {
 
         System.out.println("All features " + allFeatures);
 
-        assert allFeatures.size() == AiConstants.TOTAL_SIZE;
+        // A DEAD CHECK IS NOT A CHECK (BUGS #4, 12/13): `assert` is ignored unless the JVM runs with -ea, which production
+        // never does, so the encoder width could drift and every simulation would train on shifted features. It throws now.
+        if (allFeatures.size() != AiConstants.TOTAL_SIZE) {
+            throw new IllegalStateException("the encoder produces " + allFeatures.size() + " features, the network expects "
+                    + AiConstants.TOTAL_SIZE + " - a simulation on this pair would be trained on another layout");
+        }
 
         TURNS_TO_GAMES_COUNT.clear();
         TURNS_TO_POINTS_COUNT.clear();
