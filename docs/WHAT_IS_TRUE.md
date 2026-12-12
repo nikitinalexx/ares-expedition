@@ -62,6 +62,7 @@ and leagues (L638/L639) are each closed by measurement, and the world axis close
 | milestone scales | one column per type, normalised by that type's own target (Gardener 0/1/3/2/3/1, Energizer 1/10) - not mixed | L636 |
 | resource stocks | `mc`, `plants`, `heat` ARE encoded; `steel`/`titanium` have **no stock** - they are discounts (2 MC/point on building, 3 on space) | L640 |
 | the hand block | masked in every critic; worth +1.6 honestly, and ~29 points against NETWORK in the product config | L195/L239 |
+| the strength axis inside the constraints | **CLOSED with a row per mechanism**: search teacher (METHOD 17), exploration (L168), league (L638/L639), 4th member (L690), own-play freshness (L699), observation (L701), depth (L702), worlds (L708), privileged teaching (-29, L239). The next gain needs a CONSTRAINT change (a new data source or a ruler below 1 point) - the owner's call | L709/L710 |
 | the PEEK (future cards) | **closed for the learned agent**: the observation is invariant to the order of the projects deck, the corporations deck and the opponent's hand (bit for bit, both seats); the determinizer permutes them and keeps only the multiset; every ranking path determinizes, and the single real-order call only detects a draw and is discarded | L705 |
 | what the critics CANNOT price | a card's identity: correlation with printed points +0.09..+0.14; the objective (margin) does not reward cards | L613/L614 |
 
