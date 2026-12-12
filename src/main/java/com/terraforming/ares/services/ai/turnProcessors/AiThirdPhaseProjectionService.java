@@ -144,6 +144,8 @@ public class AiThirdPhaseProjectionService {
             }
         }
 
+
+
         //todo what if spending heat,plants + standard project is a better turn than skip phase?
         return PhaseChoiceProjection.SKIP_PHASE;
     }
@@ -157,9 +159,7 @@ public class AiThirdPhaseProjectionService {
         Player anotherPlayer = players.get(0) == player ? players.get(1) : players.get(0);
 
         MarsGameRow playerData = datasetCollectionService.collectGameAndPlayers(game, player, anotherPlayer);
-//        if (playerData == null) {
-//            return ProjectionWithGame.SKIP_PHASE;
-//        }
+
         float bestState = deepNetwork.testState(playerData.applyDifference(initialDifference).applyOpponentDifference(opponentDifference), network);
 
         //project cards

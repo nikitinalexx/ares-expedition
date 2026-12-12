@@ -1,28 +1,29 @@
 package com.terraforming.ares.services.ai.turnProcessors;
 
-import com.terraforming.ares.cards.green.TopographicMapping;
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Card;
-import com.terraforming.ares.model.CardColor;
 import com.terraforming.ares.model.Constants;
 import com.terraforming.ares.model.Player;
+import com.terraforming.ares.model.ai.AiExperimentalTurn;
 import com.terraforming.ares.model.ai.AiTurnChoice;
 import com.terraforming.ares.model.turn.TurnType;
-import com.terraforming.ares.services.CardService;
-import com.terraforming.ares.services.CardValidationService;
-import com.terraforming.ares.services.ai.*;
+import com.terraforming.ares.services.agent.AgentDecisionService;
+import com.terraforming.ares.services.ai.DeepNetwork;
+import com.terraforming.ares.services.ai.ICardValueService;
+import com.terraforming.ares.services.ai.ProjectionStrategy;
 import com.terraforming.ares.services.ai.dto.BuildProjectPrediction;
 import com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService;
 import com.terraforming.ares.services.ai.helpers.AiPaymentService;
 import com.terraforming.ares.services.ai.turnFlow.AvailableTurnFlow;
 import com.terraforming.ares.services.ai.turnFlow.BestTurnType;
+import com.terraforming.ares.services.ai.network2.Network2FirstSecondPhaseActionProcessor;
+import com.terraforming.ares.services.ai.turnProcessors.random.AiRandomSecondPhaseActionProcessor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
-import java.util.Set;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -37,13 +38,24 @@ public class AiSecondPhaseActionProcessor {
     private final AiCardBuildParamsService aiCardParamsHelper;
     private final DeepNetwork deepNetwork;
     private final AiBuildProjectService aiBuildProjectService;
-    private final CardService cardService;
     private final ICardValueService cardValueService;
-    private final AiCardValidationService aiCardValidationService;
-
-    private final Random random = new Random();
+    private final AiRandomSecondPhaseActionProcessor aiRandomSecondPhaseActionProcessor;
+    private final Network2FirstSecondPhaseActionProcessor network2FirstSecondPhaseActionProcessor;
+    private final AgentDecisionService agentDecisionService;
 
     public void processTurn(List<TurnType> possibleTurns, MarsGame game, Player player) {
+        if (player.getDifficulty().isAgent()) {
+            processAgentTurn(possibleTurns, game, player);
+            return;
+        }
+        if (player.getDifficulty().EXPERIMENTAL_TURN == AiExperimentalTurn.EXPERIMENT) {
+            network2FirstSecondPhaseActionProcessor.processTurn(possibleTurns, game, player);
+            return;
+        }
+        if (player.getDifficulty().BUILD == AiTurnChoice.RANDOM) {
+            aiRandomSecondPhaseActionProcessor.processTurn(possibleTurns, game, player);
+            return;
+        }
         AvailableTurnFlow availableTurnFlow = new AvailableTurnFlow();
 
         if (possibleTurns.contains(TurnType.UNMI_RT) && player.getMc() >= 6) {
@@ -60,9 +72,7 @@ public class AiSecondPhaseActionProcessor {
             {//log random or smart
                 List<Card> availableCards = aiBuildProjectService.getAvailableCardsToBuild(game, player);
 
-                selectedCard = (player.getDifficulty().BUILD == AiTurnChoice.RANDOM)
-                        ? (availableCards.isEmpty() ? null : availableCards.get(random.nextInt(availableCards.size())))
-                        : cardValueService.getBestCardToBuild(game, player, availableCards, game.getTurns(), true);
+                selectedCard = cardValueService.getBestCardToBuild(game, player, availableCards, game.getTurns(), true);
 
                 if (Constants.LOG_NET_COMPARISON) {
                     System.out.println("Available cards: " + availableCards.stream().map(Card::getClass).map(Class::getSimpleName).collect(Collectors.joining(",")));
@@ -106,6 +116,25 @@ public class AiSecondPhaseActionProcessor {
         } else {
             throw new IllegalStateException("Not reachable");
         }
+    }
+
+    private void processAgentTurn(List<TurnType> possibleTurns, MarsGame game, Player player) {
+        if (!player.cantBuildAnything()) {
+            Optional<Integer> cardId = agentDecisionService.buildCard(game, player);
+            if (cardId.isPresent()) {
+                agentDecisionService.playBuildCard(game, player, cardId.get());
+                return;
+            }
+        }
+        if (agentDecisionService.unmiRt(game, player, possibleTurns).isPresent()) {
+            agentDecisionService.playUnmiRt(game, player);
+            return;
+        }
+        if (possibleTurns.contains(TurnType.PICK_EXTRA_BONUS_SECOND_PHASE)) {
+            aiTurnService.pickExtraCardTurnAsync(player);
+            return;
+        }
+        aiTurnService.skipTurn(player);
     }
 
     private void logComputerCardSelection(BuildProjectPrediction bestProjectToBuild, MarsGame game, Player player) {

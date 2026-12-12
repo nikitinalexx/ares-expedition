@@ -7,8 +7,10 @@ import com.terraforming.ares.cards.crysis.*;
 import com.terraforming.ares.cards.green.*;
 import com.terraforming.ares.cards.red.*;
 import com.terraforming.ares.model.Card;
+import com.terraforming.ares.model.Constants;
 import com.terraforming.ares.model.CrysisCard;
 import com.terraforming.ares.model.Expansion;
+import com.terraforming.ares.services.ai.AiConstants;
 import lombok.Getter;
 import org.springframework.stereotype.Service;
 
@@ -66,6 +68,15 @@ public class CardFactory {
     private final Map<Integer, Integer> allCardsToIndex;
 
     @Getter
+    private final Map<Integer, Card> specialDummyCards = Map.of(
+            AiConstants.CEOS_FAVORITE_PROJECT_DUMMY_ID, new CeosFavoriteProjectDummy(AiConstants.CEOS_FAVORITE_PROJECT_DUMMY_ID),
+            AiConstants.SYNTHETIC_CATASTOPHY_DUMMY_ID, new SyntheticCatastropheDummy(AiConstants.SYNTHETIC_CATASTOPHY_DUMMY_ID),
+            AiConstants.PRIVATE_INVESTOR_BEACH_DUMMY_ID, new PrivateInvestorBeachDummy(AiConstants.PRIVATE_INVESTOR_BEACH_DUMMY_ID),
+            AiConstants.RESEARCH_GRANT_DUMMY_ID, AiConstants.RESEARCH_GRANT_DUMMY_CARD,
+            AiConstants.GENERIC_DUMMY_ID, AiConstants.GENERIC_DUMMY_CARD
+    );
+
+    @Getter
     private final List<Integer> blueCardsForAi;
 
     public CardFactory() {
@@ -116,7 +127,7 @@ public class CardFactory {
                 new OlympusConference(44),
                 new OptimalAerobraking(45),
                 new PhysicsComplex(46),
-                new PowerInfrastructure(47),
+                new PowerInfrastructure(Constants.POWER_INFRASTRUCTURE_CARD_ID),
                 new RecycledDetritus(48),
                 new RedraftedContracts(49),
                 new RegolithEaters(50),
@@ -517,10 +528,9 @@ public class CardFactory {
         buffedCorporationsMapping = Map.of(
                 10000, new BuffedHelionCorporation(10100),
                 10008, new BuffedArclightCorporation(10101),
-                //10009, new BuffedPhobologCorporation(10102),
+                10009, new BuffedPhobologCorporation(10102),
                 10010, new BuffedMiningGuildCorporation(10103),
-                //10011, new BuffedSaturnSystemsCorporation(10104),
-                //10012, new BuffedZetacellCorporation(10105),
+                10011, new BuffedSaturnSystemsCorporation(10104),
                 10013, new BuffedEcolineCorporation(10106),
                 10014, new BuffedInventrix(10107),
                 10016, new BuffedUnmiCorporation(10108)
@@ -529,12 +539,9 @@ public class CardFactory {
         buffedProjectsMapping = new HashMap<>(Map.of(
                 27, new BuffedExtremeColdFungus(5027),
                 29, new BuffedFarmingCoops(5029),
-                31, new BuffedGhgProductionBacteria(5031),
                 32, new BuffedGreenHouses(5032),
                 34, new BuffedHydroElectricEnergy(5034),
-                50, new BuffedRegolithEaters(5050),
                 64, new BuffedWoodBurningStoves(5064),
-                217, new BuffedFilterFeeders(5217),
                 306, new BuffedDroneAssistedConstruction(5306),
                 12, new BuffedBirds(5012)
         ));

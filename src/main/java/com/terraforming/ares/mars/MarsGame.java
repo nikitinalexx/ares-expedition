@@ -1,6 +1,9 @@
 package com.terraforming.ares.mars;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.terraforming.ares.cards.blue.SelfReplicatingBacteria;
 import com.terraforming.ares.model.*;
 import com.terraforming.ares.model.awards.*;
 import com.terraforming.ares.model.milestones.*;
@@ -13,6 +16,7 @@ import org.springframework.util.CollectionUtils;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -33,6 +37,7 @@ public class MarsGame {
     private Planet planet;
     private Planet planetAtTheStartOfThePhase;
     private StateType stateType;
+    @Setter
     private int currentPhase = -1;
     @JsonIgnore
     private int updateCounter;
@@ -77,15 +82,20 @@ public class MarsGame {
 
         List<Player> players = new ArrayList<>();
 
+        java.util.Random random = ScopedRandom.current();
+
         for (int i = 0; i < playerNames.size(); i++) {
             Player player = Player.builder()
-                    .uuid(UUID.randomUUID().toString() + i)
+                    // A DETERMINISTIC id from the pinned source, not `UUID.randomUUID()` (SecureRandom): the uuid keys the player
+                    // map, its HashMap iteration order drives the milestone/award tie-break, and a random uuid made a seeded run
+                    // irreproducible - so no cell could ever be paired (review 12, 08/12).
+                    .uuid(new UUID(random.nextLong(), random.nextLong()).toString() + i)
                     .name(playerNames.get(i))
-//                            .hand(Deck.builder().cards(new LinkedList<>(List.of(19, 24, 339))).build())
+//                            .hand(Deck.builder().cards(new LinkedList<>(List.of(374))).build())
                     .hand(projectsDeck.dealCardsDeck(playerHandSize))
                     .extraPoints(extraPoints != null && extraPoints.length > i ? extraPoints[i] : 0)
                     .corporations(corporationsDeck.dealCardsDeck(INITIAL_CORPORATIONS_SIZE))
-                    //.corporations(Deck.builder().cards(new LinkedList<>(List.of(10206, 10005))).build())
+//                    .corporations(Deck.builder().cards(new LinkedList<>(List.of(10108, 10108))).build())
                     .played(Deck.builder().build())
                     //.heat(100)
                     .mulligan(mulligan)
@@ -203,6 +213,11 @@ public class MarsGame {
         return otherMilestones;
     }
 
+    /** The projects deck's fingerprint, for a paired cell to verify that both arms saw the same deck. */
+    public String deckFingerprint() {
+        return projectsDeck.fingerprint();
+    }
+
     public Player getPlayerByUuid(String playerUuid) {
         return getPlayerUuidToPlayer().get(playerUuid);
     }
@@ -211,7 +226,24 @@ public class MarsGame {
         this.id = id;
     }
 
+    /**
+     * Draw detector for the search's fairness (owner, 25/11): every draw from the unknown projects deck goes through
+     * {@link #dealCards(int)}. The search probes a candidate on the real deck, reads this mark, and only when a draw
+     * happened re-evaluates the candidate under determinized decks (the real order must not enter the score). Draw-free
+     * actions pay nothing.
+     */
+    private static final ThreadLocal<Integer> DEAL_MARK = ThreadLocal.withInitial(() -> 0);
+
+    public static int dealMark() {
+        return DEAL_MARK.get();
+    }
+
+    public static void resetDealMark() {
+        DEAL_MARK.set(0);
+    }
+
     public List<Integer> dealCards(int count) {
+        DEAL_MARK.set(DEAL_MARK.get() + 1);
         return projectsDeck.dealCards(count);
     }
 
@@ -283,21 +315,63 @@ public class MarsGame {
         awards.forEach(award -> award.assignWinners(playerUuidToPlayer.values(), cardService));
     }
 
+    /**
+     * Assigns the milestones that the CURRENT state already satisfies, without waiting for the next state transition.
+     *
+     * <p>Why (owner's observation, 09/12): the engine calls {@link #assignMilestones(MarsContext)} only from
+     * {@code setStateType}, i.e. at a state CHANGE. A one-ply search evaluates a candidate on a copy mid-phase, where the
+     * milestone the candidate just completed is still "not achieved" - so the +3 points (and the denial of the milestone to the
+     * opponent) are invisible to the critic, and the player systematically undervalues the card that completes one. The census
+     * agrees: milestones 3.8 against NETWORK's 5.4.
+     *
+     * <p>The card effects that fire on a milestone ({@code onMilestoneGained}) ARE run: Austellar Corporation's whole point is
+     * +3 TR when its cube's milestone is gained, and Zoos adds an animal - a valuation that skips them is blind to exactly the
+     * cards the owner asked about. The context is built by the caller with the services those effects use (game, card service,
+     * card-resource service).
+     */
+    public void refreshMilestonesForValuation(MarsContext context) {
+        boolean debug = Boolean.parseBoolean(System.getProperty("ares.agent.debugMilestones", "false"));
+        java.util.Set<String> before = debug ? achievedNames() : null;
+        assignMilestones(context.getCardService(), context);
+        if (debug) {
+            java.util.Set<String> after = achievedNames();
+            after.removeAll(before);
+            for (String name : after) {
+                System.out.println("[MILESTONE-VALUATION] " + name + " newly achieved on a valuation copy (turn " + turns + ")");
+            }
+        }
+    }
+
+    /** The milestones achieved by anyone, by name - a diagnostic only. */
+    private java.util.Set<String> achievedNames() {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (Milestone milestone : milestones) {
+            if (milestone.isAchieved()) {
+                names.add(milestone.getType().name());
+            }
+        }
+        return names;
+    }
+
     private void assignMilestones(MarsContext context) {
-        final CardService cardService = context.getCardService();
+        assignMilestones(context.getCardService(), context);
+    }
+
+    private void assignMilestones(CardService cardService, MarsContext context) {
+        final CardService cards = cardService;
         milestones.stream()
                 .filter(milestone -> !milestone.isAchieved())
                 .forEach(milestone -> {
                             playerUuidToPlayer.values()
                                     .stream()
-                                    .filter(player -> milestone.isAchievable(player, cardService))
+                                    .filter(player -> milestone.isAchievable(player, cards))
                                     .forEach(milestone::setAchieved);
                             if (milestone.isAchieved()) {
                                 playerUuidToPlayer.values()
                                         .forEach(player -> {
-                                            milestone.setValue(player, milestone.getValue(player, cardService));
-                                            if (milestone.isAchieved(player)) {
-                                                player.getPlayed().getCards().stream().map(cardService::getCard).forEach(card -> card.onMilestoneGained(context, player, milestone));
+                                            milestone.setValue(player, milestone.getValue(player, cards));
+                                            if (milestone.isAchieved(player) && context != null) {
+                                                player.getPlayed().getCards().stream().map(cards::getCard).forEach(card -> card.onMilestoneGained(context, player, milestone));
                                             }
                                         });
                             }

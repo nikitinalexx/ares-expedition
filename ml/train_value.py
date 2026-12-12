@@ -1,0 +1,1377 @@
+"""Value model V(s): how likely is the decision maker to win from this observation?
+
+Why a separate model (docs/archive/SEARCH.md, docs/archive/EXPERIMENTS.md): night 8 trained the *policy* on games against SMART for
+8.7 h and every one of its 62 iterations came out weaker than the parent (86.7% -> ~78% vs RANDOM, 23.8% -> ~18% vs
+SMART) while the value loss kept improving. The loss is informative about the *state*, but a binary outcome applied to
+the single chosen candidate of ~500 decisions per game cannot give the candidate ranking a direction -- it only blurs
+an already good one.
+
+V(s) is dense supervision instead: every recorded state gets the game's result, no candidate and no ranking involved,
+so training cannot destroy a policy. It is the baseline the current training lacks (`train_all.py --adv-weight`), and
+the leaf evaluation of search.
+
+    z      = clip((obs - mean) / std, -clip, clip)
+    h1     = relu(W1 z + b1)
+    h2     = relu(W2 h1 + b2)
+    logit  = w3 . h2 + b3                    V = sigmoid(logit)
+
+    python ml/train_value.py --data DIR1,DIR2 --out DIR [--epochs 6] [--rows-per-game 16]
+
+Files written: model.json / weights.bin (the contract with MlpValueModel.java), model.pt, train_metrics.json,
+reference.json, history.json.
+"""
+import argparse
+import hashlib
+import json
+import os
+import sys
+import time
+
+import numpy as np
+import torch
+from torch import nn
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ares_data import PackedObs, discover_decisions, read_decisions  # noqa: E402
+from train_phase import CLIP, is_validation_game, list_chunks  # noqa: E402
+
+KIND = "value_mlp"
+FORMAT_VERSION = 1
+BLOCK_ROWS = 200_000
+
+# `--types` narrows the corpus to the decision types named on the command line. A phase critic (PICK_PHASE) and a
+# mulligan critic (MULLIGAN) must not be trained on the other types' rows: their targets live on a different scale
+# (label mean 0.40 for the phase corpus against 0.19 for the whole game), and mixing them only adds labels the critic
+# will never be asked about.
+TYPES_FILTER = set()
+
+
+def decisions_of(data_dirs):
+    """discover_decisions, narrowed by --types (empty = every type in the corpus)."""
+    found = discover_decisions(data_dirs)
+    return [d for d in found if not TYPES_FILTER or d in TYPES_FILTER]
+
+# The owner's recipe (21/11): batch at most 64, best at 1; 5 M+ states, ONE pass. It was never applied to the critics -
+# they ran at 4096, i.e. 140 optimiser updates for the whole champion (14 s), which caps the model regardless of the data.
+# THE DEPLOYED RECIPE (11/12, L669): the champion's value members were trained at batch 4096 with weight_decay 1e-3 for four
+# epochs; the branch's members were built at batch 64 with 1e-5, and the SAME corpus then read 0.5762 against 0.6367 on a foreign
+# pack. A default that is not the deployed recipe is a silent treatment of its own (METHOD 33).
+DEFAULT_BATCH = 4096
+
+
+def value_weight_layout(obs_size, hidden):
+    h1, h2 = hidden
+    return [("mean", (obs_size,)), ("std", (obs_size,)),
+            ("w1", (h1, obs_size)), ("b1", (h1,)),
+            ("w2", (h2, h1)), ("b2", (h2,)),
+            ("w3", (h2,)), ("b3", (1,))]
+
+
+def numpy_forward(params, clip, obs):
+    """Independent implementation of the forward pass: obs [obs_size] -> logit."""
+    z = np.clip((obs - params["mean"]) / params["std"], -clip, clip)
+    h1 = np.maximum(params["w1"] @ z + params["b1"], 0.0)
+    h2 = np.maximum(params["w2"] @ h1 + params["b2"], 0.0)
+    return params["w3"] @ h2 + params["b3"][0]
+
+
+def mask_features(params, columns):
+    """Make the exported model *provably* ignore these observation columns.
+
+    Zeroing a column in the training data is not enough. The first-layer weights of a column that is always zero never
+    receive a gradient, so they keep their random initial values - and at play time the engine feeds the real (non-zero)
+    value, which then adds pure noise. Here the weights and the normalisation of those columns are zeroed, so the column
+    contributes nothing whatever the engine sends; `main` then refuses to export a model that is not invariant to them.
+    """
+    if not columns:
+        return params
+    columns = np.asarray(sorted(columns), dtype=np.int64)
+    masked = dict(params)
+    w1 = np.array(params["w1"], dtype=np.float64)
+    w1[:, columns] = 0.0
+    masked["w1"] = w1.astype(params["w1"].dtype)
+    mean = np.array(params["mean"], dtype=np.float64)
+    mean[columns] = 0.0
+    masked["mean"] = mean.astype(params["mean"].dtype)
+    std = np.array(params["std"], dtype=np.float64)
+    std[columns] = 1.0
+    masked["std"] = std.astype(params["std"].dtype)
+    return masked
+
+
+def column_indices(names_path, prefixes):
+    """The observation columns matching the patterns: a PREFIX, or a GLOB when it contains * (None when none were asked for).
+
+    Why the glob (11/12): the achievement columns end with _achievedByMe/_achievedByOpponent, so a prefix cannot select
+    exactly them - milestone_ would also train the 44 existing milestone columns. milestone_*_achievedBy* selects the 22.
+    """
+    import fnmatch
+    prefixes = [part.strip() for part in str(prefixes or "").split(",") if part.strip()]
+    if not prefixes:
+        return None
+    if not names_path:
+        raise SystemExit("--train-columns needs --names: a column is named, not numbered")
+    names = json.load(open(names_path, encoding="utf-8"))
+    found = [index for index, name in enumerate(names)
+             if any((fnmatch.fnmatchcase(name, pattern) if "*" in pattern else name.startswith(pattern))
+                    for pattern in prefixes)]
+    if not found:
+        raise SystemExit("no observation column matches %s - the pattern is wrong" % prefixes)
+    return found
+
+
+def load_exported_value(directory):
+    """The parameters and metadata of an exported value model (weights.bin layout = mean, std, w1, b1, w2, b2, w3, b3).
+
+    Why (11/12, the critic after L674): the only value that plays at the champion's level is the champion's own, and the padded
+    champion (`pad_model.py`, and the 1260 remap) already carries the BUILDER columns at weight 0. Fine-tuning THAT on a small
+    1260 corpus preserves the working function and makes BUILDER live, instead of gambling 14 points of play on a from-scratch
+    member trained on a corpus whose world is not the champion's.
+    """
+    meta = json.load(open(os.path.join(directory, "model.json"), encoding="utf-8"))
+    raw = np.fromfile(os.path.join(directory, "weights.bin"), dtype="<f4")
+    params, position = {}, 0
+    for name, shape in value_weight_layout(meta["obsSize"], meta["hidden"]):
+        size = int(np.prod(shape))
+        chunk = raw[position:position + size]
+        if len(chunk) != size:
+            raise SystemExit("%s: weights.bin is shorter than its model.json layout" % directory)
+        params[name] = np.array(chunk, dtype=np.float32).reshape(shape)
+        position += size
+    return params, meta
+
+
+def export_value(out_dir, observation_hash, obs_size, hidden, clip, params, reference):
+    layout = value_weight_layout(obs_size, hidden)
+    chunks = []
+    for name, shape in layout:
+        arr = np.asarray(params[name], dtype="<f4")
+        if arr.shape != tuple(shape):
+            raise ValueError(f"{name}: expected shape {shape}, got {arr.shape}")
+        if not np.isfinite(arr).all():
+            raise ValueError(f"{name} contains NaN/Inf: the training diverged, the model is not exported")
+        chunks.append(arr.reshape(-1).tobytes())
+    raw = b"".join(chunks)
+    meta = {"kind": KIND, "version": FORMAT_VERSION, "observationHash": observation_hash, "obsSize": obs_size,
+            "hidden": list(hidden), "clip": clip, "weightsCount": len(raw) // 4,
+            "weightsSha256": hashlib.sha256(raw).hexdigest()}
+    for name, data in (("weights.bin", raw), ("model.json", json.dumps(meta, indent=1).encode()),
+                       ("reference.json", json.dumps(reference).encode())):
+        tmp = os.path.join(out_dir, name + ".tmp")
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, os.path.join(out_dir, name))
+    return meta
+
+
+def auc(scores, labels):
+    """ROC AUC by rank (labels are 0 / 0.5 / 1; a 0.5 counts as half a win)."""
+    order = np.argsort(scores)
+    ranks = np.empty(len(scores), dtype=np.float64)
+    ranks[order] = np.arange(1, len(scores) + 1)
+    positive = labels > 0.5
+    n_pos, n_neg = int(positive.sum()), int((~positive).sum())
+    if not n_pos or not n_neg:
+        return float("nan")
+    return float((ranks[positive].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
+
+
+class ValueNet(nn.Module):
+    """obs -> logit of P(win). Same shape as the Java MlpValueModel reads."""
+
+    def __init__(self, obs_size, hidden, mean, std, clip=40.0, dropout_first=0.0, dropout_second=0.0):
+        super().__init__()
+        self.clip = float(clip)
+        self.register_buffer("mean", torch.as_tensor(mean))
+        self.register_buffer("std", torch.as_tensor(std))
+        self.w1 = nn.Linear(obs_size, hidden[0])
+        self.w2 = nn.Linear(hidden[0], hidden[1])
+        self.w3 = nn.Linear(hidden[1], 1)
+        # The owner's NETWORK schedule (23/11): a strong 0.5 on the first layer, 0.2 on the second, nothing deeper.
+        # Dropout has no parameters, so the exported weights and the Java MlpValueModel are unchanged.
+        self.drop1 = nn.Dropout(dropout_first) if dropout_first > 0 else nn.Identity()
+        self.drop2 = nn.Dropout(dropout_second) if dropout_second > 0 else nn.Identity()
+
+    def forward(self, x):
+        z = (x - self.mean) / self.std
+        if self.clip > 0:
+            z = torch.clamp(z, -self.clip, self.clip)
+        h1 = self.drop1(torch.relu(self.w1(z)))
+        h2 = self.drop2(torch.relu(self.w2(h1)))
+        return self.w3(h2).squeeze(-1)
+
+
+def scale_by_max(obs, index=None, percentile=None):
+    """Per-feature division by the observed maximum (the owner's scheme): z = x / max, no centring, nothing clipped.
+
+    A per-feature affine map cannot change what the network can represent - the first layer absorbs it - so the only thing
+    that matters is WHERE the representation saturates. mean/std with a clamp saturates at mean + clip * sd, which for a rare
+    counter can be 170 sd deep in the tail; dividing by the maximum saturates nowhere inside the observed range and simply
+    extrapolates beyond it. The cost is different scales per feature (a rare counter stays small), so this is an A/B to be
+    measured, not an assumption.
+    """
+    sample = np.asarray(obs[np.asarray(index, dtype=np.int64)]) if index is not None else obs
+    if len(sample) > BLOCK_ROWS:
+        sample = sample[:BLOCK_ROWS]
+    values = sample.astype(np.float32)
+    if percentile is None:
+        scale = np.abs(values).max(axis=0)
+    else:
+        scale = np.percentile(np.abs(values), percentile, axis=0)
+    scale = np.where(scale < 1e-6, 1.0, scale).astype(np.float32)
+    return np.zeros_like(scale), scale
+
+
+def standardize(obs, index=None):
+    if index is not None:
+        sample = np.asarray(obs[np.asarray(index, dtype=np.int64)])
+    else:
+        # NOTE: the pool is ordered by (game, seat, step), so "the first rows" are the OPENING of the first games. For a
+        # block that is zero at the start of a game and dense later (the hand identity bits) those statistics are
+        # systematically wrong: mean too low, std too low, so the block enters the first layer unnormalised. Pass a random
+        # sample (--stats-random, ml/hand_ab.py) when the question is about such a block.
+        sample = obs if len(obs) <= BLOCK_ROWS else obs[:BLOCK_ROWS]
+    mean = sample.astype(np.float32).mean(0)
+    std = sample.astype(np.float32).std(0)
+    return mean, np.where(std < 1e-3, 1.0, std).astype(np.float32)
+
+
+def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1e-5, batch=4096,
+              seed=1, device="cpu", val_fraction=0.1, steps=0, label_mean=None, verbose=True,
+              train_idx=None, val_idx=None, target=None, target_kind="outcome", stats_idx=None,
+              clip=40.0, scale="mean", optimizer="adam", momentum=0.9, game=None, batch_probe=0,
+              shuffle=True, train_eval_rows=0, train_eval_games=200,
+              dropout_first=0.0, dropout_second=0.0, fixed_scale=None, fixed_clip=1e6, init_from=None,
+              train_columns=None):
+    """Trains V on (obs f16/f32 [n, obsSize], outcome f32 [n]). Returns the best epoch as numpy parameters.
+
+    The split is by game (`train_idx` / `val_idx` from the caller, or a hash of the row's game id), so the same game
+    never sits on both sides. `label_mean` is the constant predictor of the reference loss.
+
+    `target_kind="margin"` trains on the final score difference instead of the win, as a regression: the score is the
+    game's own objective and carries how *dominant* a position was, which a binary label throws away. `outcome` is still
+    used for the reported AUC, so both targets are compared on the same footing.
+
+    `optimizer="sgd"` with `momentum` is the owner's optimiser (SGD 0.01 + momentum 0.9): the critic trainer could not
+    express it before, so every "batch size does not help" measurement was made with Adam, a different update rule.
+    """
+    rng = np.random.default_rng(seed)
+    device = torch.device(device)
+    target = outcome if target is None else target
+    if scale == "fixed":
+        # A FROZEN scale vector (ml/frozen_scale.py): the same column is divided by the same number in every corpus, so a
+        # cross-corpus comparison no longer re-scales the representation (L388). mean 0, and the clip is the caller's.
+        if not fixed_scale:
+            raise SystemExit("scale=fixed needs --scale-vector")
+        mean = np.zeros(len(fixed_scale), dtype=np.float32)
+        std = np.asarray(fixed_scale, dtype=np.float32)
+        clip = fixed_clip
+    elif scale == "max":
+        mean, std = scale_by_max(obs, stats_idx)
+        # Effectively no clamp. It cannot be 0: the Java model computes min(v, clip), so a zero would flatten every input
+        # to 0 and the exported net would answer a constant. 1e6 is out of reach of any encoded value.
+        clip = 1e6
+    elif scale == "max99":
+        mean, std = scale_by_max(obs, stats_idx, percentile=99.9)
+        clip = 1e6
+    else:
+        mean, std = standardize(obs, stats_idx)
+    if train_idx is None or val_idx is None:
+        split = is_validation_game(np.arange(len(obs)).astype(np.uint64), val_fraction) if val_fraction else \
+            np.zeros(len(obs), dtype=bool)
+        train_idx, val_idx = np.flatnonzero(~split), np.flatnonzero(split)
+    if len(val_idx) < 10:
+        train_idx, val_idx = np.arange(len(obs)), np.arange(min(len(obs), 1000))
+    seen_idx = None
+    if train_eval_games > 0 and game is not None:
+        # A RANDOM game-level sample of train games (not the corpus tail: rows are game-major, so the last 4096 rows are
+        # ~11 games and their AUC has an effective sample of 11 outcomes - the owner's challenge, 23/11).
+        train_games = np.unique(game[train_idx])
+        pick = rng.choice(train_games, size=min(train_eval_games, len(train_games)), replace=False)
+        seen_idx = train_idx[np.isin(game[train_idx], pick)]
+    elif train_eval_rows > 0:
+        seen_idx = train_idx[-train_eval_rows:]
+    if init_from:
+        # THE WARM START (11/12, L674): keep the source model's own input transform (mean/std) and every weight, then train.
+        # The source's mean/std ARE the transform the weights were learned in; recomputing them here would silently rotate the
+        # function the warm start is supposed to preserve.
+        source, source_meta = load_exported_value(init_from)
+        if int(source_meta["obsSize"]) != int(obs.shape[1]) or list(source_meta["hidden"]) != list(hidden):
+            raise SystemExit("init-from %s is %dx%s, this run is %dx%s - a warm start must keep the shape"
+                             % (init_from, source_meta["obsSize"], source_meta["hidden"], obs.shape[1], list(hidden)))
+        mean = source["mean"]
+        std = source["std"]
+        clip = float(source_meta.get("clip", clip))
+    model = ValueNet(obs.shape[1], list(hidden), mean, std, clip=clip,
+                     dropout_first=dropout_first, dropout_second=dropout_second).to(device)
+    if init_from:
+        with torch.no_grad():
+            model.w1.weight.copy_(torch.as_tensor(source["w1"]))
+            model.w1.bias.copy_(torch.as_tensor(source["b1"]))
+            model.w2.weight.copy_(torch.as_tensor(source["w2"]))
+            model.w2.bias.copy_(torch.as_tensor(source["b2"]))
+            model.w3.weight.copy_(torch.as_tensor(source["w3"]).reshape(1, -1))
+            model.w3.bias.copy_(torch.as_tensor(source["b3"]).reshape(1))
+        if verbose:
+            print("  warm start from %s (mean/std and all weights loaded; clip %.1f)" % (init_from, clip), flush=True)
+    frozen = None
+    if train_columns is not None:
+        # THE MINIMAL INTERVENTION (11/12, after L677): a warm start that trains every weight drifts away from the function that
+        # plays at the champion's level - 2 000 games cost 8 points of mirror, 8 000 cost 5.4. Training ONLY the declared columns
+        # of the first layer keeps every other number exactly as it was, so the model can learn the new channel and nothing else.
+        if init_from is None:
+            raise SystemExit("--train-columns needs --init-from: there is nothing to preserve otherwise")
+        columns = np.asarray(sorted(train_columns), dtype=np.int64)
+        mask = torch.zeros(model.w1.weight.shape[1], dtype=torch.bool, device=device)
+        mask[torch.as_tensor(columns, device=device)] = True
+        frozen = {"mask": mask,
+                  "w1": model.w1.weight.detach().clone(),
+                  "b1": model.w1.bias.detach().clone(),
+                  "w2w": model.w2.weight.detach().clone(), "w2b": model.w2.bias.detach().clone(),
+                  "w3w": model.w3.weight.detach().clone(), "w3b": model.w3.bias.detach().clone()}
+        if verbose:
+            print("  minimal intervention: only %d observation column(s) of the first layer train" % len(columns), flush=True)
+    optimizer = (torch.optim.SGD(model.parameters(), lr=lr, momentum=momentum, weight_decay=weight_decay)
+                 if optimizer == "sgd"
+                 else torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay))
+    regression = target_kind in ("margin", "myscore")
+    loss_fn = nn.MSELoss() if regression else nn.BCEWithLogitsLoss()
+    steps = steps or (len(train_idx) + batch - 1) // batch
+    label_mean = float(target[train_idx].mean()) if label_mean is None else label_mean
+    constant = (float(np.mean((target[train_idx] - label_mean) ** 2)) if regression
+                else float(-(label_mean * np.log(max(label_mean, 1e-9))
+                             + (1 - label_mean) * np.log(max(1 - label_mean, 1e-9)))))
+
+    def tensor(array, idx):
+        return torch.from_numpy(array[idx].astype(np.float32)).to(device)
+
+    def evaluate(idx):
+        model.eval()
+        logits = []
+        with torch.no_grad():
+            for s in range(0, len(idx), BLOCK_ROWS):
+                logits.append(model(tensor(obs, idx[s:s + BLOCK_ROWS])).float().cpu().numpy())
+        model.train()
+        return np.concatenate(logits)
+
+    history, best = [], {"val_loss": float("inf"), "epoch": 0, "state": None}
+    probe = []
+    for epoch in range(1, epochs + 1):
+        model.train()
+        running, seen, batches = 0.0, 0, 0
+        permutation = rng.permutation(train_idx) if shuffle else np.asarray(train_idx)
+        for b in range(steps):
+            slice_ = permutation[b * batch:(b + 1) * batch]
+            if len(slice_) < 2:
+                break
+            batches += 1
+            logits = model(tensor(obs, slice_))
+            loss = loss_fn(logits, tensor(target, slice_))
+            if not torch.isfinite(loss):
+                raise SystemExit(f"the value loss is {float(loss)} in epoch {epoch}: the training diverged")
+            if batch_probe and epoch == 1 and len(probe) < batch_probe:
+                # Batch-to-batch jumpiness is the visible sign of a broken shuffle: if consecutive batches carry rows of the
+                # same game, their labels are nearly identical and the loss swings with whichever game is in front. Counting
+                # the distinct games in the batch is the direct measure; the swing is what it looks like.
+                labels = outcome[slice_]
+                both = 0.0 < float(labels.mean()) < 1.0
+                probe.append({"batch": b,
+                              "loss": round(float(loss), 4),
+                              "games": int(len(np.unique(game[slice_]))) if game is not None else None,
+                              "label": round(float(labels.mean()), 3),
+                              "row_game": int(game[slice_][0]) if game is not None else None,
+                              "auc": round(float(auc(logits.detach().cpu().numpy(), labels)), 4) if both else None})
+            optimizer.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+            optimizer.step()
+            if frozen is not None:
+                # project back everything the intervention did not declare: the model stays the champion's function except for
+                # the columns being taught
+                with torch.no_grad():
+                    model.w1.weight[:, ~frozen["mask"]] = frozen["w1"][:, ~frozen["mask"]]
+                    model.w1.bias.copy_(frozen["b1"])
+                    model.w2.weight.copy_(frozen["w2w"])
+                    model.w2.bias.copy_(frozen["w2b"])
+                    model.w3.weight.copy_(frozen["w3w"])
+                    model.w3.bias.copy_(frozen["w3b"])
+            running += float(loss) * len(slice_)
+            seen += len(slice_)
+        val_logits = evaluate(val_idx)
+        if regression:
+            val_loss = float(nn.functional.mse_loss(
+                torch.from_numpy(val_logits), torch.from_numpy(target[val_idx].astype(np.float32))))
+        else:
+            val_loss = float(nn.functional.binary_cross_entropy_with_logits(
+                torch.from_numpy(val_logits), torch.from_numpy(outcome[val_idx].astype(np.float32))))
+        row = {"epoch": epoch, "train_loss": running / max(seen, 1), "val_loss": val_loss,
+               "constant_val_loss": constant, "auc": auc(val_logits, outcome[val_idx]),
+               "brier": float(np.mean((1 / (1 + np.exp(-val_logits)) - outcome[val_idx]) ** 2)),
+               "batches": batches}
+        if seen_idx is not None:
+            seen_logits = evaluate(seen_idx)
+            if regression:
+                seen_loss = float(nn.functional.mse_loss(torch.from_numpy(seen_logits),
+                                                         torch.from_numpy(target[seen_idx].astype(np.float32))))
+            else:
+                seen_loss = float(nn.functional.binary_cross_entropy_with_logits(
+                    torch.from_numpy(seen_logits), torch.from_numpy(outcome[seen_idx].astype(np.float32))))
+            row["seen_loss"] = seen_loss
+            row["seen_auc"] = auc(seen_logits, outcome[seen_idx])
+        history.append(row)
+        if verbose:
+            print(json.dumps({k: (round(v, 4) if isinstance(v, float) else v) for k, v in row.items()}), flush=True)
+        if val_loss < best["val_loss"]:
+            best = {"val_loss": val_loss, "epoch": epoch,
+                    "state": {k: v.detach().clone() for k, v in model.state_dict().items()}}
+    model.load_state_dict(best["state"])
+    model.eval()
+    state = {k: v.cpu() for k, v in model.state_dict().items()}
+    params = {"mean": mean, "std": std,
+              "w1": state["w1.weight"].numpy(), "b1": state["w1.bias"].numpy(),
+              "w2": state["w2.weight"].numpy(), "b2": state["w2.bias"].numpy(),
+              "w3": state["w3.weight"].numpy().reshape(-1), "b3": state["w3.bias"].numpy()}
+    return {"params": params, "state": state, "hidden": list(hidden), "mean": mean, "std": std,
+            "history": history, "best_epoch": best["epoch"], "best_val_loss": best["val_loss"],
+            "label_mean": label_mean, "constant_loss": constant, "device": str(device), "probe": probe}
+
+
+def fit_stream(data_dirs, rows_per_game, hidden, epochs, lr, weight_decay, batch, seed, device,
+               target_kind="outcome", margin_scale=20.0, val_every=10, stats_per_type=2, verbose=True,
+         fixed_scale=None, fixed_clip=1e6,
+               optimizer="adam", momentum=0.9, train_eval_chunks=1,
+               dropout_first=0.0, dropout_second=0.0):
+    """Trains V by streaming the chunk files: read one file, take its rows, update, throw it away.
+
+    The dataset of a serious night does not fit in RAM (30 000 games with every decision is ~58 GB). Nothing about the
+    value model needs all of it at once: the normalisation comes from a sample of files, the validation set is a
+    HELD-OUT set of files (whole games, so no leakage), and an epoch is one pass over the remaining files in random
+    order. Peak memory is one chunk plus the model.
+    """
+    rng = np.random.default_rng(seed)
+    device = torch.device(device)
+    by_type = {}
+    for decision in decisions_of(data_dirs):
+        by_type[decision] = list_chunks(data_dirs, decision)
+    train_files, val_files = [], []
+    for decision, files in by_type.items():
+        for index, path in enumerate(files):
+            (val_files if index % val_every == val_every - 1 else train_files).append((decision, path))
+    if not train_files or not val_files:
+        raise SystemExit(f"streaming needs several chunks per type: {len(train_files)} train / {len(val_files)} val files")
+
+    def read_rows(path):
+        schema, rows = read_decisions(path)
+        if not len(rows):
+            return None
+        if rows_per_game:
+            keep = cap_per_game(rows["game"].astype(np.uint64), rows_per_game, rng)
+            rows = rows[keep]
+            if not len(rows):
+                return None
+        return rows
+
+    # ---- normalisation from a sample of files (cheap and stable: the values are bounded and ~90% zeros)
+    total, sums, squares = 0, None, None
+    for decision, files in by_type.items():
+        for path in files[:stats_per_type]:
+            rows = read_rows(path)
+            if rows is None:
+                continue
+            x = rows["obs"].astype(np.float32)
+            if sums is None:
+                sums, squares = np.zeros(x.shape[1], np.float64), np.zeros(x.shape[1], np.float64)
+            sums += x.sum(axis=0)
+            squares += (x * x).sum(axis=0)
+            total += len(x)
+    if not total:
+        raise SystemExit("no rows to compute the normalisation from")
+    mean = (sums / total).astype(np.float32)
+    std = np.sqrt(np.maximum(squares / total - (mean.astype(np.float64) ** 2), 0)).astype(np.float32)
+    std[std < 1e-6] = 1.0
+
+    model = ValueNet(sums.shape[0], list(hidden), mean, std,
+                     dropout_first=dropout_first, dropout_second=dropout_second).to(device)
+    opt = (torch.optim.SGD(model.parameters(), lr=lr, momentum=momentum) if optimizer == "sgd"
+           else torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay))
+    regression = target_kind == "margin"
+    loss_fn = nn.MSELoss() if regression else nn.BCEWithLogitsLoss()
+
+    def to_target(rows):
+        if regression:
+            return torch.from_numpy(np.clip(rows["margin"] / margin_scale, -3.0, 3.0).astype(np.float32)).to(device)
+        return torch.from_numpy(rows["outcome"].astype(np.float32)).to(device)
+
+    seen_files = train_files[-train_eval_chunks:] if train_eval_chunks > 0 else []
+
+    def validate(files):
+        model.eval()
+        losses, logits, labels, margins = [], [], [], []
+        with torch.no_grad():
+            for _, path in files:
+                rows = read_rows(path)
+                if rows is None:
+                    continue
+                x = torch.from_numpy(rows["obs"].astype(np.float32)).to(device)
+                out = model(x)
+                y = to_target(rows)
+                losses.append(float(loss_fn(out, y)) * len(rows))
+                logits.append(out.float().cpu().numpy())
+                labels.append(rows["outcome"].astype(np.float32))
+                margins.append(rows["margin"].astype(np.float32))
+                model.train()
+        model.train()
+        if not logits:
+            return float("nan"), 0.0, 0.0, 0.0, None, None
+        rows_seen = sum(len(l) for l in labels)
+        scores = np.concatenate(logits)
+        outcome = np.concatenate(labels)
+        margin = np.concatenate(margins)
+        return (sum(losses) / rows_seen, auc(scores, outcome), float(outcome.mean()),
+                float(np.mean((scores - outcome) ** 2)) if not regression else float(np.mean((scores - margin / margin_scale) ** 2)),
+                scores, outcome)
+
+    history, best = [], {"val_loss": float("inf"), "epoch": 0, "state": None}
+    label_mean = 0.0
+    for epoch in range(1, epochs + 1):
+        model.train()
+        order = rng.permutation(len(train_files))
+        running, seen, batches = 0.0, 0, 0
+        for index in order:
+            _, path = train_files[index]
+            rows = read_rows(path)
+            if rows is None:
+                continue
+            x_all = rows["obs"].astype(np.float32)
+            y_all = to_target(rows)
+            # Shuffle the rows of the chunk: they arrive grouped by game, and training on consecutive records of one game
+            # is exactly how a model memorises that game (owner's warning, and the validation split by whole chunks would
+            # show it as rising val loss - but no reason to create the problem).
+            order = rng.permutation(len(x_all))
+            x_all, y_all = x_all[order], y_all[order]
+            for start in range(0, len(x_all), batch):
+                x = torch.from_numpy(x_all[start:start + batch]).to(device)
+                y = y_all[start:start + batch]
+                if len(x) < 2:
+                    continue
+                loss = loss_fn(model(x), y)
+                if not torch.isfinite(loss):
+                    raise SystemExit(f"the value loss is {float(loss)} in epoch {epoch}: the training diverged")
+                opt.zero_grad()
+                loss.backward()
+                nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+                opt.step()
+                running += float(loss) * len(x)
+                seen += len(x)
+                batches += 1
+        val_loss, val_auc, observed_mean, val_brier, _, _ = validate(val_files)
+        label_mean = observed_mean
+        row = {"epoch": epoch, "train_loss": running / max(seen, 1), "val_loss": val_loss, "auc": val_auc,
+               "rows_seen": seen, "batches": batches}
+        if seen_files:
+            seen_loss, seen_auc, _, _, _, _ = validate(seen_files)
+            row["seen_loss"] = seen_loss
+            row["seen_auc"] = seen_auc
+        history.append(row)
+        if verbose:
+            print(json.dumps({k: (round(v, 4) if isinstance(v, float) else v) for k, v in row.items()}), flush=True)
+        if val_loss < best["val_loss"]:
+            best = {"val_loss": val_loss, "epoch": epoch,
+                    "state": {k: v.detach().clone() for k, v in model.state_dict().items()}}
+    model.load_state_dict(best["state"])
+    model.eval()
+    state = {k: v.cpu() for k, v in model.state_dict().items()}
+    params = {"mean": mean, "std": std,
+              "w1": state["w1.weight"].numpy(), "b1": state["w1.bias"].numpy(),
+              "w2": state["w2.weight"].numpy(), "b2": state["w2.bias"].numpy(),
+              "w3": state["w3.weight"].numpy().reshape(-1), "b3": state["w3.bias"].numpy()}
+    return {"params": params, "state": state, "hidden": list(hidden), "mean": mean, "std": std,
+            "history": history, "best_epoch": best["epoch"], "best_val_loss": best["val_loss"],
+            "label_mean": label_mean, "constant_loss": float("nan"), "device": str(device),
+            "train_files": len(train_files), "val_files": len(val_files)}
+
+
+def load_value_params(directory):
+    """The exported value model (mean, std, w1, b1, w2, b2, w3, b3) as numpy arrays: the TD bootstrap reads its own kind."""
+    meta = json.load(open(os.path.join(directory, "model.json"), encoding="utf-8"))
+    raw = np.fromfile(os.path.join(directory, "weights.bin"), dtype="<f4")
+    obs, (h1, h2), clip = meta["obsSize"], meta["hidden"], float(meta["clip"])
+    pos = 0
+
+    def take(n):
+        nonlocal pos
+        chunk = raw[pos:pos + n]
+        pos += n
+        return chunk
+
+    return {"mean": take(obs), "std": take(obs), "w1": take(h1 * obs).reshape(h1, obs), "b1": take(h1),
+            "w2": take(h2 * h1).reshape(h2, h1), "b2": take(h2), "w3": take(h2), "b3": take(1), "clip": clip}
+
+
+def predict(params, obs, batch=200_000, squash=True, clip=CLIP):
+    """V of every row, batched, with the exported numpy parameters (no torch). `squash=False` keeps the raw output, which
+    is what a margin model predicts."""
+    mean, std = params["mean"], params["std"]
+    result = np.empty(len(obs), dtype=np.float32)
+    for s in range(0, len(obs), batch):
+        z = (obs[s:s + batch].astype(np.float32) - mean) / std
+        if clip > 0:
+            z = np.clip(z, -clip, clip)
+        h1 = np.maximum(z @ params["w1"].T + params["b1"], 0.0)
+        h2 = np.maximum(h1 @ params["w2"].T + params["b2"], 0.0)
+        raw = h2 @ params["w3"] + params["b3"][0]
+        result[s:s + batch] = 1.0 / (1.0 + np.exp(-raw)) if squash else raw
+    return result
+
+
+def cap_per_game(games, k, rng):
+    """Positions of at most k randomly chosen rows of every game (sorted, so a file is read forward)."""
+    if not k:
+        return np.arange(len(games))
+    order = np.lexsort((rng.random(len(games)), games))
+    g = games[order]
+    first = np.r_[True, g[1:] != g[:-1]]
+    group_start = np.maximum.accumulate(np.where(first, np.arange(len(g)), 0))
+    return np.sort(order[(np.arange(len(g)) - group_start) < k])
+
+
+def load_pool(data_dirs, rows_per_game, rng, val_fraction, keep_round=False, drop_columns=None,
+              include_afterstates=False, score_columns=None, seat_filter=-1):
+    """Reads every decision type, de-duplicates states, caps the rows of a game, splits by game.
+
+    The value model sees only the observation, so the candidate layout (and with it the per-type schema hash) is
+    irrelevant. The schema's observationLayout describes the observation first and the candidates after
+    "; candidate=" -- that shared prefix is the identity of a value model.
+    """
+    obs, outcome, game, round_no, context, margin, step, seat = [], [], [], [], [], [], [], []
+    obs_size, observation_layout = None, None
+    seen_states = set()
+    for decision in decisions_of(data_dirs):
+        files = list_chunks(data_dirs, decision)
+        for path in files:
+            schema, rows = read_decisions(path)
+            layout = schema["observationLayout"].split("; candidate=")[0]
+            afterstate = decision == "AFTERSTATE"
+            if afterstate and not include_afterstates:
+                continue
+            # AFTERSTATE rows are produced by the same encoder; only their layout TEXT is a placeholder ("one candidate,
+            # no features"). They are the one exception to "one layout per pool": the identity of the pool is taken from
+            # the decision chunks, and an afterstate chunk only has to agree on the width.
+            if obs_size is None:
+                obs_size = schema["obsSize"]
+                if not afterstate:
+                    observation_layout = layout
+            elif schema["obsSize"] != obs_size:
+                raise SystemExit(f"{path}: the observation width differs from the first chunk; mixed data is not supported")
+            elif not afterstate:
+                if observation_layout is None:
+                    observation_layout = layout
+                elif layout != observation_layout:
+                    raise SystemExit(f"{path}: the observation layout differs from the first chunk; mixed data is not supported")
+            if not len(rows):
+                continue
+            keys = rows["game"].astype(np.uint64) * np.uint64(1 << 16) + rows["step"].astype(np.uint64)
+            fresh = np.array([k not in seen_states for k in keys.tolist()], dtype=bool)
+            seen_states.update(keys[fresh].tolist())
+            rows = rows[fresh]
+            if not len(rows):
+                continue
+            # The cap is applied PER FILE, not after loading everything: a chunk holds whole games, so this is exact, and
+            # it is the difference between a 23 GB pool and a pool that fits when the dataset has every decision of every
+            # game. `rows_per_game=0` keeps everything.
+            if rows_per_game:
+                keep = cap_per_game(rows["game"].astype(np.uint64), rows_per_game, rng)
+                rows = rows[keep]
+                if not len(rows):
+                    continue
+            obs.append(rows["obs"].astype(np.float16))
+            outcome.append(rows["outcome"].astype(np.float32))
+            margin.append(rows["margin"].astype(np.float32))
+            game.append(rows["game"].astype(np.uint64))
+            context.append(rows["context"].astype(np.uint8))
+            step.append(rows["step"].astype(np.uint16))
+            seat.append(rows["seat"].astype(np.uint8))
+            if keep_round:
+                round_no.append(rows["round"].astype(np.uint16))
+        if files:
+            print(f"  {decision:22s} {len(files):4d} chunks", flush=True)
+    if not obs:
+        raise SystemExit(f"no decision chunks in {data_dirs}")
+    obs = np.concatenate(obs)
+    step = np.concatenate(step)
+    seat = np.concatenate(seat)
+    if drop_columns:
+        # An A/B of one block of the representation on identical rows: the columns are zeroed, so their normalisation
+        # becomes (0 - 0) / 1 and they carry no information.
+        obs[:, drop_columns] = 0.0
+    outcome = np.concatenate(outcome)
+    margin = np.concatenate(margin)
+    game = np.concatenate(game)
+    context = np.concatenate(context)
+    round_no = np.concatenate(round_no) if keep_round else np.zeros(len(obs), dtype=np.uint16)
+    if rows_per_game:
+        picked = cap_per_game(game, rows_per_game, rng)
+    else:
+        picked = np.arange(len(obs))
+    if seat_filter is not None:
+        seat_set = (list(seat_filter) if isinstance(seat_filter, (list, tuple, set, frozenset))
+                    else ([seat_filter] if int(seat_filter) >= 0 else []))
+        if seat_set:
+            picked = picked[np.isin(seat[picked], [int(value) for value in seat_set])]
+    obs, outcome, margin, game, context, round_no, step, seat = (obs[picked], outcome[picked], margin[picked],
+                                                                 game[picked], context[picked], round_no[picked],
+                                                                 step[picked], seat[picked])
+    # Order by (game, step) so that every row knows the NEXT decision of the same game: the TD target needs the score
+    # between the two and the value of the next state.
+    order = np.lexsort((step, seat, game))
+    obs, outcome, margin, game, context, round_no, step, seat = (
+        obs[order], outcome[order], margin[order], game[order], context[order], round_no[order], step[order],
+        seat[order])
+    # A TD link may only join the NEXT decision of the SAME player, one step later. The score in the observation is the
+    # decision maker's margin, so linking rows of different seats mixes two viewpoints (that bug produced a target that was
+    # anti-correlated with the outcome, AUC 0.458, 2026-11-16), and linking a far-away row is not a one-step transition.
+    next_row = np.full(len(obs), -1, dtype=np.int64)
+    if len(obs) > 1:
+        adjacent = (game[1:] == game[:-1]) & (seat[1:] == seat[:-1]) & (step[1:] == step[:-1] + 1)
+        next_row[:-1][adjacent] = np.flatnonzero(adjacent) + 1
+    score = None
+    if score_columns:
+        mine, other = score_columns
+        score = (obs[:, mine].astype(np.float32) - obs[:, other].astype(np.float32))
+    return {"obs": obs, "outcome": outcome, "margin": margin, "game": game, "context": context, "round": round_no,
+            "step": step, "seat": seat, "next": next_row, "score": score,
+            "validation": is_validation_game(game, val_fraction), "obsSize": obs_size,
+            "observationHash": hashlib.sha256(observation_layout.encode("utf-8")).hexdigest()[:16],
+            "observationLayout": observation_layout}
+
+
+def load_packed(directory, rows_per_game, rng, val_fraction, drop_columns=None, score_columns=None,
+                include_afterstates=False, with_breakdown=False, games_limit=0, seat_filter=-1,
+                twin_columns=None):
+    """The same pool as load_pool, read from a pack (ml/pack_dataset.py) instead of the raw chunks.
+
+    Two costs dominated every earlier run and both are gone here: the raw files are 78% candidate blocks, which a value
+    model never reads, and the cross-type duplicate set was rebuilt from 12 million keys on every start. The pack is one
+    sequential pass over the corpus that keeps the observation and the labels (plus a de-duplication mask computed once),
+    so a training run reads ~5 GB per epoch instead of ~120 GB per epoch.
+    """
+    # `directory` may be a comma-separated list of packs: REPLAY. Training only on the newest corpus is how a self-play
+    # loop loses the styles it abandoned - the data that taught them is deleted, so nothing pulls the player back
+    # (owner's objection, 2026-11-18: his NETWORK became narrower every iteration). Concatenating several packs of the same
+    # encoder mixes the styles of the last few iterations into every batch.
+    directories = [part.strip() for part in str(directory).split(",") if part.strip()]
+    if not directories:
+        raise SystemExit("no pack directory given")
+    obs_size = None
+    fields = ("outcome", "margin", "seat", "context", "round", "game", "step")
+    arrays, sizes = [], []
+    collected, keeps, breakdowns = {field: [] for field in fields}, [], []
+    first_manifest = None
+    for one in directories:
+        manifest = json.load(open(os.path.join(one, "manifest.json"), encoding="utf-8"))
+        if first_manifest is None:
+            first_manifest = manifest
+        if obs_size is None:
+            obs_size = manifest["obsSize"]
+        elif manifest["obsSize"] != obs_size:
+            # a pack of another encoder cannot be concatenated with this one; say so instead of training on garbage
+            raise SystemExit(f"{one}: observation size {manifest['obsSize']} against {obs_size} - repack it")
+        types = [name for name in manifest["types"] if manifest["types"][name]["rows"] > 0
+                 and (include_afterstates or name != "AFTERSTATE")
+                 and (not TYPES_FILTER or name in TYPES_FILTER)]
+        if not types:
+            print(f"  {one}: empty, skipped", flush=True)
+            continue
+        for name in types:
+            arrays.append(np.memmap(os.path.join(one, f"{name}.obs.f16"), dtype="<f2", mode="r",
+                                    shape=(manifest["types"][name]["rows"], manifest["obsSize"])))
+            sizes.append(manifest["types"][name]["rows"])
+        for name in types:
+            with np.load(os.path.join(one, f"{name}.lab.npz")) as labels:
+                for field in fields:
+                    collected[field].append(labels[field])
+                keeps.append(labels["keep"])
+                if with_breakdown:
+                    if "breakdown" not in labels.files:
+                        raise SystemExit(f"{one}/{name}: no score breakdown in the pack (repack it)")
+                    breakdowns.append(labels["breakdown"])
+    if not sizes:
+        raise SystemExit(f"{directory}: every pack is empty")
+    if len(directories) > 1:
+        print(f"  replay over {len(directories)} packs: {int(sum(sizes))} rows", flush=True)
+    total = int(sum(sizes))
+    label = {field: np.concatenate(values) for field, values in collected.items()}
+    keep = np.concatenate(keeps)
+    index = np.flatnonzero(keep)  # global row numbers that survive de-duplication
+    if (seat_filter is not None and not isinstance(seat_filter, (list, tuple, set, frozenset))
+            and seat_filter >= 0):
+        # One seat only: the player under training. The opponent's rows carry the opponent's continuation, and mixing
+        # them shifts the label (measured 28/11 on the lineage corpus: -12 points).
+        index = index[label["seat"][index] == seat_filter]
+    elif seat_filter is not None and isinstance(seat_filter, (list, tuple, set, frozenset)):
+        # A SET of seats: our agent alternates seats 0/1 between games, the opponent is seat 3, so "our rows" is {0, 1}.
+        index = index[np.isin(label["seat"][index], [int(value) for value in seat_filter])]
+    if games_limit:
+        # A deterministic, NESTED subset: the first `games_limit` game ids in ascending order, so the 1 000-game run is a
+        # strict subset of the 5 000-game run and the only thing that changes between the two volumes is the volume.
+        wanted = nested_games_subset(label["game"], games_limit)
+        index = index[np.isin(label["game"][index], wanted)]
+    game = label["game"][index]
+    if rows_per_game:
+        picked = cap_per_game(game.astype(np.uint64), rows_per_game, rng)
+        index = index[picked]
+        game = game[picked]
+    # Order by (game, seat, step) so that every row knows the NEXT decision of the same player: the TD target needs the
+    # score between the two and the value of the next state.
+    order = np.lexsort((label["step"][index], label["seat"][index], game))
+    index = index[order]
+    selected = {field: label[field][index] for field in fields}
+    twin_from, twins = None, 0
+    if twin_columns:
+        # COUNTERFACTUAL TWINS (L630). Find the rows that carry the cue by reading only the cue columns, then repeat
+        # each of them with the cue zeroed and the SAME label: "this position, but without the Austellar token". The
+        # learner then cannot attribute the position's result to the token, which is what the selection effect was
+        # doing (the games that took Austellar are the better games, L629). Same game id keeps the train/validation
+        # split honest - a twin never crosses the split of its original.
+        cue_hit = np.zeros(total, dtype=bool)
+        offset = 0
+        for array, size in zip(arrays, sizes):
+            cue_hit[offset:offset + size] = np.asarray(array[:, twin_columns]).max(axis=1) > 0
+            offset += size
+        twin_index = index[cue_hit[index]]
+        if twin_index.size:
+            twin_from = len(index)
+            twins = int(twin_index.size)
+            index = np.concatenate([index, twin_index])
+            selected = {field: label[field][index] for field in fields}
+    obs = PackedObs(arrays, sizes, manifest["obsSize"], selection=index, drop_columns=drop_columns,
+                    twin_from=twin_from, twin_columns=twin_columns if twins else None)
+
+    game, seat, step = selected["game"], selected["seat"], selected["step"]
+    next_row = np.full(len(index), -1, dtype=np.int64)
+    if len(index) > 1:
+        adjacent = (game[1:] == game[:-1]) & (seat[1:] == seat[:-1]) & (step[1:] == step[:-1] + 1)
+        next_row[:-1][adjacent] = np.flatnonzero(adjacent) + 1
+
+    score = None
+    if score_columns:
+        # Only two columns are needed for the TD score, and the pack is much larger than the pool: read them in
+        # ascending row order (sequential for the disk) instead of gathering two columns out of every random row.
+        mine, other = score_columns
+        local_of = np.empty(total, dtype=np.int64)
+        local_of[index] = np.arange(len(index))
+        values = np.empty((len(index), 2), dtype=np.float32)
+        ascending = np.argsort(index, kind="stable")
+        block = 1 << 18
+        for start in range(0, len(ascending), block):
+            part = ascending[start:start + block]
+            gathered = obs[local_of[index[part]]][:, [mine, other]]
+            values[part] = gathered
+        score = (values[:, 0] - values[:, 1]).astype(np.float32)
+
+    self_score = None
+    if with_breakdown:
+        # The seat's own final score, summed from the game's seven channels: terraforming rating, forests, printed card
+        # points, points on the resources of cards, milestones, awards, extra. It is the game's own arithmetic, and unlike
+        # the outcome it has a gradient in games we lose: a card that prints two points adds two to this number always.
+        table = np.concatenate(breakdowns, axis=0).astype(np.float32)[index]
+        self_score = table.sum(axis=1)
+
+    return {"self_score": self_score, "twins": twins,
+            "obs": obs, "outcome": selected["outcome"].astype(np.float32),
+            "margin": selected["margin"].astype(np.float32), "game": game, "context": selected["context"],
+            "round": selected["round"], "step": step, "seat": seat, "next": next_row, "score": score,
+            "validation": is_validation_game(game, val_fraction), "obsSize": obs_size,
+            "observationHash": first_manifest["observationHash"], "totalRows": total}
+
+
+def nested_games_subset(game_ids, limit):
+    """The first `limit` game ids in ascending order, or None for no limit.
+
+    A nested subset is what makes two volume runs comparable: the 1 000-game corpus is then a strict subset of the
+    5 000-game one, so the only variable between them is the volume, not a different sample. Two packs with independently
+    numbered games still yield a nested subset of the concatenation, which is all the comparison needs.
+    """
+    if not limit:
+        return None
+    return np.unique(game_ids)[:limit]
+
+
+def dropped_columns(names_file, prefix):
+    """Column indices to zero: the block can then be removed from the input without touching the data on disk.
+
+    `prefix` may be a comma-separated list of prefixes, so one run can drop several blocks (the ablation may nominate more
+    than one: ml/critic_ablation.py)."""
+    names = json.load(open(names_file, encoding="utf-8"))
+    prefixes = [p for p in str(prefix).split(",") if p]
+    if not prefixes:
+        return []
+    return [i for i, name in enumerate(names) if any(name.startswith(p) for p in prefixes)]
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data", default="", help="comma-separated directories with *.NNNNNN.ares chunks")
+    parser.add_argument("--pool-ram-gb", type=float, default=8.0,
+                        help="with --packed: read the selected pool into RAM once (one sequential pass) as long as it is "
+                             "at most this large; every epoch then runs from memory. 0 keeps the lazy memmap view")
+    parser.add_argument("--packed", default="",
+                        help="a directory made by ml/pack_dataset.py: the observation-only pack. Reads ~5 GB "
+                             "per epoch instead of the whole corpus, which is what the disk bottleneck was")
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--epochs", type=int, default=4,
+                        help="the DEPLOYED recipe: the champion's value members trained for 4 epochs at batch 4096 with "
+                             "weight_decay 1e-3 (L669). A default of 6 epochs at batch 64 with 1e-5 read as a corpus verdict "
+                             "for two days")
+    parser.add_argument("--steps", type=int, default=0, help="batches between two validations (0 = one pass)")
+    parser.add_argument("--train-columns", default="",
+                        help="comma-separated observation-column PREFIXES to train (with --init-from): every other weight is "
+                             "projected back after each step, so the model keeps the source's function and learns only the declared "
+                             "columns - the minimal intervention for a new channel (L677/L679)")
+    parser.add_argument("--init-from", default="",
+                        help="warm-start from an exported value model (model.json + weights.bin): its input transform and every "
+                             "weight are loaded and then trained. The shortest honest path to a BUILDER-aware member (L674): the "
+                             "padded champion already carries the four new columns at weight 0")
+    parser.add_argument("--hidden", default="512,256",
+                        help="hidden layers. The default is the DEPLOYED shape: the champion's value members are [512,256] and "
+                             "every 1260 member in the record was trained on the old default [256,128] - a quarter of the "
+                             "parameters - which then read as a corpus verdict (L665/L666). A member is not comparable with the "
+                             "champion unless its width is declared")
+    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--weight-decay", type=float, default=1e-3,
+                        help="the DEPLOYED recipe (L669): the champion's members used 1e-3. At 1e-5 the same corpus reads "
+                             "0.5762 on a foreign pack instead of 0.6367 and 0.5619 in distribution instead of 0.6257")
+    parser.add_argument("--batch", type=int, default=DEFAULT_BATCH)
+    parser.add_argument("--optimizer", choices=("adam", "sgd"), default="adam",
+                        help="the owner's optimiser was SGD 0.01 + momentum 0.9; ours was always Adam, so a batch-size "
+                             "comparison made with Adam is not the recipe he measured")
+    parser.add_argument("--momentum", type=float, default=0.9)
+    parser.add_argument("--batch-probe", type=int, default=0,
+                        help="record the loss, label mean, distinct games and AUC of the first K batches of epoch 1: the "
+                             "batch-to-batch swing is how a broken shuffle shows itself")
+    parser.add_argument("--balance-outcome", action="store_true",
+                        help="keep the same number of GAMES where our seat won and lost (the owner's mix, 23/11; the "
+                             "unbalanced vs-NETWORK corpus was 70 percent losses and taught 'my positions lose')")
+    parser.add_argument("--train-eval-games", type=int, default=200,
+                        help="a RANDOM sample of this many TRAIN games evaluated as 'seen' at every epoch (the owner's "
+                             "challenge 23/11: the corpus tail is ~11 games, not a sample); 0 = off")
+    parser.add_argument("--train-eval-rows", type=int, default=0,
+                        help="also evaluate the last N TRAIN rows (the corpus end) for comparison with the random sample")
+    parser.add_argument("--dropout-first", type=float, default=0.0,
+                        help="dropout after the first hidden layer (the owner's NETWORK used 0.5 on a same-width input)")
+    parser.add_argument("--dropout-second", type=float, default=0.0,
+                        help="dropout after the second hidden layer (the owner's NETWORK used 0.2)")
+    parser.add_argument("--no-shuffle", action="store_true",
+                        help="iterate the rows in order instead of permuting them (a diagnostic: rows of one game then sit "
+                             "together in every batch, which is what the probe is meant to catch)")
+    parser.add_argument("--rows-per-game", type=int, default=0,
+                        help="at most this many states of one game (0 = all). The owner's rule (23/11): no per-game cuts, "
+                             "even for the critics")
+    parser.add_argument("--games-limit", type=int, default=0,
+                        help="keep only the first N game ids (ascending), a NESTED subset: the 1 000-game run is a strict "
+                             "subset of the 5 000-game run, so the only variable between two volumes is the volume")
+    parser.add_argument("--seats", default="",
+                        help="comma-separated seat numbers to keep, e.g. `0,1`: OUR rows in a world whose opponent is seat 3. "
+                             "The agent alternates seats 0/1 between games, so `--seat 0` silently halves our data; a caller "
+                             "corpus trained with the default (every seat) put the opponent's own decisions into the critic "
+                             "(review 10, 07/12)")
+    parser.add_argument("--seat", type=int, default=-1,
+                        help="keep only the rows of one seat (-1 = both). A league corpus records both players; the "
+                             "critic of the player under training must be read from the player's own seat only, or the "
+                             "label mixes two continuations (measured 28/11: the mixed lineage corpus cost 12 points)")
+    parser.add_argument("--val-fraction", type=float, default=0.1)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--stats", choices=("random", "head"), default="random",
+                        help="where the mean/std of the observation come from: `head` = the first 200k rows of the pool, "
+                             "which is the opening of the first games (that block is nearly empty there, so a hand block "
+                             "enters the first layer unnormalised); `random` = a uniform sample of the training rows")
+    parser.add_argument("--device", default="auto")
+    parser.add_argument("--td-steps", type=int, default=1,
+                        help="how many decision steps the TD target spans (1 = one step, then the bootstrap value). "
+                             "A curriculum 1 -> 3 -> 8 -> 32 mixes more of the terminal outcome in and carries the early-game "
+                             "engine value backwards faster, which is the point: in the first rounds the score does not move, "
+                             "so only the bootstrap can tell a good engine from a bad one")
+    parser.add_argument("--td-bootstrap", default="",
+                        help="an exported margin model: its V of the NEXT decision state bootstraps the target, "
+                             "V(s_t) <- (M(s_t+1) - M(s_t)) + V(s_t+1), with the final margin at the end of a game. "
+                             "The game's score is visible at every state, so this is TD on an exact intermediate reward - "
+                             "the standard answer to a single terminal label (TD-Gammon), and it makes the target far less "
+                             "noisy than regressing a state onto the distant final outcome")
+    parser.add_argument("--drop-unprefixed", action="store_true",
+                        help="zero every observation column without a 'name:' prefix - the 417 legacy V2 table values. "
+                             "A/B of the block the network inherited from the old encoder against the newer named blocks")
+    parser.add_argument("--include-afterstates", action="store_true",
+                        help="also train on AFTERSTATE rows: they carry the same encoder observation but a placeholder "
+                             "layout string (they are the states the one-ply search actually reads, so they are what the "
+                             "critic is deployed on)")
+    parser.add_argument("--token-twins", action="store_true",
+                        help="repeat every row that carries the Austellar token with the token zeroed and the same label "
+                             "(a counterfactual twin; removes the selection weight, L630). Needs --names.")
+    parser.add_argument("--names", default="", help="feature names of the current encoder (--mode names)")
+    parser.add_argument("--types", default="",
+                        help="comma-separated decision types to train on (default: every type in the corpus)")
+    parser.add_argument("--drop-prefix", default="",
+                        help="zero every observation column whose name starts with this prefix (comma-separated for "
+                             "several blocks): an A/B of a block of the representation without regenerating the data. "
+                             "The exported model provably ignores the dropped columns (mask_features + invariance gate)")
+    parser.add_argument("--score-scale", type=float, default=30.0,
+                        help="the divisor for --target myscore (a typical final score, so the regression is ~O(1))")
+    parser.add_argument("--target", default="outcome", choices=["outcome", "margin", "myscore"],
+                        help="`outcome`: predict the win (BCE). `margin`: regress the final score difference "
+                             "(scaled by --margin-scale) - the game's own objective, carrying how dominant a position was")
+    parser.add_argument("--stream", action="store_true",
+                        help="read the chunks one file at a time instead of loading the whole dataset into RAM "
+                             "(the only option for a night of games: 30 000 games with every decision is ~58 GB)")
+    parser.add_argument("--val-every", type=int, default=10,
+                        help="every N-th chunk file per type is held out for validation (whole games, no leakage)")
+    parser.add_argument("--scale-vector", default="",
+                        help="a JSON list of per-column scales; with --scale fixed the representation is frozen")
+    parser.add_argument("--scale", choices=("mean", "max", "max99", "fixed"), default="max99",
+                        help="how the observation is scaled before the first layer: `mean` = standardise and clamp at "
+                             "--clip sigmas; `max` = divide by the observed maximum, no clamp (the owner's scheme); "
+                             "`max99` = the same with the 99.9th percentile as the divisor, so one freak maximum cannot "
+                             "compress the working range")
+    parser.add_argument("--clip", type=float, default=40.0,
+                        help="the input clamp in sigmas (mean +/- clip * std). Measured on the exported models "
+                             "(ml/clip_probe.py): at clip 5 the response to money is FLAT above ~58 MC; at clip 20 it is "
+                             "flat above ~250 MC (250 and 300 MC give the same V to five decimals). At 40 the probe "
+                             "distinguishes 100 / 200 / 250 / 300 MC (dV +0.12 / +0.025 / +0.015), because the encoder "
+                             "divides money by 100 and the distribution is zero-inflated at the start of a game, so a "
+                             "tight clamp simply hides the rich positions that decide games")
+    parser.add_argument("--margin-scale", type=float, default=20.0,
+                        help="margin target is margin/scale; only used with --target margin")
+    args = parser.parse_args()
+    seat_filter = ([int(part) for part in args.seats.split(",") if part.strip()] if args.seats.strip() else args.seat)
+
+    global TYPES_FILTER
+    TYPES_FILTER = {t.strip() for t in args.types.split(",") if t.strip()}
+    if TYPES_FILTER:
+        if args.packed:
+            known = set()
+            for one in args.packed.split(","):
+                with open(os.path.join(one, "manifest.json"), encoding="utf-8") as handle:
+                    known |= set(json.load(handle)["types"])
+        else:
+            known = set(discover_decisions(args.data.split(",")))
+        unknown = TYPES_FILTER - known
+        if unknown:
+            raise SystemExit(f"--types names decisions the corpus does not carry: {sorted(unknown)} (has {sorted(known)})")
+
+    if not args.data and not args.packed:
+        raise SystemExit("--data or --packed is required")
+    if args.packed and args.stream:
+        raise SystemExit("--packed already streams from the disk; do not combine it with --stream")
+    started = time.time()
+    os.makedirs(args.out, exist_ok=True)
+    rng = np.random.default_rng(args.seed)
+    hidden = [int(x) for x in args.hidden.split(",")]
+    device = (torch.device("cuda" if torch.cuda.is_available() else "cpu")
+              if args.device == "auto" else torch.device(args.device))
+    print(f"device {device}, reading {args.packed or args.data}", flush=True)
+    if args.stream:
+        fitted = fit_stream(args.data, args.rows_per_game, hidden, epochs=args.epochs, lr=args.lr,
+                            weight_decay=args.weight_decay, batch=args.batch, seed=args.seed, device=device,
+                            target_kind=args.target, margin_scale=args.margin_scale, val_every=args.val_every,
+        fixed_scale=(json.load(open(args.scale_vector)) if args.scale_vector else None),
+        fixed_clip=args.clip,
+                            optimizer=args.optimizer, momentum=args.momentum,
+                            dropout_first=args.dropout_first, dropout_second=args.dropout_second)
+        # one validation file supplies the export reference (the Java loader replays it against the exported weights)
+        reference_rows, reference_scores = None, None
+        for decision in decisions_of(args.data):
+            for index, path in enumerate(list_chunks(args.data, decision)):
+                if index % args.val_every != args.val_every - 1:
+                    continue
+                schema, rows = read_decisions(path)
+                if not len(rows):
+                    continue
+                sample = np.unique(np.linspace(0, len(rows) - 1, min(8, len(rows))).astype(int))
+                obs = rows["obs"][sample].astype(np.float32)
+                layout = schema["observationLayout"].split("; candidate=")[0]
+                observation_hash = hashlib.sha256(layout.encode("utf-8")).hexdigest()[:16]
+                scores = predict(fitted["params"], obs, squash=args.target == "outcome")
+                raw = (scores if args.target in ("margin", "myscore")
+                       else predict(fitted["params"], obs, squash=False))
+                reference_rows = obs
+                reference_scores = raw
+                break
+            if reference_rows is not None:
+                break
+        if reference_rows is None:
+            raise SystemExit("no validation rows for the export reference")
+        logits = reference_scores.astype(float)
+        reference = {"inputs": reference_rows.astype(np.float32).tolist(), "logits": logits.tolist()}
+        meta = export_value(args.out, observation_hash, fitted["params"]["mean"].shape[0], hidden, CLIP,
+                            fitted["params"], reference)
+        worst = max(abs(float(numpy_forward(fitted["params"], CLIP, o.astype(np.float64))) - float(l))
+                    for o, l in zip(reference_rows.astype(np.float64), logits))
+        # The reference logits come from the torch model (float32 activations) while numpy_forward runs the exported
+        # float32 weights in float64: on a streamed model over a million rows the two paths legitimately differ by a few
+        # thousandths. The check exists to catch a broken export (weights in the wrong order), not float drift, so the
+        # tolerance is one order of magnitude above what the two paths can differ by - it used to reject a healthy model
+        # (v_rand_outcome: 0.0019) and leave the night with a half-written bundle.
+        if worst > 5e-3:
+            raise SystemExit(f"the exported model disagrees with numpy by {worst}: refusing to finish")
+        torch.save({"model": fitted["state"], "hidden": hidden, "epoch": fitted["best_epoch"],
+                    "target": args.target, "stream": True}, os.path.join(args.out, "model.pt"))
+        metrics = {"rows_per_game_cap": args.rows_per_game, "data": args.data, "target": args.target,
+                   "stream": True, "train_files": fitted["train_files"], "val_files": fitted["val_files"],
+                   "best_epoch": fitted["best_epoch"], "best_val_loss": round(fitted["best_val_loss"], 4),
+                   "history": fitted["history"], "export_check": worst,
+                   "seconds": round(time.time() - started, 1), "weightsSha256": meta["weightsSha256"]}
+        with open(os.path.join(args.out, "train_metrics.json"), "w", encoding="utf-8") as f:
+            json.dump(metrics, f, indent=1)
+        with open(os.path.join(args.out, "history.json"), "w", encoding="utf-8") as f:
+            json.dump(fitted["history"], f, indent=1)
+        print(json.dumps({k: v for k, v in metrics.items() if k != "history"}, indent=1), flush=True)
+        return 0
+    drop = dropped_columns(args.names, args.drop_prefix) if (args.names and args.drop_prefix) else []
+    if args.drop_unprefixed:
+        if not args.names:
+            raise SystemExit("--drop-unprefixed needs --names")
+        names_for_drop = json.load(open(args.names, encoding="utf-8"))
+        drop = sorted(set(drop) | {i for i, name in enumerate(names_for_drop) if ":" not in name})
+    score_columns = None
+    if args.names:
+        names = json.load(open(args.names, encoding="utf-8"))
+        if "score:my_winning_points" in names and "score:opponent_winning_points" in names:
+            score_columns = (names.index("score:my_winning_points"), names.index("score:opponent_winning_points"))
+    token_columns = None
+    if args.token_twins:
+        # A flag that can do nothing must fail (METHOD 4): no names, no twin columns, no run.
+        if not args.names:
+            raise SystemExit("--token-twins needs --names to find the token columns")
+        if args.td_steps != 1:
+            raise SystemExit("--token-twins assumes td-steps 1: the twin has no next state")
+        if not args.packed:
+            raise SystemExit("--token-twins is implemented for --packed (the stream path has no pool to twin)")
+        twin_names = json.load(open(args.names, encoding="utf-8"))
+        token_columns = [i for i, name in enumerate(twin_names) if name.endswith("_isAustellarPick")]
+        if not token_columns:
+            raise SystemExit("--token-twins found no *_isAustellarPick columns in --names")
+    if args.packed:
+        pool = load_packed(args.packed, args.rows_per_game, rng, args.val_fraction,
+                           drop_columns=drop, score_columns=score_columns,
+                           include_afterstates=args.include_afterstates,
+                           with_breakdown=args.target == "myscore",
+                           games_limit=args.games_limit, seat_filter=seat_filter,
+                           twin_columns=token_columns)
+        if args.token_twins:
+            if not pool["twins"]:
+                raise SystemExit("--token-twins is on but the pack has no row with the token - refusing a silent no-op")
+            print(f"  counterfactual twins: {pool['twins']} rows repeated with the token zeroed", flush=True)
+        print(f"  packed pool: {len(pool['obs'])} rows of {pool['totalRows']} packed, "
+              f"{pool['obsSize']} observation features", flush=True)
+        megabytes = len(pool["obs"]) * pool["obsSize"] * 2 / 2 ** 20
+        if args.pool_ram_gb and megabytes <= args.pool_ram_gb * 1024:
+            started_ram = time.time()
+            pool["obs"] = pool["obs"].to_ram()
+            print(f"  pool read into RAM once: {megabytes:.0f} MB in {time.time() - started_ram:.1f} s "
+                  f"(the epochs no longer read the pack)", flush=True)
+        else:
+            print(f"  pool stays on disk ({megabytes:.0f} MB): every epoch gathers from the pack", flush=True)
+    else:
+        pool = load_pool(args.data, args.rows_per_game, rng, args.val_fraction, keep_round=True, drop_columns=drop,
+                         include_afterstates=args.include_afterstates, score_columns=score_columns,
+                         seat_filter=seat_filter)
+    split = pool["validation"]
+    row_keep = None
+    if getattr(args, "balance_outcome", False):
+        # The owner's mix (23/11): the same number of games where OUR seat won and where it lost. The earlier
+        # vs-NETWORK corpus was 70% losses and the value learned "my positions lose" (12.5-16.8% in play); equalising the
+        # two classes at GAME level is the direct control for that bias.
+        games = pool["game"]
+        unique, first = np.unique(games, return_index=True)
+        game_outcome = pool["outcome"][first]
+        winners, losers = unique[game_outcome > 0.5], unique[game_outcome < 0.5]
+        n = min(len(winners), len(losers))
+        if n == 0:
+            raise SystemExit("--balance-outcome: one outcome class is empty")
+        pick = np.random.default_rng(args.seed + 31)
+        keep_games = np.concatenate([pick.choice(winners, n, replace=False),
+                                     pick.choice(losers, n, replace=False)])
+        row_keep = np.isin(games, keep_games)
+        split = split & row_keep
+        print(f"  balance-outcome: {n} winning + {n} losing games, {int(row_keep.sum())} rows of {len(games)} kept",
+              flush=True)
+    train_mask = ~pool["validation"] if row_keep is None else (~pool["validation"] & row_keep)
+    train_count, val_count = int(train_mask.sum()), int(split.sum())
+    val = pool["obs"][split]
+    y_val = pool["outcome"][split]
+    if train_count < 1000 or val_count < 100:
+        raise SystemExit(f"not enough data: {train_count} train / {val_count} validation rows")
+    target = pool["outcome"]
+    if args.target == "margin":
+        target = np.clip(pool["margin"] / args.margin_scale, -3.0, 3.0).astype(np.float32)
+    if args.target == "myscore":
+        # Predicting MY score rather than the difference is the one target that still points at the cards the game pays
+        # points for after economy has already won every game in the corpus we can generate: the margin answers "who won",
+        # this answers "what did this position turn into". Ranking candidates compares two afterstates of one position, so
+        # the shift by the current score cancels and only the remaining points matter.
+        target = np.clip(pool["self_score"] / args.score_scale, 0.0, 6.0).astype(np.float32)
+        print(f"  target: own final score, mean {pool['self_score'][train_mask].mean():.2f}, "
+              f"sd {pool['self_score'][train_mask].std():.2f}", flush=True)
+    if args.td_bootstrap:
+        # TD on the game's own score: the target of a row is the score it actually gained until the next decision plus
+        # the value of that next state; the last row of a game keeps the final margin. The bootstrap values come from an
+        # already trained margin model, so this is one round of fitted value iteration and the labels never see the future
+        # outcome of a state that the model itself is judging.
+        if score_columns is None:
+            raise SystemExit("--td-bootstrap needs --names with the score columns")
+        bootstrap = load_value_params(args.td_bootstrap)
+        # A margin model's raw output is margin/scale: predict() batches the rows and keeps it unsquashed.
+        values = predict(bootstrap, pool["obs"], squash=False).astype(np.float32)
+        nxt = pool["next"]
+        rows = np.arange(len(pool["obs"]))
+        # The value this trains is the REMAINING margin R(s) = final margin - current margin, because that is the quantity
+        # the TD identity holds for: R(s_t) = (M(s_t+1) - M(s_t)) + R(s_t+1), with R = 0 after the game ends. The current
+        # score is exact and visible at every state, so the reward is exact - no terminal noise in it at all. Ranking at
+        # play time compares two afterstates of the same position, where the current score is equal, so the shift by M(s)
+        # changes nothing about the order; it only makes the target much less noisy to fit.
+        # An absolute-margin model bootstraps as R = V_abs - M.
+        values = values - pool["score"] / args.margin_scale
+        steps = max(1, args.td_steps)
+        target = np.zeros(len(pool["obs"]), dtype=np.float32)
+        ended = np.zeros(len(pool["obs"]), dtype=bool)
+        current = rows.copy()
+        for _ in range(steps):
+            step_next = nxt[current]
+            alive = ~ended & (step_next >= 0)
+            target[alive] += (pool["score"][step_next[alive]]
+                              - pool["score"][current[alive]]) / args.margin_scale
+            ended |= ~alive
+            current = np.where(step_next >= 0, step_next, current)
+        alive = ~ended
+        target[alive] += values[current[alive]]
+        # Where the recorded game ends, the return is exact: final margin minus the score of this row.
+        target[ended] = (pool["margin"][ended] - pool["score"][ended]) / args.margin_scale
+        target = np.clip(target, -3.0, 3.0).astype(np.float32)
+        has_next = nxt >= 0
+        print(f"  TD targets from {args.td_bootstrap}: {int(has_next.sum())} rows with a next state, "
+              f"{int((~has_next).sum())} terminal; mean {target.mean():.3f}, sd {target.std():.3f}", flush=True)
+    train_idx = np.flatnonzero(train_mask)
+    stats_idx = None
+    if args.stats == "random":
+        # Uniform over the training rows, not over the first 200k rows of the pool: the pool is ordered by
+        # (game, seat, step), so its head is the opening, where a hand block is nearly empty and its mean/std are wrong
+        # (measured: the same recipe fits better with random statistics, ml/hand_ab.py, 2026-11-16).
+        stats_idx = np.random.default_rng(args.seed + 11).choice(train_idx, size=min(200_000, len(train_idx)),
+                                                                replace=False)
+    fitted = fit_value(pool["obs"], pool["outcome"], hidden=hidden, epochs=args.epochs, lr=args.lr,
+                       weight_decay=args.weight_decay, batch=args.batch, seed=args.seed, device=device,
+                       train_idx=train_idx, val_idx=np.flatnonzero(split),
+                       fixed_scale=(json.load(open(args.scale_vector)) if args.scale_vector else None),
+                       fixed_clip=args.clip,
+                       label_mean=None if args.target != "outcome" else float(pool["outcome"][train_mask].mean()),
+                       target=target, target_kind=args.target, stats_idx=stats_idx, clip=args.clip,
+                       train_eval_rows=args.train_eval_rows, train_eval_games=args.train_eval_games,
+                       scale=args.scale, optimizer=args.optimizer, momentum=args.momentum,
+                       game=pool["game"], batch_probe=args.batch_probe, shuffle=not args.no_shuffle,
+                       dropout_first=args.dropout_first, dropout_second=args.dropout_second,
+                       init_from=(args.init_from or None),
+                       train_columns=column_indices(args.names, args.train_columns))
+    params, history = fitted["params"], fitted["history"]
+    if drop:
+        # The A/B may drop a block; then the DEPLOYED model must ignore it, not just the training rows.
+        params = mask_features(params, drop)
+    predicted = predict(params, val, squash=args.target == "outcome", clip=args.clip)
+    if args.target == "outcome":
+        val_loss = float(nn.functional.binary_cross_entropy_with_logits(
+            torch.from_numpy(np.log(np.clip(predicted, 1e-9, 1 - 1e-9) / np.clip(1 - predicted, 1e-9, 1))),
+            torch.from_numpy(y_val.astype(np.float32))))
+    elif args.target == "myscore":
+        val_loss = float(nn.functional.mse_loss(
+            torch.from_numpy(predicted),
+            torch.from_numpy(target[split].astype(np.float32))))
+    else:
+        val_loss = float(nn.functional.mse_loss(
+            torch.from_numpy(predicted), torch.from_numpy((pool["margin"][split] / args.margin_scale)
+                                                          .astype(np.float32))))
+    auc_of_prediction = auc(predicted, y_val)
+
+    # Where does V have information? Mean prediction against the observed result, per round band and per opponent.
+    # For a margin model `predicted` is not a probability, so the band table reports the mean margin instead.
+    calibration = []
+    for lo, hi in ((1, 4), (5, 8), (9, 12), (13, 16), (17, 99)):
+        group = (pool["round"][split] >= lo) & (pool["round"][split] <= hi)
+        if group.sum() < 50:
+            continue
+        calibration.append({"rounds": f"{lo}-{hi}", "rows": int(group.sum()),
+                            "predicted": round(float(predicted[group].mean()), 4),
+                            "observed": round(float(y_val[group].mean()), 4)})
+    for context in sorted(set(pool["context"][split].tolist())):
+        group = pool["context"][split] == context
+        calibration.append({"context": int(context), "rows": int(group.sum()),
+                            "predicted": round(float(predicted[group].mean()), 4),
+                            "observed": round(float(y_val[group].mean()), 4)})
+
+    sample = np.unique(np.linspace(0, len(val) - 1, min(8, len(val))).astype(int))
+    # The export gate compares the file's forward pass (RAW output, pre-sigmoid) with the reference. For the outcome target
+    # the probabilities saturate at 0/1, and log(p/(1-p)) then caps at about +-20.7 while the raw logit is +-30: the gate
+    # read a 21.98 "disagreement" and refused to write a healthy model (the BCE cell of the batch matrix, 21/11). The
+    # reference is therefore the raw logit, which is exactly what numpy_forward returns.
+    logits = (predicted[sample] if args.target in ("margin", "myscore")
+              else predict(params, val[sample], squash=False, clip=args.clip))
+    reference = {"inputs": val[sample].astype(np.float32).tolist(), "logits": logits.astype(float).tolist()}
+    meta = export_value(args.out, pool["observationHash"], pool["obsSize"], hidden, args.clip, params, reference)
+    worst = max(abs(float(numpy_forward(params, args.clip, o.astype(np.float64))) - float(l))
+                for o, l in zip(val[sample].astype(np.float64), logits))
+    if worst > 5e-3:
+        raise SystemExit(f"the exported model disagrees with numpy by {worst}: refusing to finish")
+    masked_gain = 0.0
+    if drop:
+        # Invariance gate: the deployed model must not react to the dropped block AT ALL. The engine feeds the real values
+        # (the training rows had zeros), so a weight left at its random initial value would inject noise in play.
+        probe = val[sample[0]].astype(np.float64)
+        bumped = probe.copy()
+        bumped[drop] = 1.0
+        masked_gain = abs(float(numpy_forward(params, args.clip, probe)) - float(numpy_forward(params, args.clip, bumped)))
+        if masked_gain > 1e-6:
+            raise SystemExit(f"the exported model reacts to the {len(drop)} dropped columns by {masked_gain}: refusing to finish")
+
+    torch.save({"model": fitted["state"], "observation_hash": pool["observationHash"], "hidden": hidden,
+                "epoch": fitted["best_epoch"], "target": args.target}, os.path.join(args.out, "model.pt"))
+    metrics = {"rows_train": train_count, "rows_val": val_count, "target": args.target,
+               "games": int(len(np.unique(pool["game"]))), "label_mean": round(fitted["label_mean"], 4),
+               # The training config is part of the artifact: without it a comparison is reconstructed from memory, which
+               # is exactly how the batch size stayed at 4096 for months.
+               "config": {"batch": args.batch, "epochs": args.epochs, "lr": args.lr, "optimizer": args.optimizer,
+                          "momentum": args.momentum, "weight_decay": args.weight_decay, "seed": args.seed,
+                          "rows_per_game": args.rows_per_game, "games_limit": args.games_limit,
+                          "include_afterstates": args.include_afterstates, "scale": args.scale, "clip": args.clip},
+               "constant_val_loss": round(fitted["constant_loss"], 4),
+               "best_epoch": fitted["best_epoch"], "best_val_loss": round(val_loss, 4),
+               # The value is a regression on the margin: the loss (MSE against the constant predictor) is the objective,
+               # and AUC only ranks win/loss states. They move independently (same AUC 0.925, val 1.67 vs 1.33), so R2 is
+               # reported next to it instead of letting a flat AUC hide a better fit.
+               "val_r2": round(1.0 - val_loss / fitted["constant_loss"], 4) if fitted["constant_loss"] else None,
+               "auc": round(auc_of_prediction, 4),
+               "brier": round(float(np.mean((predicted - y_val) ** 2)), 4) if args.target == "outcome" else None,
+               "export_check": worst, "calibration": calibration, "rows_per_game_cap": args.rows_per_game,
+               "batch_probe": fitted.get("probe", []),
+               "data": args.packed or args.data, "observation_hash": pool["observationHash"],
+               "dropped_columns": len(drop), "masked_gain": masked_gain, "token_twins": int((pool or {}).get("twins", 0) or 0),
+               "seconds": round(time.time() - started, 1), "weightsSha256": meta["weightsSha256"]}
+    with open(os.path.join(args.out, "train_metrics.json"), "w", encoding="utf-8") as f:
+        json.dump(metrics, f, indent=1)
+    with open(os.path.join(args.out, "history.json"), "w", encoding="utf-8") as f:
+        json.dump(history, f, indent=1)
+    print(json.dumps({k: v for k, v in metrics.items() if k != "calibration"}, indent=1), flush=True)
+    print(json.dumps(metrics["calibration"], indent=1), flush=True)
+    if fitted.get("probe"):
+        print("BATCH PROBE (epoch 1): batch, loss, distinct games, label mean, row's game, batch auc", flush=True)
+        for row in fitted["probe"]:
+            print(f"  {row['batch']:3d}  loss {row['loss']:.4f}  games {row['games']}  "
+                  f"label {row['label']:.3f}  game {row['row_game']}  auc {row['auc']}", flush=True)
+        losses = [r["loss"] for r in fitted["probe"]]
+        print(f"  loss mean {float(np.mean(losses)):.4f} "
+              f"cv {float(np.std(losses) / max(np.mean(losses), 1e-9)):.3f}", flush=True)
+    print(f"VAL mse {metrics['best_val_loss']:.4f} (constant {metrics['constant_val_loss']:.4f}) "
+          f"R2 {metrics['val_r2']} auc {metrics['auc']} epoch {metrics['best_epoch']}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

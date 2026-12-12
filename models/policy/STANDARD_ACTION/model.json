@@ -1,0 +1,16 @@
+{
+ "kind": "phase_mlp",
+ "version": 1,
+ "decisionType": "STANDARD_ACTION",
+ "schemaHash": "0d05f00f83333ee9",
+ "obsSize": 1282,
+ "candFeatures": 20,
+ "hidden": [
+  256,
+  128
+ ],
+ "clip": 5.0,
+ "weightsCount": 369157,
+ "weightsSha256": "c0474e108e0d056c5cfdeb250706c78ec803940b7f4c14f358d84ba16836fc96",
+ "modelHash": "cb4435f2c565373b"
+}

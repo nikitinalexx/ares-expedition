@@ -2,10 +2,7 @@ package com.terraforming.ares.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.terraforming.ares.model.parameters.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.NoArgsConstructor;
-import lombok.Singular;
+import lombok.*;
 
 import java.util.List;
 import java.util.Map;
@@ -35,6 +32,10 @@ public class Planet {
         this.lastOpenedOceanIndex = copy.lastOpenedOceanIndex;
     }
 
+    public int getCurrentLevel(GlobalParameter parameter) {
+        return measurableGlobalParameters.get(parameter).getCurrentLevel();
+    }
+
     @JsonIgnore
     public int getMinimumTemperature() {
         return measurableGlobalParameters.get(GlobalParameter.TEMPERATURE).getMin();
@@ -54,13 +55,32 @@ public class Planet {
     }
 
     @JsonIgnore
-    public int temperatureLeft() {
-        return measurableGlobalParameters.get(GlobalParameter.TEMPERATURE).valueLeft();
+    public int oceansBuilt() {
+        return oceansMaxCount() - oceansLeft();
     }
 
     @JsonIgnore
+    public int temperatureLeft() {
+        return temperatureMax() - measurableGlobalParameters.get(GlobalParameter.TEMPERATURE).getCurrentLevel();
+    }
+    @JsonIgnore
     public int oxygenLeft() {
-        return measurableGlobalParameters.get(GlobalParameter.OXYGEN).valueLeft();
+        return oxygenMax() - measurableGlobalParameters.get(GlobalParameter.OXYGEN).getCurrentLevel();
+    }
+
+    @JsonIgnore
+    public int oceansMaxCount() {
+        return oceans.size();
+    }
+
+    @JsonIgnore
+    public int temperatureMax() {
+        return measurableGlobalParameters.get(GlobalParameter.TEMPERATURE).levelsSize() - 1;
+    }
+
+    @JsonIgnore
+    public int oxygenMax() {
+        return measurableGlobalParameters.get(GlobalParameter.OXYGEN).levelsSize() - 1;
     }
 
     @JsonIgnore
@@ -188,6 +208,15 @@ public class Planet {
         int oceansOpened = (int) oceans.stream().filter(Ocean::isRevealed).count();
 
         return oceansOpened >= oceanRequirement.getMinValue() && oceansOpened <= oceanRequirement.getMaxValue();
+    }
+
+    /**
+     * The ocean that {@link #revealOcean()} keeps paying once every ocean is open (that is how a "free" ocean is farmed in
+     * the phase that closes them). The observation encodes its reward, so it must be readable.
+     */
+    @JsonIgnore
+    public int getLastOpenedOceanIndex() {
+        return lastOpenedOceanIndex;
     }
 
     public Ocean revealOcean() {

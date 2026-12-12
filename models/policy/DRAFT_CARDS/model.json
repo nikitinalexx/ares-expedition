@@ -1,0 +1,16 @@
+{
+ "kind": "phase_mlp",
+ "version": 1,
+ "decisionType": "DRAFT_CARDS",
+ "schemaHash": "a0f7948fbce26024",
+ "obsSize": 1282,
+ "candFeatures": 269,
+ "hidden": [
+  256,
+  128
+ ],
+ "clip": 5.0,
+ "weightsCount": 432901,
+ "weightsSha256": "3204790042288e1ffa952eb959a2188f66577a1a3ce41dc3ce39899fb92d1a3b",
+ "modelHash": "dbc908b7d94136b7"
+}

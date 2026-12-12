@@ -32,6 +32,7 @@ public class DeepNetwork {
     private final ThreadLocal<Network> firstNetwork;
     private final ThreadLocal<Network> secondNetwork;
 
+
     //the same, both very good
     public DeepNetwork(DatasetCollectionService datasetCollectionService) throws IOException, ClassNotFoundException {
         this.datasetCollectionService = datasetCollectionService;
@@ -53,14 +54,6 @@ public class DeepNetwork {
                 throw new RuntimeException(e);
             }
         });
-    }
-
-    public void updateNetwork(String file, int network) throws IOException {
-        if (network == 1) {
-            firstNetwork.set(initNetworkFromFile(file));
-        } else {
-            secondNetwork.set(initNetworkFromFile(file));
-        }
     }
 
     private Network initNetworkFromFile(String fileName) throws IOException {
@@ -144,7 +137,20 @@ public class DeepNetwork {
         }
 
 
-        DataColumn someInput = new DataColumn(datasetCollectionService.mapMarsGameToArrayForUse(marsGameRow));
+        float[] values = datasetCollectionService.mapMarsGameToArrayForUse(marsGameRow);
+
+        return testStateByNetworkNumber(values, networkId);
+
+    }
+
+    public float testState(MarsGameRow row, int networkId) {
+        float[] state = datasetCollectionService.mapMarsGameToArrayForUse(row);
+
+        return testStateByNetworkNumber(state, networkId);
+    }
+
+    private float testStateByNetworkNumber(float[] values, int networkId) {
+        DataColumn someInput = new DataColumn(values);
 
         if (networkId == 1) {
             someInput.div(MAX_INPUTS_DATA_FIRST);
@@ -161,24 +167,6 @@ public class DeepNetwork {
 
 
         return network.getOutput()[0];
-    }
-
-    public float testState(MarsGameRow row, int networknumber) {
-        DataColumn someInput = new DataColumn(datasetCollectionService.mapMarsGameToArrayForUse(row));
-
-        if (networknumber == 1) {
-            someInput.div(MAX_INPUTS_DATA_FIRST);
-        } else {
-            someInput.div(MAX_INPUTS_DATA_SECOND);
-        }
-
-        Network network = (networknumber == 1) ? firstNetwork.get() : secondNetwork.get();
-
-        network.setInput(someInput);
-
-        float[] output = network.getOutput();
-
-        return output[0];
     }
 
 }

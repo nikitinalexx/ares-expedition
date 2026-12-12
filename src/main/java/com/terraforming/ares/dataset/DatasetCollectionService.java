@@ -3,6 +3,7 @@ package com.terraforming.ares.dataset;
 import com.terraforming.ares.cards.CardMetadata;
 import com.terraforming.ares.cards.blue.*;
 import com.terraforming.ares.cards.corporations.*;
+import com.terraforming.ares.dto.DraftCardsDto;
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.*;
 import com.terraforming.ares.model.awards.AbstractAward;
@@ -41,8 +42,7 @@ public class DatasetCollectionService {
         List<Card> sortedCorporations = Stream
                 .concat(cardFactory.getSortedBaseCorporations().stream(), cardFactory.getSortedDiscoveryCorporations().stream())
                 .filter(card -> !CORPORATIONS_WITH_REPEATED_EFFECT.contains(card.getClass()))
-                .sorted(Comparator.comparing(Card::getId))
-                .collect(Collectors.toList());
+                .sorted(Comparator.comparing(Card::getId)).toList();
 
         Map<Integer, Card> buffedCorporationsMapping = cardFactory.getBuffedCorporationsMapping();
 
@@ -275,8 +275,7 @@ public class DatasetCollectionService {
 
     private MarsPlayerRow collectPlayerData(MarsGame game, Player currentPlayer) {
         List<Card> playedCards = currentPlayer.getPlayed().getCards().stream()
-                .map(cardService::getCard)
-                .collect(Collectors.toList());
+                .map(cardService::getCard).toList();
 
         Map<CardAction, Integer> cardActionToCount = playedCards.stream()
                 .map(Card::getCardMetadata)
@@ -304,7 +303,8 @@ public class DatasetCollectionService {
             }
         }
 
-        Map<Tag, Long> tagToCount = cardService.countPlayedTagsAsMap(currentPlayer);
+        int[] tagToCount = cardService.countPlayedTags(currentPlayer);
+        DraftCardsDto draftCardsDto = draftCardsService.countExtraCardsToTakeAndDraft(currentPlayer);
 
         return MarsPlayerRow.builder()
                 .winPoints(winPointsService.countWinPointsWithFloats(currentPlayer, game))
@@ -318,8 +318,8 @@ public class DatasetCollectionService {
                 .heat(currentPlayer.getHeat())
                 .cardsIncome(currentPlayer.getCardIncome())
                 .cardsBuilt(currentPlayer.getPlayed().size() - 1)
-                .extraSeeCards(draftCardsService.countExtraCardsToDraft(currentPlayer))
-                .extraTakeCards(draftCardsService.countExtraCardsToTake(currentPlayer))
+                .extraSeeCards(draftCardsDto.getCardsToSee())
+                .extraTakeCards(draftCardsDto.getCardsToTake())
                 .cards(currentPlayer.getHand().size())
                 .anaerobicMicroorganisms(currentPlayer.getCardResourcesCount().getOrDefault(AnaerobicMicroorganisms.class, 0))
                 .decomposers(currentPlayer.getCardResourcesCount().getOrDefault(Decomposers.class, 0))
@@ -330,16 +330,16 @@ public class DatasetCollectionService {
                 .selfReplicatingBacteria(currentPlayer.getCardResourcesCount().getOrDefault(SelfReplicatingBacteria.class, 0))
                 .fibrousCompositeScience(currentPlayer.getCardResourcesCount().getOrDefault(FibrousCompositeMaterial.class, 0))
 
-                .spaceTagsCount(tagToCount.getOrDefault(Tag.SPACE, 0L).intValue())
-                .earthTagsCount(tagToCount.getOrDefault(Tag.EARTH, 0L).intValue())
-                .eventTagsCount(tagToCount.getOrDefault(Tag.EVENT, 0L).intValue())
-                .scienceTagsCount(tagToCount.getOrDefault(Tag.SCIENCE, 0L).intValue())
-                .plantTagsCount(tagToCount.getOrDefault(Tag.PLANT, 0L).intValue())
-                .energyTagsCount(tagToCount.getOrDefault(Tag.ENERGY, 0L).intValue())
-                .buildingTagsCount(tagToCount.getOrDefault(Tag.BUILDING, 0L).intValue())
-                .animalTagsCount(tagToCount.getOrDefault(Tag.ANIMAL, 0L).intValue())
-                .jupiterTagsCount(tagToCount.getOrDefault(Tag.JUPITER, 0L).intValue())
-                .microbeTagsCount(tagToCount.getOrDefault(Tag.MICROBE, 0L).intValue())
+                .spaceTagsCount(tagToCount[Tag.SPACE.ordinal()])
+                .earthTagsCount(tagToCount[Tag.EARTH.ordinal()])
+                .eventTagsCount(tagToCount[Tag.EVENT.ordinal()])
+                .scienceTagsCount(tagToCount[Tag.SCIENCE.ordinal()])
+                .plantTagsCount(tagToCount[Tag.PLANT.ordinal()])
+                .energyTagsCount(tagToCount[Tag.ENERGY.ordinal()])
+                .buildingTagsCount(tagToCount[Tag.BUILDING.ordinal()])
+                .animalTagsCount(tagToCount[Tag.ANIMAL.ordinal()])
+                .jupiterTagsCount(tagToCount[Tag.JUPITER.ordinal()])
+                .microbeTagsCount(tagToCount[Tag.MICROBE.ordinal()])
 
 
                 .amplifyEffect(CardEffect.AMPLIFY.getEffectSize(cardTypes))

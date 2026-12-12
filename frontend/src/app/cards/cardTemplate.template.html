@@ -1279,6 +1279,9 @@
     <div class="microbe resource "></div>
     <div class="red-arrow "></div>
     <div class="tile temperature-tile "></div>
+    <span style="font-size:12px; ">{{card.actionDescription}}</span>
+    <div class="microbe resource "></div>
+    <div class="microbe resource "></div>
   </div>
 
   <div *ngIf="actionAdvertising(card)">
@@ -1291,20 +1294,6 @@
     <div class="production-box production-box-size0b">
       <span class="production money">1</span>
     </div>
-  </div>
-
-  <div *ngIf="actionBuffedGhgProduction(card)">
-    <div class="red-arrow "></div>
-    <div class="microbe resource "></div>
-    <br>
-    OR
-    <div class="microbe resource "></div>
-    <div class="microbe resource "></div>
-    <div class="red-arrow "></div>
-    <div class="tile temperature-tile "></div>
-    <span style="font-size:12px; ">{{card.actionDescription}}</span>
-    <div class="microbe resource "></div>
-    <div class="microbe resource "></div>
   </div>
 
   <div *ngIf="actionGreenHouses(card)">
@@ -1556,16 +1545,6 @@
     <br/>
     OR
     <br/>
-    <div class="microbe resource "></div>
-    <div class="microbe resource "></div>
-    <div class="red-arrow "></div>
-    <div class="tile oxygen-tile "></div>
-  </div>
-
-  <div *ngIf="actionBuffedRegolithEaters(card)">
-    <div class="red-arrow "></div>
-    <div class="microbe resource "></div>
-    OR
     <div class="microbe resource "></div>
     <div class="microbe resource "></div>
     <div class="red-arrow "></div>

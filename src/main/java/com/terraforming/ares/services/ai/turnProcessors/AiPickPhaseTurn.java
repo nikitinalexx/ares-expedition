@@ -1,6 +1,10 @@
 package com.terraforming.ares.services.ai.turnProcessors;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.cards.CardMetadata;
+import com.terraforming.ares.cards.blue.*;
+import com.terraforming.ares.dto.DraftCardsDto;
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.*;
 import com.terraforming.ares.model.ai.AiExperimentalTurn;
@@ -9,15 +13,22 @@ import com.terraforming.ares.model.turn.TurnType;
 import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.DraftCardsService;
 import com.terraforming.ares.services.SpecialEffectsService;
-import com.terraforming.ares.services.ai.*;
+import com.terraforming.ares.services.ai.AiCardValidationService;
+import com.terraforming.ares.services.ai.DeepNetwork;
+import com.terraforming.ares.services.ai.ICardValueService;
+import com.terraforming.ares.services.ai.TestAiService;
 import com.terraforming.ares.services.ai.dto.BuildProjectPrediction;
-import com.terraforming.ares.services.ai.dto.CardValueResponse;
 import com.terraforming.ares.services.ai.dto.PhaseChoiceProjection;
 import com.terraforming.ares.services.ai.helpers.AiCardActionHelper;
+import com.terraforming.ares.services.ai.network2.Network2PickPhaseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 /**
@@ -27,7 +38,6 @@ import java.util.stream.Collectors;
 @Component
 @RequiredArgsConstructor
 public class AiPickPhaseTurn implements AiTurnProcessor {
-    private final Random random = new Random();
     private final AiTurnService aiTurnService;
     private final CardService cardService;
     private final AiCardActionHelper aiCardActionHelper;
@@ -38,8 +48,13 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
     private final DeepNetwork deepNetwork;
     private final AiThirdPhaseProjectionService aiThirdPhaseProjectionService;
     private final AiCardValidationService aiCardValidationService;
-    private final AiPickCardProjectionService aiPickCardProjectionService;
-
+    private final Network2PickPhaseService network2PickPhaseService;
+    private final com.terraforming.ares.services.agent.AgentDecisionService agentDecisionService;
+    /** The activatable-card count of the owner's phase-3 gate (24/11), the same test the agent heuristics use. */
+    private final com.terraforming.ares.services.agent.BlueInputDecisions blueInputDecisions;
+    /** Records the phase decision of a NON-agent seat (NETWORK / NETWORK_V2) into the same corpus (owner, 23/11). */
+    private final com.terraforming.ares.services.agent.PickPhaseDecisions opponentPickPhaseDecisions;
+    private final com.terraforming.ares.services.agent.DecisionLogs opponentDecisionLogs;
 
     @Override
     public TurnType getType() {
@@ -48,8 +63,31 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
 
     @Override
     public boolean processTurn(MarsGame game, Player player) {
-        //TODO maybe add back?
-        //sellBadCardsBeforeTheTurnStart(game, player);
+        if (player.getDifficulty().isAgent()) {
+            submit(game, player, agentDecisionService.pickPhase(game, player));
+            return true;
+        }
+        if (player.getDifficulty().EXPERIMENTAL_TURN == AiExperimentalTurn.EXPERIMENT) {
+            int phaseId = network2PickPhaseService.pickPhase(game, player);
+            if (player.isFirstBot()) {
+                Constants.FIRST_PLAYER_PHASES.compute(phaseId, (key, value) -> {
+                    if (value == null) {
+                        value = 0;
+                    }
+                    return value + 1;
+                });
+            }
+            if (player.isSecondBot()) {
+                Constants.SECOND_PLAYER_PHASES.compute(phaseId, (key, value) -> {
+                    if (value == null) {
+                        value = 0;
+                    }
+                    return value + 1;
+                });
+            }
+            submit(game, player, phaseId);
+            return true;
+        }
 
         if (Constants.LOG_NET_COMPARISON) {
             System.out.println("======================New Round========================");
@@ -88,8 +126,7 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
                 }
             }
         } else {
-            if (!(player.getDifficulty().PICK_PHASE == AiTurnChoice.RANDOM)
-                    && (previousChosenPhase == null || previousChosenPhase != 1 && previousChosenPhase != 2)) {
+            if (!(player.getDifficulty().PICK_PHASE == AiTurnChoice.RANDOM) && (previousChosenPhase == null || previousChosenPhase != 1 && previousChosenPhase != 2)) {
                 int phase = chooseBetweenFirstAndSecondPhase(game, player);
                 if (phase != 0) {
                     possiblePhases.add(phase);
@@ -104,7 +141,32 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
                 }
             }
 
-            if (mayPlayPhaseThree(game, player).isPickPhase()) {
+            boolean phaseThreeGate = mayPlayPhaseThree(game, player).isPickPhase();
+            if (com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.applies(player)
+                    && com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.PHASE3_MIN_ACTIVE > 0
+                    && activatableCount(game, player)
+                    < com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.PHASE3_MIN_ACTIVE) {
+                // The owner's constraint (24/11): a random seat does not play phase 3 without enough activatable cards.
+                phaseThreeGate = false;
+            }
+            // The game forbids the SAME phase two rounds in a row ("This phase already picked in previous round"), and
+            // mayPlayPhaseThree enforces that; the exploration must respect it too or it produces failed games (measured:
+            // 69 of 100 with the guard missing).
+            boolean notPrevious = player.getPreviousChosenPhase() == null || player.getPreviousChosenPhase() != 3;
+            // -Dares.gen.phase3NoHeuristics=true removes the isUsablePlayAction filter for the RANDOM difficulty: phase 3
+            // enters the pool every round it is allowed, exactly like our own random agent, so the owner's flow and ours
+            // are trained on the SAME phase distribution. This is the controlled test of "does the drift come from the
+            // generator's heuristics or from the value".
+            boolean phaseThreeExplore = phaseThreeNoHeuristics()
+                    ? notPrevious
+                    : (notPrevious && ScopedRandom.nextDouble() < phaseThreeExploration());
+            if (com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.applies(player)
+                    && com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.PHASE3_MIN_ACTIVE > 0
+                    && activatableCount(game, player)
+                    < com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints.PHASE3_MIN_ACTIVE) {
+                phaseThreeExplore = false;
+            }
+            if (phaseThreeGate || phaseThreeExplore) {
                 possiblePhases.add(3);
             }
 
@@ -120,29 +182,26 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
 
         int chosenPhase;
 
+        java.util.Random random = ScopedRandom.current();
         if (possiblePhases.isEmpty()) {
-            if (RandomBotHelper.isRandomBot(player)) {
-                chosenPhase = random.nextInt(previousChosenPhase != null ? 4 : 5) + 1;
-                if (previousChosenPhase != null && chosenPhase == previousChosenPhase) {
-                    chosenPhase++;
-                }
+            if (previousChosenPhase == null) {
+                chosenPhase = 5;
             } else {
-                if (previousChosenPhase == null) {
-                    chosenPhase = 5;
-                } else {
-                    if (previousChosenPhase != 4 && previousChosenPhase != 5) {
-                        int ratio = random.nextInt(100);
-                        if (ratio < 40) {
-                            chosenPhase = 4;
-                        } else {
-                            chosenPhase = 5;
-                        }
+                if (previousChosenPhase != 4 && previousChosenPhase != 5) {
+                    int ratio = random.nextInt(100);
+                    if (ratio < 40) {
+                        chosenPhase = 4;
                     } else {
-                        chosenPhase = (previousChosenPhase == 4) ? 5 : 4;
+                        chosenPhase = 5;
                     }
+                } else {
+                    chosenPhase = (previousChosenPhase == 4) ? 5 : 4;
                 }
             }
         } else {
+            if (possiblePhases.contains(5) && possiblePhases.contains(4)) {
+                possiblePhases.remove((Integer) 4);
+            }
             chosenPhase = possiblePhases.get(random.nextInt(possiblePhases.size()));
         }
 
@@ -163,28 +222,53 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
             });
         }
 
-        aiTurnService.choosePhaseTurn(player, chosenPhase);
+        submit(game, player, chosenPhase);
 
         return true;
     }
 
-    private void sellBadCardsBeforeTheTurnStart(MarsGame game, Player player) {
-        List<Integer> allCards = new ArrayList<>(player.getHand().getCards());
-        List<Integer> cardsToSell = new ArrayList<>();
-        for (int i = 0; i < player.getHand(). size(); i++) {
-            CardValueResponse worstCard = aiPickCardProjectionService.getWorstCard(game, player, allCards);
-            if (worstCard.getWorth() < 0) {
-                Integer cardToSell = worstCard.getCardId();
-                cardsToSell.add(cardToSell);
-                allCards.remove(cardToSell);
+    /**
+     * Every phase decision of every non-human difficulty passes here exactly once (the turn processor sees a turn twice,
+     * so it is the wrong funnel for counting). {@link com.terraforming.ares.services.PhaseCensus} is off unless
+     * {@code --mode phasedist} turns it on.
+     */
+    private void submit(MarsGame game, Player player, int phaseId) {
+        com.terraforming.ares.services.PhaseCensus.record(player, player.getPreviousChosenPhase(), phaseId);
+        // The owner's mix (23/11): the agent corpus only contained the AGENT seat, so a phase plan of the OPPONENT could
+        // never teach our policy. This is the single funnel of every non-human phase pick (old NETWORK and NETWORK_V2
+        // included), and it runs BEFORE the choice is applied, so the observation is the real pre-decision state.
+        if (!player.getDifficulty().isAgent()
+                && !agentDecisionService.inSearch()
+                && Boolean.parseBoolean(System.getProperty("ares.agent.logs.opponent", "false"))) {
+            try {
+                com.terraforming.ares.services.agent.Decision decision =
+                        opponentPickPhaseDecisions.build(game, player);
+                int index = -1;
+                for (int i = 0; i < decision.candidates().size(); i++) {
+                    if (decision.candidates().get(i).id() == phaseId) {
+                        index = i;
+                        break;
+                    }
+                }
+                if (index >= 0) {
+                    opponentDecisionLogs.record(game, player, decision, index, true);
+                }
+            } catch (RuntimeException ignored) {
+                // a diagnostic must never stop a game
             }
         }
-        if (!cardsToSell.isEmpty()) {
-            aiTurnService.sellCards(player, game, cardsToSell);
-            if (Constants.LOG_NET_COMPARISON) {
-                System.out.println("Selling " + cardsToSell.size());
+        aiTurnService.choosePhaseTurn(player, phaseId);
+    }
+
+    private int activatableCount(MarsGame game, Player player) {
+        int count = 0;
+        for (Integer id : player.getPlayed().getCards()) {
+            Card card = cardService.getCard(id);
+            if (card != null && card.isActiveCard() && blueInputDecisions.canActivate(game, player, card)) {
+                count++;
             }
         }
+        return count;
     }
 
     private PhaseChoiceProjection chooseBetweenFirstAndSecondPhaseAi(MarsGame game, Player player) {
@@ -329,12 +413,8 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
             return false;
         }
 
-        if (RandomBotHelper.isRandomBot(player)) {
-            if (player.getMc() <= 5) {//when running really low unable to do anything
-                return true;
-            }
-
-            return random.nextInt(5) == 0;
+        if (player.getDifficulty().PICK_PHASE == AiTurnChoice.RANDOM) {
+            return true;
         }
 
         if (player.getMc() <= 5 && player.getCardIncome() >= 3) {//when running really low unable to do anything
@@ -470,14 +550,46 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
                 .count() == requiredActiveCardsCount;
     }
 
+    /**
+     * The random generator's phase-3 gate is a heuristic FILTER ({@code mayPlayPhaseThreeRandom} + {@code isUsablePlayAction}),
+     * so the games it creates contain phase 3 only where the filter allows it - never an empty phase 3. The owner's case:
+     * with an upgraded third phase a player may play it just for the upgrade cards, which his NETWORK calls empty and never
+     * picks, while a value trained on the filtered corpus cannot price that move. Setting {@code -Dares.gen.phase3Rate=P}
+     * adds phase 3 to the random pool with probability P even when the filter says no, so the corpus contains those
+     * positions. 0 (default) leaves the generator unchanged.
+     */
+    private static final double PHASE_THREE_EXPLORATION =
+            Double.parseDouble(System.getProperty("ares.gen.phase3Rate", "0"));
+
+    private static double phaseThreeExploration() {
+        return PHASE_THREE_EXPLORATION;
+    }
+
+    private static final boolean PHASE_THREE_NO_HEURISTICS =
+            Boolean.parseBoolean(System.getProperty("ares.gen.phase3NoHeuristics", "false"));
+
+    private static boolean phaseThreeNoHeuristics() {
+        return PHASE_THREE_NO_HEURISTICS;
+    }
+
     private boolean mayPlayPhaseThreeRandom(MarsGame game, Player player) {
         return player.getPlayed().getCards().stream()
                 .map(cardService::getCard)
                 .filter(Card::isActiveCard)
-                .filter(card -> aiCardActionHelper.isUsablePlayAction(game, player, card))
-                .limit(3)
-                .count() == 3;
+                .filter(card -> card.getClass() != RedraftedContracts.class)
+                .filter(card -> card.getClass() != SoftwareStreamlining.class)
+                .filter(card -> card.getClass() != ResearchGrant.class)
+                .filter(card -> card.getClass() != ExperimentalTechnology.class)
+                .filter(card -> {
+                    if (card.getClass() == AssetLiquidation.class) {
+                        return player.getTerraformingRating() >= 6
+                                && player.getHand().size() <= 6;
+                    }
+                    return true;
+                })
+                .anyMatch(card -> aiCardActionHelper.isUsablePlayAction(game, player, card));
     }
+
 
     private PhaseChoiceProjection mayPlayPhaseThreeAi(MarsGame game, Player player) {
         return aiThirdPhaseProjectionService.projectThirdPhase(game, player);
@@ -505,11 +617,13 @@ public class AiPickPhaseTurn implements AiTurnProcessor {
             return false;
         }
 
-        if (RandomBotHelper.isRandomBot(player)) {
-            return random.nextInt(5) == 0;
+        if (player.getDifficulty().PICK_PHASE == AiTurnChoice.RANDOM) {
+            return true;
         }
 
-        if (draftCardsService.countExtraCardsToTake(player) >= 2 || draftCardsService.countExtraCardsToDraft(player) >= 2) {
+        DraftCardsDto draftCardsDto = draftCardsService.countExtraCardsToTakeAndDraft(player);
+
+        if (draftCardsDto.getCardsToTake() >= 2 || draftCardsDto.getCardsToSee() >= 2) {
             return true;
         }
 

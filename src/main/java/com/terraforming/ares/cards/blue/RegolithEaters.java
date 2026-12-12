@@ -4,6 +4,8 @@ import com.terraforming.ares.cards.CardMetadata;
 import com.terraforming.ares.model.*;
 import com.terraforming.ares.model.action.ActionInputData;
 import com.terraforming.ares.model.action.ActionInputDataType;
+import com.terraforming.ares.model.income.Gain;
+import com.terraforming.ares.model.income.GainType;
 import com.terraforming.ares.model.parameters.ParameterColor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +26,9 @@ public class RegolithEaters implements BlueCard {
         this.id = id;
         this.cardMetadata = CardMetadata.builder()
                 .name("Regolith Eaters")
-                .description("Requires red temperature or warmer. Action: Add 1 microbe to this card, or remove 2 microbes from this card to raise oxygen 1 step.")
+                .actionDescription("Action: Add 1 microbe to this card, or remove 2 microbes from this card to raise oxygen.")
+                .description("Add 2 microbes to this card.")
+                .bonuses(List.of(Gain.of(GainType.MICROBE, 2)))
                 .cardAction(CardAction.REGOLITH_EATERS)
                 .actionInputData(
                         ActionInputData.builder()
@@ -49,6 +53,11 @@ public class RegolithEaters implements BlueCard {
     @Override
     public TurnResponse buildProject(MarsContext marsContext) {
         marsContext.getPlayer().initResources(this);
+
+        marsContext.getCardResourceService().addResources(
+                marsContext.getPlayer(), this, 2
+        );
+
         return null;
     }
 
@@ -75,5 +84,15 @@ public class RegolithEaters implements BlueCard {
     @Override
     public int getPrice() {
         return 10;
+    }
+
+    @Override
+    public boolean producesMicrobe() {
+        return true;
+    }
+
+    @Override
+    public boolean consumesMicrobe() {
+        return true;
     }
 }

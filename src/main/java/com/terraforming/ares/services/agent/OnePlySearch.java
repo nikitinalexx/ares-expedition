@@ -1,0 +1,3234 @@
+package com.terraforming.ares.services.agent;
+
+import com.terraforming.ares.services.ScopedRandom;
+
+import com.terraforming.ares.mars.MarsGame;
+import com.terraforming.ares.model.Card;
+import com.terraforming.ares.model.Player;
+import com.terraforming.ares.model.StandardProjectType;
+import com.terraforming.ares.model.StateType;
+import com.terraforming.ares.model.turn.PhaseChoiceTurn;
+import com.terraforming.ares.processors.turn.PickCorporationProcessor;
+import com.terraforming.ares.processors.turn.PickPhaseProcessor;
+import com.terraforming.ares.services.CardService;
+import com.terraforming.ares.services.SimulationProcessorService;
+import com.terraforming.ares.services.WinPointsService;
+import com.terraforming.ares.services.StateTransitionService;
+import com.terraforming.ares.services.ai.turnProcessors.AiTurnService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * One-ply search on the state value network {@link MlpValueModel}: <b>apply the candidate to a copy of the game and ask
+ * V how good the resulting position is</b>, then take the best candidate.
+ * <p>
+ * Why this shape (owner, 2026-11-14): the value of a card is not a property of the card. AntiGravity built in round 2
+ * pays for a dozen projects, built in round 17 it pays for two; "this card is worth +6.5 points" is a rough average and
+ * a rough estimate is exactly what loses games. The value has to be read off the whole state - incomes, both tables,
+ * tags, resources, the hand - in the moment. {@link ObservationBuilder} is that state (it is the same vector the policy
+ * sees, audited to contain no hidden information), so {@code V(observation after the move)} is the situational value of
+ * the move and comparing it over the candidates is a cheap, fair lookahead:
+ * <ul>
+ *   <li>the copy is a fair copy: the observation of the afterstate is built for the moving player only, so the opponent's
+ *       hand and the deck order can not enter the score;</li>
+ *   <li>one copy + one build + one forward pass per candidate, no rollout of the opponent's turn (a rollout would
+ *       condition on the opponent's actual hidden cards - that is the line this project does not cross);</li>
+ *   <li>the network still decides the inner decisions of the build (on-built inputs, payment), exactly as it would in a
+ *       real game.</li>
+ * </ul>
+ * The search is a <b>diagnostic / data-generation</b> tool until its win rate justifies it at deploy time: enabled only by
+ * {@code -Dares.agent.search=oneply -Dares.agent.valueModel=DIR}. With search off, nothing here runs.
+ * <p>
+ * Not a {@link DecisionProbe.Hook}: a hook can only force an index, while this component needs the game and the player to
+ * fork a copy. {@code AgentDecisionService} asks it before the policy and falls back to the policy when it returns -1.
+ */
+@Slf4j
+@Service
+public class OnePlySearch {
+    private final ObservationBuilder observationBuilder;
+    private final NeuralPolicy neuralPolicy;
+    private final BuildInputDecisions buildInputDecisions;
+    private final BuildPaymentDecisions buildPaymentDecisions;
+    private final BlueInputDecisions blueInputDecisions;
+    private final AiTurnService aiTurnService;
+    private final CardService cardService;
+    private final StateTransitionService stateTransitionService;
+    /** The engine's own phase-pick processor: the afterstate of a pick is built by the same code that plays it. */
+    private final PickPhaseProcessor pickPhaseProcessor;
+    private final SimulationProcessorService simulationProcessorService;
+    private final WinPointsService winPointsService;
+    /**
+     * The engine's placement/input heuristic. A simulated build must be judged on a REAL placement: without it the
+     * re-entrant input decisions fall back to the first menu entry (see {@link #innerChoice}), so a city is judged by
+     * the first legal cell and every card with inputs looks worthless (owner, 27/11: "V knows everything when applied
+     * correctly").
+     */
+    private final com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService buildParamsService;
+    /** Needed by the milestone effects a valuation copy must run (Austellar's +3 TR, Zoos' animal). */
+    private final com.terraforming.ares.services.CardResourceService cardResourceService;
+    /**
+     * The engine's blue-action input heuristic, the counterpart of {@link #buildParamsService} for played cards: the
+     * legacy path resolves a blue action's inputs with {@code getActionInputParamsForSmart}, while a simulated action
+     * without a policy fell back to the first menu entry (a microbe on the wrong card, a parameter upgraded for nothing).
+     */
+    private final com.terraforming.ares.services.ai.helpers.AiCardActionHelper actionHelper;
+    private final List<MlpValueModel> models;
+    /**
+     * {@code -Dares.agent.valueModel2=DIR[,DIR]}: the critic of the STRONG seat
+     * ({@link com.terraforming.ares.model.PlayerDifficulty#AGENT_V2}), so one match can put P_n on the ordinary seat and
+     * P_n+1 on the strong one - the head-to-head the ladder needs, and the way a past checkpoint becomes an opponent.
+     * Empty = both seats use {@link #models}, which is the old behaviour.
+     */
+    private final List<MlpValueModel> models2;
+    /**
+     * A separate critic for the phase pick, {@code -Dares.agent.valueModel.phase=DIR}. Entering a phase is a different
+     * question from building a card: the afterstate is the START of a phase, whose distribution is not the distribution of
+     * ordinary decision states. One net for both questions averages two different answers.
+     */
+    private final List<MlpValueModel> phaseModels;
+    /**
+     * {@code -Dares.agent.valueModel.phase2=DIR}: the phase critic of the STRONG seat, the per-seat twin of
+     * {@link #phaseModels}. A plan is a PHASE policy, so a bundle-versus-bundle cell that leaves both seats on one phase
+     * critic judges the candidate's plan with the champion's critic - the incoherence the owner named on 01/12 ("по итогу
+     * нужен также критик"). Empty = both seats use {@link #phaseModels}, the old behaviour.
+     */
+    private final List<MlpValueModel> phaseModels2;
+    /**
+     * {@code -Dares.agent.valueModel.mulligan=DIR,...}: a critic for the mulligan only.
+     * <p>
+     * Why it is a separate set: the mulligan is the one menu whose judgement needs the HAND IDENTITIES (which card is useless
+     * for both offered corporations), and the card critics are trained with that block masked so they generalise. A critic
+     * trained without the mask can say "this card adds nothing", and it is only asked here.
+     */
+    private final List<MlpValueModel> mulliganModels;
+    /**
+     * {@code -Dares.agent.valueModel.mulligan2=DIR}: the mulligan critic of the STRONG seat, the per-seat twin of
+     * {@link #mulliganModels}. The mulligan decides which cards the player keeps, i.e. what a plan has to build with, so a
+     * bundle-versus-bundle cell that leaves both seats on the champion's mulligan measures the champion's hand, not the
+     * candidate's (critic 01/12, B-10). Empty = both seats use {@link #mulliganModels}.
+     */
+    private final List<MlpValueModel> mulliganModels2;
+    /**
+     * {@code -Dares.agent.valueModel.display=DIR[,DIR...]}: a critic used ONLY for the probability the UI shows, never for
+     * ranking. Why (owner, 02/12: "he won 112-73 and it shows 93 %"): the play critics are trained on `--target margin`, so
+     * their output is a predicted score difference and the display has to map it through a fitted logistic; an
+     * outcome-trained critic (BCE on the win) is already a log-odds and reads more decisively in decided games. Measured on
+     * the champion's own 20 000-game corpus (`ml/win_probability.py`): both are at the isotonic ceiling (Brier 0.1135), but
+     * in a decided game (round 18-21, +30..40 points) the actual win rate is 100 % (209 rows) and the outcome critic reads
+     * 99.5 % against the margin trio's 98.8 % with the refit pair (97.8 % with the old one).
+     */
+    private final List<MlpValueModel> displayModels;
+    /**
+     * {@code -Dares.agent.valueModel.leaf=DIR}: a HAND-AWARE critic used only to score the LEAF of a playout, and scored as a
+     * PAIR - {@code V(my full observation) - V(their full observation)}.
+     * <p>
+     * Why (owner, 02/12): the leaf used to be {@code symmetricScore(my obs, buildPublic(other))}, and {@code buildPublic}
+     * zeroes the hand bits on BOTH sides (`ObservationBuilder.buildPublic` = {@code build(..., includeHand=false)}), so an
+     * opponent's exchange ("discard three bad, draw three average") never reached the number. The determiniser already
+     * samples their hand from the posterior, so scoring their FULL observation on that sample is a legitimate Monte-Carlo
+     * estimate over the hands consistent with what we know - and a critic trained WITHOUT the hand mask can see the
+     * difference. The mask stays on the ranking models (+1.6 on our own decisions, L195/L416); this one is never used to
+     * rank, only to value a simulated position.
+     */
+    private final List<MlpValueModel> leafModels;
+    /** The nets of the decision currently being scored; empty = the ordinary {@link #models} (see {@link #nets()}). */
+    private final ThreadLocal<List<MlpValueModel>> currentNets = new ThreadLocal<>();
+    private final Set<DecisionType> types;
+    private final Set<DecisionType> policyChoiceTypes;
+    /** Decision types where the search also decides "act or stop" (full comparison), not only the order of the menu. */
+    private final Set<DecisionType> fullTypes;
+    private final boolean rankOnly;
+    private final boolean shuffle;
+    private final boolean symmetric;
+    /** Never decline a build while a card is available: the ranking decides, not the policy's stop. */
+    private final boolean mustBuild;
+    /**
+     * {@code -Dares.agent.search.stopMargin=N}: when the policy wants to stop, build anyway if the best card's value beats
+     * the value of stopping by more than N (same scaled units as the scores, i.e. logit x 1000).
+     * <p>
+     * Why a threshold and not a rule: "always build" measured -4.7 points and "never build" is the policy's own habit
+     * (12.9 cards per game against SMART's 27). A threshold turns the same comparison into a dial whose value is measured,
+     * and the value of a build is judged by the critic, not by a hand-written opinion about cards. 0 = off.
+     */
+    private final float stopMargin;
+    /**
+     * Per-type override of {@link #stopMargin}: {@code -Dares.agent.search.stopMargins=MULLIGAN:300,SELL_CARDS:300}.
+     * <p>
+     * The global value cannot be used for every menu: a build's afterstate beats the stop by ~1300 units (measured), so a
+     * threshold that makes sense for a mulligan would make the player build every offered card, which measured -4.7 points.
+     * The per-type form is what lets the critic gate *only* the menus where the policy's stop is a known collapse.
+     */
+    private final java.util.Map<DecisionType, Float> stopMargins;
+    /**
+     * {@code -Dares.agent.search.junkGate=MULLIGAN}: keep acting while the best candidate's removal costs nothing.
+     * <p>
+     * The owner's description of the mulligan (18/11): "discard the junk - sometimes there is a lot of it, sometimes
+     * little, so the number is not fixed". The critic cannot see the hand identities (masked), but it does see the hand
+     * SUMMARY (printed points, income counts). Removing a junk card leaves that summary unchanged, so
+     * {@code V(after) - V(stop) = 0}; removing a good card lowers it, so the gap is negative. The rule "act while the gap is
+     * not negative" is therefore exactly "discard the junk", and the count falls out of the hand instead of being chosen.
+     */
+    private final Set<DecisionType> junkGateTypes;
+    /**
+     * {@code -Dares.agent.search.playout=TYPE,...}: score a candidate by PLAYING it out with the policy for one round and
+     * reading V at the next pick, instead of reading V at the one-action afterstate.
+     * <p>
+     * Why: the mulligan cannot be judged by V(hand minus a card) - the critic's hand-identity block is masked, so all it can
+     * compare is the hand summary, and it then discards the whole hand (measured 19/11: 95.9% of removals "free", 9.94 of 10
+     * cards). A playout puts the consequence of the hand into the state - the card that actually got built, the income that
+     * actually arrived - which is the same trick {@code phasePlayout} uses for the phase pick.
+     */
+    private final Set<DecisionType> playoutTypes;
+    /**
+     * {@code -Dares.agent.search.horizonTypes=PICK_PHASE}: which menus the horizon applies to (empty = all, the old global
+     * behaviour). Why it exists: the economy plan pays over many rounds - a discount or a second build is worth nothing in the
+     * round it is bought - so a one-round rollout cannot see it and the phase pick falls back to "the action I can use right
+     * now" (measured 19/11: phase 3 in 38% of turns, phase 1 in 9%, and the phase pick independent of the opponent's lean).
+     * Playing the phase out over several rounds costs a lot and must not be paid on every card menu.
+     */
+    private final Set<DecisionType> horizonTypes;
+    /** {@code -Dares.agent.search.tree=TYPE,...}: menus whose choice is made by the budgeted tree instead of one score each. */
+    private final Set<DecisionType> treeTypes;
+    /** {@code -Dares.agent.search.tree.budget=N}: samples per decision for the flat tree (default 32). */
+    private final int treeBudget;
+    /** {@code -Dares.agent.search.tree.turn=true}: the TREE OVER A LINE (docs/archive/TREE_SEARCH.md) instead of the flat allocation. */
+    private final boolean treeTurn;
+    /** {@code -Dares.agent.search.tree.depth=N}: how many of OUR decisions the line spans (default 4). */
+    private final int treeTurnDepth;
+    /** {@code -Dares.agent.search.tree.breadth=N}: candidates kept per node, by the policy's prior (default 4). */
+    private final int treeTurnBreadth;
+    /** {@code -Dares.agent.search.tree.budget=N} is shared: iterations per decision for the line tree too. */
+    private final int treeTurnBudget;
+    /**
+     * {@code -Dares.agent.search.tree.round=true}: the line spans a ROUND - it ends at the next phase pick, not at the depth cap.
+     * <p>
+     * Why (plan v6.3, L602): a per-decision line on `BUILD_CARD` multiplies by the ~700 build offers a game and is unaffordable.
+     * A round is offered once per round, and the deployed `phasePlayout` already prices a round's payoff - what it does NOT do
+     * is choose the round's builds and activations; that is the mechanism the line adds here.
+     */
+    private final boolean treeTurnRound;
+    /**
+     * {@code -Dares.agent.search.tree.seat=AGENT_V2}: the tree runs on one seat only, so a mirror can compare the 1-ply
+     * search against the tree in the same match (same value, same opponent). Empty = every seat.
+     */
+    private static final String TREE_SEAT = System.getProperty("ares.agent.search.tree.seat", "").trim();
+    /**
+     * {@code -Dares.agent.search.junkMargin=<milli-logit>}: how close to the stop baseline a removal must be to count as
+     * "free". A value function needs a small band (10 = 0.01 of V); a playout is a sampled comparison and needs a wider one,
+     * so the band is a property instead of a constant.
+     */
+    private final float junkMargin;
+    /**
+     * {@code -Dares.agent.search.opponentWeight=1.0}: how much of the opponent's value is subtracted from a candidate's score,
+     * {@code (V(mine) - w * V(opponent)) / 2}. The default 1 is what {@code symmetric=true} has always done; 0 is blind to the
+     * opponent ("play my own game"), 2 doubles the weight on denying him.
+     * <p>
+     * The owner's game (19/11) was won by building the engine the agent leaves alone: in a two-player game a card the opponent
+     * wants is worth more to him than to me, and that only enters through the opponent's side of the comparison.
+     */
+    private final float opponentWeight;
+    /**
+     * {@code -Dares.agent.search.phaseBias=1:0.3,5:-0.1}: a measurement handicap added to a PHASE candidate's score, in
+     * logits. It is not a rule of the player - it is the instrument for "is the phase picked too rarely", the same way
+     * {@code ares.agent.mulligan.cards} measures the mulligan count: push the phase's share up and read the win rate. The
+     * owner's hypothesis (19/11) is that phase 1 - green cards, income - is under-played at 8.7% of picks.
+     */
+    private final java.util.Map<Integer, Float> phaseBias;
+    /**
+     * {@code -Dares.agent.search.planProbe=true}: when the PHASE pick is scored by a played-out round, the rollout keeps OUR
+     * seat on that same phase at the next pick as well.
+     * <p>
+     * Why (owner, 19/11): a deeper rollout of the same policy only measures the SAME plan more precisely - it cannot compare two
+     * plans, because the playout always plays what the policy would play. Committing the rollout to the candidate phase turns
+     * the comparison into "plan A versus plan B": if the value prefers the economy line, it starts choosing it, without a single
+     * imitated game.
+     */
+    private final boolean planProbe;
+    /** The phase and the seat a plan probe is committed to, set only inside a phase playout on this thread. */
+    private final ThreadLocal<Integer> planProbePhase = new ThreadLocal<>();
+    private final ThreadLocal<String> planProbeSeat = new ThreadLocal<>();
+    /**
+     * Tolerance of the junk gate, in milli-logits of V. Removing a card that contributes nothing to the hand summary
+     * leaves V unchanged up to float noise (a few milli); a card worth half a printed point moves V by more. 10 milli
+     * (0.01 of V, i.e. a fraction of a victory point) is the "it costs me nothing" band - measured: with this band the
+     * gate discards the zero-value cards and stops at the ones that carry points or income.
+     */
+    private static final float JUNK_EPSILON = 10f;
+    /** {@code -Dares.agent.search.mulliganCorp=false}: the A/B switch for the corporation branch of the mulligan afterstate. */
+    private static final boolean MULLIGAN_CORP =
+            Boolean.parseBoolean(System.getProperty("ares.agent.search.mulliganCorp", "true"));
+    /** The gate reads {@link #junkMargin}; this is the default when the property is absent. */
+    /**
+     * {@code -Dares.agent.search.debugJunk=true}: accumulate the gate's gap ({@code V(best removal) - V(stop)}) for the junk
+     * types and print its distribution in the search summary. Without this number the gate is a guess: a gap that never
+     * reaches zero means "no card looks free to the critic", which is a different failure from a wrong threshold.
+     */
+    private final boolean debugJunk = Boolean.parseBoolean(System.getProperty("ares.agent.search.debugJunk", "false"));
+    private final AtomicLong junkSamples = new AtomicLong();
+    private final AtomicLong junkFree = new AtomicLong();
+    private final AtomicLong junkMin = new AtomicLong(Long.MAX_VALUE);
+    private final AtomicLong junkMax = new AtomicLong(Long.MIN_VALUE);
+    private final AtomicLong junkSum = new AtomicLong();
+    /**
+     * The same five numbers PER MENU: {samples, free, sum, min, max}. The gate is no longer a mulligan-only instrument, and a
+     * print that calls every gap "a mulligan afterstate" mixes the sale with the draft (review 23). This is also where the
+     * sale menu's threshold comes from - it is an OUTPUT of the gap distribution, not a borrowed constant.
+     */
+    private final java.util.concurrent.ConcurrentHashMap<DecisionType, long[]> junkByType =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /** How many mulligan afterstates founded a corporation. Zero means the two branches are not being explored at all. */
+    private final AtomicLong mulliganCorps = new AtomicLong();
+    /** Two builds deep: score card A together with the best follow-up card B (synergies), not only A alone. */
+    private final boolean pairs;
+    /** Generations to play out before the leaf value is read (0 = score the immediate afterstate, the original search). */
+    private final int horizonTurns;
+    /** Determinized playouts per candidate at the horizon (1 = one fair sample). */
+    private final int samples;
+    /**
+     * Phase pick scored by PLAYING THE ROUND OUT (until the next pick) instead of by the start of the phase
+     * ({@code -Dares.agent.search.phasePlayout=true}). The start of a phase is not a comparable position: entering phase 1
+     * or 2 hands the player a build slot at once, while income and the draft are only collected when the phase is played,
+     * so a one-step comparison systematically prefers the phases that pay in the afterstate. A round playout lets every
+     * candidate collect its own payoff before the leaf value is read.
+     */
+    private final boolean phasePlayout;
+    /**
+     * {@code -Dares.agent.search.judgeAudit=true}: the variance audit of an END-OF-GAME judge (owner's question, 20/11).
+     * <p>
+     * Every other comparison in this class is a comparison of {@code V}, and {@code V} is policy-conditional: it answers
+     * "what does this position turn into when WE keep playing", so a production economy our player cannot convert is
+     * scored as a loss - correctly, for our player. The game's own final score is the only judge that cannot carry that
+     * bias, and the owner's objection to it is variance (a human jumps 90 -> 180 in the last round).
+     * <p>
+     * The answer to variance is not a biased estimator, it is PAIRING: every candidate is played to GAME_END in the same
+     * determinised world, so everything that is not caused by the choice cancels. This flag measures that, and nothing
+     * else: it prints the per-world margins per candidate and does not change a single decision.
+     */
+    private final boolean judgeAudit;
+    /**
+     * Which decision types the audit covers ({@code -Dares.agent.search.judgeTypes}, default PICK_PHASE). One type at a time: the audit costs
+     * candidates x worlds full games per decision, so it is a measurement budget, not a play-time feature.
+     */
+    private final java.util.Set<DecisionType> judgeTypes;
+    /**
+     * Who plays the OTHER seat during an audit rollout ({@code -Dares.agent.search.judgeOpponent=SMART|AGENT|NETWORK}).
+     * <p>
+     * Why it matters (owner's check, 21/11): with both seats left as AGENT the rollout is SELF-PLAY, so the margin the judge reports is exactly the
+     * quantity V was trained on - the audit then only proves that V agrees with itself, which is the fixed point restated. Pointing the other seat at
+     * the benchmark turns the question into "would this choice have been better against SMART", which is the question we actually ask.
+     */
+    private final com.terraforming.ares.model.PlayerDifficulty judgeOpponent;
+    /** Paired worlds per candidate in the audit (the same seeds for every candidate - that is what makes it paired). */
+    private final int judgeWorlds;
+    /** How many decisions to audit; the audit is ~4 candidates x K full games per decision. */
+    private final int judgeMax;
+    /**
+     * The display calibration of {@link #winProbability}: {@code -Dares.agent.winProbability.a} and {@code .b} turn the critics' raw output into a
+     * probability, {@code sigmoid(a * logit + b)}. The critics are trained with {@code --target margin}, so their raw output is a predicted score
+     * difference over the trainer's {@code margin_scale} (20), not a log-odds: a plain {@code sigmoid(logit)} would call a margin of 0 a 50% chance.
+     * <p>
+     * The default pair (1.83 / -0.29) was refitted on 02/12 with {@code ml/win_probability.py}, which splits by GAME and reports Brier, log-loss, the
+     * reliability curve and an isotonic ceiling. Two corpora agree: `2026-12-02_it1` vs `2026-12-02_diverse` (200 games, 10 452 decisions) fits
+     * (1.91, -0.26) and self-play (20 000 games, 30 000 decisions) fits (1.79, -0.31). The pair the UI used before (1.76, -0.83) is **biased low by
+     * 7-13 points**: on held-out games it showed 50% where 62.7% actually won, 6.4% where 10.0% won, 70.4% where 78.9% won. The refit reaches the
+     * isotonic ceiling (Brier 0.1135 against a ceiling of 0.1136), so no monotone map of this critic can do better - the remaining error is the
+     * critic's own. The same file says how to refit per bundle; set {@code -Dares.agent.winProbability.a=1 -Dares.agent.winProbability.b=0} for a
+     * probability-trained critic.
+     * <p>
+     * Display only - the search ranks with {@code logit} and never reads these.
+     */
+    /**
+     * {@code -Dares.agent.search.playoutOpponent=SMART|NETWORK|RANDOM|AGENT_V2}: who plays the OTHER seat inside a phase
+     * playout or a horizon rollout. Empty (the default) keeps the historical behaviour - the opponent is our own agent,
+     * which the owner accepted on 19/11 as a benchmark assumption. Set it to the opponent you actually face, because a
+     * picked phase resolves for BOTH players: the value of handing the opponent a turn of their best phase cannot be seen
+     * when the opponent in the simulation is us.
+     */
+    private static final String PLAYOUT_OPPONENT = System.getProperty("ares.agent.search.playoutOpponent", "").trim();
+    /**
+     * {@code -Dares.agent.search.seat=AGENT|AGENT_V2|...}: apply the search TREATMENTS (horizon, leaf, playoutOpponent) to
+     * ONE seat only. Empty = both, the historical behaviour.
+     * <p>
+     * Why (owner, 03/12): a head-to-head cell with a global flag gives the same treatment to both seats, so "we price their
+     * phase engine, they do not price ours" cannot be tested. With a seat, the same flag becomes a genuine A/B inside one
+     * game: our seat plays with the treatment, the opponent does not - and the opponent can be the one whose engine the
+     * treatment is supposed to price.
+     */
+    private static final String TREAT_SEAT = System.getProperty("ares.agent.search.seat", "").trim();
+    /**
+     * {@code -Dares.agent.search.treatPolicy=DIR}: apply the treatments to the seat whose POLICY lives under that path,
+     * whichever seat it is. Why this exists on top of {@code search.seat}: a seat-keyed treatment cannot be swapped (in the
+     * second direction the treated bundle sits on the other seat), so a head-to-head A/B of a treatment is impossible with
+     * it. Keyed on the policy, the same bundle is treated in BOTH directions and the swap cancels the seat effect.
+     */
+    private static final String TREAT_POLICY = System.getProperty("ares.agent.search.treatPolicy", "").trim();
+    /**
+     * {@code -Dares.agent.search.playoutExtra=TYPE,...}: types whose candidates are played out on the TREATED SEAT ONLY.
+     * <p>
+     * Why a second set instead of overriding `playout` (08/12): the champion already carries `playout=MULLIGAN`, and a seat gate
+     * on the whole property strips the mulligan playout from the CONTROL seat too - so a cell "blue playout added" would really
+     * compare "blue + mulligan" against "neither" (the confound that voided L526/L527/L529). This set ADDS to the champion's
+     * own behaviour on one seat, which is the treatment the cells meant to test.
+     */
+    private static final java.util.Set<DecisionType> PLAYOUT_EXTRA = parseTypes(
+            System.getProperty("ares.agent.search.playoutExtra", ""));
+    /**
+     * {@code -Dares.agent.search.junkGateExtra=TYPE,...}: menus whose free-removal gate applies to the TREATED SEAT ONLY.
+     * <p>
+     * The champion's `junkGate=MULLIGAN` is one GLOBAL set, so a cell that added a menu to it would gate BOTH seats - the
+     * symmetric mirror of L588/L590 (review 20). This adds menus for one seat, exactly like `playoutExtra`.
+     */
+    private final java.util.Set<DecisionType> junkGateExtraTypes;
+    /**
+     * Per-menu override of {@code junkMargin}: {@code -Dares.agent.search.junkMargins=SELL_CARDS_LAST_ROUND:300}. The sale menu
+     * needs its OWN threshold (review 22: a sale is "money for a card", not "removal costs nothing"), and one global float has
+     * nowhere to put it - sweeping it would move the mulligan's tuned 117 as well.
+     */
+    private final java.util.Map<DecisionType, Float> junkMargins;
+
+    /** The models path this seat plays with: the first set for AGENT, the second for AGENT_V2. */
+    private static String policyOf(Player player) {
+        if (player == null || player.getDifficulty() == null) {
+            return "";
+        }
+        String first = System.getProperty("ares.agent.models", "").trim();
+        String second = System.getProperty("ares.agent.models2", "").trim();
+        return player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2 ? second : first;
+    }
+    private static final double winProbabilityA = Double.parseDouble(System.getProperty("ares.agent.winProbability.a", "1.83"));
+    private static final double winProbabilityB = Double.parseDouble(System.getProperty("ares.agent.winProbability.b", "-0.29"));
+    /** The mapping for a dedicated DISPLAY critic: an outcome model is already a log-odds, so the default is the identity. */
+    private static final double displayProbabilityA = Double.parseDouble(System.getProperty("ares.agent.winProbability.display.a", "1"));
+    private static final double displayProbabilityB = Double.parseDouble(System.getProperty("ares.agent.winProbability.display.b", "0"));
+    private final java.util.concurrent.atomic.AtomicInteger judgeDone = new java.util.concurrent.atomic.AtomicInteger();
+    /**
+     * {@code -Dares.agent.search.projectBuilds=true}: after applying a candidate, ADVANCE the game to the player's next
+     * decision before reading V, instead of reading the value of a mid-turn afterstate.
+     * <p>
+     * Why (owner, 2026-11-16): NETWORK did not evaluate "the state right after the card"; it projected the phase
+     * (`projectPhasePick`), built the card and recursed, so the value was read on a state of the same family the network
+     * was trained on. Our afterstate - money gone, card on the table, the turn not finished - is a state the critic has
+     * rarely seen, and an out-of-distribution state tends to score low, which biases every comparison against acting.
+     * The stop candidate is the current decision state, so with this flag both sides of the comparison are decision states.
+     */
+    private final boolean projectBuilds;
+    /** {@code -Dares.agent.search.batch=false} falls back to scoring the menu one candidate at a time. */
+    private static final boolean BATCH =
+            Boolean.parseBoolean(System.getProperty("ares.agent.search.batch", "false"));
+    /**
+     * Fairness (owner, 25/11): the plain afterstate used the REAL deck order - a build that draws cards was scored with the
+     * cards the player would really get, so the search could prefer a build because it drew well ("I built and got a good
+     * card -> build"). The Determinizer exists for the horizon/playout paths; this flag applies it to the plain afterstate
+     * too (the unknown cards are shuffled among their own slots, keeping only the multiset), which is the honest evaluation
+     * of a draw taken AFTER the decision. The card critics are masked on hand identities, but the hand SUMMARY leaks the
+     * drawn card's points/income, and the hand-aware mulligan critic sees the replacements outright.
+     */
+    private static final boolean DETERMINIZE_AFTERSTATE =
+            Boolean.parseBoolean(System.getProperty("ares.agent.search.determinize", "false"));
+    /**
+     * Averaged determinizations for the plain afterstate ({@code -Dares.agent.search.determinizeSamples=N}, default 1).
+     * The owner's point (25/11): one determinized draw is not the expectation - an unlucky sample makes the search reject
+     * an action whose expected draw is positive (and a lucky one makes it accept). Every candidate is scored under the SAME
+     * N determinizations (paired), and the scores are averaged, so a build/mulligan/sell is judged by the expected value of
+     * the unknown cards instead of one realization. Cost: N times the V calls of the plain search.
+     */
+    private static final int DETERMINIZE_SAMPLES = Integer.getInteger("ares.agent.search.determinizeSamples", 1);
+    /**
+     * {@code -Dares.agent.search.horizonStop=true}: score the "stop" candidate over the same horizon as the candidates
+     * that act. A one-step comparison is structurally biased - an expensive action lowers V immediately (money out,
+     * nothing in yet) and pays ten rounds later. Measured: 0.45 cards per game and a 1.2% build acceptance. With both
+     * sides playing {@code horizon} turns of the policy before V is read, the delayed payoff is inside the window.
+     */
+    private final boolean horizonStop;
+    private final int debug;
+    private final PickCorporationProcessor pickCorporationProcessor;
+    /** The offered corporations with their legal on-built inputs: the two branches the mulligan is judged against. */
+    private final CorporationDecisions corporationDecisions;
+    private final HandCardDecisions handCardDecisions;
+    private final com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor collectIncomeTurnProcessor;
+    private final ThreadLocal<float[]> lastAfterstate = new ThreadLocal<>();
+    /**
+     * Cards already queued by the mulligan loop of this decision. The engine does not touch the hand until the player says
+     * "stop" and then replaces the whole set at once, so the afterstate of the k-th discard is
+     * {@code hand - (queued + candidate) + (k+1) random cards}. Without the queued set every step looked as good as the
+     * first and the loop discarded until the candidate list ran out (measured 6.58 cards at the recording cap of 8, 9.10 at
+     * 12) - the accumulation was lost, not the replacement.
+     */
+    private final ThreadLocal<List<Integer>> mulliganQueued = ThreadLocal.withInitial(List::of);
+    /**
+     * The replacement cards of this mulligan decision, drawn ONCE: the first {@code |queued|} are the stop baseline's
+     * replacements, all of them are the candidate's. Sampling per candidate instead would compare "hand - c + random" with
+     * "hand + random'" - two different draws - and the difference would carry the draw's noise on top of the card's value.
+     * With common random numbers every arm sees the SAME replacements, so the gap is the value of the card alone. This is
+     * the "sample it" the owner asked about, done so that the sample cancels.
+     */
+    private final ThreadLocal<List<Integer>> mulliganDraws = ThreadLocal.withInitial(List::of);
+    /** Re-entrancy guard: the build of a candidate asks the policy for its inner decisions, never the search. */
+    private final ThreadLocal<Boolean> busy = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    /** Whether this decision belongs to the second model set (AGENT_V2): passed to every policy call of this decision. */
+    private final ThreadLocal<Boolean> strongAnswer = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private final AtomicLong decisions = new AtomicLong();
+    private final AtomicLong candidates = new AtomicLong();
+    private final AtomicLong failures = new AtomicLong();
+    private final AtomicLong disagreements = new AtomicLong();
+    private final AtomicLong stops = new AtomicLong();
+    private final AtomicLong menuDecisions = new AtomicLong();
+    private final AtomicLong policyStops = new AtomicLong();
+    private final AtomicLong gainSum = new AtomicLong();
+    private final AtomicLong nanos = new AtomicLong();
+    /** Diagnostics of the flat PUCT: how many menus it saw and how many candidates it never visited (they cannot win). */
+    private final AtomicLong treeMenus = new AtomicLong();
+    private final AtomicLong treeZeroVisits = new AtomicLong();
+    /** Diagnostics of the line tree: how many root menus it built, and how much of the menu the prior's breadth dropped. */
+    private final AtomicLong treeRootMenus = new AtomicLong();
+    private final AtomicLong treePrunedCandidates = new AtomicLong();
+    private final AtomicLong treeRootCandidates = new AtomicLong();
+
+    public OnePlySearch(ObservationBuilder observationBuilder, NeuralPolicy neuralPolicy,
+                        BuildInputDecisions buildInputDecisions, BuildPaymentDecisions buildPaymentDecisions,
+                        BlueInputDecisions blueInputDecisions, HandCardDecisions handCardDecisions,
+                        AiTurnService aiTurnService, CardService cardService,
+                        StateTransitionService stateTransitionService, PickPhaseProcessor pickPhaseProcessor,
+                        PickCorporationProcessor pickCorporationProcessor,
+                        com.terraforming.ares.services.agent.CorporationDecisions corporationDecisions,
+                        com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor collectIncomeTurnProcessor,
+                        @Lazy SimulationProcessorService simulationProcessorService, WinPointsService winPointsService,
+                        com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService buildParamsService,
+                        com.terraforming.ares.services.ai.helpers.AiCardActionHelper actionHelper,
+                        com.terraforming.ares.services.CardResourceService cardResourceService) {
+        this.observationBuilder = observationBuilder;
+        this.neuralPolicy = neuralPolicy;
+        this.buildInputDecisions = buildInputDecisions;
+        this.buildPaymentDecisions = buildPaymentDecisions;
+        this.blueInputDecisions = blueInputDecisions;
+        this.handCardDecisions = handCardDecisions;
+        this.aiTurnService = aiTurnService;
+        this.cardService = cardService;
+        this.stateTransitionService = stateTransitionService;
+        this.pickPhaseProcessor = pickPhaseProcessor;
+        this.pickCorporationProcessor = pickCorporationProcessor;
+        this.corporationDecisions = corporationDecisions;
+        this.collectIncomeTurnProcessor = collectIncomeTurnProcessor;
+        this.simulationProcessorService = simulationProcessorService;
+        this.winPointsService = winPointsService;
+        this.buildParamsService = buildParamsService;
+        this.actionHelper = actionHelper;
+        this.cardResourceService = cardResourceService;
+        String mode = System.getProperty("ares.agent.search", "off");
+        // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
+        // cheaper than making one net better and has no shared point of failure.
+        String spec = System.getProperty("ares.agent.valueModel", "").trim();
+        String spec2 = System.getProperty("ares.agent.valueModel2", "").trim();
+        this.types = parseTypes(System.getProperty("ares.agent.search.types", "BUILD_CARD"));
+        /**
+         * Menus where the policy's candidate is kept and the critic only gates the act (with stopMargin).
+         * <p>
+         * <b>Measured and rejected for the hand menus (18/11): 56.87% against SMART, 3000 games, against the same bundle's
+         * 63.93% when the critic ranks those cards.</b> The intuition was that the critic cannot see the hand (its
+         * hand-identity block is masked) while the policy can, so the policy should pick. It is the other way round: the
+         * critic's summary-based ranking of "which card costs me least" beats the policy's own choice by seven points. Keep
+         * this property empty unless a menu is measured to need it, and never enable it for the hand menus.
+         */
+        this.policyChoiceTypes = parseTypes(System.getProperty("ares.agent.search.policyChoice", ""));
+        this.fullTypes = parseTypes(System.getProperty("ares.agent.search.fullTypes", ""));
+        int configuredDebug = Integer.parseInt(System.getProperty("ares.agent.search.debug", "0"));
+        boolean configuredRank = Boolean.parseBoolean(System.getProperty("ares.agent.search.rank", "true"));
+        boolean configuredShuffle = Boolean.parseBoolean(System.getProperty("ares.agent.search.shuffle", "false"));
+        boolean configuredSymmetric = Boolean.parseBoolean(System.getProperty("ares.agent.search.symmetric", "false"));
+        boolean configuredMustBuild = Boolean.parseBoolean(System.getProperty("ares.agent.search.mustBuild", "false"));
+        float configuredStopMargin = Float.parseFloat(System.getProperty("ares.agent.search.stopMargin", "0"));
+        boolean configuredPairs = Boolean.parseBoolean(System.getProperty("ares.agent.search.pairs", "false"));
+        int configuredHorizon = Integer.parseInt(System.getProperty("ares.agent.search.horizon", "0"));
+        int configuredSamples = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.samples", "1")));
+        boolean configuredPhasePlayout =
+                Boolean.parseBoolean(System.getProperty("ares.agent.search.phasePlayout", "false"));
+        boolean configuredJudgeAudit =
+                Boolean.parseBoolean(System.getProperty("ares.agent.search.judgeAudit", "false"));
+        int configuredJudgeWorlds = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.judgeWorlds", "8")));
+        int configuredJudgeMax = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.judgeMax", "200")));
+        java.util.Set<DecisionType> configuredJudgeTypes =
+                parseTypes(System.getProperty("ares.agent.search.judgeTypes", "PICK_PHASE"));
+        boolean configuredProjectBuilds =
+                Boolean.parseBoolean(System.getProperty("ares.agent.search.projectBuilds", "false"));
+        boolean configuredHorizonStop =
+                Boolean.parseBoolean(System.getProperty("ares.agent.search.horizonStop", "false"));
+        float configuredJunkMargin =
+                Float.parseFloat(System.getProperty("ares.agent.search.junkMargin", "0"));
+        if (!mode.equals("oneply") || (spec.isEmpty() && spec2.isEmpty())) {
+            this.models = List.of();
+            this.models2 = List.of();
+            this.phaseModels = List.of();
+            this.phaseModels2 = List.of();
+            this.mulliganModels = List.of();
+            this.mulliganModels2 = List.of();
+            this.displayModels = List.of();
+            this.leafModels = List.of();
+            this.typeModels = java.util.Map.of();
+            this.debug = 0;
+            this.rankOnly = true;
+            this.shuffle = false;
+            this.symmetric = false;
+            this.mustBuild = false;
+            this.stopMargin = 0f;
+            this.stopMargins = new java.util.EnumMap<>(DecisionType.class);
+            this.junkGateTypes = EnumSet.noneOf(DecisionType.class);
+            this.junkGateExtraTypes = EnumSet.noneOf(DecisionType.class);
+            this.junkMargins = new java.util.EnumMap<>(DecisionType.class);
+            this.playoutTypes = EnumSet.noneOf(DecisionType.class);
+            this.horizonTypes = EnumSet.noneOf(DecisionType.class);
+            this.treeTypes = EnumSet.noneOf(DecisionType.class);
+            this.treeBudget = 32;
+            this.treeTurn = false;
+            this.treeTurnDepth = 4;
+            this.treeTurnBreadth = 4;
+            this.treeTurnBudget = 32;
+        this.treeTurnRound = false;
+            this.junkMargin = JUNK_EPSILON;
+            this.opponentWeight = 1f;
+            this.phaseBias = java.util.Map.of();
+            this.planProbe = false;
+            this.pairs = false;
+            this.horizonTurns = 0;
+            this.samples = 1;
+            this.phasePlayout = false;
+            this.judgeAudit = false;
+            this.judgeTypes = java.util.EnumSet.noneOf(DecisionType.class);
+            this.judgeOpponent = null;
+            this.judgeWorlds = 1;
+            this.judgeMax = 1;
+            this.projectBuilds = false;
+            this.horizonStop = false;
+            return;
+        }
+        this.debug = configuredDebug;
+        this.rankOnly = configuredRank;
+        this.shuffle = configuredShuffle;
+        this.symmetric = configuredSymmetric;
+        this.mustBuild = configuredMustBuild;
+        this.stopMargin = Math.max(0f, configuredStopMargin);
+        this.stopMargins = parseMargins(System.getProperty("ares.agent.search.stopMargins", ""));
+        this.junkGateTypes = parseTypes(System.getProperty("ares.agent.search.junkGate", ""));
+        this.junkGateExtraTypes = parseTypes(System.getProperty("ares.agent.search.junkGateExtra", ""));
+        this.junkMargins = parseMargins(System.getProperty("ares.agent.search.junkMargins", ""));
+        this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
+        this.horizonTypes = parseTypes(System.getProperty("ares.agent.search.horizonTypes", ""));
+        this.treeTypes = parseTypes(System.getProperty("ares.agent.search.tree", ""));
+        this.treeBudget = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.tree.budget", "32")));
+        this.treeTurn = Boolean.parseBoolean(System.getProperty("ares.agent.search.tree.turn", "false"));
+        this.treeTurnDepth = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.tree.depth", "4")));
+        this.treeTurnBreadth = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.tree.breadth", "4")));
+        this.treeTurnBudget = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.tree.iterations", "32")));
+        this.treeTurnRound = Boolean.parseBoolean(System.getProperty("ares.agent.search.tree.round", "false"));
+        this.junkMargin = configuredJunkMargin;
+        this.opponentWeight = Float.parseFloat(System.getProperty("ares.agent.search.opponentWeight", "1"));
+        this.phaseBias = parsePhaseBias(System.getProperty("ares.agent.search.phaseBias", ""));
+        this.planProbe = Boolean.parseBoolean(System.getProperty("ares.agent.search.planProbe", "false"));
+        this.pairs = configuredPairs;
+        this.horizonTurns = Math.max(0, configuredHorizon);
+        this.samples = configuredSamples;
+        this.phasePlayout = configuredPhasePlayout;
+        this.judgeAudit = configuredJudgeAudit;
+        this.judgeTypes = configuredJudgeTypes;
+        String judgeOpponentName = System.getProperty("ares.agent.search.judgeOpponent", "").trim();
+        this.judgeOpponent = judgeOpponentName.isEmpty() ? null
+                : com.terraforming.ares.model.PlayerDifficulty.valueOf(judgeOpponentName.toUpperCase(java.util.Locale.ROOT));
+        this.judgeWorlds = configuredJudgeWorlds;
+        this.judgeMax = configuredJudgeMax;
+        this.projectBuilds = configuredProjectBuilds;
+        this.horizonStop = configuredHorizonStop;
+        this.models = loadNets(spec);
+        this.models2 = spec2.isEmpty() ? List.of() : loadNets(spec2);
+        String leafSpec = System.getProperty("ares.agent.valueModel.leaf", "").trim();
+        this.leafModels = leafSpec.isEmpty() ? List.of() : loadNets(leafSpec);
+        if (!leafModels.isEmpty()) {
+            System.out.println("[SEARCH] leaf critic: " + leafSpec + " (" + leafModels.size()
+                    + " net(s), scored as V(mine) - V(theirs) on the determinised hands)");
+        }
+        String displaySpec = System.getProperty("ares.agent.valueModel.display", "").trim();
+        this.displayModels = displaySpec.isEmpty() ? List.of() : loadNets(displaySpec);
+        if (!displayModels.isEmpty()) {
+            // Say it out loud: a display critic that silently failed to load would show the play trio's number under a
+            // different label, which is the class of no-op this project pays for repeatedly (L410/L412/L416).
+            System.out.println("[SEARCH] display critic: " + displaySpec + " (" + displayModels.size() + " net(s), a="
+                    + displayProbabilityA + " b=" + displayProbabilityB + ")");
+        }
+        String phaseSpec = System.getProperty("ares.agent.valueModel.phase", "").trim();
+        this.phaseModels = phaseSpec.isEmpty() ? List.of() : loadNets(phaseSpec);
+        String phaseSpec2 = System.getProperty("ares.agent.valueModel.phase2", "").trim();
+        this.phaseModels2 = phaseSpec2.isEmpty() ? List.of() : loadNets(phaseSpec2);
+        String mulliganSpec = System.getProperty("ares.agent.valueModel.mulligan", "").trim();
+        this.mulliganModels = mulliganSpec.isEmpty() ? List.of() : loadNets(mulliganSpec);
+        String mulliganSpec2 = System.getProperty("ares.agent.valueModel.mulligan2", "").trim();
+        this.mulliganModels2 = mulliganSpec2.isEmpty() ? List.of() : loadNets(mulliganSpec2);
+        /**
+         * {@code -Dares.agent.valueModel.types=STANDARD_ACTION:DIR|DIR,BLUE_INPUT:DIR}: a critic per decision type, the
+         * generalisation of the phase and mulligan properties.
+         * <p>
+         * Why (measured 26/11): the search restricted to the card menus (BUILD_CARD, DRAFT_CARDS, PICK_PHASE) scored 33.3%
+         * against NETWORK where the full thirteen-type triple scored 45.8 - the ten money/input menus carry +12.5 of the
+         * search's +14.9. Those menus are exactly where a critic trained on the whole game may be least calibrated, and
+         * the phase critic already showed that a dedicated net can take a menu over.
+         */
+        this.typeModels = parseTypeNets(System.getProperty("ares.agent.valueModel.types", "").trim());
+        if (models.isEmpty() && models2.isEmpty()) {
+            throw new IllegalStateException("ares.agent.valueModel has no directory: " + spec);
+        }
+        // A flag that cannot do anything must not be accepted silently (L279: the depth-2 line was credited with a win
+        // while `tree.turn` returned -1 every decision). These combinations were reachable and silently ignored: the tree
+        // returns before the rank/pairs/junk block, pairs and the junk gate live inside that block, and a tree menu never
+        // plays out. Refuse them at startup instead of measuring a config that is not playing what it says.
+        java.util.List<String> dead = new java.util.ArrayList<>();
+        if (configuredPairs && !configuredRank) {
+            dead.add("pairs=true with rank=false (pairs are scored inside the rank block)");
+        }
+        java.util.Set<DecisionType> configuredGateExtra =
+                parseTypes(System.getProperty("ares.agent.search.junkGateExtra", ""));
+        java.util.Map<DecisionType, Float> configuredJunkMargins =
+                parseMargins(System.getProperty("ares.agent.search.junkMargins", ""));
+        for (DecisionType type : configuredJunkMargins.keySet()) {
+            if (!configuredJunkMargins.isEmpty() && !junkGateTypes.contains(type)
+                    && !configuredGateExtra.contains(type)) {
+                dead.add("junkMargins=" + type + " but the gate does not govern that menu (junkGate + junkGateExtra)");
+            }
+        }
+        if (!configuredRank && (!junkGateTypes.isEmpty() || !configuredGateExtra.isEmpty())) {
+            dead.add("junkGate=" + junkGateTypes + " junkGateExtra=" + configuredGateExtra
+                    + " with rank=false (the gate is decided inside the rank block)");
+        }
+        if (configuredPairs && treeTypes.contains(DecisionType.BUILD_CARD)) {
+            dead.add("pairs=true with tree=BUILD_CARD (the tree returns before the pairs block)");
+        }
+        if (configuredHorizon > 0 && !java.util.Collections.disjoint(treeTypes, horizonTypes)) {
+            dead.add("tree and horizonTypes overlap: " + intersection(treeTypes, horizonTypes)
+                    + " (the tree decides the menu, the horizon is never read)");
+        }
+        if (!java.util.Collections.disjoint(treeTypes, playoutTypes)) {
+            dead.add("tree and playout overlap: " + intersection(treeTypes, playoutTypes)
+                    + " (the tree's leaf is score(), never the playout)");
+        }
+        if (!java.util.Collections.disjoint(treeTypes, policyChoiceTypes)) {
+            dead.add("tree and policyChoice overlap: " + intersection(treeTypes, policyChoiceTypes)
+                    + " (the tree returns before policyChoice is applied)");
+        }
+        if (!dead.isEmpty()) {
+            throw new IllegalStateException("silent no-op configuration: " + String.join("; ", dead)
+                    + ". Remove the flag or make the mechanism reachable; do not run it and credit it with a result.");
+        }
+        log.info("one-ply search: value model {}, types {}, observation hash {}",
+                spec, types, (models.isEmpty() ? models2 : models).get(0).observationHash());
+        if (!TREAT_SEAT.isEmpty()) {
+            System.out.println("[SEARCH] treatments apply to seat " + TREAT_SEAT + " only");
+        }
+        if (!TREAT_POLICY.isEmpty()) {
+            System.out.println("[SEARCH] treatments apply to the policy under " + TREAT_POLICY + " only");
+        }
+        if (!PLAYOUT_OPPONENT.isEmpty()) {
+            // Review 22: the property names a PlayerDifficulty whose bricks come from the SECOND model set. With an empty
+            // `models2` the "frozen self" would play as a fallback engine and every cell reading it would be a lie.
+            if (System.getProperty("ares.agent.models2", "").trim().isEmpty()) {
+                dead.add("playoutOpponent=" + PLAYOUT_OPPONENT + " with an empty ares.agent.models2 (the opponent's bricks "
+                        + "come from the second model set; without it the rollout plays a fallback, not the named self)");
+            }
+            System.out.println("[SEARCH] playout opponent: " + PLAYOUT_OPPONENT
+                    + " (the other seat in every rollout is that player, not our clone)");
+        }
+        System.out.println("[SEARCH] tree " + treeTypes + " budget " + treeBudget);
+        System.out.println("[SEARCH] playout " + playoutTypes + ", horizon types " + horizonTypes
+                + " x" + horizonTurns + ", junk margin " + junkMargin);
+        System.out.println("[SEARCH] junk gate " + junkGateTypes + ", policy choice " + policyChoiceTypes
+                + ", stop margins " + stopMargins + ", symmetric " + symmetric + ", rankOnly " + rankOnly);
+        // The per-seat critics are the ones a bundle cell must give each side its own: say what is loaded, so a cell's log
+        // answers "whose phase/mulligan judged this" without reading the command (critic 01/12, B-10).
+        System.out.println("[SEARCH] critics: value2=" + (models2.isEmpty() ? "-" : spec2)
+                + " phase2=" + (phaseModels2.isEmpty() ? "-" : System.getProperty("ares.agent.valueModel.phase2", "").trim())
+                + " mulligan2=" + (mulliganModels2.isEmpty() ? "-" : System.getProperty("ares.agent.valueModel.mulligan2", "").trim()));
+        System.out.println("[SEARCH] one-ply on " + types + ", value model " + spec
+                + (phaseModels.isEmpty() ? "" : " (phase pick: "
+                   + System.getProperty("ares.agent.valueModel.phase", "").trim() + ")")
+                + (typeModels.isEmpty() ? "" : " (dedicated: " + typeModels.keySet() + ")")
+                + " (" + (models.isEmpty() ? models2 : models).size() + " net(s), obs "
+                + (models.isEmpty() ? models2 : models).get(0).obsSize()
+                + ", hash " + (models.isEmpty() ? models2 : models).get(0).observationHash()
+                + ", rank=" + rankOnly + ", symmetric=" + symmetric + ", mustBuild=" + mustBuild + ", pairs=" + pairs
+                + ", horizon=" + horizonTurns + " gen, samples=" + samples
+                + (phasePlayout ? ", phase pick by a round playout" : "") + ")");
+        warnOnHashMismatch();
+        Runtime.getRuntime().addShutdownHook(new Thread(this::report, "one-ply-report"));
+    }
+
+    /**
+     * Print a warning when the loaded critics were trained on DIFFERENT observation layouts.
+     * <p>
+     * Why (05/12, L498): the champion's mulligan critic carries hash {@code bc449b70} while every other brick carries
+     * {@code 99e231bd}, at the same 1 256 columns - so `loadNets` accepted it, the player made its mulligan decisions with a
+     * model reading partly shifted features for weeks, and nothing said so. Its predictions agree with current-layout critics
+     * at only 0.44-0.53 while they agree with each other at 0.60-0.85. This does not refuse the configuration (a bundle built
+     * before a layout change would stop working); it makes the mismatch impossible to miss.
+     */
+    private void warnOnHashMismatch() {
+        java.util.Map<String, java.util.List<String>> byHash = new java.util.LinkedHashMap<>();
+        collectHashes(byHash, "value", models);
+        collectHashes(byHash, "value2", models2);
+        collectHashes(byHash, "phase", phaseModels);
+        collectHashes(byHash, "phase2", phaseModels2);
+        collectHashes(byHash, "mulligan", mulliganModels);
+        collectHashes(byHash, "mulligan2", mulliganModels2);
+        for (java.util.Map.Entry<DecisionType, java.util.List<MlpValueModel>> entry : typeModels.entrySet()) {
+            collectHashes(byHash, "type:" + entry.getKey(), entry.getValue());
+        }
+        if (byHash.size() > 1) {
+            System.out.println("[WARN] critics were trained on DIFFERENT observation layouts: " + byHash
+                    + " - a brick whose hash is not the majority one reads shifted columns; re-export it on the current "
+                    + "encoder before trusting its decisions (L498).");
+        }
+    }
+
+    private static void collectHashes(java.util.Map<String, java.util.List<String>> byHash, String label,
+                                      java.util.List<MlpValueModel> nets) {
+        for (MlpValueModel net : nets) {
+            byHash.computeIfAbsent(net.observationHash(), key -> new java.util.ArrayList<>()).add(label);
+        }
+    }
+
+    /**
+     * {@code -Dares.agent.search.seed=N}: derive every stochastic choice of a decision from the SEED and the decision's
+     * own state (turn, seat, type, observation, candidates) instead of a sequential thread RNG. Two counterfactual arms
+     * that reach the SAME decision then run the SAME continuation; arms that reached different states legitimately
+     * differ. Without it, "the same candidate in both arms gives 0" is not true and the noise floor is inflated (29/11
+     * review, METHOD 26). Off by default: 0 keeps the old behaviour.
+     */
+    private static final java.util.concurrent.atomic.AtomicLong PREFERENCE_HITS =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    private static final long SEARCH_SEED = Long.parseLong(System.getProperty("ares.agent.search.seed", "0"));
+
+    /** Namespaces the decision seed: the search's allocation stream and a counterfactual tool's evaluation stream. */
+    private static final long SEED_SALT_SEARCH = 0x9E3779B97F4A7C15L;
+    public static final long SEED_SALT_EVAL = 0xD1B54A32D192ED03L;
+
+    /**
+     * Namespaces the playout stream. A round playout is scoped with this seed so both counterfactual arms see the same
+     * continuation randomness: without it the same state and seed still differ, and the same-action control is noise
+     * (METHOD 26, 29/11 review).
+     */
+    private static final long PLAYOUT_SALT = 0x7F4A7C159E3779B9L;
+
+    /** The seed the tree's allocation used for this decision; a paired evaluation must stay outside `[seed, seed + budget)`. */
+    public static long allocationSeed(MarsGame game, Player player, Decision decision) {
+        if (SEARCH_SEED == 0) {
+            throw new IllegalStateException("set -Dares.agent.search.seed: without it the allocation worlds are not "
+                    + "reproducible and an evaluation cannot be shown disjoint from them");
+        }
+        return decisionSeed(SEARCH_SEED, SEED_SALT_SEARCH, game, player, decision);
+    }
+
+    public static long evaluationSeed(long base, long salt, MarsGame game, Player player, Decision decision) {
+        return decisionSeed(base, salt, game, player, decision);
+    }
+
+    static long decisionSeed(long base, long salt, MarsGame game, Player player, Decision decision) {
+        long h = base ^ salt;
+        h = h * 31 + (game == null ? 0 : game.getTurns());
+        h = h * 31 + (player == null || player.getUuid() == null ? 0 : player.getUuid().hashCode());
+        h = h * 31 + decision.type().ordinal();
+        h = h * 31 + java.util.Arrays.hashCode(decision.observation());
+        for (Candidate candidate : decision.candidates()) {
+            h = h * 31 + candidate.id();
+        }
+        return h;
+    }
+
+    private long nextSeed(MarsGame game, Player player, Decision decision) {
+        return SEARCH_SEED == 0
+                ? ScopedRandom.nextLong()
+                : decisionSeed(SEARCH_SEED, SEED_SALT_SEARCH, game, player, decision);
+    }
+
+    /** Mean logit of every net of the ensemble: the score of one observation on its own. */
+    private List<MlpValueModel> nets() {
+        List<MlpValueModel> nets = currentNets.get();
+        return nets == null ? models : nets;
+    }
+
+    /**
+     * The nets of the seat that is deciding. The strong seat may carry its own critic, which is what turns a mirror into a
+     * head-to-head between two players; every other seat keeps the ordinary set.
+     */
+    private List<MlpValueModel> netsFor(Player player) {
+        if (models2.isEmpty() || player == null || player.getDifficulty() == null
+                || !player.getDifficulty().isStrongAgent()) {
+            return models;
+        }
+        return models2;
+    }
+
+    /** The phase critic of THIS seat: a plan is a phase policy, so the strong seat may have its own (phase2). */
+    private List<MlpValueModel> phaseNetsFor(Player player) {
+        return SeatCritics.pick(phaseModels, phaseModels2, strongSeat(player));
+    }
+
+    private static boolean strongSeat(Player player) {
+        return player != null && player.getDifficulty() != null && player.getDifficulty().isStrongAgent();
+    }
+
+    private boolean treeAllowed(Player player) {
+        // The tree is a treatment too: keyed to a policy path or a seat it must be one-sided, or the cell is a mirror (L588).
+        if (!treatedSeat(player)) {
+            return false;
+        }
+        return TREE_SEAT.isEmpty() || (player.getDifficulty() != null
+                && TREE_SEAT.equalsIgnoreCase(player.getDifficulty().name()));
+    }
+
+    /**
+     * {@code -Dares.agent.search.aggregate=median}: combine the ensemble with a median instead of a mean.
+     * <p>
+     * Why (measured 26/11): four trios of nets trained by the same command on the same corpus scored 51.6, 46.75, 43.3
+     * and 43.3 against NETWORK, and swapping ONE member of a fixed pair moved the player by 7.4 points - with identical
+     * held-out metrics. A few nets are actively harmful inside the search while looking healthy at training time, and a
+     * mean lets them pull every comparison. A median over the same nets cannot be moved by a minority of them, so it is
+     * the cheap test of whether the spread is a few bad nets (median recovers the level) or the whole ensemble being
+     * noisy (median changes nothing).
+     */
+    private static final boolean AGGREGATE_MEDIAN =
+            "median".equalsIgnoreCase(System.getProperty("ares.agent.search.aggregate", "mean"));
+
+    /** Mean (default) or median of the per-net readings; the median averages the two middle values for an even count. */
+    private static float aggregate(float[] values) {
+        if (!AGGREGATE_MEDIAN || values.length == 1) {
+            float sum = 0f;
+            for (float value : values) {
+                sum += value;
+            }
+            return sum / values.length;
+        }
+        float[] sorted = values.clone();
+        java.util.Arrays.sort(sorted);
+        int middle = sorted.length / 2;
+        return sorted.length % 2 == 1 ? sorted[middle] : 0.5f * (sorted[middle - 1] + sorted[middle]);
+    }
+
+    private final java.util.Map<DecisionType, List<MlpValueModel>> typeModels;
+
+    private float logit(float[] observation) {
+        List<MlpValueModel> nets = nets();
+        if (nets.size() == 1) {
+            return nets.get(0).logit(observation);
+        }
+        float[] readings = new float[nets.size()];
+        for (int i = 0; i < nets.size(); i++) {
+            readings[i] = nets.get(i).logit(observation);
+        }
+        return aggregate(readings);
+    }
+
+    /**
+     * Mean over the ensemble of {@code (logit(me) - logit(opponent)) / 2}: the same quantity as the win probability of
+     * the position with the part of the error that belongs to the position rather than to the player cancelled.
+     */
+    private float symmetricScore(float[] mine, float[] opponent) {
+        List<MlpValueModel> nets = nets();
+        if (nets.size() == 1) {
+            return (nets.get(0).logit(mine) - opponentWeight * nets.get(0).logit(opponent)) * 0.5f;
+        }
+        float[] readings = new float[nets.size()];
+        for (int i = 0; i < nets.size(); i++) {
+            readings[i] = (nets.get(i).logit(mine) - opponentWeight * nets.get(i).logit(opponent)) * 0.5f;
+        }
+        return aggregate(readings);
+    }
+
+    /**
+     * {@code TYPE:DIR1|DIR2,TYPE:DIR} - a critic per decision type, the generalisation of the phase/mulligan properties.
+     * Unknown types and empty entries are a hard error: a silently ignored dedicated critic would look like a measured
+     * null result.
+     */
+    private static java.util.Map<DecisionType, List<MlpValueModel>> parseTypeNets(String spec) {
+        if (spec.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<DecisionType, List<MlpValueModel>> parsed = new java.util.EnumMap<>(DecisionType.class);
+        for (String entry : spec.split(",")) {
+            String trimmed = entry.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            int colon = trimmed.indexOf(':');
+            if (colon <= 0 || colon == trimmed.length() - 1) {
+                throw new IllegalArgumentException("valueModel.types entry must look like TYPE:DIR|DIR, got '" + trimmed + "'");
+            }
+            DecisionType type;
+            try {
+                type = DecisionType.valueOf(trimmed.substring(0, colon).trim());
+            } catch (IllegalArgumentException unknown) {
+                throw new IllegalArgumentException("valueModel.types names an unknown decision type: " + trimmed);
+            }
+            List<MlpValueModel> nets = loadNets(trimmed.substring(colon + 1).replace('|', ','));
+            if (nets.isEmpty()) {
+                throw new IllegalArgumentException("valueModel.types entry has no model: " + trimmed);
+            }
+            parsed.put(type, nets);
+        }
+        return parsed;
+    }
+
+    /** One directory, or several separated by a comma (an ensemble): every net must belong to the same encoder. */
+    private static List<MlpValueModel> loadNets(String spec) {
+        List<MlpValueModel> loaded = new ArrayList<>();
+        for (String item : spec.split(",")) {
+            String dir = item.trim();
+            if (dir.isEmpty()) {
+                continue;
+            }
+            try {
+                MlpValueModel model = MlpValueModel.load(Path.of(dir));
+                if (model.obsSize() != ObservationBuilder.size()) {
+                    throw new IllegalStateException("The value model " + dir + " expects " + model.obsSize()
+                            + " observation values, the encoder produces " + ObservationBuilder.size());
+                }
+                for (MlpValueModel other : loaded) {
+                    if (!other.observationHash().equals(model.observationHash())) {
+                        throw new IllegalStateException("The value model " + dir + " was trained on a different "
+                                + "observation layout (" + model.observationHash() + " vs " + other.observationHash() + ")");
+                    }
+                }
+                loaded.add(model);
+            } catch (IOException e) {
+                throw new UncheckedIOException("Can not load the value model " + dir, e);
+            }
+        }
+        return List.copyOf(loaded);
+    }
+
+    private static java.util.Map<DecisionType, Float> parseMargins(String spec) {
+        java.util.Map<DecisionType, Float> result = new java.util.EnumMap<>(DecisionType.class);
+        if (spec == null || spec.isBlank()) {
+            return result;
+        }
+        for (String part : spec.split(",")) {
+            if (part.isBlank()) {
+                continue;
+            }
+            String[] pieces = part.split(":");
+            if (pieces.length != 2) {
+                throw new IllegalArgumentException("stopMargins entry must look like TYPE:N, got '" + part + "'");
+            }
+            result.put(DecisionType.valueOf(pieces[0].trim()), Float.parseFloat(pieces[1].trim()));
+        }
+        return result;
+    }
+
+    private static Set<DecisionType> parseTypes(String spec) {
+        Set<DecisionType> result = EnumSet.noneOf(DecisionType.class);
+        for (String item : spec.split(",")) {
+            if (!item.isBlank()) {
+                result.add(DecisionType.valueOf(item.trim()));
+            }
+        }
+        return result;
+    }
+
+    public boolean enabled() {
+        return hasCritic();
+    }
+
+    /**
+     * Whether ANY critic is configured. The second set ({@code ares.agent.valueModel2}, the strong seat) is a critic too:
+     * the guards used to test only the first set, so a models2-only configuration silently disabled payments, inputs and
+     * corporations (found by the 29/11 review).
+     */
+    boolean hasCritic() {
+        return !models.isEmpty() || !models2.isEmpty();
+    }
+
+    /**
+     * Whether the payment plans are ranked for this configuration. The guard used to test only the FIRST critic set, so a
+     * models2-only seat silently paid by the policy (found by the 29/11 review).
+     */
+    boolean ranksPayments() {
+        return hasCritic() && types.contains(DecisionType.BUILD_PAYMENT);
+    }
+
+    /** Configured types present in both sets, for the fail-fast message. */
+    private static java.util.Set<DecisionType> intersection(java.util.Set<DecisionType> a,
+                                                           java.util.Set<DecisionType> b) {
+        java.util.Set<DecisionType> both = java.util.EnumSet.noneOf(DecisionType.class);
+        for (DecisionType type : a) {
+            if (b.contains(type)) {
+                both.add(type);
+            }
+        }
+        return both;
+    }
+
+    /**
+     * @return the index of the candidate with the best afterstate, or -1 when the search does not apply (different
+     * decision type, re-entrant call, or every candidate failed)
+     */
+    /**
+     * Whether a hypothetical computation is in progress (a candidate build, a rollout). Decision recording must stop there:
+     * a rollout plays hundreds of decisions that the game never took, and recording them both pollutes the corpus with
+     * phantom rows and grows the log queue without bound (measured 19/11: 921k pending rows, 4.6M float[] = 8 GB, and the
+     * self-play JVM died every ~250 games; the phantom rows are also why the corpora generated with rollouts trained weak
+     * players).
+     */
+    /**
+     * The agent's own estimate of winning from this state, for the UI: the ensemble's mean logit through a sigmoid. It is the
+     * SAME number the search uses to rank candidates, not a separate model, so what the owner sees while playing is what drives
+     * the decisions (owner's request, 19/11: "fill winProbability with your agent's own estimate so I can see whether it knew it
+     * was losing").
+     *
+     * @return NaN when no value model is configured, so the caller can fall back to the old network
+     */
+    public float winProbability(MarsGame game, Player player) {
+        java.util.List<MlpValueModel> nets = displayModels.isEmpty() ? models : displayModels;
+        if (nets.isEmpty()) {
+            return Float.NaN;
+        }
+        try {
+            float[] observation = observationBuilder.build(game, player);
+            float sum = 0f;
+            for (MlpValueModel model : nets) {
+                sum += model.logit(observation);
+            }
+            float logit = sum / nets.size();
+            return displayModels.isEmpty() ? defaultWinProbability(logit) : displayProbability(logit);
+        } catch (RuntimeException e) {
+            return Float.NaN;
+        }
+    }
+
+    /** The mapping for a dedicated display critic (an outcome model is already a log-odds; the default is identity). */
+    static float displayProbability(float logit) {
+        return calibratedProbability(logit, displayProbabilityA, displayProbabilityB);
+    }
+
+    /** The configured display calibration (the fields above), separated so a test can pin the default pair. */
+    static float defaultWinProbability(float logit) {
+        return calibratedProbability(logit, winProbabilityA, winProbabilityB);
+    }
+
+    /**
+     * The win probability shown to a human, from the critics' raw output.
+     * <p>
+     * Why the two coefficients (owner's question, 21/11: "the agent shows 26% in a position it has lost 89-132"): the critics are trained with
+     * {@code --target margin}, so their output is the predicted score difference divided by {@code margin_scale} (20), NOT a log-odds of winning.
+     * {@code sigmoid(logit)} is therefore not a probability - at a predicted margin of -20 it shows 27%, while the measured rate in that bin is 7% in
+     * self-play and 4% against NETWORK (ml/value_calibration.py). The honest transform is a fitted logistic on the critic's own distribution; the
+     * default (a=1, b=0) keeps the old behaviour, and a margin critic is shown with the fitted pair from `ml/value_calibration.py --margin-scale 20`
+     * (self-play: a=1.76, b=-0.83).
+     */
+    static float calibratedProbability(float logit, double a, double b) {
+        return (float) (1.0 / (1.0 + Math.exp(-(a * logit + b))));
+    }
+
+    /**
+     * The phase this seat is committed to inside a plan probe, or null. Read by the decision service while a phase playout is
+     * running, so the rollout plays the candidate plan instead of whatever the policy would pick.
+     */
+    public Integer planProbePhaseFor(String playerUuid) {
+        return planProbeSeat.get() != null && planProbeSeat.get().equals(playerUuid) ? planProbePhase.get() : null;
+    }
+
+    /**
+     * {@code -Dares.agent.search.tree=TYPE,...} with {@code -Dares.agent.search.tree.budget=N}: instead of scoring every
+     * candidate once, spend N samples on the menu, allocated by PUCT on the POLICY's prior, and take the candidate with the
+     * highest mean value.
+     * <p>
+     * Why this is the next step and not another depth knob (measured, 19/11): every FLAT deepening failed - a played-out round on
+     * the phase +5.9 was the only win, two rounds -8, eight determinisations -6.3, a build playout 0, an input playout -1.5. A flat
+     * deepening replays the same plan more precisely; an allocation with a prior spends the budget where the policy thinks something
+     * is happening, and averages over determinisations, which is the MCTS-like behaviour the owner asked for.
+     * <p>
+     * Deliberately first-cut: one level (the menu), the leaf is the existing {@link #score} (afterstate or playout, per the other
+     * flags), each sample with its own determinisation seed so the mean is over worlds. Deeper trees need the throughput work
+     * described in docs/archive/TREE_SEARCH.md.
+     */
+    private int treeChoice(Decision decision, MarsGame game, Player player, int budget) {
+        List<Candidate> options = decision.candidates();
+        int count = options.size();
+        if (count == 0) {
+            return -1;
+        }
+        int stopId = decision.type() == DecisionType.STANDARD_ACTION
+                ? StandardActionDecisions.STOP : BuildCardDecisions.STOP;
+        float[] prior = neuralPolicy == null ? null : neuralPolicy.probabilities(decision, strongAnswer.get());
+        if (prior == null || prior.length != count) {
+            prior = new float[count];
+            for (int i = 0; i < count; i++) {
+                prior[i] = 1f / count;
+            }
+        }
+        float stopValue = logit(decision.observation());
+        float[] sum = new float[count];
+        int[] visits = new int[count];
+        long baseSeed = nextSeed(game, player, decision);
+        int best = -1;
+        float bestMean = Float.NEGATIVE_INFINITY;
+        for (int step = 0; step < Math.max(1, budget); step++) {
+            int pick = selectByPuct(sum, visits, prior, step, stopValue);
+            if (pick < 0) {
+                break;
+            }
+            int id = options.get(pick).id();
+            float value;
+            if (id == stopId) {
+                value = stopValue;
+            } else {
+                Integer milli = score(game, player, id, decision.type(), baseSeed + step, DETERMINIZE_AFTERSTATE);
+                if (milli == null) {
+                    sum[pick] = Float.NaN;   // a candidate the engine rejects on a copy is out of the menu for good
+                    continue;
+                }
+                value = milli / 1000f;
+            }
+            sum[pick] += value;
+            visits[pick]++;
+            float mean = sum[pick] / visits[pick];
+            if (mean > bestMean) {
+                bestMean = mean;
+                best = pick;
+            }
+        }
+        // A candidate the PUCT never visits cannot win: `best` only updates on a visited pick. Count the starved tail so a
+        // null is diagnosable and the BUILD_CARD port can be required to visit every card at least once (29/11 review).
+        int zeroVisits = 0;
+        for (int i = 0; i < count; i++) {
+            if (visits[i] == 0) {
+                zeroVisits++;
+            }
+        }
+        treeMenus.incrementAndGet();
+        treeZeroVisits.addAndGet(zeroVisits);
+        if (debug > 0 && zeroVisits > 0) {
+            System.out.println("[TREE] " + zeroVisits + "/" + count + " candidates never sampled in a menu of "
+                    + decision.type());
+        }
+        return best;
+    }
+
+    /**
+     * A tree over a LINE of our decisions (see docs/archive/TREE_SEARCH.md): every iteration copies the game, determinises the hidden part,
+     * and lets {@link com.terraforming.ares.services.agent.tree.TreeDriver} answer our decisions while the policy answers the
+     * opponent's and the dummy's. The leaf value is V, backed up along the line. The returned index is the root's best candidate.
+     * <p>
+     * This is the difference from every earlier attempt: the horizon and the flat rollouts played the POLICY forward, so they
+     * could only measure the same plan more precisely; here the SEARCH chooses at our nodes, which is what allows one line to be
+     * compared with another.
+     */
+    int treeTurnChoice(Decision decision, MarsGame game, Player player) {
+        int budget = Math.max(1, treeTurnBudget);
+        int depth = Math.max(1, treeTurnDepth);
+        int breadth = Math.max(1, treeTurnBreadth);
+        float value = logit(decision.observation());
+        long baseSeed = nextSeed(game, player, decision);
+        // ONE driver per decision (08/12). The old loop built a new driver inside the loop and `backup` cleared the path,
+        // so `root()` always read null and the flag was dead code (L279, proven by TreeFlagLivenessTest): visits can only
+        // accumulate if the same root node lives across the lines of one decision.
+        // The judge audit lives inside the rank block, and the line RETURNS before that block: without this call the audit
+        // printed nothing while the tree answered 8 081 menus (08/12), which is the silent-no-op class again. The audit is
+        // self-contained (it applies every candidate itself), so it belongs on this path too.
+        Map<Integer, Float> seeds = rootSeeds(decision, game, player, baseSeed);
+        // The tree is FOR this decision: without pinning the menu, the first decision a simulated line happens to raise (a
+        // payment or an input, asked before the build) became the root and the line searched the wrong menu - the liveness
+        // test caught it as "answered 6 of 8" (08/12).
+        int[] rootIds = new int[decision.candidates().size()];
+        for (int i = 0; i < rootIds.length; i++) {
+            rootIds[i] = decision.candidates().get(i).id();
+        }
+        com.terraforming.ares.services.agent.tree.TreeDriver driver =
+                new com.terraforming.ares.services.agent.tree.TreeDriver(
+                        d -> neuralPolicy == null ? null : neuralPolicy.probabilities(d, strongAnswer.get()),
+                        player.getUuid(), depth, breadth, 0.5f, value, seeds, decision.type(), rootIds);
+        for (int i = 0; i < budget; i++) {
+            MarsGame copy = new MarsGame(game);
+            Player me = copy.getPlayerByUuid(player.getUuid());
+            if (me == null) {
+                break;
+            }
+            makeSeatsPlayable(copy, player.getUuid());
+            Determinizer.shuffle(copy, player.getUuid(), baseSeed + i);
+            beginHypothetical();
+            com.terraforming.ares.services.agent.tree.TreeDriver.set(driver);
+            int lineStartTurns = copy.getTurns();
+            try {
+                simulationProcessorService.processSimulation(copy, g -> {
+                    // TWO hard caps before anything else (10/12): a line is never a game. If the root menu does not arrive -
+                    // a phase pick whose candidate ids differ between the decision and the simulation - the driver answers
+                    // nothing, `decisionsMade()` stays 0 and BOTH the round and the depth stop never fire, so the "line" plays
+                    // the rest of the game (one game did not finish in 10 minutes at a single thread). The caps make that
+                    // failure cheap and visible instead of expensive and silent.
+                    if (g.getTurns() > lineStartTurns + 200) {
+                        throw new StopPlayout();
+                    }
+                    if (driver.decisionsMade() == 0 && g.getTurns() > lineStartTurns + 4) {
+                        throw new StopPlayout();
+                    }
+                    // A ROUND line ends where `playRound` ends: at the next phase pick, and only AFTER the root candidate has
+                    // been applied (`decisionsMade() > 0`) - without that clause the line stops before applying the root, the
+                    // root is never visited, and the flag becomes a silent no-op that reads like a null (review 23).
+                    if (treeTurnRound && driver.decisionsMade() > 0
+                            && g.getStateType() == StateType.PICK_PHASE && g.getTurns() > lineStartTurns) {
+                        throw new StopPlayout();
+                    }
+                    // Stop at the depth cap AND when the line cannot answer any more (its menu changed between worlds): a
+                    // driver that has stopped must not leave the simulation to run to the end of the game, which is the 30x
+                    // slowdown the record measured on 20/11 and the cost this repair would otherwise re-introduce.
+                    if (driver.decisionsMade() >= depth || driver.stoppedLine()) {
+                        throw new StopPlayout();
+                    }
+                });
+            } catch (StopPlayout stop) {
+                // the depth cap: read V here
+            } catch (RuntimeException e) {
+                if (debug > 0) {
+                    System.out.println("[TREE] line rejected: " + e);
+                }
+                driver.rejectLast();
+                continue;
+            } finally {
+                com.terraforming.ares.services.agent.tree.TreeDriver.clear();
+                endHypothetical();
+            }
+            if (debug > 0 && i < 4) {
+                // Diagnosis of the line tree's cost: if the driver answered nothing, the simulation ran to the end of the game
+                // (the depth cap never fired), which is exactly the 30x slowdown measured on 20/11.
+                System.out.println("[TREE] iteration " + i + ": our decisions taken " + driver.decisionsMade());
+            }
+            MarsGame leafGame = new MarsGame(copy);
+            Player leaf = leafGame.getPlayerByUuid(player.getUuid());
+            if (leaf == null) {
+                driver.rejectLast();
+                continue;
+            }
+            // The leaf is a DECISION state, not the mid-turn afterstate the code's own comment calls off-distribution
+            // (review 19): project to this player's next decision, as `projectBuilds` already does for the flat search.
+            float leafValue = leafValue(leafGame, leaf, baseSeed + i);
+            if (Float.isNaN(leafValue)) {
+                driver.rejectLast();
+                continue;
+            }
+            driver.backup(leafValue);
+        }
+        com.terraforming.ares.services.agent.tree.TreeNode root = driver.root();
+        if (root == null) {
+            return -1;
+        }
+        // The root can be a STALE menu: this call's own line may have been stopped on its first decision (a determinised
+        // world whose menu differs), leaving the driver holding the root of an earlier menu. Returning an index from that
+        // menu is how the engine got 'Index 8 out of bounds for length 7' (08/12) - the check is not paranoia, it is the crash.
+        if (!root.matches(decision)) {
+            return -1;
+        }
+        treeRootMenus.incrementAndGet();
+        treeRootCandidates.addAndGet(driver.rootMenuSize());
+        treePrunedCandidates.addAndGet(driver.rootPruned());
+        int best = root.best();
+        if (best < 0 && debug > 0) {
+            System.out.println("[TREE] root has " + root.size() + " candidates but none usable: "
+                    + root.totalVisits() + " visits (the engine rejected every line)");
+        }
+        if (best >= 0 && judgeAudit && judgeTypes.contains(decision.type())) {
+            // The audit runs HERE, after the tree has answered: it drives simulations of its own, and running it before the
+            // tree left 27 of 30 audited menus with no tree pick at all (08/12). It returns the id it printed, so the pick
+            // and the margins carry the SAME number even with four games in flight.
+            long auditId = auditEndJudge(game, player, decision, decision.candidates(), baseSeed);
+            if (auditId > 0) {
+                StringBuilder ids = new StringBuilder();
+                for (Candidate candidate : decision.candidates()) {
+                    if (ids.length() > 0) {
+                        ids.append(',');
+                    }
+                    ids.append(candidate.id());
+                }
+                System.out.println("[TREE-PICK #" + auditId + "] type=" + decision.type() + " ids=" + ids + " line="
+                        + decision.candidates().get(root.candidateAt(best)).id());
+            }
+        }
+        if (debug > 0) {
+            System.out.println("[TREE] root menu " + driver.rootMenuSize() + " kept " + driver.rootKept()
+                    + " (pruned " + driver.rootPruned() + "), lines " + budget + ", root visits " + root.totalVisits()
+                    + ", best " + (best < 0 ? "none" : root.candidateAt(best)));
+        }
+        return best < 0 ? -1 : root.candidateAt(best);
+    }
+
+    /**
+     * V(after the candidate) for every candidate of the root menu, in the leaf's own units: the tree's first sample of a
+     * candidate, not a blank visit. Why (review 19): an unvisited candidate was compared against V(now), so a line that
+     * opens with a build looked like a loss against doing nothing until the budget was spent - the one-ply the flat search
+     * already computes is exactly the right starting value, and the lines then refine it.
+     * <p>
+     * Cost: one copy, one apply and (for non-terminal candidates) one projection per candidate - the same order as the
+     * flat path, which scores every candidate once.
+     */
+    private Map<Integer, Float> rootSeeds(Decision decision, MarsGame game, Player player, long seed) {
+        Map<Integer, Float> seeds = new HashMap<>();
+        com.terraforming.ares.services.agent.tree.TreeDriver.clear();
+        int stopId = decision.type() == DecisionType.STANDARD_ACTION
+                ? StandardActionDecisions.STOP : BuildCardDecisions.STOP;
+        for (int index = 0; index < decision.candidates().size(); index++) {
+            int id = decision.candidates().get(index).id();
+            try {
+                MarsGame copy = new MarsGame(game);
+                Player me = copy.getPlayerByUuid(player.getUuid());
+                if (me == null) {
+                    continue;
+                }
+                Determinizer.shuffle(copy, me.getUuid(), seed);
+                if (id == stopId || id == CardFeatures.STOP_ID) {
+                    seeds.put(id, valueAt(copy, me, observationBuilder.build(copy, me)));
+                    continue;
+                }
+                if (!applyOn(copy, me, id, decision.type(), seed)) {
+                    seeds.put(id, Float.NaN);
+                    continue;
+                }
+                seeds.put(id, leafValue(copy, me, seed));
+            } catch (RuntimeException rejected) {
+                seeds.put(id, Float.NaN);
+            }
+        }
+        return seeds;
+    }
+
+    /** The value of a played-out position in the critics' units: the terminal margin when the game has ended, V otherwise. */
+    private float leafValue(MarsGame copy, Player me, long seed) {
+        if (copy.gameEndCondition()) {
+            return terminalValue(copy, me);
+        }
+        return projectToNextDecision(copy, me, seed);
+    }
+
+    /**
+     * A context for the milestone effects on a VALUATION copy: the services those effects use (the card's own effects read
+     * `getGame()` and `getCardResourceService()`), nothing else. Built here rather than injected because the search only needs
+     * it for this one call, and a context with the other services null is enough for the two implementers.
+     */
+    private com.terraforming.ares.model.MarsContext marsContext(MarsGame copy, Player me) {
+        return com.terraforming.ares.model.MarsContext.builder()
+                .game(copy)
+                .player(me)
+                .cardService(cardService)
+                .cardResourceService(cardResourceService)
+                .winPointsService(winPointsService)
+                .build();
+    }
+
+    /** The end-of-game margin in the critics' scale (margin / 20), the quantity the margin critics are trained on. */
+    private float terminalValue(MarsGame copy, Player me) {
+        int minePoints = winPointsService.countWinPoints(me, copy);
+        int theirPoints = copy.getPlayerUuidToPlayer().values().stream()
+                .filter(p -> !p.getUuid().equals(me.getUuid()))
+                .mapToInt(p -> winPointsService.countWinPoints(p, copy)).max().orElse(0);
+        return (minePoints - theirPoints) / 20f;
+    }
+
+    /** PUCT: exploit the running mean, explore by the policy's prior and the visit count. */
+    static int selectByPuct(float[] sum, int[] visits, float[] prior, int step, float stopValue) {
+        int best = -1;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        double exploration = 0.5;   // c: how much an unvisited candidate is worth relative to a known one
+        for (int i = 0; i < visits.length; i++) {
+            if (Float.isNaN(sum[i])) {
+                continue;   // a candidate whose afterstate the engine rejects
+            }
+            double mean = visits[i] == 0 ? stopValue : sum[i] / visits[i];
+            double bonus = exploration * prior[i] * Math.sqrt(step + 1) / (1 + visits[i]);
+            double score = mean + bonus;
+            if (score > bestScore) {
+                bestScore = score;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    public boolean isBusy() {
+        return busy.get();
+    }
+
+    /** Static mirror of {@link #isBusy()} for beans that cannot inject this one (the opponent recorder in AiTurnService). */
+    private static final java.util.concurrent.atomic.AtomicBoolean ANY_BUSY = new java.util.concurrent.atomic.AtomicBoolean();
+
+    public static boolean anySearch() {
+        return ANY_BUSY.get();
+    }
+
+    /**
+     * Marks a hypothetical computation (a rollout, a simulated candidate) for callers outside this class: decision recording
+     * must be suspended between these two calls. Used by the regression test for exactly the bug that polluted a day of
+     * corpora, and by any future code that drives the agent inside a simulation.
+     */
+    public void beginHypothetical() {
+        busy.set(Boolean.TRUE);
+        ANY_BUSY.set(true);
+    }
+
+    public void endHypothetical() {
+        busy.set(Boolean.FALSE);
+        ANY_BUSY.set(false);
+    }
+
+    /** Tells the search which cards the mulligan loop has already queued (see {@link #mulliganQueued}). */
+    public void mulliganContext(List<Integer> queued) {
+        mulliganQueued.set(queued == null ? List.of() : List.copyOf(queued));
+    }
+
+    public int choose(Decision decision, MarsGame game, Player player) {
+        if ((models.isEmpty() && models2.isEmpty()) || !types.contains(decision.type()) || busy.get()) {
+            return -1;
+        }
+        busy.set(Boolean.TRUE);
+        ANY_BUSY.set(true);
+        strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
+        List<MlpValueModel> netsForThis = netsFor(player);
+        if (decision.type() == DecisionType.PICK_PHASE) {
+            List<MlpValueModel> phase = phaseNetsFor(player);
+            if (!phase.isEmpty()) {
+                netsForThis = phase;
+            }
+        } else if (decision.type() == DecisionType.MULLIGAN) {
+            List<MlpValueModel> mulligan = SeatCritics.pick(mulliganModels, mulliganModels2, strongSeat(player));
+            if (!mulligan.isEmpty()) {
+                netsForThis = mulligan;
+            }
+        } else {
+            List<MlpValueModel> dedicated = typeModels.get(decision.type());
+            if (dedicated != null && !dedicated.isEmpty()) {
+                netsForThis = dedicated;
+            }
+        }
+        currentNets.set(netsForThis);
+        long started = System.nanoTime();
+        try {
+            return search(decision, game, player);
+        } finally {
+            strongAnswer.set(Boolean.FALSE);
+            busy.set(Boolean.FALSE);
+            ANY_BUSY.set(false);
+            mulliganQueued.set(List.of());
+            mulliganDraws.set(List.of());
+            currentNets.remove();
+            long slice = System.nanoTime() - started;
+            nanos.addAndGet(slice);
+            AgentPerfStats.recordSearch(slice);
+        }
+    }
+
+    /**
+     * Ranks the payment plans of a card that was already chosen, by {@code V(afterstate)}.
+     * <p>
+     * Why this is a separate entry point and not another entry in {@link #types}: the payment decision does not carry the
+     * card, so a candidate id alone (restructured / anaerobic / how much heat) cannot be applied to a copy. Here the caller
+     * is the live build and it holds the card and the input, so the afterstate of each plan is exactly one build with that
+     * plan. The menu is tiny in practice (mean 1.4 plans, 10% of decisions have more than two), so every plan is scored -
+     * no cap, no heuristic, and a build with a single legal plan costs nothing.
+     *
+     * @return the index of the plan with the best afterstate, or -1 when the search does not apply (payment menu not
+     *         ranked, one plan only, re-entrant call, or every plan failed to apply)
+     */
+    public int choosePayment(MarsGame game, Player player, int cardId, Map<Integer, List<Integer>> input,
+                             List<BuildPaymentChoice> plans) {
+        if (!ranksPayments() || busy.get() || plans.size() < 2) {
+            return -1;
+        }
+        busy.set(Boolean.TRUE);
+        strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
+        currentNets.set(netsFor(player));
+        long started = System.nanoTime();
+        try {
+            Card card = cardService.getCard(cardId);
+            int best = -1;
+            float bestScore = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < plans.size(); i++) {
+                try {
+                    MarsGame copy = new MarsGame(game);
+                    Player me = copy.getPlayerByUuid(player.getUuid());
+                    if (card.getColor() == com.terraforming.ares.model.CardColor.GREEN) {
+                        aiTurnService.buildGreenProjectSync(copy, me, cardId, plans.get(i).payments(), input);
+                    } else {
+                        aiTurnService.buildBlueRedProjectSync(copy, me, cardId, plans.get(i).payments(), input);
+                    }
+                    float score = logit(observationBuilder.build(copy, me));
+                    if (score > bestScore) {
+                        bestScore = score;
+                        best = i;
+                    }
+                } catch (RuntimeException ignored) {
+                    // a plan the engine rejects on a copy is simply not a candidate for the ranking
+                }
+            }
+            return best;
+        } finally {
+            strongAnswer.set(Boolean.FALSE);
+            busy.set(Boolean.FALSE);
+            currentNets.remove();
+            long slice = System.nanoTime() - started;
+            nanos.addAndGet(slice);
+            AgentPerfStats.recordSearch(slice);
+        }
+    }
+
+    /**
+     * Values ONE candidate of a decision in an explicitly chosen world. A counterfactual tool uses this to score the
+     * picks of two policies under the same fresh seeds: the search's own seeds are namespaced away from them, so the
+     * comparison cannot be won by re-using the samples the pick was selected on (29/11 review).
+     *
+     * @return the candidate's value (logit or round-playout points), or NaN when the engine rejects it
+     */
+    public double evaluateCandidate(MarsGame game, Player player, int candidateId, DecisionType type, long seed) {
+        List<MlpValueModel> netsForThis = netsFor(player);
+        if (type == DecisionType.PICK_PHASE) {
+            List<MlpValueModel> phase = phaseNetsFor(player);
+            if (!phase.isEmpty()) {
+                netsForThis = phase;
+            }
+        } else if (type == DecisionType.MULLIGAN) {
+            List<MlpValueModel> mulligan = SeatCritics.pick(mulliganModels, mulliganModels2, strongSeat(player));
+            if (!mulligan.isEmpty()) {
+                netsForThis = mulligan;
+            }
+        } else {
+            List<MlpValueModel> dedicated = typeModels.get(type);
+            if (dedicated != null && !dedicated.isEmpty()) {
+                netsForThis = dedicated;
+            }
+        }
+        boolean wasBusy = busy.get();
+        currentNets.set(netsForThis);
+        strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
+        busy.set(Boolean.TRUE);
+        try {
+            Integer milli = score(game, player, candidateId, type, seed, DETERMINIZE_AFTERSTATE);
+            return milli == null ? Double.NaN : milli / 1000.0;
+        } finally {
+            busy.set(wasBusy);
+            strongAnswer.set(Boolean.FALSE);
+            currentNets.remove();
+        }
+    }
+
+    /**
+     * Plays out the discards a corporation puts in the queue, so the afterstate is the settled position.
+     * <p>
+     * Zetacell draws five cards and then forces a discard of four (`DiscardCardsTurn`, expected as the next turn). The
+     * engine applies that turn asynchronously during the corporation phase, so on a copy it would never happen and V
+     * would see five extra cards and none of the four it has to give back - an afterstate that flatters Zetacell. The
+     * cards are chosen by the policy ({@link HandCardDecisions#build}), because which four to keep is exactly the part the
+     * critic is not trusted with yet; the settlement only has to be the position Zetacell really leads to.
+     */
+    private void settleQueuedDiscards(MarsGame copy, Player me) {
+        for (int guard = 0; guard < 8; guard++) {
+            com.terraforming.ares.model.turn.Turn next = me.getNextTurn();
+            if (!(next instanceof com.terraforming.ares.model.turn.DiscardCardsTurn discard)
+                    || !discard.expectedAsNextTurn()) {
+                return;
+            }
+            List<Integer> chosen = new ArrayList<>();
+            for (int i = 0; i < discard.getSize(); i++) {
+                Decision slot = handCardDecisions.build(DecisionType.DISCARD_CARDS, copy, me,
+                        me.getHand().getCards(), chosen, false);
+                int index = innerChoice(slot);
+                if (index < 0 || index >= slot.candidates().size()) {
+                    break;
+                }
+                int id = slot.candidates().get(index).id();
+                if (id == CardFeatures.STOP_ID || !me.getHand().getCards().contains(id)) {
+                    break;
+                }
+                chosen.add(id);
+            }
+            for (int id : chosen) {
+                me.getHand().removeCard(id);
+            }
+            me.removeNextTurn();
+        }
+    }
+
+    /**
+     * The blue action's input slots, decided by {@code chooser} - which the caller wires to {@link #rankBlueSlot}.
+     * Returns null when the input menus are not ranked, so the caller keeps the policy's own fill.
+     */
+    public Map<Integer, List<Integer>> blueInputs(MarsGame game, Player player, Card card,
+                                                  BlueInputDecisions.SlotChooser chooser) {
+        if (!hasCritic() || !types.contains(DecisionType.BLUE_INPUT)) {
+            return null;
+        }
+        return blueInputDecisions.fillRanked(game, player, card, chooser);
+    }
+
+    /**
+     * The build's input slots, decided by {@code chooser} - which the caller wires to {@link #rankBuildSlot}. Returns null
+     * when the input menus are not ranked, so the caller keeps the policy's own fill.
+     */
+    public Map<Integer, List<Integer>> buildInputs(MarsGame game, Player player, Card card,
+                                                   BuildInputDecisions.SlotChooser chooser) {
+        if (!hasCritic() || !types.contains(DecisionType.BUILD_INPUT)) {
+            return null;
+        }
+        return buildInputDecisions.fillRanked(game, player, card, chooser);
+    }
+
+    /**
+     * Ranks one slot of a card's input by {@code V(afterstate)} of the whole build: the candidate is put into the partial
+     * input, the remaining slots are filled by the policy, the card is built on a copy and the afterstate is read.
+     * <p>
+     * This covers the owner's list: the tag of a dynamic card decides how many times Decomposers / ViralEnhancers /
+     * MarsUniversity trigger (they are asked after the tag), Decomposers' "take a card" needs enough microbes on the card,
+     * MarsUniversity cannot discard the card being built, and Filter Feeders' animal follows a microbe placed on another
+     * card. A candidate whose completion the engine rejects is retried with the first option of every remaining slot
+     * before it is dropped, so an option is not silently lost to a bad policy completion.
+     */
+    public int rankBuildSlot(MarsGame game, Player player, Card card, List<BuildInputChoice> choices,
+                             Map<Integer, List<Integer>> partial) {
+        if (!hasCritic() || !types.contains(DecisionType.BUILD_INPUT) || busy.get() || choices.size() < 2) {
+            return -1;
+        }
+        busy.set(Boolean.TRUE);
+        strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
+        currentNets.set(netsFor(player));
+        long started = System.nanoTime();
+        try {
+            int best = -1;
+            float bestScore = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < choices.size(); i++) {
+                Float score = scoreBuildWith(game, player, card, partial, choices.get(i), true);
+                if (score == null) {
+                    score = scoreBuildWith(game, player, card, partial, choices.get(i), false);
+                }
+                if (score != null && score > bestScore) {
+                    bestScore = score;
+                    best = i;
+                }
+            }
+            return best;
+        } finally {
+            strongAnswer.set(Boolean.FALSE);
+            busy.set(Boolean.FALSE);
+            currentNets.remove();
+            long slice = System.nanoTime() - started;
+            nanos.addAndGet(slice);
+            AgentPerfStats.recordSearch(slice);
+        }
+    }
+
+    /**
+     * @param policyCompletion true: the remaining slots and the payment plan are the policy's choices; false: the first
+     *                         option of every remaining slot, which is the cheap fallback when the policy's completion is
+     *                         not legal for this candidate.
+     */
+    private Float scoreBuildWith(MarsGame game, Player player, Card card, Map<Integer, List<Integer>> partial,
+                                 BuildInputChoice choice, boolean policyCompletion) {
+        try {
+            MarsGame copy = new MarsGame(game);
+            Player me = copy.getPlayerByUuid(player.getUuid());
+            Map<Integer, List<Integer>> input = new HashMap<>(partial);
+            buildInputDecisions.apply(input, choice, card);
+            BuildInputDecisions.SlotChooser chooser = policyCompletion
+                    ? (decision, slotChoices, slotInput, slotCard) -> innerChoice(decision)
+                    : (decision, slotChoices, slotInput, slotCard) -> 0;
+            Map<Integer, List<Integer>> full = buildInputDecisions.fillRanked(copy, me, card, input, chooser);
+            List<BuildPaymentChoice> plans = buildPaymentDecisions.options(copy, me, card, full);
+            List<com.terraforming.ares.model.payments.Payment> payments =
+                    plans.get(Math.max(0, innerChoice(buildPaymentDecisions.decision(copy, me, card, plans)))).payments();
+            if (card.getColor() == com.terraforming.ares.model.CardColor.GREEN) {
+                aiTurnService.buildGreenProjectSync(copy, me, card.getId(), payments, full);
+            } else {
+                aiTurnService.buildBlueRedProjectSync(copy, me, card.getId(), payments, full);
+            }
+            return logit(observationBuilder.build(copy, me));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Ranks one slot of a blue action's input by {@code V(afterstate)}: the slots already filled are replayed, the
+     * candidate is applied, the remaining slots are filled by the policy, and the action is performed on the copy.
+     * <p>
+     * This is what "in what order do I press the actions, what do I spend, where does the microbe go" needs: the parent
+     * menu ({@link DecisionType#PERFORM_BLUE_ACTION}) says which action, this says how it is executed.
+     */
+    public int rankBlueSlot(MarsGame game, Player player, Card card, List<BlueInputChoice> choices,
+                            Map<Integer, List<Integer>> partial) {
+        if (!hasCritic() || !types.contains(DecisionType.BLUE_INPUT) || busy.get() || choices.size() < 2) {
+            return -1;
+        }
+        busy.set(Boolean.TRUE);
+        strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
+        currentNets.set(netsFor(player));
+        long started = System.nanoTime();
+        try {
+            int best = -1;
+            float bestScore = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < choices.size(); i++) {
+                try {
+                    MarsGame copy = new MarsGame(game);
+                    Player me = copy.getPlayerByUuid(player.getUuid());
+                    Map<Integer, List<Integer>> input = new HashMap<>(partial);
+                    blueInputDecisions.apply(input, choices.get(i), card, me);
+                    Map<Integer, List<Integer>> full = blueInputDecisions.fillRanked(copy, me, card, input,
+                            (decision, slotChoices, slotInput, slotCard) -> innerChoice(decision));
+                    aiTurnService.performBlueAction(copy, me, card.getId(), full);
+                    float score = logit(observationBuilder.build(copy, me));
+                    if (score > bestScore) {
+                        bestScore = score;
+                        best = i;
+                    }
+                } catch (RuntimeException ignored) {
+                    // an input the engine rejects on a copy is not a candidate for the ranking
+                }
+            }
+            return best;
+        } finally {
+            strongAnswer.set(Boolean.FALSE);
+            busy.set(Boolean.FALSE);
+            currentNets.remove();
+            long slice = System.nanoTime() - started;
+            nanos.addAndGet(slice);
+            AgentPerfStats.recordSearch(slice);
+        }
+    }
+
+    /**
+     * Ranks the offered corporations (each with the input its on-built effect needs) by {@code V(afterstate)}.
+     * <p>
+     * The corporation is the opening commitment: it decides the starting bonus, and - as the owner put it - what the
+     * mulligan keeps and what the first builds aim at (a corporation that marks an award is worth chasing that award).
+     * The engine applies it synchronously in {@code PickCorporationProcessor}, so the afterstate on a copy is exact.
+     * Offered once per game, so the cost is irrelevant.
+     *
+     * @return the index of the corporation with the best afterstate, or -1 when the search does not apply
+     */
+    /**
+     * {@code -Dares.agent.preferCorporation=<id>}: take that corporation whenever it is offered.
+     *
+     * <p>Why (owner, 10/12): Austellar's +3 TR arrives rounds later and only if the cued milestone is completed, so the player's
+     * own games contain almost no case of "took it and it paid" - a dead loop (no data -> no value -> no take). Forcing the pick
+     * is the counterfactual arm: it is exploration, declared as such, and it exists to measure whether the commitment pays before
+     * anyone spends a night teaching it.
+     */
+    private static final int PREFER_CORPORATION =
+            Integer.parseInt(System.getProperty("ares.agent.preferCorporation", "-1"));
+
+    public int chooseCorporation(MarsGame game, Player player, List<CorporationChoice> choices) {
+        if (PREFER_CORPORATION >= 0) {
+            for (int i = 0; i < choices.size(); i++) {
+                if (choices.get(i).corporationId() == PREFER_CORPORATION) {
+                    return i;
+                }
+            }
+        }
+        if (!hasCritic() || !types.contains(DecisionType.PICK_CORPORATION) || busy.get() || choices.size() < 2) {
+            return -1;
+        }
+        busy.set(Boolean.TRUE);
+        strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
+        currentNets.set(netsFor(player));
+        long started = System.nanoTime();
+        try {
+            int best = -1;
+            float bestScore = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < choices.size(); i++) {
+                try {
+                    MarsGame copy = new MarsGame(game);
+                    Player me = copy.getPlayerByUuid(player.getUuid());
+                    CorporationChoice choice = choices.get(i);
+                    pickCorporationProcessor.processTurn(new com.terraforming.ares.model.turn.CorporationChoiceTurn(
+                            player.getUuid(), choice.corporationId(), choice.input()), copy);
+                    settleQueuedDiscards(copy, me);
+                    float score = logit(observationBuilder.build(copy, me));
+                    if (score > bestScore) {
+                        bestScore = score;
+                        best = i;
+                    }
+                } catch (RuntimeException ignored) {
+                    // a corporation the engine rejects on a copy is not a candidate for the ranking
+                }
+            }
+            if (judgeAudit && judgeTypes.contains(DecisionType.PICK_CORPORATION)) {
+                auditCorporation(game, player, choices, game.getTurns() * 31L + 17);
+            }
+            return best;
+        } finally {
+            strongAnswer.set(Boolean.FALSE);
+            busy.set(Boolean.FALSE);
+            currentNets.remove();
+            long slice = System.nanoTime() - started;
+            nanos.addAndGet(slice);
+            AgentPerfStats.recordSearch(slice);
+        }
+    }
+
+    private int search(Decision decision, MarsGame game, Player player) {
+        if (treeTypes.contains(decision.type()) && treeAllowed(player)) {
+            // `tree.turn=true` is the LINE tree over several of our decisions; without it the FLAT PUCT (`treeChoice`) is the
+            // tree. Before 23/11 the whole block required `tree.turn`, so `-Dares.agent.search.tree=TYPE` alone was a no-op and
+            // the 71.65% "tree" run could not have used the flat tree it claimed to test (ledger row 96).
+            if (treeTurn) {
+                int fromTurn = treeTurnChoice(decision, game, player);
+                if (fromTurn >= 0) {
+                    return fromTurn;
+                }
+            }
+            int chosen = treeChoice(decision, game, player, treeBudget);
+            if (chosen >= 0) {
+                return chosen;
+            }
+        }
+        List<Candidate> options = decision.candidates();
+        // STANDARD_ACTION codes its stop as kind 0, the card decisions use the shared STOP id.
+        int stopId = decision.type() == DecisionType.STANDARD_ACTION
+                ? StandardActionDecisions.STOP : BuildCardDecisions.STOP;
+        boolean rankThis = rankOnly && !fullTypes.contains(decision.type());
+        boolean debugThis = debug > 0 && decisions.get() < debug;
+        // The stop candidate changes nothing: its afterstate is the current state, whose observation the decision
+        // already carries. Everything else is built on a copy and scored by V(afterstate).
+        float[] stopObs = decision.observation();
+        long seed = nextSeed(game, player, decision);
+        if (decision.type() == DecisionType.MULLIGAN) {
+            mulliganDraws.set(drawMulliganCards(game, player.getUuid(), mulliganQueued.get().size() + 1, seed));
+        }
+        if (decision.type() == DecisionType.MULLIGAN && !mulliganQueued.get().isEmpty()) {
+            // Pinned to MULLIGAN (review 23): the shift models the queued discards being replaced by draws, which exists only
+            // in the mulligan. A sale that arrived with a non-empty queue would otherwise get a draw-replacements baseline -
+            // today it cannot fire (the queue is cleared in `choose`'s finally), and now it cannot fire even if it did.
+            // "Stop" is not the current hand: when the player stops, the engine still discards the queued cards and deals
+            // as many replacements. Comparing a candidate that already replaced them against a baseline that still holds
+            // them is comparing two different hands, so the baseline is the post-stop state as well.
+            float[] shifted = mulliganStopObservation(game, player);
+            if (shifted != null) {
+                stopObs = shifted;
+            }
+        }
+        float[] scores = new float[options.size()];
+        if (judgeAudit && judgeTypes.contains(decision.type())) {
+            auditEndJudge(game, player, decision, options, seed);
+        }
+        // The stop's value must be on the SAME scale as the candidates (`score()` returns round(V*1000)); the plain branch used
+        // raw V units while the horizon branch converted, so the comparison was "candidate vs ~0" - harmless only while the
+        // critic's level is near zero, which is true for a margin critic and false for any other target (review 16, 08/12).
+        float bestOfStop = Math.round(logit(stopObs) * 1000f);
+        boolean horizonHere = horizonTurns > 0 && treatedSeat(player)
+                && (horizonTypes.isEmpty() || horizonTypes.contains(decision.type()));
+        if (horizonHere && horizonStop) {
+            // Same horizon, same determinizations, no action applied: the honest counterfactual of "do nothing now".
+            float h = horizonScore(new MarsGame(game), player, seed);
+            if (!Float.isNaN(h)) {
+                bestOfStop = h;
+            }
+        }
+        if (playoutTypes.contains(decision.type())) {
+            // A playout candidate is compared against a playout of the same position: V(now) would put the one-action
+            // afterstate and a whole played round on one scale, which is the mismatch this mode exists to avoid.
+            float h = roundScore(new MarsGame(game), player, seed);
+            if (!Float.isNaN(h)) {
+                bestOfStop = Math.round(h * 1000f);
+            }
+        }
+        int best = -1;
+        float bestScore = Float.NEGATIVE_INFINITY;
+        int failed = 0;
+        int scored = 0;
+        float[] bestAfterstate = null;
+        float debugBest = Float.NEGATIVE_INFINITY;
+        boolean batch = batchable(decision.type());
+        float[][] mineObs = batch ? new float[options.size()][] : null;
+        float[][] otherObs = batch ? new float[options.size()][] : null;
+        for (int i = 0; i < options.size(); i++) {
+            int id = options.get(i).id();
+            if (id == stopId) {
+                scores[i] = bestOfStop;
+                scored++;
+                continue;
+            }
+            if (batch) {
+                float[][] prepared = prepare(game, player, id, decision.type(), seed, DETERMINIZE_AFTERSTATE);
+                if (prepared == null) {
+                    scores[i] = Float.NEGATIVE_INFINITY;
+                    failed++;
+                    continue;
+                }
+                mineObs[i] = prepared[0];
+                otherObs[i] = prepared[1];
+                scored++;
+                continue;
+            }
+            boolean drawSensitive = DETERMINIZE_AFTERSTATE && !shuffle
+                    && !playoutTypes.contains(decision.type())
+                    && !(horizonTurns > 0 && (horizonTypes.isEmpty() || horizonTypes.contains(decision.type())))
+                    && !(phasePlayout && decision.type() == DecisionType.PICK_PHASE)
+                    && !(projectBuilds && (decision.type() == DecisionType.BUILD_CARD
+                                           || decision.type() == DecisionType.STANDARD_ACTION));
+            if (drawSensitive) {
+                MarsGame.resetDealMark();
+                Integer probe = score(game, player, id, decision.type(), seed, false);
+                boolean drew = MarsGame.dealMark() > 0;
+                if (drew) {
+                    // The action draws from the unknown deck: the probe (real order) is discarded and the candidate is
+                    // judged by the average of N determinizations, so neither the real next cards nor one lucky/unlucky
+                    // sample decide.
+                    long sum = 0;
+                    int ok = 0;
+                    int n = Math.max(1, DETERMINIZE_SAMPLES);
+                    for (int s = 0; s < n; s++) {
+                        Integer v = score(game, player, id, decision.type(),
+                                seed + (s + 1) * 0x9E3779B97F4A7C15L, true);
+                        if (v != null) {
+                            sum += v;
+                            ok++;
+                        }
+                    }
+                    if (ok == 0) {
+                        scores[i] = Float.NEGATIVE_INFINITY;
+                        failed++;
+                        continue;
+                    }
+                    scores[i] = Math.round((double) sum / ok);
+                    scored++;
+                    continue;
+                }
+                if (probe == null) {
+                    scores[i] = Float.NEGATIVE_INFINITY;
+                    failed++;
+                    continue;
+                }
+                scores[i] = probe;
+                scored++;
+                continue;
+            }
+            Integer afterstate = score(game, player, id, decision.type(), seed, DETERMINIZE_AFTERSTATE);
+            if (afterstate == null) {
+                scores[i] = Float.NEGATIVE_INFINITY;
+                failed++;
+                continue;
+            }
+            scores[i] = shuffle ? ScopedRandom.nextFloat() * 1000f : afterstate;
+            scored++;
+            if (debugThis && afterstate > debugBest) {
+                debugBest = afterstate;
+                bestAfterstate = lastAfterstate.get();
+            }
+        }
+        if (debugThis && bestAfterstate != null) {
+            reportDelta(stopObs, bestAfterstate);
+        }
+        if (batch) {
+            scoreBatch(mineObs, otherObs, scores, bestOfStop);
+        }
+        if (failed > 0) {
+            failures.addAndGet(failed);
+        }
+        if (scored == 0) {
+            return -1;
+        }
+        // Two builds deep (synergies): for the two best cards by the single score, also score "A then the best other
+        // card B" and keep the better of the two readings. A pair is a better estimate of a card's value than the card
+        // alone when its worth is the chain it enables (one microbe that unlocks the next card), and every candidate is
+        // still compared through the same quantity: the value of the position after the builds.
+        if (pairs && !projectBuilds && rankThis && decision.type() == DecisionType.BUILD_CARD && options.size() > 2) {
+            int[] top = new int[Math.min(2, options.size())];
+            float[] topScores = {Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};
+            for (int i = 0; i < scores.length; i++) {
+                if (options.get(i).id() == stopId || scores[i] == Float.NEGATIVE_INFINITY) {
+                    continue;
+                }
+                if (scores[i] > topScores[0]) {
+                    topScores[1] = topScores[0];
+                    top[1] = top[0];
+                    topScores[0] = scores[i];
+                    top[0] = i;
+                } else if (scores[i] > topScores[1]) {
+                    topScores[1] = scores[i];
+                    top[1] = i;
+                }
+            }
+            for (int a = 0; a < top.length; a++) {
+                for (int b = 0; b < top.length; b++) {
+                    if (a == b) {
+                        continue;
+                    }
+                    Integer pairScore = scorePair(game, player, options.get(top[a]).id(), options.get(top[b]).id(), seed);
+                    if (pairScore != null && pairScore > scores[top[a]]) {
+                        scores[top[a]] = pairScore;
+                    }
+                }
+            }
+        }
+        int bestCard = -1;
+        float bestCardScore = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < scores.length; i++) {
+            if (options.get(i).id() != stopId && scores[i] > bestCardScore) {
+                bestCardScore = scores[i];
+                bestCard = i;
+            }
+        }
+        for (int i = 0; i < scores.length; i++) {
+            if (scores[i] > bestScore) {
+                bestScore = scores[i];
+                best = i;
+            }
+        }
+        int policy = neuralPolicy.choose(decision, strongAnswer.get());
+        // Ranking mode: V only re-ranks the cards, the policy keeps the build-or-stop decision. The afterstate of a build
+        // is off the distribution V was trained on (a state between two decisions, building inside one action attempt),
+        // so V(s) and V(after build) are not on one scale; card against card is a fair comparison.
+        if (rankThis) {
+            if (bestCard >= 0) {
+                menuDecisions.incrementAndGet();
+            }
+            if (policy < 0 || options.get(policy).id() == BuildCardDecisions.STOP) {
+                if (bestCard >= 0 && policy >= 0) {
+                    policyStops.incrementAndGet();
+                }
+                // mustBuild: the diagnosis is that the policy HOARDS (it collects income and then declines ~40% of the
+                // build opportunities), while the opponent that beats it converts every credit into cards. With this flag
+                // the ranking decides even when the policy wants to stop: build the best card if one is available.
+                float margin = stopMargins.getOrDefault(decision.type(), stopMargin);
+                boolean marginSaysBuild = margin > 0f && bestCard >= 0
+                        && bestCardScore - bestOfStop > margin;
+                // "the removal is free, so the card is junk": the gap is zero (within float noise) rather than positive.
+                boolean gated = gatesMenu(decision.type(), player) && bestCard >= 0;
+                // The margin is a REQUIRED ADVANTAGE, not a tolerance: discard only when removing the card improves V by
+                // more than the noise of the comparison. The gate compares the MAX over ~10 noisy candidates against one
+                // baseline, and a maximum of ten noisy estimates is biased upward (measured mean +0.18 logit at zero true
+                // effect), so a threshold of 0 fires almost always. A negative margin would accept a removal that costs
+                // that much; the default 0 is the owner's literal rule "it costs me nothing".
+                float menuMargin = junkMargins.getOrDefault(decision.type(), junkMargin);
+                boolean freeRemoval = gated && bestCardScore >= bestOfStop + menuMargin;
+                if (gated && debugJunk) {
+                    long gap = Math.round(bestCardScore - bestOfStop);
+                    junkSamples.incrementAndGet();
+                    junkSum.addAndGet(gap);
+                    if (freeRemoval) {
+                        junkFree.incrementAndGet();
+                    }
+                    junkMin.accumulateAndGet(gap, Math::min);
+                    junkMax.accumulateAndGet(gap, Math::max);
+                    long[] slot = junkByType.computeIfAbsent(decision.type(),
+                            key -> new long[]{0, 0, 0, Long.MAX_VALUE, Long.MIN_VALUE});
+                    synchronized (slot) {
+                        slot[0]++;
+                        slot[2] += gap;
+                        if (freeRemoval) {
+                            slot[1]++;
+                        }
+                        slot[3] = Math.min(slot[3], gap);
+                        slot[4] = Math.max(slot[4], gap);
+                    }
+                }
+                if ((!mustBuild && !marginSaysBuild && !freeRemoval) || bestCard < 0) {
+                    return policy;
+                }
+            }
+            if (bestCard < 0) {
+                return policy;
+            }
+            // The critic re-orders the menu, but for the hand menus the *policy's* candidate is kept: it is the only one of
+            // the two that can see which card is which. The critic still had its say above - it decided that acting is
+            // worth it at all.
+            best = policyChoiceTypes.contains(decision.type()) ? policy : bestCard;
+        }
+        decisions.incrementAndGet();
+        candidates.addAndGet(scored);
+        if (options.get(best).id() == stopId && options.size() > 1) {
+            stops.incrementAndGet();
+        }
+        float bestBuild = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < options.size(); i++) {
+            if (options.get(i).id() != stopId && scores[i] > bestBuild) {
+                bestBuild = scores[i];
+            }
+        }
+        if (bestBuild > Float.NEGATIVE_INFINITY) {
+            gainSum.addAndGet(Math.round((bestBuild - bestOfStop) * 1000f));
+        }
+        if (policy != best) {
+            disagreements.incrementAndGet();
+        }
+        // The ranking is a policy-improvement target: the trainer can distil the whole ordering (all candidates) instead
+        // of only the card that was taken. Recorded by DecisionLogs when it writes this decision's row.
+        // Every scored menu is published for the guided exploration: writing only BUILD_CARD and DRAFT_CARDS silently
+        // turned `explore.guided` into a uniform draw on exactly the types the coverage gap names (BLUE_INPUT,
+        // PERFORM_BLUE_ACTION, BUILD_INPUT), i.e. it injected the "random stop / random target" defect the loop exists
+        // to remove (reviewer, 27/11).
+        if (!models.isEmpty()) {
+            SearchScores.put(decision, scores.clone());
+        }
+        return best;
+    }
+
+    /**
+     * Scores a whole menu in one pass per critic: the candidates' afterstate observations are collected first and then
+     * evaluated together, so the weight block is read once instead of once per candidate (see
+     * {@link MlpValueModel#batchLogits}). Returns null when the menu cannot be batched (a path that needs playouts).
+     */
+    private boolean batchable(DecisionType type) {
+        return BATCH
+                && horizonTurns == 0 && !phasePlayout && !projectBuilds && !shuffle
+                && type != DecisionType.PICK_PHASE;
+    }
+
+    /** The afterstate observations of one candidate: {mine, opponent's public view or null}. */
+    private float[][] prepare(MarsGame game, Player player, int cardId, DecisionType type, long seed, boolean determinize) {
+        try {
+            MarsGame copy = new MarsGame(game);
+            Player me = copy.getPlayerByUuid(player.getUuid());
+            if (determinize) {
+                Determinizer.shuffle(copy, me.getUuid(), seed);
+            }
+            if (!applyOn(copy, me, cardId, type, seed)) {
+                return null;
+            }
+            copy.refreshMilestonesForValuation(marsContext(copy, me));
+            float[] mine = observationBuilder.build(copy, me);
+            float[] other = null;
+            if (symmetric) {
+                Player opponent = otherPlayer(copy, me);
+                if (opponent != null) {
+                    other = observationBuilder.buildPublic(copy, opponent);
+                }
+            }
+            return new float[][]{mine, other};
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** The menu scored in batch: one forward pass per critic over all usable candidates. */
+    private void scoreBatch(float[][] mine, float[][] other, float[] scores, float stopScore) {
+        List<MlpValueModel> nets = nets();
+        int count = 0;
+        for (float[] obs : mine) {
+            if (obs != null) {
+                count++;
+            }
+        }
+        if (count == 0) {
+            return;
+        }
+        float[][] compactMine = new float[count][];
+        float[][] compactOther = new float[count][];
+        int[] slot = new int[count];
+        int at = 0;
+        for (int i = 0; i < mine.length; i++) {
+            if (mine[i] != null) {
+                compactMine[at] = mine[i];
+                compactOther[at] = other[i];
+                slot[at] = i;
+                at++;
+            }
+        }
+        for (MlpValueModel model : nets) {
+            float[] mineLogits = model.batchLogits(compactMine, count);
+            float[] otherLogits = null;
+            boolean needOther = symmetric && compactOther[0] != null;
+            if (needOther) {
+                otherLogits = model.batchLogits(compactOther, count);
+            }
+            for (int k = 0; k < count; k++) {
+                float value = needOther ? (mineLogits[k] - opponentWeight * otherLogits[k]) * 0.5f : mineLogits[k];
+                // The one-candidate path returns Math.round(V * 1000) and the pair logic compares raw numbers, so the
+                // batch path must use the same scale - mixing them silently made every pair outrank every batch score
+                // (measured: 8.4% instead of 44%, 2026-11-16).
+                scores[slot[k]] += Math.round(value * 1000f) / (float) nets.size();
+            }
+        }
+    }
+
+    /** Applies one candidate's effect to a copy. Divided out of {@link #score} so the batch path can reuse it. */
+    /** Public for the counterfactual tools (`selfplay`): the same application the search uses to score a candidate. */
+    public boolean applyOn(MarsGame copy, Player me, int id, DecisionType type, long seed) {
+        Card candidate = type == DecisionType.STANDARD_ACTION ? null : cardService.getCard(id);
+        if (type == DecisionType.STANDARD_ACTION) {
+            switch (id) {
+                case StandardActionDecisions.EXCHANGE_ONE_HEAT -> aiTurnService.exchangeHeat(copy, me, 1);
+                case StandardActionDecisions.PLANT_FOREST -> aiTurnService.plantForest(copy, me);
+                case StandardActionDecisions.INCREASE_TEMPERATURE -> aiTurnService.increaseTemperature(copy, me);
+                case StandardActionDecisions.SP_OCEAN -> aiTurnService.standardProjectTurn(copy, me, StandardProjectType.OCEAN);
+                case StandardActionDecisions.SP_FOREST -> aiTurnService.standardProjectTurn(copy, me, StandardProjectType.FOREST);
+                case StandardActionDecisions.SP_TEMPERATURE ->
+                        aiTurnService.standardProjectTurn(copy, me, StandardProjectType.TEMPERATURE);
+                default -> {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (type == DecisionType.PERFORM_BLUE_ACTION) {
+            Map<Integer, List<Integer>> input;
+            try {
+                input = actionHelper.getActionInputParamsForSmart(copy, me, candidate).getInputParams();
+            } catch (RuntimeException e) {
+                input = blueInputDecisions.fill(copy, me, candidate, this::innerChoice);
+            }
+            aiTurnService.performBlueAction(copy, me, id, input);
+            return true;
+        }
+        if (type == DecisionType.MULLIGAN) {
+            // The true counterfactual of the k-th discard: the cards already queued by the loop leave the hand too, and the
+            // engine deals as many replacements as the whole set. Modelling only the candidate kept the queued cards in the
+            // copy's hand, so every step looked as good as the first.
+            applyMulligan(me, copy, id);
+            return true;
+        }
+        if (type == DecisionType.UNMI_RT) {
+            // +1 TR for 6 MC: no afterstate of its own beyond the TR and the money, so the sync turn is the whole effect.
+            aiTurnService.unmiRtCorporationTurnSync(copy, me);
+            return true;
+        }
+        if (type == DecisionType.COLLECT_INCOME) {
+            // The phase-4 double-produce: pay the chosen green card's income a second time. Applied through the engine's
+            // own processor, because the turn itself is asynchronous and would never run on a copy.
+            collectIncomeTurnProcessor.processTurn(
+                    new com.terraforming.ares.model.turn.CollectIncomeTurn(me.getUuid(), id), copy);
+            return true;
+        }
+        if (isGiveUpCard(type)) {
+            me.getHand().removeCard(id);
+            // The engine pays for a sold card (SellCardsGenericTurnProcessor: 3 MC, +1 for each of the two special
+            // effects). The simulation only removed the card, so selling looked like a pure loss to the critic - the
+            // opposite of the game, where selling is a money-for-cards trade.
+            if (type == DecisionType.SELL_CARDS || type == DecisionType.SELL_CARDS_LAST_ROUND) {
+                // KNOWN BIAS (review 23): the engine pays `getCardPrice` (3 MC plus the sell-price effects), and the critic
+                // never sees that payout as a candidate feature, so a sale's score understates it by ~1-2 MC (~15-30 milli)
+                // whenever an effect is live. The gate's threshold is therefore derived from the gap distribution measured
+                // WITH this bias in place, not from an "exact" valuation - and the bias is stated, not silently fixed, because
+                // changing this line would change every sale decision the deployed player makes.
+                me.setMc(me.getMc() + 3);
+            }
+            return true;
+        }
+        if (type == DecisionType.PICK_PHASE) {
+            applyPhaseChoice(copy, me, id, seed);
+            return true;
+        }
+        if (type == DecisionType.BUILD_CARD) {
+            applyBuild(copy, me, id);
+            return true;
+        }
+        if (type == DecisionType.DRAFT_CARDS) {
+            // The draft was the ONE menu the judge audit could not see: `applyOn` had no branch for it, so every candidate came
+            // back NaN and the audit printed `na` (08/12). Taking the card into the hand is the whole difference between the
+            // candidates - the cards not taken are discarded in every world.
+            me.getHand().addCard(id);
+            return true;
+        }
+        return false;
+    }
+
+    /** Applies one candidate to a copy and returns V(afterstate) as a logit, or null when the move is not applicable. */
+    private Integer score(MarsGame game, Player player, int cardId, DecisionType type, long seed, boolean determinize) {
+        try {
+            if (type == DecisionType.BUILD_CARD && CardPreference.configured()) {
+                CardPreference.SEARCH_SCORE.increment();
+                if (PREFERENCE_HITS.getAndIncrement() < 5) {
+                    System.out.printf("[PREF-DBG] search build cardId=%d plan=%d prefers=%b%n",
+                            cardId, PlanCodes.code(player), CardPreference.prefers(player, cardId));
+                }
+            }
+            if (type == DecisionType.BUILD_CARD && CardPreference.prefers(player, cardId)) {
+                CardPreference.SEARCH_FORCED.increment();
+                if (PREFERENCE_HITS.getAndIncrement() < 5) {
+                    System.out.printf("[PREF] forced card %d (plan %d)%n", cardId, PlanCodes.code(player));
+                }
+                // The decision-gap arm (L374): the search owns BUILD_CARD in the deployed flags, so a preference wired only
+                // into the policy path never reaches the menu (the first arm produced identical build distributions in both
+                // halves). The forcing score is inside the integer range and above any real logit.
+                return Integer.MAX_VALUE / 4;
+            }
+            MarsGame copy = new MarsGame(game);
+            Player me = copy.getPlayerByUuid(player.getUuid());
+            if (determinize) {
+                Determinizer.shuffle(copy, me.getUuid(), seed);
+            }
+            // ONE dispatcher for both paths. The second copy of this switch was the bug found on 18/11: a type added to
+            // applyOn alone (MULLIGAN) scored as "no opinion" here, so the mulligan menu answered stop in 100% of rows, and
+            // UNMI_RT / COLLECT_INCOME were missing here for the same reason. The batch path was slower and is off by
+            // default, so this one is the live one - it must not be the less complete one.
+            if (!applyOn(copy, me, cardId, type, seed)) {
+                return null;
+            }
+            // The milestone the candidate just completed must be VISIBLE to the critic (owner, 09/12): the engine assigns
+            // milestones only at a state change, so a mid-phase afterstate otherwise scores the card as if the +3 did not exist.
+            copy.refreshMilestonesForValuation(marsContext(copy, me));
+            if (copy.gameEndCondition()) {
+                // The action ends the game, so its value is the FINAL score difference, not V(a hypothetical continuation):
+                // a margin critic cannot know the next state is terminal, and it was measured preferring NOT to end
+                // (V(before) 0.9229 against V(after the last ocean) 0.9208: the ocean costs 3 MC and pays one point).
+                // The critics are trained on margin/20, the same scale logit() reads. Checked before the projection branch:
+                // ending the game is terminal, so there is nothing to project forward.
+                int minePoints = winPointsService.countWinPoints(me, copy);
+                int theirPoints = copy.getPlayerUuidToPlayer().values().stream()
+                        .filter(p -> !p.getUuid().equals(me.getUuid()))
+                        .mapToInt(p -> winPointsService.countWinPoints(p, copy)).max().orElse(0);
+                return Math.round((minePoints - theirPoints) / 20f * 1000f);
+            }
+            if (projectBuilds && treatedSeat(me)
+                    && (type == DecisionType.BUILD_CARD || type == DecisionType.STANDARD_ACTION)) {
+                // Read the value at the player's next decision instead of at the mid-turn afterstate.
+                float projected = projectToNextDecision(copy, me, seed);
+                return Float.isNaN(projected) ? null : Math.round(projected * 1000f);
+            }
+            float[] observation = observationBuilder.build(copy, me);
+            lastAfterstate.set(observation);
+            float mine;
+            boolean horizonThis = horizonTurns > 0
+                    && (horizonTypes.isEmpty() || horizonTypes.contains(type));
+            // The seat gate must reach EVERY treatment (08/12). Before this line `playout` and `projectBuilds` were global
+            // even when `search.seat`/`treatPolicy` was set, so every cell that called itself "on one seat" treated both and
+            // read ~50 % whatever the lever did (the same class as L588; L526/L527/L529/L531 inherited it).
+            // The GLOBAL set is the champion's own behaviour and stays global (a seat gate here would strip the mulligan
+            // playout from the control seat and confound every "add a playout type" cell). Only the additive set is one-seated.
+            if (playoutTypes.contains(type) || (PLAYOUT_EXTRA.contains(type) && treatedSeat(me))) {
+                mine = roundScore(copy, me, seed);
+                if (Float.isNaN(mine)) {
+                    return null;
+                }
+            } else if (horizonThis) {
+                mine = horizonScore(copy, me, seed);
+            } else if (phasePlayout && type == DecisionType.PICK_PHASE) {
+                if (planProbe) {
+                    planProbePhase.set(cardId);
+                    planProbeSeat.set(me.getUuid());
+                }
+                try {
+                    mine = roundScore(copy, me, seed);
+                } finally {
+                    planProbePhase.remove();
+                    planProbeSeat.remove();
+                }
+            } else {
+                mine = valueAt(copy, me, observation);
+            }
+            if (type == DecisionType.PICK_PHASE) {
+                mine += phaseBias.getOrDefault(cardId, 0f);
+            }
+            return Math.round(mine * 1000f);
+        } catch (RuntimeException e) {
+            boolean report = (debug > 0 && failures.get() < 8
+                    && (type == DecisionType.STANDARD_ACTION || type == DecisionType.PICK_PHASE))
+                    || (debugJunk && junkGateTypes.contains(type) && failures.get() < 4);
+            if (report) {
+                failures.incrementAndGet();
+                System.out.println("[SEARCH-DEBUG] " + type + " " + cardId + " failed: "
+                        + e.getClass().getSimpleName() + ": " + e.getMessage());
+                e.printStackTrace(System.out);
+            }
+            return null;
+        }
+    }
+
+
+    /** Thrown from the per-step callback to stop a playout at the horizon; never leaves the search thread. */
+    private static final class StopPlayout extends RuntimeException {
+        StopPlayout() {
+            super(null, null, false, false);
+        }
+    }
+
+    /** Decisions whose candidate is a card that leaves the hand: draft, discard, selling. */
+    /**
+     * The mulligan's "stop" baseline: the hand with the queued cards already replaced (the engine does this when the player
+     * says stop), so the gate compares two hands of the same size and content shape.
+     */
+    private float[] mulliganStopObservation(MarsGame game, Player player) {
+        try {
+            MarsGame copy = new MarsGame(game);
+            Player me = copy.getPlayerByUuid(player.getUuid());
+            List<Integer> queued = mulliganQueued.get();
+            for (int id : queued) {
+                me.getHand().removeCard(id);
+            }
+            List<Integer> draws = mulliganDraws.get();
+            me.getHand().addCards(draws.subList(0, Math.min(queued.size(), draws.size())));
+            // The baseline must found a corporation too: a candidate afterstate that has one and a stop baseline that does
+            // not differ by the corporation's whole starting bonus, and every discard would look free.
+            applyOfferedCorporations(copy, me);
+            return observationBuilder.build(copy, me);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** The replacement cards of this decision, drawn from a copy so the real deck is untouched. */
+    private List<Integer> drawMulliganCards(MarsGame game, String uuid, int count, long seed) {
+        if (count <= 0) {
+            return List.of();
+        }
+        try {
+            MarsGame copy = new MarsGame(game);
+            if (DETERMINIZE_AFTERSTATE) {
+                Determinizer.shuffle(copy, uuid, seed);
+            }
+            return List.copyOf(cardService.dealCards(copy, count));
+        } catch (RuntimeException e) {
+            return List.of();
+        }
+    }
+
+    /**
+     * The mulligan's afterstate: the hand without the queued cards and the candidate, plus as many random replacements as
+     * the whole set. The engine applies exactly this when the player stops.
+     */
+    private void applyMulligan(Player me, MarsGame copy, int candidateId) {
+        List<Integer> queued = mulliganQueued.get();
+        for (int id : queued) {
+            if (me.getHand().getCards().contains(id)) {
+                // The queue is a per-thread context; an id left over from another position must not be "removed" while
+                // its replacement is still drawn, which would grow the hand by the difference.
+                me.getHand().removeCard(id);
+            }
+        }
+        me.getHand().removeCard(candidateId);
+        List<Integer> draws = mulliganDraws.get();
+        if (draws.size() >= queued.size() + 1) {
+            // Exactly as many as the set discards: the list is a per-thread sample and a stale one (from a previous
+            // decision on the same thread, or a different discard count) must not add extra cards to the hand.
+            me.getHand().addCards(new ArrayList<>(draws.subList(0, queued.size() + 1)));
+        } else {
+            // No sampled set (a decision that never went through search): fall back to the engine's own draw.
+            me.getHand().addCards(cardService.dealCards(copy, queued.size() + 1));
+        }
+        applyOfferedCorporations(copy, me);
+    }
+
+    /**
+     * The mulligan is decided while the two corporations are already on the table: `PickCorporationsState` offers
+     * `PICK_CORPORATION` and `MULLIGAN` together (the owner's description of how a player does it, 19/11 - look at the two
+     * corporations, throw away what fits neither, then take the one that fits the hand).
+     * <p>
+     * So the value of a hand is the value of the hand WITH the best of the two corporations, not of a hand alone: without this
+     * the afterstate is a position the engine never reaches (a player who never founds a corporation), and the comparison
+     * cannot express "this card fits corporation A".
+     */
+    private void applyOfferedCorporations(MarsGame copy, Player me) {
+        applyOfferedCorporation(copy, me);
+        Player other = otherPlayer(copy, me);
+        if (other != null) {
+            // The other seat's corporation is still unchosen in the copy, and a rollout would ask the policy for it - the
+            // policy does not fill a corporation's on-built inputs and the engine throws ("Corporation X applies an on-built
+            // effect to itself, but the legal inputs..."). Founding it from that seat's own two offers is the same kind of
+            // determinization the search already does for hidden cards: the position has to be playable for both seats.
+            applyOfferedCorporation(copy, other);
+        }
+    }
+
+    private void applyOfferedCorporation(MarsGame copy, Player me) {
+        if (!MULLIGAN_CORP) {
+            // Measurement switch (`-Dares.agent.search.mulliganCorp=false`): score the hand without founding a corporation.
+            // The difference between the two runs is what the two offers contribute to the mulligan; without it the claim
+            // "the choice correlates with the corporations" would be an assertion.
+            return;
+        }
+        if (me.getSelectedCorporationCard() != null) {
+            return;
+        }
+        List<CorporationChoice> choices;
+        try {
+            choices = corporationDecisions.options(copy, me);
+        } catch (RuntimeException e) {
+            return;
+        }
+        if (choices.isEmpty()) {
+            return;
+        }
+        int best = -1;
+        float bestScore = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < choices.size(); i++) {
+            try {
+                MarsGame probe = new MarsGame(copy);
+                Player seat = probe.getPlayerByUuid(me.getUuid());
+                CorporationChoice choice = choices.get(i);
+                pickCorporationProcessor.processTurn(new com.terraforming.ares.model.turn.CorporationChoiceTurn(
+                        me.getUuid(), choice.corporationId(), choice.input()), probe);
+                settleQueuedDiscards(probe, seat);
+                float score = logit(observationBuilder.build(probe, seat));
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = i;
+                }
+            } catch (RuntimeException ignored) {
+                // a corporation the engine rejects on this hand is not a candidate for this hand
+            }
+        }
+        if (best < 0) {
+            return;
+        }
+        CorporationChoice choice = choices.get(best);
+        pickCorporationProcessor.processTurn(new com.terraforming.ares.model.turn.CorporationChoiceTurn(
+                me.getUuid(), choice.corporationId(), choice.input()), copy);
+        settleQueuedDiscards(copy, me);
+        mulliganCorps.incrementAndGet();
+    }
+
+    /** {@code "1:0.3,5:-0.1"} - phase number to logit handicap. Unknown numbers are a hard error, never ignored. */
+    private static java.util.Map<Integer, Float> parsePhaseBias(String spec) {
+        if (spec == null || spec.isBlank()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<Integer, Float> parsed = new java.util.HashMap<>();
+        for (String part : spec.split(",")) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            int colon = trimmed.indexOf(':');
+            if (colon <= 0) {
+                throw new IllegalArgumentException("phaseBias entry must look like PHASE:LOGITS, got '" + trimmed + "'");
+            }
+            int phase = Integer.parseInt(trimmed.substring(0, colon).trim());
+            if (phase < 1 || phase > 5) {
+                throw new IllegalArgumentException("phaseBias phase out of 1..5: '" + trimmed + "'");
+            }
+            parsed.put(phase, Float.parseFloat(trimmed.substring(colon + 1).trim()));
+        }
+        return java.util.Map.copyOf(parsed);
+    }
+
+    private static boolean isGiveUpCard(DecisionType type) {
+        return type == DecisionType.DRAFT_CARDS || type == DecisionType.DISCARD_CARDS
+                || type == DecisionType.SELL_CARDS || type == DecisionType.SELL_CARDS_LAST_ROUND;
+    }
+
+    /**
+     * Plays the position forward {@link #horizonTurns} generations under the policy and reads {@code V} at the leaf.
+     * <p>
+     * Fairness: every sample starts from a <b>determinization</b> - the cards I cannot see (the opponent's hand and
+     * corporations, both decks) are shuffled among their own slots, keeping only the multiset, which is public
+     * (everything that has been played or discarded is known). The playout therefore never conditions on the true hidden
+     * cards, and the average over {@link #samples} draws is an estimate a real player could compute.
+     */
+    private float horizonScore(MarsGame copy, Player me, long seed) {
+        String uuid = me.getUuid();
+        float sum = 0f;
+        int ok = 0;
+        for (int k = 0; k < samples; k++) {
+            MarsGame sim = k == 0 ? copy : new MarsGame(copy);
+            // Common random numbers: the seed depends on the decision and the sample index, never on the candidate, so
+            // every candidate is judged on the SAME determinization. Without it the comparison is dominated by which
+            // hidden cards the sample happened to deal, not by the card being scored.
+            Determinizer.shuffle(sim, uuid, seed + k);
+            float leaf = playout(sim, uuid);
+            if (!Float.isNaN(leaf)) {
+                sum += leaf;
+                ok++;
+            }
+        }
+        return ok == 0 ? Float.NaN : sum / ok;
+    }
+
+    /**
+     * Plays the round out from the afterstate of a phase pick and reads V at the next pick: every candidate has collected
+     * what its phase pays (a build, income, the draft, blue actions) before the leaf is read, so the comparison is between
+     * complete rounds rather than between the phases' opening gifts.
+     */
+    private float roundScore(MarsGame copy, Player me, long seed) {
+        String uuid = me.getUuid();
+        // A playout needs both seats to be playable by the engine; against a human the search simply has no opinion and
+        // the policy decides (the same fallback as an unusable candidate).
+        if (!makeSeatsPlayable(copy, me.getUuid())) {
+            return Float.NaN;
+        }
+        float sum = 0f;
+        int ok = 0;
+        for (int k = 0; k < samples; k++) {
+            MarsGame sim = k == 0 ? copy : new MarsGame(copy);
+            Determinizer.shuffle(sim, uuid, seed + k);
+            // The playout's AI draws from ScopedRandom; pin it so two arms at the same state and seed run the SAME
+            // continuation. Outside this scope production behaviour is the ordinary thread random.
+            java.util.Random previous = ScopedRandom.push(new java.util.Random((seed + k) ^ PLAYOUT_SALT));
+            float leaf;
+            try {
+                leaf = playRound(sim, uuid);
+            } finally {
+                ScopedRandom.pop(previous);
+            }
+            if (!Float.isNaN(leaf)) {
+                sum += leaf;
+                ok++;
+            }
+        }
+        return ok == 0 ? Float.NaN : sum / ok;
+    }
+
+    /**
+     * Variance audit of the end-of-game judge (see {@link #judgeAudit}). For every candidate: apply it, then play the
+     * WHOLE game out in each of {@code judgeWorlds} determinised worlds, with the SAME seeds for every candidate.
+     * <p>
+     * Why the matrix is printed instead of a verdict: the usable number is not the level of the scores but the PAIRED
+     * difference. If sd(paired difference) is close to sd(level) (~25 points here) then no affordable number of worlds
+     * resolves a 3-5 point effect, and the path is closed for a measured reason instead of being rescaled later.
+     */
+    private long auditEndJudge(MarsGame game, Player player, Decision decision, List<Candidate> options, long seed) {
+        long auditId = judgeDone.incrementAndGet();
+        if (auditId > judgeMax) {
+            return -1L;
+        }
+        int count = options.size();
+        float[][] margins = new float[judgeWorlds][count];
+        float[] values = new float[count];
+        for (int k = 0; k < judgeWorlds; k++) {
+            for (int c = 0; c < count; c++) {
+                margins[k][c] = Float.NaN;
+                int candidateId = options.get(c).id();
+                boolean stop = candidateId == CardFeatures.STOP_ID
+                        || candidateId == StandardActionDecisions.STOP;
+                MarsGame copy = new MarsGame(game);
+                Player me = copy.getPlayerByUuid(player.getUuid());
+                if (me == null) {
+                    continue;
+                }
+                boolean applied;
+                if (stop) {
+                    applied = true;   // "build nothing" is the current state, played out to the end
+                } else {
+                    try {
+                        applied = applyOn(copy, me, candidateId, decision.type(), seed + k);
+                    } catch (RuntimeException rejected) {
+                        applied = false;   // the engine refused the candidate: no outcome to compare
+                    }
+                }
+                if (!applied) {
+                    continue;
+                }
+                // V's own reading of the SAME afterstate, computed exactly as the live ranking does. The ruler compares these
+                // two rankings on the same state; without V in the line the script would have nothing to compare against.
+                if (k == 0) {
+                    values[c] = leafValue(copy, player.getUuid());
+                }
+                margins[k][c] = endMargin(copy, player.getUuid(), seed + k);
+            }
+        }
+        // The number is the JOIN KEY with `[TREE-PICK]`: the two lines are printed by different threads and games, so the
+        // candidate ids alone paired the wrong menus (8 pairs out of 30 audited, 08/12).
+        StringBuilder line = new StringBuilder("[JUDGE #").append(auditId).append("] type=").append(decision.type())
+                .append(" turns=").append(game.getTurns())
+                .append(" cands=").append(count).append(" worlds=").append(judgeWorlds);
+        for (int k = 0; k < judgeWorlds; k++) {
+            line.append(" w").append(k).append('=');
+            for (int c = 0; c < count; c++) {
+                if (c > 0) {
+                    line.append(',');
+                }
+                line.append(Float.isNaN(margins[k][c]) ? "na" : String.format(Locale.ROOT, "%.1f", margins[k][c]));
+            }
+        }
+        float[] sum = new float[count];
+        int[] ok = new int[count];
+        for (int k = 0; k < judgeWorlds; k++) {
+            for (int c = 0; c < count; c++) {
+                if (!Float.isNaN(margins[k][c])) {
+                    sum[c] += margins[k][c];
+                    ok[c]++;
+                }
+            }
+        }
+        line.append(" mean=");
+        for (int c = 0; c < count; c++) {
+            if (c > 0) {
+                line.append(',');
+            }
+            line.append(ok[c] == 0 ? "na" : String.format(Locale.ROOT, "%.1f", sum[c] / ok[c]));
+        }
+        line.append(" v=");
+        for (int c = 0; c < count; c++) {
+            if (c > 0) {
+                line.append(',');
+            }
+            line.append(String.format(Locale.ROOT, "%.2f", values[c]));
+        }
+        // Candidate IDS appended (03/12): without them a [JUDGE] line cannot say WHICH card the ocean column was, so the
+        // "does closing the oceans pay X points" question could not be answered from the audit.
+        StringBuilder ids = new StringBuilder(" ids=");
+        for (int c = 0; c < count; c++) {
+            if (c > 0) {
+                ids.append(',');
+            }
+            ids.append(options.get(c).id());
+        }
+        // The owner's question (03/12) needs the SITUATION, not just the margins: was the opponent on phase 3, did they
+        // have money to buy the global, and did they hold the on-flip engine that would be paid? Without these the audit
+        // answers "is an ocean card good here" for an average position, which is not the claim being tested.
+        float[] obs = decision.observation();
+        float animals = feature(obs, "op_fish_animal_count") + feature(obs, "op_herbivores_animal_count")
+                + feature(obs, "op_penguins_animal_count") + feature(obs, "op_arctic_algae_animal_count");
+        line.append(ids)
+            .append(" op3=").append(feature(obs, "ctx:opponent_pick_3"))
+            .append(" opmc=").append(feature(obs, "op_mc"))
+            .append(" opani=").append(animals)
+            .append(" oceans=").append(feature(obs, "oceans_left"));
+        System.out.println(line);
+        return auditId;
+    }
+
+    /**
+     * The same audit as {@link #auditEndJudge}, for the corporation choice: the corporation is taken on a copy, then the WHOLE game is played out in each of
+     * {@code judgeWorlds} determinised worlds with the same seeds. The line has the same {@code [JUDGE]} format, so {@code ml/judge_report.py} reads it.
+     * <p>
+     * Why it is separate from the generic judge: the corporation is not a {@link Candidate} with an id that {@code applyOn} knows - it is a card plus the
+     * input its on-built effect needs, applied by {@code pickCorporationProcessor}. Everything after the application is identical.
+     */
+    private void auditCorporation(MarsGame game, Player player, List<CorporationChoice> choices, long seed) {
+        if (judgeDone.incrementAndGet() > judgeMax) {
+            return;
+        }
+        int count = choices.size();
+        float[][] margins = new float[judgeWorlds][count];
+        float[] values = new float[count];
+        for (int k = 0; k < judgeWorlds; k++) {
+            for (int c = 0; c < count; c++) {
+                margins[k][c] = Float.NaN;
+                MarsGame copy = new MarsGame(game);
+                Player me = copy.getPlayerByUuid(player.getUuid());
+                if (me == null) {
+                    continue;
+                }
+                try {
+                    CorporationChoice choice = choices.get(c);
+                    pickCorporationProcessor.processTurn(new com.terraforming.ares.model.turn.CorporationChoiceTurn(
+                            player.getUuid(), choice.corporationId(), choice.input()), copy);
+                    settleQueuedDiscards(copy, me);
+                } catch (RuntimeException rejected) {
+                    continue;
+                }
+                if (k == 0) {
+                    values[c] = leafValue(copy, player.getUuid());
+                }
+                margins[k][c] = endMargin(copy, player.getUuid(), seed + k);
+            }
+        }
+        StringBuilder line = new StringBuilder("[JUDGE] type=").append(DecisionType.PICK_CORPORATION)
+                .append(" turns=").append(game.getTurns())
+                .append(" cands=").append(count).append(" worlds=").append(judgeWorlds);
+        for (int k = 0; k < judgeWorlds; k++) {
+            line.append(" w").append(k).append('=');
+            for (int c = 0; c < count; c++) {
+                if (c > 0) {
+                    line.append(',');
+                }
+                line.append(Float.isNaN(margins[k][c]) ? "na" : String.format(Locale.ROOT, "%.1f", margins[k][c]));
+            }
+        }
+        float[] sum = new float[count];
+        int[] ok = new int[count];
+        for (int k = 0; k < judgeWorlds; k++) {
+            for (int c = 0; c < count; c++) {
+                if (!Float.isNaN(margins[k][c])) {
+                    sum[c] += margins[k][c];
+                    ok[c]++;
+                }
+            }
+        }
+        line.append(" mean=");
+        for (int c = 0; c < count; c++) {
+            if (c > 0) {
+                line.append(',');
+            }
+            line.append(ok[c] == 0 ? "na" : String.format(Locale.ROOT, "%.1f", sum[c] / ok[c]));
+        }
+        line.append(" v=");
+        for (int c = 0; c < count; c++) {
+            if (c > 0) {
+                line.append(',');
+            }
+            line.append(String.format(Locale.ROOT, "%.2f", values[c]));
+        }
+        System.out.println(line);
+    }
+
+    /**
+     * Plays a copy to GAME_END in one determinised world and returns MY final margin in points (NaN when it did not end).
+     * The safety limit is a guard against a state machine that never reaches GAME_END on a copy, not a horizon.
+     */
+    private float endMargin(MarsGame copy, String uuid, long seed) {
+        if (!makeSeatsPlayable(copy, uuid)) {
+            return Float.NaN;
+        }
+        MarsGame sim = new MarsGame(copy);
+        Determinizer.shuffle(sim, uuid, seed);
+        if (judgeOpponent != null) {
+            Player mine2 = sim.getPlayerByUuid(uuid);
+            Player other2 = mine2 == null ? null : otherPlayer(sim, mine2);
+            if (other2 != null) {
+                other2.setDifficulty(judgeOpponent);
+            }
+        }
+        int limit = sim.getTurns() + 400;
+        try {
+            simulationProcessorService.processSimulation(sim, game -> {
+                if (game.getStateType() == StateType.GAME_END || game.getTurns() > limit) {
+                    throw new StopPlayout();
+                }
+            });
+        } catch (StopPlayout stop) {
+            // the game is over (or the safety limit fired): the leaf is the terminal score
+        } catch (RuntimeException e) {
+            return Float.NaN;
+        }
+        Player mine = sim.getPlayerByUuid(uuid);
+        Player other = mine == null ? null : otherPlayer(sim, mine);
+        if (other == null || sim.getStateType() != StateType.GAME_END) {
+            return Float.NaN;
+        }
+        return winPointsService.countWinPoints(mine, sim) - winPointsService.countWinPoints(other, sim);
+    }
+
+    /**
+     * A rollout has to be able to drive every seat. The simulation only moves players whose difficulty is a computer
+     * (`AiService.waitingAiTurns`/`makeAiTurns` filter on `isComputer`), so a seat with a human behind it used to make the
+     * whole rollout unusable ("the search has no opinion") - which is why the shipped player was weaker than the measured
+     * one: against a human the phase pick fell back to the one-action value and the mulligan to the policy.
+     * <p>
+     * The human seat is driven by OUR OWN agent, i.e. the same assumption the search already makes about the opponent in
+     * every other place: the opponent is as strong as we are. That is the owner's point (19/11) - an opponent model built
+     * from our own player is legitimate, and it makes the benchmark player and the shipped player the same player.
+     *
+     * @return false when a seat could not be made playable at all (then the caller keeps the old "no opinion" behaviour)
+     */
+    private boolean makeSeatsPlayable(MarsGame copy, String myUuid) {
+        try {
+            Player me = myUuid == null ? null : copy.getPlayerByUuid(myUuid);
+            com.terraforming.ares.model.PlayerDifficulty configured =
+                    (PLAYOUT_OPPONENT.isEmpty() || !treatedSeat(me)) ? null
+                    : com.terraforming.ares.model.PlayerDifficulty.valueOf(
+                            PLAYOUT_OPPONENT.toUpperCase(java.util.Locale.ROOT));
+            for (Player seat : copy.getPlayerUuidToPlayer().values()) {
+                if (configured == null) {
+                    if (!seat.isComputer()) {
+                        seat.setDifficulty(com.terraforming.ares.model.PlayerDifficulty.AGENT);
+                    }
+                } else if (myUuid != null && !myUuid.equals(seat.getUuid())) {
+                    // A DIFFERENT opponent plays the other seat instead of our clone. Why (owner, 02/12): every player takes
+                    // part in every picked phase (docs/GAME_RULES.md), so picking a phase the opponent is good at - a phase
+                    // 3 that activates their engine while ours draws a single card - must COST us. With the clone, the
+                    // playout's opponent does what we would do and the cost is invisible.
+                    seat.setDifficulty(configured);
+                }
+            }
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private float playRound(MarsGame sim, String uuid) {
+        int startTurns = sim.getTurns();
+        try {
+            simulationProcessorService.processSimulation(sim, game -> {
+                if (game.getStateType() == StateType.GAME_END
+                        || (game.getTurns() > startTurns && game.getStateType() == StateType.PICK_PHASE)) {
+                    throw new StopPlayout();
+                }
+            });
+        } catch (StopPlayout stop) {
+            // the round is over: the leaf is the next pick
+        } catch (RuntimeException e) {
+            return Float.NaN;
+        }
+        return leafValue(sim, uuid);
+    }
+
+    private float playout(MarsGame sim, String uuid) {
+        if (!makeSeatsPlayable(sim, uuid)) {
+            return Float.NaN;
+        }
+        int target = sim.getTurns() + horizonTurns;
+        try {
+            simulationProcessorService.processSimulation(sim, game -> {
+                if (game.getTurns() >= target || game.getStateType() == StateType.GAME_END) {
+                    throw new StopPlayout();
+                }
+            });
+        } catch (StopPlayout stop) {
+            // the horizon was reached: the state is the leaf
+        } catch (RuntimeException e) {
+            return Float.NaN;
+        }
+        return leafValue(sim, uuid);
+    }
+
+    /** Terminal result when the playout reached the end, {@code V} of the position otherwise. */
+    private float leafValue(MarsGame sim, String uuid) {
+        Player mine = sim.getPlayerByUuid(uuid);
+        Player other = otherPlayer(sim, mine);
+        if (sim.getStateType() == StateType.GAME_END && other != null) {
+            int margin = winPointsService.countWinPoints(mine, sim) - winPointsService.countWinPoints(other, sim);
+            // 10 points of margin is a comfortable game; the scale is only used to rank candidates of one decision.
+            return Math.max(-6f, Math.min(6f, margin / 10f));
+        }
+        float[] observation = observationBuilder.build(sim, mine);
+        if (!leafModels.isEmpty() && other != null && treatedSeat(mine)) {
+            // PIMC: their hand in `sim` is the DETERMINISED sample, so this is an expectation over the hands consistent
+            // with the public state - the one place where "they exchanged three bad cards for three better ones" can be
+            // seen by a critic that was trained with the hand bits kept.
+            float mineValue = meanLogit(leafModels, observation);
+            float otherValue = meanLogit(leafModels, observationBuilder.build(sim, other));
+            return mineValue - otherValue;
+        }
+        if (!symmetric || other == null) {
+            return logit(observation);
+        }
+        return symmetricScore(observation, observationBuilder.buildPublic(sim, other));
+    }
+
+    /** One observation feature by name, 0 when the name or the observation is missing. */
+    private static float feature(float[] observation, String name) {
+        if (observation == null) {
+            return 0f;
+        }
+        int index = ObservationBuilder.names().indexOf(name);
+        return index < 0 || index >= observation.length ? 0f : observation[index];
+    }
+
+    /** Is this seat one the treatments apply to? Empty {@code search.seat} means every seat, as before. */
+    private static boolean treatedSeat(Player player) {
+        if (!TREAT_POLICY.isEmpty()) {
+            return policyOf(player).replace('\\', '/').startsWith(TREAT_POLICY.replace('\\', '/'));
+        }
+        if (TREAT_SEAT.isEmpty()) {
+            return true;
+        }
+        return player != null && player.getDifficulty() != null
+                && TREAT_SEAT.equalsIgnoreCase(player.getDifficulty().name());
+    }
+
+    /** Does the free-removal gate govern this menu for this seat? The global set is the champion's; the extra is one-seated. */
+    private boolean gatesMenu(DecisionType type, Player player) {
+        return junkGateTypes.contains(type) || (junkGateExtraTypes.contains(type) && treatedSeat(player));
+    }
+
+    /** The mean raw output of a set of critics (the same arithmetic as {@link #winProbability}). */
+    private static float meanLogit(List<MlpValueModel> nets, float[] observation) {
+        float sum = 0f;
+        for (MlpValueModel model : nets) {
+            sum += model.logit(observation);
+        }
+        return sum / nets.size();
+    }
+
+    /**
+     * Shuffles the hidden part of the position: the opponent's hand and corporations and both decks. My own hand stays
+     * mine, the played and discarded cards stay where they are - only the assignment of the unseen cards is randomized,
+     * which is exactly the information a fair player does not have.
+     */
+    /**
+     * V of a position, symmetric when configured: my own reading and the opponent's mirror of the same public state. The
+     * opponent's observation carries no hidden information, so this is a fair, less noisy estimate of the position.
+     */
+    /**
+     * Applies the candidate and plays the game on (both seats, the policy deciding) until this player is asked again or
+     * the round ends, then reads V there. This is the cheap version of what NETWORK's {@code projectPhasePick +
+     * assumeProjectIsBuilt} did: the leaf is a decision state, not a mid-turn afterstate.
+     */
+    private float projectToNextDecision(MarsGame copy, Player me, long seed) {
+        String uuid = me.getUuid();
+        Determinizer.shuffle(copy, uuid, seed);
+        int startTurns = copy.getTurns();
+        int startStep = copy.getTurns();
+        try {
+            simulationProcessorService.processSimulation(copy, game -> {
+                if (game.getStateType() == StateType.GAME_END) {
+                    throw new StopPlayout();
+                }
+                // One decision of this player inside the same round is enough: the point is to leave the mid-turn state.
+                if (game.getTurns() > startTurns || game.getCurrentPhase() != copy.getCurrentPhase()) {
+                    throw new StopPlayout();
+                }
+            });
+        } catch (StopPlayout stop) {
+            // reached the leaf
+        } catch (RuntimeException e) {
+            return Float.NaN;
+        }
+        Player leaf = copy.getPlayerByUuid(uuid);
+        if (leaf == null) {
+            return Float.NaN;
+        }
+        return valueAt(copy, leaf, observationBuilder.build(copy, leaf));
+    }
+
+    private float valueAt(MarsGame copy, Player me, float[] observation) {
+        if (!symmetric) {
+            return logit(observation);
+        }
+        Player other = otherPlayer(copy, me);
+        return other == null ? logit(observation) : symmetricScore(observation, observationBuilder.buildPublic(copy, other));
+    }
+
+    /**
+     * The afterstate of one phase pick: exactly what the engine does when the pick is confirmed. It is not re-implemented
+     * here - {@link PickPhaseProcessor} is called, the same bean the engine uses ({@code clearRoundResults}, the chosen and
+     * previous phase, the phase-3 double-repeat upgrade, Communications Streamlining and Nebu Labs MC, the crysis
+     * cleanup), and then {@link StateTransitionService#performStateTransferFromPhase} with 0, which is what
+     * {@code PickPhaseState} calls: the phase's build slots, income, draft, revealed cards and blue activations are set up
+     * by the engine itself, so the afterstate cannot drift away from the rules.
+     * <p>
+     * The opponent's pick is unknown while we pick, so it is drawn from that player's legal phases with the decision's own
+     * seed: the same draw for every candidate (common random numbers), so the comparison stays fair, and neither a hidden
+     * card nor the opponent's hand can enter the value.
+     */
+    private void applyPhaseChoice(MarsGame copy, Player me, int phaseId, long seed) {
+        pickPhaseProcessor.processTurn(new PhaseChoiceTurn(me.getUuid(), phaseId), copy);
+        Player other = otherPlayer(copy, me);
+        if (other != null && other.getChosenPhase() == null) {
+            List<Integer> legal = PickPhaseDecisions.legalPhases(other);
+            if (!legal.isEmpty()) {
+                int pick = legal.get((int) Math.floorMod(seed, legal.size()));
+                pickPhaseProcessor.processTurn(new PhaseChoiceTurn(other.getUuid(), pick), copy);
+            }
+        }
+        stateTransitionService.performStateTransferFromPhase(copy, 0);
+    }
+
+    /** Applies one build on the copy exactly as the live game does (sync variants), including its inputs and payment. */
+    private void applyBuild(MarsGame copy, Player me, int cardId) {
+        Card card = cardService.getCard(cardId);
+        Map<Integer, List<Integer>> input;
+        try {
+            input = buildParamsService.getInputParamsForBuild(copy, me, card);
+        } catch (RuntimeException e) {
+            input = buildInputDecisions.fill(copy, me, card, this::innerChoice);
+        }
+        List<BuildPaymentChoice> payments = buildPaymentDecisions.options(copy, me, card, input);
+        int payment = innerChoice(buildPaymentDecisions.decision(copy, me, card, payments));
+        // The live game queues the build as a turn (makeAsyncTurn) and the engine applies it later; on a copy there is no
+        // engine pass, so the SYNC variant applies the same effects immediately.
+        if (card.getColor() == com.terraforming.ares.model.CardColor.GREEN) {
+            aiTurnService.buildGreenProjectSync(copy, me, cardId, payments.get(payment).payments(), input);
+        } else {
+            aiTurnService.buildBlueRedProjectSync(copy, me, cardId, payments.get(payment).payments(), input);
+        }
+    }
+
+    /** Two builds on one copy: the afterstate of "A then B", which is what a synergy chain is worth. */
+    private Integer scorePair(MarsGame game, Player player, int firstId, int secondId, long seed) {
+        try {
+            if (CardPreference.configured()) {
+                CardPreference.SEARCH_PAIR.increment();
+            }
+            if (CardPreference.prefers(player, firstId) || CardPreference.prefers(player, secondId)) {
+                // The pair path is what runs with `search.pairs=true` (the deployed flags), so the decision-gap arm has
+                // to force the card here too - the single-candidate `score` is not on this path.
+                if (PREFERENCE_HITS.getAndIncrement() < 5) {
+                    System.out.printf("[PREF] forced pair %d/%d (plan %d)%n", firstId, secondId, PlanCodes.code(player));
+                }
+                return Integer.MAX_VALUE / 4;
+            }
+            MarsGame copy = new MarsGame(game);
+            Player me = copy.getPlayerByUuid(player.getUuid());
+            applyBuild(copy, me, firstId);
+            applyBuild(copy, me, secondId);
+            return Math.round(valueAt(copy, me, observationBuilder.build(copy, me)) * 1000f);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Player otherPlayer(MarsGame game, Player me) {
+        for (Player candidate : game.getPlayerUuidToPlayer().values()) {
+            if (!candidate.getUuid().equals(me.getUuid())) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /** A re-entrant call (input / payment of the simulated build) is answered by the policy, not by the search. */
+    private int innerChoice(Decision decision) {
+        int index = neuralPolicy.choose(decision, strongAnswer.get());
+        return index < 0 ? 0 : index;
+    }
+
+    private static double sigmoid(float logit) {
+        return 1.0 / (1.0 + Math.exp(-logit));
+    }
+
+    /** Diagnostic: which observation features move when a card is built (the largest changes first). */
+    private synchronized void reportDelta(float[] before, float[] after) {
+        List<String> names;
+        try {
+            names = ObservationBuilder.names();
+        } catch (RuntimeException e) {
+            names = List.of();
+        }
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < Math.min(before.length, after.length); i++) {
+            order.add(i);
+        }
+        order.sort((x, y) -> Float.compare(Math.abs(after[y] - before[y]), Math.abs(after[x] - before[x])));
+        System.out.printf(Locale.ROOT, "[SEARCH-DEBUG] V(before) = %.4f, V(best afterstate) = %.4f%n",
+                sigmoid(logit(before)), sigmoid(logit(after)));
+        for (int k = 0; k < Math.min(12, order.size()); k++) {
+            int i = order.get(k);
+            if (before[i] == after[i]) {
+                break;
+            }
+            System.out.printf(Locale.ROOT, "[SEARCH-DEBUG]   %-55s %+.3f -> %+.3f%n",
+                    i < names.size() ? names.get(i) : ("#" + i), before[i], after[i]);
+        }
+    }
+
+    private void report() {
+        if (!hasCritic() || decisions.get() == 0) {
+            return;
+        }
+        long n = decisions.get();
+        if (treeMenus.get() > 0) {
+            System.out.println("[TREE] " + treeMenus.get() + " menus, " + treeZeroVisits.get()
+                    + " candidates the PUCT never sampled (they cannot win)");
+        }
+        if (treeRootMenus.get() > 0) {
+            long menus = treeRootMenus.get();
+            long candidates = treeRootCandidates.get();
+            System.out.printf(Locale.ROOT, "[TREE-LINE] %d root menus, %.1f candidates each, %d pruned by the policy's "
+                            + "breadth (%.1f%%)%n", menus, (double) candidates / menus, treePrunedCandidates.get(),
+                    candidates == 0 ? 0.0 : 100.0 * treePrunedCandidates.get() / candidates);
+        }
+        if (debugJunk && junkSamples.get() > 0) {
+            for (java.util.Map.Entry<DecisionType, long[]> entry : new java.util.TreeMap<>(junkByType).entrySet()) {
+                long[] slot = entry.getValue();
+                System.out.printf(Locale.ROOT, "[JUNK-TYPE] %-24s %6d gated, free %5d (%.1f%%), gap min %d mean %.1f max %d "
+                                + "median-ish %d milli%n", entry.getKey(), slot[0], slot[1],
+                        100.0 * slot[1] / Math.max(1, slot[0]), slot[3], (double) slot[2] / Math.max(1, slot[0]), slot[4],
+                        slot[2] / Math.max(1, slot[0]));
+            }
+            System.out.printf(Locale.ROOT, "[JUNK] %d mulligan afterstates founded a corporation; %d gated decisions, "
+                            + "free %d (%.1f%%), gap min %d mean %.1f max %d milli%n",
+                    mulliganCorps.get(),
+                    junkSamples.get(), junkFree.get(), 100.0 * junkFree.get() / junkSamples.get(),
+                    junkMin.get(), (double) junkSum.get() / junkSamples.get(), junkMax.get());
+        }
+        System.out.println(String.format(Locale.ROOT,
+                "[SEARCH] %d decisions, %.1f candidates each, %.2f ms per decision, %.1f%% of the choices differ "
+                        + "from the policy, %.1f%% chose stop, mean V(best build) - V(stop) = %+.3f logit, "
+                        + "%d unusable candidates",
+                n, candidates.get() / (double) n, nanos.get() / 1e6 / n,
+                100.0 * disagreements.get() / n, 100.0 * stops.get() / n, gainSum.get() / 1000.0 / n,
+                failures.get()));
+        if (menuDecisions.get() > 0) {
+            // The headroom this search can not touch: a decision that offered cards while the policy declined to build.
+            System.out.println(String.format(Locale.ROOT,
+                    "[SEARCH] %d decisions offered a card to build, the policy declined %d of them (%.1f%%)",
+                    menuDecisions.get(), policyStops.get(), 100.0 * policyStops.get() / menuDecisions.get()));
+        }
+    }
+}
+
+

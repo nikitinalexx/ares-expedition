@@ -1,7 +1,9 @@
 package com.terraforming.ares.services.ai.helpers;
 
+import com.terraforming.ares.services.ScopedRandom;
+
 import com.terraforming.ares.cards.CardMetadata;
-import com.terraforming.ares.cards.blue.*;
+import com.terraforming.ares.cards.blue.ResearchGrant;
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.*;
 import com.terraforming.ares.model.action.ActionInputData;
@@ -9,17 +11,14 @@ import com.terraforming.ares.model.action.ActionInputDataType;
 import com.terraforming.ares.model.awards.AwardType;
 import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.TerraformingService;
-import com.terraforming.ares.services.ai.AiBalanceService;
-import com.terraforming.ares.services.ai.AiDiscoveryDecisionService;
-import com.terraforming.ares.services.ai.AiPickCardProjectionService;
-import com.terraforming.ares.services.ai.ICardValueService;
+import com.terraforming.ares.services.ai.*;
 import com.terraforming.ares.services.ai.dto.ActionInputParamsResponse;
 import com.terraforming.ares.services.ai.dto.CardValueResponse;
 import com.terraforming.ares.validation.action.ActionValidator;
-import com.terraforming.ares.validation.action.FibrousCompositeActionValidator;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -32,7 +31,6 @@ public class AiCardActionHelper {
     private final Map<Class<?>, ActionValidator<?>> blueActionValidators;
     private final CardService cardService;
     private final TerraformingService terraformingService;
-    private final Random random = new Random();
     private final ICardValueService cardValueService;
     private final AiBalanceService aiBalanceService;
     private final AiPickCardProjectionService aiPickCardProjectionService;
@@ -57,38 +55,6 @@ public class AiCardActionHelper {
         this.resourcePriorityService = resourcePriorityService;
     }
 
-    private final Set<Class<?>> ACTIONS_WITHOUT_INPUT_PARAMS = Set.of(
-            AquiferPumping.class,
-            ArtificialJungle.class,
-            AssetLiquidation.class,
-            Birds.class,
-            BrainstormingSession.class,
-            CaretakerContract.class,
-            CircuitBoardFactory.class,
-            CommunityGardens.class,
-            DevelopedInfrastructure.class,
-            Sawmill.class,
-            InterplanetarySuperhighway.class,
-            DevelopmentCenter.class,
-            FarmersMarket.class,
-            HydroElectricEnergy.class,
-            IronWorks.class,
-            MatterManufactoring.class,
-            SolarPunk.class,
-            Steelworks.class,
-            Tardigrades.class,
-            ThinkTank.class,
-            VolcanicPools.class,
-            WaterImportFromEuropa.class,
-            WoodBurningStoves.class,
-            ProgressivePolicies.class,
-            DroneAssistedConstruction.class,
-            FibrousCompositeActionValidator.class,
-            SoftwareStreamlining.class,
-            CityCouncil.class,
-            CommunityAfforestation.class,
-            GasCooledReactors.class
-    );
 
     /**
      * Shows if card is smart to play in advance. At the moment of making that blue action the situation might be different
@@ -100,7 +66,7 @@ public class AiCardActionHelper {
             return true;
         }
 
-        if (ACTIONS_WITHOUT_INPUT_PARAMS.contains(card.getClass())) {
+        if (AiConstants.ACTIONS_WITHOUT_INPUT_PARAMS.contains(card.getClass())) {
             String validationResult = validator.validate(game, player);
             if (validationResult != null) {
                 return false;
@@ -115,27 +81,30 @@ public class AiCardActionHelper {
                                             .map(Card::getColor)
                                             .filter(CardColor.BLUE::equals)
                                             .limit(5)
-                                            .count() == 5;
+                                            .count() == 5 || player.getMc() >= 20 || player.getHeat() < 8;
                                 } else if (cardAction == CardAction.PROGRESSIVE_POLICIES) {
-                                    return cardService.countPlayedTags(player, Set.of(Tag.EVENT)) >= 4;
+                                    return cardService.countPlayedTags(player, Set.of(Tag.EVENT)) >= 4 || player.getMc() >= 20 || player.getPlants() < 8;
                                 } else if (cardAction == CardAction.AQUIFER_PUMPING) {
-                                    return player.getSteelIncome() >= 2;
+                                    return player.getSteelIncome() >= 1;
                                 } else if (cardAction == CardAction.SOLAR_PUNK) {
-                                    return player.getTitaniumIncome() >= 3;
+                                    return player.getTitaniumIncome() >= 2;
                                 } else if (cardAction == CardAction.VOLCANIC_POOLS) {
-                                    return cardService.countPlayedTags(player, Set.of(Tag.ENERGY)) >= 4;
+                                    return cardService.countPlayedTags(player, Set.of(Tag.ENERGY)) >= 2;
                                 } else if (cardAction == CardAction.WATER_IMPORT) {
-                                    return player.getTitaniumIncome() >= 4;
-                                } else if (cardAction == CardAction.EXPERIMENTAL_TECHNOLOGY) {
-                                    return player.countPhaseUpgrades() == 0;
+                                    return player.getTitaniumIncome() >= 2;
                                 } else if (cardAction == CardAction.COMMUNITY_AFFORESTATION) {
                                     return game.getMilestones().stream().anyMatch(milestone -> milestone.isAchieved(player));
                                 } else if (cardAction == CardAction.GAS_COOLED_REACTORS) {
-                                    return player.countPhaseUpgrades() >= 2;
+                                    return player.countPhaseUpgrades() >= 1 || player.getMc() >= 20 || player.getHeat() < 8;
                                 } else if (cardAction == CardAction.SAWMILL) {
-                                    return cardService.countPlayedTags(player, Set.of(Tag.PLANT)) >= 2;
+                                    return cardService.countPlayedTags(player, Set.of(Tag.PLANT)) >= 1;
                                 } else if (cardAction == CardAction.INTERPLANETARY_SUPERHIGHWAY) {
-                                    return cardService.countPlayedTags(player, Set.of(Tag.SCIENCE)) >= 4;
+                                    return cardService.countPlayedTags(player, Set.of(Tag.SCIENCE)) >= 4 || player.getMc() >= 20;
+                                } else if (cardAction == CardAction.ASSET_LIQUIDATION) {
+                                    int tr = player.getTerraformingRating();
+                                    int handSize = player.getHand().size();
+
+                                    return tr >= 5 && (handSize <= 6 || tr >= 8);
                                 }
                                 return true;
                             }
@@ -147,13 +116,13 @@ public class AiCardActionHelper {
         if (cardMetadata != null) {
             List<ActionInputData> actionsInputData = cardMetadata.getActionsInputData();
             if (!actionsInputData.isEmpty()) {
-                ActionInputData actionInputData = actionsInputData.get(0);
+                ActionInputData actionInputData = actionsInputData.getFirst();
                 if (cardMetadata.getCardAction() == CardAction.DECOMPOSING_FUNGUS) {
                     return resourcePriorityService.hasCardWithCheapAnimalOrMicrobe(player);
                 } else if (cardMetadata.getCardAction() == CardAction.CONSERVED_BIOME) {
                     return resourcePriorityService.hasProfitableCardWithCollectableResource(game, player, Set.of(CardCollectableResource.MICROBE, CardCollectableResource.ANIMAL));
                 } else if (actionInputData.getType() == ActionInputDataType.DISCARD_CARD) {
-                    return player.getHand().size() != 0;
+                    return !player.getHand().isEmpty();
                 } else if (actionInputData.getType() == ActionInputDataType.ADD_DISCARD_MICROBE) {
                     return isUsefulAddDiscardMicrobeAction(game, card);
                 } else if (cardMetadata.getCardAction() == CardAction.POWER_INFRASTRUCTURE) {
@@ -173,7 +142,7 @@ public class AiCardActionHelper {
             } else if (cardMetadata.getCardAction() == CardAction.VIRTUAL_EMPLOYEE_DEVELOPMENT) {
                 return true;
             } else if (cardMetadata.getCardAction() == CardAction.EXPERIMENTAL_TECHNOLOGY) {
-                return player.getTerraformingRating() > 0 && player.getPhaseCards().stream().anyMatch(phase -> phase == 0);//there is at least one not upgraded phase card
+                return player.getTerraformingRating() > 0 && player.getPhaseCards().stream().filter(phase -> phase != 0).count() <= 1;//there is at least one not upgraded phase card
             }
         }
         throw new IllegalStateException("NOT REACHABLE");
@@ -182,7 +151,7 @@ public class AiCardActionHelper {
     public ActionInputParamsResponse getActionInputParamsForSmart(MarsGame game, Player player, Card card) {
         ActionValidator<Card> validator = (ActionValidator<Card>) blueActionValidators.get(card.getClass());
 
-        if (validator == null || ACTIONS_WITHOUT_INPUT_PARAMS.contains(card.getClass())) {
+        if (validator == null || AiConstants.ACTIONS_WITHOUT_INPUT_PARAMS.contains(card.getClass())) {
             return ActionInputParamsResponse.makeAction();
         }
 
@@ -294,6 +263,8 @@ public class AiCardActionHelper {
     }
 
     private List<Integer> getRandomHandCards(Player player, int max) {
+        java.util.Random random = ScopedRandom.current();
+
         List<Integer> cards = new ArrayList<>(player.getHand().getCards());
 
         max = (max == 1) ? 1 : random.nextInt(max - 1) + 1;
@@ -334,12 +305,6 @@ public class AiCardActionHelper {
                     }
                     break;
                 }
-                case RANDOM:
-                    Integer card = cards.get(random.nextInt(cards.size()));
-
-                    cardsToDiscard.add(card);
-                    cards.remove(card);
-                    break;
                 case NETWORK_PROJECTION: {
                     CardValueResponse cardValueResponse = aiPickCardProjectionService.getWorstCard(game, player, cards);
 
@@ -351,6 +316,13 @@ public class AiCardActionHelper {
                     }
                     break;
                 }
+                default:
+                    Integer card = cards.get(ScopedRandom.nextInt(cards.size()));
+
+                    cardsToDiscard.add(card);
+                    cards.remove(card);
+                    break;
+
             }
         }
         return cardsToDiscard;

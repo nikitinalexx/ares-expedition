@@ -1,7 +1,7 @@
 package com.terraforming.ares.controllers;
 
 import com.terraforming.ares.dataset.DatasetCollectionService;
-import com.terraforming.ares.dataset.MarsGameDataset;
+import com.terraforming.ares.dataset.GameResult;
 import com.terraforming.ares.dataset.MarsGameRow;
 import com.terraforming.ares.dto.*;
 import com.terraforming.ares.entity.CrisisRecordEntity;
@@ -17,30 +17,47 @@ import com.terraforming.ares.repositories.caching.CachingGameRepository;
 import com.terraforming.ares.repositories.crudRepositories.CrisisRecordEntityRepository;
 import com.terraforming.ares.repositories.crudRepositories.SoloRecordEntityRepository;
 import com.terraforming.ares.services.*;
+import com.terraforming.ares.services.ai.AiConstants;
 import com.terraforming.ares.services.ai.AiPickCardProjectionService;
 import com.terraforming.ares.services.ai.DeepNetwork;
 import com.terraforming.ares.services.ai.TestAiService;
+import com.terraforming.ares.services.ai.advanced.CompleteHandEncoder;
+import com.terraforming.ares.services.ai.advanced.CompleteTableEncoder;
+import com.terraforming.ares.services.ai.advanced.IDataCollect;
+import com.terraforming.ares.services.ai.dl4j.NNService;
 import com.terraforming.ares.services.ai.dto.CardProjection;
 import com.terraforming.ares.services.ai.turnProcessors.AiMulliganCardsTurn;
+import com.terraforming.ares.services.simulations.CardPickStatistics;
+import com.terraforming.ares.services.simulations.DatasetWriter;
+import com.terraforming.ares.services.simulations.GameResultProducer;
+import com.terraforming.ares.services.simulations.SampleBatch;
 import lombok.RequiredArgsConstructor;
+import java.util.concurrent.atomic.DoubleAdder;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.io.*;
+import java.io.BufferedWriter;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static com.terraforming.ares.model.Constants.WRITE_STATISTICS_TO_FILE;
+import static com.terraforming.ares.services.simulations.DatasetWriter.POISON;
 
 /**
  * Created by oleksii.nikitin
@@ -67,6 +84,12 @@ public class GameController {
     private final AiMulliganCardsTurn aiMulliganCardsTurn;
     private final AiPickCardProjectionService aiPickCardProjectionService;
     private final TestAiService testAiService;
+    private final CardPickStatistics cardPickStatistics;
+    private final CardCombinationCounter cardCombinationCounter;
+    private final NNService nnService;
+    private final IDataCollect dataCollect;
+    /** The learned agent: the UI's win estimate is ITS estimate, the same number the search ranks with. */
+    private final com.terraforming.ares.services.agent.OnePlySearch onePlySearch;
 
     @PostMapping("/state/test/{networkNumber}")
     public float testGameState(@RequestBody MarsGameRow row, @PathVariable int networkNumber) {
@@ -84,21 +107,18 @@ public class GameController {
             }
 
             if (gameParameters.getComputers().stream().anyMatch(computer -> !Constants.AVAILABLE_DIFFICULTIES.contains(computer))) {
-                throw new IllegalArgumentException("Only Random/Smart/Network computers are supported");
+                throw new IllegalArgumentException("Unsupported computer difficulty");
             }
 
             if (!gameParameters.getExpansions().contains(Expansion.DISCOVERY)) {
                 throw new IllegalArgumentException("Discovery expansion is a default mode for this game");
             }
 
-
             int aiPlayerCount = (int) gameParameters.getComputers().stream().filter(item -> item != PlayerDifficulty.NONE).count();
             int playersCount = gameParameters.getPlayerNames().size();
             int[] extraPoints = gameParameters.getExtraPoints();
 
-            if (gameParameters.getExpansions().contains(Expansion.EXPERIMENTAL) && aiPlayerCount > 0) {
-                throw new IllegalArgumentException("AI doesn't know how to play Experimental");
-            }
+//            gameParameters.getExpansions().add(Expansion.EXPERIMENTAL);//TODO remove
 
             if (gameParameters.getComputers().contains(PlayerDifficulty.NETWORK) && playersCount != 2) {
                 throw new IllegalArgumentException("AI computer available only for 2 player game");
@@ -106,6 +126,31 @@ public class GameController {
 
             if (gameParameters.getComputers().contains(PlayerDifficulty.NETWORK) && gameParameters.getExpansions().contains(Expansion.INFRASTRUCTURE)) {
                 throw new IllegalArgumentException("AI computer doesn't know how to play Infrastructure");
+            }
+
+            if (gameParameters.getComputers().contains(PlayerDifficulty.NETWORK_V2)) {
+                // NETWORK_V2 was trained only on this exact configuration, any other mode makes it play badly or fail
+                if (playersCount != 2) {
+                    throw new IllegalArgumentException("AI v2 computer available only for 2 player game");
+                }
+                if (gameParameters.getExpansions().contains(Expansion.INFRASTRUCTURE)) {
+                    throw new IllegalArgumentException("AI v2 computer doesn't know how to play Infrastructure");
+                }
+                if (gameParameters.getExpansions().contains(Expansion.EXPERIMENTAL)) {
+                    throw new IllegalArgumentException("AI v2 computer doesn't support Experimental mode");
+                }
+                if (gameParameters.getExpansions().contains(Expansion.CRYSIS)) {
+                    throw new IllegalArgumentException("AI v2 computer doesn't support Crisis mode");
+                }
+                if (!gameParameters.isDummyHand()) {
+                    throw new IllegalArgumentException("AI v2 computer requires Dummy hand");
+                }
+                if (!gameParameters.isMulligan()) {
+                    throw new IllegalArgumentException("AI v2 computer requires Mulligan");
+                }
+                if (!gameParameters.getExpansions().contains(Expansion.BUFFED_CORPORATION)) {
+                    throw new IllegalArgumentException("AI v2 computer requires Improved corporations");
+                }
             }
 
             if (gameParameters.getPlayerNames().stream().anyMatch(name -> name.length() > 10)) {
@@ -224,161 +269,487 @@ public class GameController {
         TURN_TO_AVERAGE_WINNER.put(44, 133.16600036621094);
     }
 
-    @GetMapping("/simulations")
-    public void runSimulations(@RequestBody SimulationsRequest request) throws IOException, InterruptedException {
-        TURNS_TO_GAMES_COUNT.clear();
-        TURNS_TO_POINTS_COUNT.clear();
-        if (request.isWithBatches() && request.getBatches() == 0) {
-            throw new IllegalArgumentException("Batches can't be 0");
-        }
-        if (!request.isWithBatches()) {
-            request.setBatches(1);
-        }
+    @GetMapping("/calculateRaw")
+    public void calculateRaw(@RequestParam int cardId) throws InterruptedException {
+        List<PlayerDifficulty> difficulties = List.of(PlayerDifficulty.NETWORK_V2, PlayerDifficulty.NETWORK_V2);
 
-        List<PlayerDifficulty> playerDifficulties = Constants.SIMULATION_PLAYERS;
+        GameParameters gameParameters = GameParameters.builder()
+                .playerNames(List.of("a", "b"))
+                .computers(difficulties)
+                .mulligan(true)
+                .expansion(Expansion.BASE)
+                .expansion(Expansion.BUFFED_CORPORATION)
+                .expansion(Expansion.DISCOVERY)
+                .dummyHand(true)
+                .build();
 
-        for (int batch = 0; batch < request.getBatches(); batch++) {
-            request.setFileIndex(batch);
+        Semaphore permits = new Semaphore(1000);
 
-            Constants.FIRST_PLAYER_PHASES = new ConcurrentHashMap<>();
-            Constants.SECOND_PLAYER_PHASES = new ConcurrentHashMap<>();
+        DoubleAdder defaultAtomic = new DoubleAdder();
+        DoubleAdder projectedAtomic = new DoubleAdder();
 
-            int threads = Runtime.getRuntime().availableProcessors();
+        int cardToTest = cardId;
 
-            if (request.getSimulationsCount() < threads) {
-                return;
+        try (ExecutorService gameExecutor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < 50; i++) {
+                permits.acquire(); // блокирует, но это platform thread (обычно контроллер)
+
+                gameExecutor.submit(() -> {
+                    try {
+                        MarsGame game = gameService.createNewSimulation(gameParameters);
+                        List<Player> players = new ArrayList<>(game.getPlayerUuidToPlayer().values());
+                        players.sort(Comparator.comparing(player -> player.getUuid().charAt(player.getUuid().length() - 1)));
+                        Player player = players.get(0);
+                        while (!player.getHand().containsCard(cardToTest)) {
+                            game = gameService.createNewSimulation(gameParameters);
+                            players = new ArrayList<>(game.getPlayerUuidToPlayer().values());
+                            players.sort(Comparator.comparing(p -> p.getUuid().charAt(p.getUuid().length() - 1)));
+                            player = players.get(0);
+                        }
+
+                        Player anotherPlayer = players.get(1);
+                        double defaultRawValue = 0;
+                        for (int j = 0; j < 50; j++) {
+                            MarsGame gameCopy = new MarsGame(game);
+                            simulationProcessorService.processSimulation(gameCopy);
+
+                            int firstPlayerWp = winPointsService.countWinPoints(gameCopy.getPlayerByUuid(player.getUuid()), gameCopy);
+                            int secondPlayerWp = winPointsService.countWinPoints(gameCopy.getPlayerByUuid(anotherPlayer.getUuid()), gameCopy);
+
+                            if (firstPlayerWp > secondPlayerWp) {
+                                defaultRawValue += 1;
+                            } else if (firstPlayerWp == secondPlayerWp) {
+                                defaultRawValue += 0.5;
+                            }
+                        }
+                        defaultRawValue /= 200.0;
+
+
+                        player.getHand().removeCard(cardToTest);
+                        player.getPlayed().addCard(cardToTest);
+
+
+                        double projectedRawValue = 0;
+                        for (int j = 0; j < 50; j++) {
+                            MarsGame gameCopy = new MarsGame(game);
+                            Player playerCopy = gameCopy.getPlayerByUuid(player.getUuid());
+
+
+                            simulationProcessorService.processSimulation(gameCopy);
+
+                            int firstPlayerWp = winPointsService.countWinPoints(gameCopy.getPlayerByUuid(player.getUuid()), gameCopy);
+                            int secondPlayerWp = winPointsService.countWinPoints(gameCopy.getPlayerByUuid(anotherPlayer.getUuid()), gameCopy);
+
+                            if (firstPlayerWp > secondPlayerWp) {
+                                projectedRawValue += 1;
+                            } else if (firstPlayerWp == secondPlayerWp) {
+                                projectedRawValue += 0.5;
+                            }
+                        }
+                        projectedRawValue /= 200.0;
+
+                        System.out.println("Default " + defaultRawValue + " proj " + projectedRawValue);
+
+                        defaultAtomic.add(defaultRawValue);
+                        projectedAtomic.add(projectedRawValue);
+
+                    } catch (Throwable t) {
+                        t.printStackTrace();
+                    } finally {
+                        permits.release();
+                    }
+                });
             }
-
-            System.out.println("Starting simulations");
-
-            GameStatistics gameStatistics = new GameStatistics();
-
-            ExecutorService executor = Executors.newFixedThreadPool(threads);
-            for (int i = 0; i < threads; i++) {
-                Runnable worker = new WorkerThread(playerDifficulties, request.getSimulationsCount() / threads, gameStatistics, request.getFileIndex(), i);
-                executor.execute(worker);
-            }
-            executor.shutdown();
-            executor.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS);
-
-            System.out.println("Finished all threads");
-
-
-            printStatistics(gameStatistics);
-
-            if (Constants.COLLECT_DATASET) {
-                List<String> fileNames = new ArrayList<>();
-
-                for (int threadIndex = 0; threadIndex < threads; threadIndex++) {
-                    fileNames.add("dataset_" + playerDifficulties.stream().map(PlayerDifficulty::toString).collect(Collectors.joining("_")) + "_" + request.getFileIndex() + "_" + threadIndex + ".csv");
-                }
-
-                combineAndDelete(fileNames, "dataset_" + playerDifficulties.stream().map(PlayerDifficulty::toString).collect(Collectors.joining("_")) + "_" + request.getFileIndex() + ".csv");
-            }
-
-
-            System.out.println(Constants.FIRST_PLAYER_PHASES);
-            System.out.println(Constants.SECOND_PLAYER_PHASES);
-            System.out.println("Finished");
-
-            System.out.println(maxMcIncome);
-            System.out.println(maxHeatIncome);
-            System.out.println(maxScience);
-            System.out.println(maxCardsPlayed);
-            System.out.println(maxSteelTitanium);
-            System.out.println(maxResources);
         }
+
+        System.out.println(defaultAtomic.sum());
+        System.out.println(projectedAtomic.sum());
     }
 
-    @GetMapping("/simulations/networks")
-    public void runSimulations(@RequestBody NetworksSimulationsRequest request) throws IOException, InterruptedException {
-        if (request.getSimulationsCount() < Runtime.getRuntime().availableProcessors()) {
-            return;
+    @GetMapping("/simulations/v2")
+    public void runSimulationsV2(@RequestBody SimulationsRequest request) throws InterruptedException {
+
+        int MAX_IN_FLIGHT_GAMES = 1000;
+        Semaphore permits = new Semaphore(MAX_IN_FLIGHT_GAMES);
+
+
+        List<PlayerDifficulty> difficulties = List.of(PlayerDifficulty.NETWORK_V2, PlayerDifficulty.NETWORK_V2);
+
+        List<String> playerNames = new ArrayList<>();
+        int counter = 1;
+        for (PlayerDifficulty simulationPlayer : difficulties) {
+            playerNames.add(simulationPlayer.name() + (counter++));
+        }
+
+        GameParameters gameParameters = GameParameters.builder()
+                .playerNames(playerNames)
+                .computers(difficulties)
+                .mulligan(true)
+                .expansion(Expansion.BASE)
+                .expansion(Expansion.BUFFED_CORPORATION)
+                .expansion(Expansion.DISCOVERY)
+                .dummyHand(true)
+                .build();
+
+        AtomicInteger firstWins = new AtomicInteger();
+        AtomicInteger secondWins = new AtomicInteger();
+        AtomicInteger draw = new AtomicInteger();
+
+        try (ExecutorService gameExecutor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < request.getTotalSimulations(); i++) {
+                permits.acquire(); // блокирует, но это platform thread (обычно контроллер)
+
+                gameExecutor.submit(() -> {
+                    try {
+                        MarsGame game = gameService.createNewSimulation(gameParameters);
+                        simulationProcessorService.processSimulation(game);
+
+                        List<Player> players = new ArrayList<>(game.getPlayerUuidToPlayer().values());
+                        players.sort(Comparator.comparing(player -> player.getUuid().charAt(player.getUuid().length() - 1)));
+
+                        int firstPlayerWp = winPointsService.countWinPoints(players.get(0), game);
+                        int secondPlayerWp = winPointsService.countWinPoints(players.get(1), game);
+
+                        if (firstPlayerWp > secondPlayerWp) {
+                            firstWins.incrementAndGet();
+                        } else if (secondPlayerWp > firstPlayerWp) {
+                            secondWins.incrementAndGet();
+                        } else {
+                            draw.incrementAndGet();
+                        }
+                        int total = firstWins.get() + secondWins.get() + draw.get();
+                        if (total % 10 == 0) {
+                            System.out.printf("Total done %s/%s.%n", total, request.getTotalSimulations());
+                        }
+
+                    } catch (Throwable t) {
+                        t.printStackTrace();
+                    } finally {
+                        permits.release();
+                    }
+                });
+                if (i % 10 == 0) {
+                    System.out.printf("Sim loaded %s/%s. Wins 1=%s,2=%s,d=%s", i, request.getTotalSimulations(), firstWins, secondWins, draw);
+                    System.out.println();
+
+                }
+            }
+        }
+
+        System.out.printf("Wins 1=%s,2=%s,d=%s", firstWins, secondWins, draw);
+    }
+
+    @GetMapping("/simulations/v3")
+    public void runSimulationsV3(@RequestBody SimulationsRequest request) throws InterruptedException {
+        List<PlayerDifficulty> difficulties = List.of(PlayerDifficulty.NETWORK, PlayerDifficulty.NETWORK_V2);
+
+        List<String> playerNames = new ArrayList<>();
+        int counter = 1;
+        for (PlayerDifficulty simulationPlayer : difficulties) {
+            playerNames.add(simulationPlayer.name() + (counter++));
+        }
+
+        GameParameters gameParameters = GameParameters.builder()
+                .playerNames(playerNames)
+                .computers(difficulties)
+                .mulligan(true)
+                .expansion(Expansion.BASE)
+                .expansion(Expansion.BUFFED_CORPORATION)
+                .expansion(Expansion.DISCOVERY)
+                .dummyHand(true)
+                .build();
+
+        int totalSims = request.getTotalSimulations();
+        LongAdder firstWins = new LongAdder(), secondWins = new LongAdder(), draws = new LongAdder();
+        LongAdder completedCount = new LongAdder(); // Счетчик завершенных игр
+        long startTime = System.currentTimeMillis();
+
+        int MAX_CONCURRENT_GAMES = 2000;
+        Semaphore semaphore = new Semaphore(MAX_CONCURRENT_GAMES);
+
+        BlockingQueue<SampleBatch> queue = null;
+        Thread writerThread = null;
+        if (request.isCollectData()) {
+            queue = new ArrayBlockingQueue<>(1000); // backpressure
+
+            DatasetWriter writer = new DatasetWriter(queue);
+            writerThread = new Thread(writer, "dataset-writer");
+            writerThread.start();
         }
 
         Constants.FIRST_PLAYER_PHASES = new ConcurrentHashMap<>();
         Constants.SECOND_PLAYER_PHASES = new ConcurrentHashMap<>();
 
-        if (request.isWithSmart()) {
-            for (String network : request.getNetworks()) {
-                System.out.println("Starting simulations smart " + network);
-                deepNetwork.updateNetwork(network, 2);
+        ConcurrentHashMap<Integer, AtomicLong> pointsByTurn = new ConcurrentHashMap<>();
+        ConcurrentHashMap<Integer, AtomicLong> countByTurn = new ConcurrentHashMap<>();
 
-                executeSimulations(List.of(PlayerDifficulty.SMART, PlayerDifficulty.NETWORK), request, "Smart", network);
+        GameResultProducer sharedProducer = queue != null ? new GameResultProducer(queue, 512) : null;
+
+        AtomicLong winPoints = new AtomicLong(0);
+        AtomicLong turns = new AtomicLong(0);
+
+        ConcurrentHashMap<Integer, AtomicLong> pickedCorporation = new ConcurrentHashMap<>();
+        ConcurrentHashMap<Integer, AtomicLong> wonCorporation = new ConcurrentHashMap<>();
+
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < totalSims; i++) {
+                executor.submit(() -> {
+                    try {
+                        semaphore.acquire();
+
+                        MarsGame game = gameService.createNewSimulation(gameParameters);
+
+                        if (!request.isCollectData()) {
+                            simulationProcessorService.processSimulation(game);
+                        }
+
+                        GameResult gameResult = request.isCollectData() ? simulationProcessorService.runSimulationWithDataset(game) : null;
+
+                        List<Player> players = game.getPlayerUuidToPlayer().values().stream()
+                                .sorted(Comparator.comparing(p -> p.getUuid().substring(p.getUuid().length() - 1)))
+                                .toList();
+                        players.forEach(p -> pickedCorporation
+                                .computeIfAbsent(p.getSelectedCorporationCard(), k -> new AtomicLong(0))
+                                .incrementAndGet());
+
+
+                        Player firstPlayer = players.get(0);
+                        Player secondPlayer = players.get(1);
+                        int p1 = winPointsService.countWinPoints(firstPlayer, game);
+                        int p2 = winPointsService.countWinPoints(secondPlayer, game);
+
+                        if (p1 != p2) {
+                            int currentWonCorporation = p1 > p2 ? firstPlayer.getSelectedCorporationCard() : secondPlayer.getSelectedCorporationCard();
+
+                            wonCorporation.computeIfAbsent(currentWonCorporation, k -> new AtomicLong(0)).incrementAndGet();
+                        }
+
+
+                        if (request.isCollectData()) {
+                            sharedProducer.addResult(gameResult);
+                        }
+
+                        turns.addAndGet(game.getTurns());
+
+                        if (p1 > p2) firstWins.increment();
+                        else if (p2 > p1) secondWins.increment();
+                        else draws.increment();
+
+                        // Увеличиваем общий счетчик и проверяем, нужно ли печатать лог
+                        completedCount.increment();
+                        long currentTotal = completedCount.sum();
+
+                        if (currentTotal % 50 == 0 || currentTotal == totalSims) {
+                            double elapsed = (System.currentTimeMillis() - startTime) / 1000.0;
+                            double speed = currentTotal / Math.max(0.1, elapsed);
+
+                            long f = firstWins.sum();
+                            long s = secondWins.sum();
+
+                            System.out.printf("[SIM] %d/%d (%.1f%%) | Speed: %.1f games/s | P1: %d%%, P2: %d%% %n",
+                                    currentTotal, totalSims, (currentTotal * 100.0 / totalSims),
+                                    speed, (f * 100 / currentTotal), (s * 100 / currentTotal));
+                        }
+
+                        // Собираем очки для обоих игроков
+                        for (Player player : players) {
+                            int p = winPointsService.countWinPoints(player, game);
+                            winPoints.addAndGet(p);
+
+                            // Статистика в разрезе конкретного хода
+                            pointsByTurn.computeIfAbsent(game.getTurns(), k -> new AtomicLong(0)).addAndGet(p);
+                            countByTurn.computeIfAbsent(game.getTurns(), k -> new AtomicLong(0)).incrementAndGet();
+                        }
+
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    } finally {
+                        semaphore.release();
+                    }
+                });
+                if (i % 100 == 0) { // Реже логируем подачу задач
+                    System.out.print(".");
+                }
             }
+            // Здесь поток ждет завершения всех задач
         }
 
-        for (int i = 0; i < request.getNetworks().size() - 1; i++) {
-            for (int j = i + 1; j < request.getNetworks().size(); j++) {
-                String firstNetwork = request.getNetworks().get(i);
-                String secondNetwork = request.getNetworks().get(j);
-                System.out.println("Starting simulations " + firstNetwork + " " + secondNetwork);
+        printCardStatistics();
 
-                deepNetwork.updateNetwork(firstNetwork, 1);
-                deepNetwork.updateNetwork(secondNetwork, 2);
-
-                executeSimulations(List.of(PlayerDifficulty.NETWORK, PlayerDifficulty.NETWORK), request, firstNetwork, secondNetwork);
-            }
+        if (request.isCollectData()) {
+            queue.put(POISON);
+            writerThread.join();
         }
+
+        long totalElapsed = (System.currentTimeMillis() - startTime) / 1000;
+        System.out.printf("%nFinal Result in %ds: 1=%d, 2=%d, D=%d%n",
+                totalElapsed, firstWins.sum(), secondWins.sum(), draws.sum());
+
+        System.out.println("Average win points " + winPoints.get() / 2 / request.getTotalSimulations() + ". Avg turns " + turns.get() / request.getTotalSimulations() + ".");
+
+        System.out.println(Constants.FIRST_PLAYER_PHASES);
+        System.out.println(Constants.SECOND_PLAYER_PHASES);
+
+        // 2. После завершения цикла выводим таблицу "Нормативов"
+        System.out.println("\n--- Performance Benchmarks (Average Points per Turn) ---");
+        pointsByTurn.keySet().stream().sorted().forEach(t -> {
+            long totalP = pointsByTurn.get(t).get();
+            long games = countByTurn.get(t).get();
+            double avg = (double) totalP / games;
+            System.out.printf("Turn %d: Avg Points = %.2f (based on %d players)%n", t, avg, games);
+        });
+
+        System.out.println("\n" + "=".repeat(75));
+        System.out.printf("%-30s | %-8s | %-6s | %-8s%n", "CORPORATION NAME", "PICKED", "WON", "WIN RATE");
+        System.out.println("-".repeat(75));
+
+        // Сортируем по количеству выборов (от популярных к редким)
+        pickedCorporation.entrySet().stream()
+                .sorted((a, b) -> Long.compare(b.getValue().get(), a.getValue().get()))
+                .forEach(entry -> {
+                    Card card = cardService.getCard(entry.getKey());
+                    String name = card.getClass().getSimpleName();
+                    long picked = entry.getValue().get();
+                    long won = wonCorporation.getOrDefault(card.getId(), new AtomicLong(0)).get();
+                    double winRate = (picked > 0) ? (won * 100.0 / picked) : 0;
+
+                    // Печатаем строку: %-30s (30 символов под имя), %8d (8 под число) и т.д.
+                    System.out.printf("%-30s | %8d | %6d | %7.1f%%%n",
+                            name, picked, won, winRate);
+                });
+
+        System.out.println("=".repeat(75) + "\n");
     }
 
-    private void executeSimulations(List<PlayerDifficulty> playerDifficulty, NetworksSimulationsRequest request, String firstName, String secondName) throws IOException, InterruptedException {
+    public void printCardStatistics() {
+        System.out.println("=== CARD PICK STATISTICS ===");
+
+        cardPickStatistics.getStats().entrySet().stream()
+                .filter(entry -> {
+                    Integer cardId = entry.getKey();
+                    return cardService.getCard(cardId).getColor() != CardColor.CORPORATION;
+                })
+                .map(entry -> {
+                    int cardId = entry.getKey();
+                    CardPickStatistics.CardStats s = entry.getValue();
+
+                    double avgRank = s.averagePickedRank();
+                    double winRate = s.winRate();
+                    double score = avgRank * winRate * Math.log1p(s.timesPicked);
+
+                    return new Object() {
+                        final int id = cardId;
+                        final CardPickStatistics.CardStats stats = s;
+                        final double undervaluationScore = score;
+                    };
+                })
+                .sorted(Comparator.comparingDouble(o -> -o.undervaluationScore))
+//                .limit(30)
+                .forEach(o -> {
+                    CardPickStatistics.CardStats s = o.stats;
+
+                    boolean suspicious =
+                            s.averagePickedRank() > 6.0 &&
+                                    s.winRate() > 0.55;
+
+                    String marker = suspicious ? "  <<< ⚠ UNDERRATED" : "";
+
+                    System.out.printf(
+                            "score=%7.2f | picked=%4d | avgRank=%6.2f | winRate=%5.2f%% | games=%4d | %s%s%n",
+                            o.undervaluationScore,
+                            s.timesPicked,
+                            s.averagePickedRank(),
+                            s.winRate() * 100.0,
+                            s.totalGames,
+                            cardService.getCard(o.id).getCardMetadata().getName(),
+                            marker
+                    );
+                });
+
+
+        System.out.println("=== END ===");
+    }
+
+    @GetMapping("/simulations")
+    public void runSimulations(@RequestBody SimulationsRequest request) throws IOException, InterruptedException {
+        ArrayList<String> allFeatures = new ArrayList<>(CompleteTableEncoder.getAllFeatureNames());
+        allFeatures.addAll(CompleteHandEncoder.getAllFeatureNames());
+
+        System.out.println("All features " + allFeatures);
+
+        assert allFeatures.size() == AiConstants.TOTAL_SIZE;
+
+        TURNS_TO_GAMES_COUNT.clear();
+        TURNS_TO_POINTS_COUNT.clear();
+
+        List<PlayerDifficulty> playerDifficulties = Constants.SIMULATION_PLAYERS;
+
+        Constants.FIRST_PLAYER_PHASES = new ConcurrentHashMap<>();
+        Constants.SECOND_PLAYER_PHASES = new ConcurrentHashMap<>();
+
         int threads = Runtime.getRuntime().availableProcessors();
 
-        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        if (request.getTotalSimulations() < threads) {
+            throw new IllegalArgumentException("Simulation count less than total number of threads");
+        }
+
+        System.out.println("Starting simulations");
 
         GameStatistics gameStatistics = new GameStatistics();
 
-        for (int i = 0; i < threads; i++) {
-            Runnable worker = new WorkerThread(playerDifficulty, request.getSimulationsCount() / threads, gameStatistics, 0, i);
-            executor.execute(worker);
-        }
-        executor.shutdown();
-        executor.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS);
+
+        BlockingQueue<SampleBatch> queue = new ArrayBlockingQueue<>(1000); // backpressure
+
+        DatasetWriter writer = new DatasetWriter(queue);
+        Thread writerThread = new Thread(writer, "dataset-writer");
+        writerThread.start();
+
+        IntStream.range(0, threads).parallel().forEach(i -> {
+            new WorkerThread(
+                    playerDifficulties,
+                    request.getTotalSimulations() / threads,
+                    gameStatistics,
+                    i,
+                    queue // 👈 добавили
+            ).run();
+        });
+
+        queue.put(POISON);
+        writerThread.join();
 
         System.out.println("Finished all threads");
+        System.out.println(Arrays.toString(globalMax));
 
+        writeToFile(globalMax, allFeatures, Path.of("maxData.txt"));
 
         printStatistics(gameStatistics);
-
-        if (Constants.COLLECT_DATASET) {
-            List<String> fileNames = new ArrayList<>();
-
-            for (int threadIndex = 0; threadIndex < threads; threadIndex++) {
-                fileNames.add("dataset_" + Constants.SIMULATION_PLAYERS.stream().map(PlayerDifficulty::toString).collect(Collectors.joining("_")) + "_" + 0 + "_" + threadIndex + ".csv");
-            }
-
-            combineAndDelete(fileNames, "dataset_" + firstName + "_" + secondName + "_" + System.currentTimeMillis() + ".csv");
-        }
 
         System.out.println(Constants.FIRST_PLAYER_PHASES);
         System.out.println(Constants.SECOND_PLAYER_PHASES);
         System.out.println("Finished");
+
+        System.out.println(maxMcIncome);
+        System.out.println(maxHeatIncome);
+        System.out.println(maxScience);
+        System.out.println(maxCardsPlayed);
+        System.out.println(maxSteelTitanium);
+        System.out.println(maxResources);
     }
 
-    public static void combineAndDelete(List<String> filePaths, String combinedFilePath) throws IOException {
-        // Create the combined CSV file
-        FileWriter writer = new FileWriter(combinedFilePath);
-        for (String filePath : filePaths) {
-            File f = new File(filePath);
-            if (!f.exists()) {
-                continue;
-            }
-            BufferedReader reader = new BufferedReader(new FileReader(filePath));
-            String line = reader.readLine();
-            while (line != null) {
-                writer.write(line + "\n");
-                line = reader.readLine();
-            }
-            reader.close();
+    public static void writeToFile(float[] values, List<String> names, Path filePath)
+            throws IOException {
 
-            // Delete the old file
-            File fileToDelete = new File(filePath);
-            if (!fileToDelete.delete()) {
-                System.err.println("Failed to delete file: " + filePath);
+        if (values.length != names.size()) {
+            throw new IllegalArgumentException("Размеры массива и списка не совпадают");
+        }
+
+        try (BufferedWriter writer = Files.newBufferedWriter(filePath)) {
+            for (int i = 0; i < values.length; i++) {
+                writer.write(names.get(i) + " " + values[i]);
+                writer.newLine();
             }
         }
-        writer.close();
     }
 
     @GetMapping("/mulligan/calibrate")
@@ -448,19 +819,22 @@ public class GameController {
         System.out.println(total);
     }
 
+    float[] globalMax = new float[AiConstants.TOTAL_SIZE];
+    final Object lock = new Object();
+
     class WorkerThread implements Runnable {
         int simulationCount;
         GameStatistics gameStatistics;
-        int fileIndex;
         int threadIndex;
         List<PlayerDifficulty> playerDifficulty;
+        private final GameResultProducer producer;
 
-        WorkerThread(List<PlayerDifficulty> playerDifficulty, int simulationCount, GameStatistics gameStatistics, int fileIndex, int threadIndex) {
+        WorkerThread(List<PlayerDifficulty> playerDifficulty, int simulationCount, GameStatistics gameStatistics, int threadIndex, BlockingQueue<SampleBatch> queue) {
             this.simulationCount = simulationCount;
             this.gameStatistics = gameStatistics;
-            this.fileIndex = fileIndex;
             this.threadIndex = threadIndex;
             this.playerDifficulty = playerDifficulty;
+            this.producer = new GameResultProducer(queue, 512); // batch size
         }
 
         @Override
@@ -488,9 +862,6 @@ public class GameController {
 
             List<MarsGame> games = new ArrayList<>();
 
-            long startTime = System.currentTimeMillis();
-
-            List<MarsGameDataset> marsGameDatasets = new ArrayList<>();
 
             for (int i = 1; i <= simulationCount; i++) {
                 if (BREAK_SIMULATIONS_EARLY) {
@@ -498,10 +869,14 @@ public class GameController {
                 }
                 MarsGame marsGame = gameService.createNewSimulation(gameParameters);
                 if (Constants.COLLECT_DATASET) {
-                    MarsGameDataset dataSet = simulationProcessorService.runSimulationWithDataset(marsGame);
-                    if (dataSet != null) {
-                        marsGameDatasets.add(dataSet);
-                    }
+                    GameResult dataSet = simulationProcessorService.runSimulationWithDataset(marsGame);
+                    float[] localMax = dataSet.getLocalMax();
+                    countGlobalMax(localMax);
+//                    try {
+//                        producer.addResult(dataSet);
+//                    } catch (InterruptedException e) {
+//                        throw new RuntimeException(e);
+//                    }
                 } else {
                     simulationProcessorService.processSimulation(marsGame);
                 }
@@ -509,85 +884,28 @@ public class GameController {
                 games.add(marsGame);
 
                 if (i != 0 && i % 10 == 0) {
-                    long spentTime = System.currentTimeMillis() - startTime;
-
-                    long timePerGame = (spentTime / i);
-                    System.out.println("Time left: " + (simulationCount - i) * timePerGame / 1000);
+                    System.out.printf("Done %s/%s%n", i, simulationCount);
                 }
 
                 if (i % 100 == 0) {
                     gatherStatistics(games, gameStatistics);
-                    if (Constants.SAVE_SIMULATION_GAMES_TO_DB) {
-                        games.forEach(gameRepository::save);
-                    }
-                    saveExceptionalGames(games);
                     games.clear();
                 }
             }
 
             gatherStatistics(games, gameStatistics);
-            if (Constants.SAVE_SIMULATION_GAMES_TO_DB) {
-                games.forEach(gameRepository::save);
-            }
-            saveExceptionalGames(games);
+        }
 
-            if (Constants.COLLECT_DATASET) {
-                try {
-                    saveDatasets(marsGameDatasets, fileIndex, threadIndex);
-                } catch (FileNotFoundException e) {
-                    e.printStackTrace();
+        private void countGlobalMax(float[] localMax) {
+            synchronized (lock) {
+                for (int i = 0; i < AiConstants.TOTAL_SIZE; i++) {
+                    globalMax[i] = Math.max(globalMax[i], localMax[i]);
                 }
             }
         }
     }
 
-    private void saveExceptionalGames(List<MarsGame> games) {
-//        games.stream().filter(game -> game.getTurns() < 34 && game.getPlayerUuidToPlayer().values().stream().anyMatch(
-//                player -> {
-//
-//                    int winPoints = winPointsService.countWinPoints(player, game);
-//
-//                    long activeCardsCount = player.getPlayed().getCards().stream().map(cardService::getCard).filter(Card::isActiveCard).count();
-//                    long greenCardsCount = player.getPlayed().getCards().stream().map(cardService::getCard).filter(card -> card.getColor() == CardColor.GREEN).count();
-//
-//                    if (activeCardsCount > 5 && winPoints > 80 && greenCardsCount < 13) {
-//                        System.out.println("Active cards " + player.getUuid());
-//                    }
-//
-//
-//                    return (activeCardsCount > 5 && winPoints > 80 && greenCardsCount < 13);
-//                }
-//        )).forEach(gameRepository::save);
-
-        games.forEach(game -> {
-            TURNS_TO_GAMES_COUNT.compute(game.getTurns(), (turns, count) -> {
-                if (count == null) {
-                    count = 0;
-                }
-                count++;
-                return count;
-            });
-            TURNS_TO_POINTS_COUNT.compute(game.getTurns(), (turns, pointsCount) -> {
-                if (pointsCount == null) {
-                    pointsCount = 0L;
-                }
-                Integer bestScore = game.getPlayerUuidToPlayer().values().stream().map(
-                        p -> winPointsService.countWinPoints(p, game)
-                ).max(Comparator.naturalOrder()).orElseThrow();
-                pointsCount += bestScore;
-
-                if (TURN_TO_AVERAGE_WINNER.containsKey(game.getTurns()) && bestScore > TURN_TO_AVERAGE_WINNER.get(game.getTurns()) * 1.1) {
-                    gameRepository.save(game);
-                }
-
-                return pointsCount;
-            });
-        });
-    }
-
     private void gatherStatistics(List<MarsGame> games, GameStatistics gameStatistics) {
-
-
         List<MarsGame> finishedGames = games.stream()
                 .filter(MarsGame::gameEndCondition)
                 .filter(game -> game.getTurns() <= GameStatistics.MAX_TURNS_TO_CONSIDER)
@@ -619,7 +937,7 @@ public class GameController {
 
             players.sort(Comparator.comparing(player -> player.getUuid().charAt(player.getUuid().length() - 1)));
 
-            List<Integer> winPoints = players.stream().map(player -> winPointsService.countWinPoints(player, game)).collect(Collectors.toList());
+            List<Integer> winPoints = players.stream().map(player -> winPointsService.countWinPoints(player, game)).toList();
 
             int maxWinPoints = Collections.max(winPoints);
             int winnerIndex = 0;
@@ -656,16 +974,6 @@ public class GameController {
                 players.forEach(player -> {
                     gameStatistics.corporationOccured(player.getSelectedCorporationCard());
                 });
-            }
-        }
-    }
-
-    private synchronized void saveDatasets(List<MarsGameDataset> marsGameDatasets, int index, int threadIndex) throws FileNotFoundException {
-        File csvOutputFile = new File("dataset_" + Constants.SIMULATION_PLAYERS.stream().map(PlayerDifficulty::toString).collect(Collectors.joining("_")) + "_" + index + "_" + threadIndex + ".csv");
-        try (PrintWriter pw = new PrintWriter(csvOutputFile)) {
-            for (MarsGameDataset dataset : marsGameDatasets) {
-                writeMarsGameRows(dataset.getFirstPlayerRows(), pw);
-                writeMarsGameRows(dataset.getSecondPlayerRows(), pw);
             }
         }
     }
@@ -756,7 +1064,7 @@ public class GameController {
                         .collect(Collectors.toList());
 
                 for (Integer cardId : allCards) {
-                    if (Constants.WRITE_STATISTICS_TO_CONSOLE) {
+                    if (Constants.WRITE_CARD_STATISTICS_TO_CONSOLE) {
                         System.out.println("Id: " + cardId + ". " + cardService.getCard(cardId).getClass().getSimpleName());
                     }
                     writer.write("#" + cardId + " " + cardService.getCard(cardId).getClass().getSimpleName() + "\n");
@@ -765,7 +1073,7 @@ public class GameController {
                         Map<Integer, Integer> winCardOccurence = winCardOccurenceByTurn.get(turn);
                         Map<Integer, Integer> cardOccurence = occurenceByTurn.get(turn);
 
-                        if (Constants.WRITE_STATISTICS_TO_CONSOLE) {
+                        if (Constants.WRITE_CARD_STATISTICS_TO_CONSOLE) {
                             System.out.println("Turn " + turn + ". " + (double) winCardOccurence.getOrDefault(cardId, 0) * 100 / cardOccurence.get(cardId));
                         }
                         writer.write("." + turn + " " + (double) winCardOccurence.getOrDefault(cardId, 0) * 100 / cardOccurence.getOrDefault(cardId, 1) + "\n");
@@ -828,7 +1136,22 @@ public class GameController {
             aiComputerCount = 0;
             winProbability = 0;
         } else {
-            winProbability = deepNetwork.testState(game, aiComputer);
+
+//            winProbability = deepNetwork.testState(game, aiComputer);
+            // The learned agent's own estimate first: it is the number that actually drives its decisions. The old network is
+            // only the fallback when no value model is configured (owner's request, 19/11: see the agent's own self-assessment
+            // while playing against it).
+            float agentProbability = onePlySearch.winProbability(game, aiComputer);
+            // Before the corporation is chosen the state is not a game state the critic was trained on (no corporation, no
+            // hand), and its reading there is meaningless - on 26/11 it showed 10% at the very start of two games, which
+            // reads as "the player has buried itself" while the search never uses that number. Until the first real
+            // decision, report a neutral 50 instead of an out-of-distribution guess.
+            boolean started = aiComputer.getSelectedCorporationCard() != null;
+            winProbability = !started
+                    ? 0.5f
+                    : Float.isNaN(agentProbability)
+                    ? (float) nnService.predictBatch(List.of(dataCollect.collectData(game, aiComputer.getUuid())), NNService.ModelType.SECOND).getFirst().baseProb
+                    : agentProbability;
         }
 
         Planet phasePlanet = game.getPlanetAtTheStartOfThePhase();

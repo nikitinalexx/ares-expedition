@@ -1,0 +1,82 @@
+# AGENTS.md - ares-expedition
+
+Online port of *Terraforming Mars: Expedition Ares* (Spring Boot 3 + PostgreSQL, Angular in `frontend/`), with computer
+players of different strength. Production is Heroku (auto-deploy from `main`).
+
+**Where to go first**: `docs/WHAT_IS_TRUE.md` (the ledger on one page - the state, every line with its row) ->
+`docs/KNOWLEDGE.md` (what is known and closed) -> `docs/NOW.md` (the live line and the queue) ->
+`docs/LEDGER.md` (the evidence, one row per question - 625 rows, append-only; a claim is retracted where it lived). Laws: `docs/METHOD.md`. Design: `docs/DESIGN.md`. Reviews:
+`docs/CRITIQUES.md`. Playing today's player in the browser: `docs/PLAY.md`. Everything else is history in `docs/archive/`.
+
+## Build and run
+
+- **JDK 21+** (`pom.xml`: `release 21`). On JDK 25+ Lombok needs `<proc>full</proc>`; JDK 21 is the safe choice.
+- If `~/.m2/settings.xml` points at a private repo: `mvn -s .mvn/settings.xml compile`.
+- DB: PostgreSQL (see `README.md`), Spring profile `local`; prod uses `application-prod.properties` (out of scope).
+- Frontend: `cd frontend && ng serve`. Heroku Java version: `system.properties` (21).
+- `mvn test` - engine tests without a DB. Known issues: `docs/BUGS.md`, `GameInvariantsTest.KNOWN_ISSUES`.
+
+## Code map (`src/main/java/com/terraforming/ares`)
+
+`cards`, `model`/`mars`, `processors`/`states`/`services`, `validation`, `controllers/GameController`,
+`entity`/`repositories`. Computer players: `model/PlayerDifficulty` + `services/ai`; the learned agent is
+`services/agent` (`AgentDecisionService`, `OnePlySearch`, `NeuralPolicy`, `PickPhaseDecisions`, `PlanCodes`).
+
+| difficulty | what |
+|---|---|
+| `RANDOM`, `SMART` | heuristics (`AiService`, ...) |
+| `NETWORK` | old feed-forward net (`DeepNetwork`), on prod `main` |
+| `AGENT` / `AGENT_V2` | the learned agent; `AGENT_V2` is the **second model set** (`-Dares.agent.models2`, `valueModel2`, `phase2`) |
+| `AGENT_R` | the same agent, uniform random decisions |
+
+Do not put ND4J/DL4J/CUDA back into `pom.xml` (inference is pure Java: `NNService` -> `PureJavaValueNetwork`). Do not push
+to `main` or change `system.properties`/pom without an explicit ask.
+
+## The rules that cost nights (read `docs/METHOD.md` for the full list)
+
+1. **A treatment that changes BEHAVIOUR without changing the TRAINING DATA is a statement about the current player**
+   (METHOD 1). A plan is tested by training a player in a world that plays it, not by nudging the current one (L418).
+2. **Every change of plan gets an independent, adversarial critic; a direction closes only by its verdict** (METHOD 27/28).
+   Dossiers: `docs/CRITIQUES.md`.
+3. **A correction carries its own uncertainty; prefer the design that cancels a bias to the one that estimates it**
+   (METHOD 29: the A/B swap, not a borrowed mirror).
+4. **A lesson that is not an executable check will be repeated.** Silent no-ops cost three nights (L410, L412, L416):
+   every flag that can do nothing must fail, every cell runner deletes its stale output and fails on a non-zero exit, and
+   `ml/comparable.py` refuses a comparison until the candidate's bricks are its own and at the champion's level.
+5. **The ruler is the league of past selves**, never one matchup. `NETWORK` and `SMART` are anchors (L201: the best
+   honest player is 48.8 % [47.3, 50.4] vs NETWORK - a coin flip).
+6. **No external-opponent corpora** (owner, 30/11): self-play only for training data.
+7. **THE DISK IS NEVER THE CONSTRAINT UNTIL IT HAS BEEN AUDITED (owner, 11/12).** C: held **~200 GiB free** before this work and
+   47 GiB today, and C:/ares/pack alone holds **216 GiB**: the ares tree ALWAYS contains a lot that can go. When a run refuses
+   for space, the FIRST action is py -3 ml/disk_audit.py and a deletion per the classes below - never a smaller experiment. The
+   failed 48 GiB merge filled C: to **0.1 GiB** and killed the tool that was diagnosing it; D: has ~400 GiB and a pack written
+   there escapes nothing (the audit scans every root and deletes on the pack's OWN root). A shrinking experiment because of a
+   full disk is the owner's least favourite failure: **look for what can be deleted first, every time, without being asked.**
+   **D: IS NOT FOR NEW WORK (owner, 10/12 and again 11/12)**: its throughput is too low - every NEW corpus, pack, run and cell
+   writes to **C:** (the SSD). D: keeps what already lives there (frozen bundles) and may be deleted from, but nothing new is
+   created on it, and "D: has 400 GiB" is NEVER a reason to write there: when C: is short, delete per the classes above.
+   **Never delete models or bundles.** Corpora: pack once, delete the raw the moment the pack exists; delete a **mix** as soon as
+   the member it trained exists - mixes are the largest objects on disk and two nights filled it (L521). The free space still
+   fell from 200 to 60 GiB because every experimental world pack was kept forever, so retention is now a RULE with an
+   instrument, `ml/disk_audit.py` (L548): a pack is **PROVENANCE** (a brick of a frozen bundle was trained on it) or **PINNED**
+   (the gate's `fresh20k`, the neutral `planflat`, the measured own-play `onpolicy3`, `it3`, and the world a champion's mix can be
+   rebuilt from) and stays; every other pack is an **EXPERIMENT** whose finding lives in the ledger and is deleted once its row
+   is closed; a rejected candidate's mix goes with it. `py -3 ml/disk_audit.py` prints the classes before anything is deleted.
+8. **Measure before you build**: one 2 000-game cell carries +-2.5; four identical trios span 42.2-50.9 (L173, L204).
+
+## The instruments (what to run)
+
+| need | command |
+|---|---|
+| generate a self-play corpus | `py -3 ml/gen_corpus.py --out DIR --games N` (champion flags by default; `--opponent-bundle DIR` = a LEAGUE corpus against a frozen past self, still self-play) |
+| generate a PLAN world | `ml/plan_gen.py --tag w --arms 4 --phase-profile "5:0.35,1:0.25,2:0.2,4:0.1,3:0.1"` (a conditional world: `gen_corpus.py --phase-profile ... --phase-profile-when ... --phase-profile-condition opponentBlueAtLeast:2`; an opponent with its own plan: `--phase-profile2 ... --opponent-active-cards --opponent-bundle DIR`, which needs an `AGENT_V2` seat and is refused without one; the member is trained on world + own corpus, never world alone) |
+| pack / merge corpora | `ml/pack_dataset.py --data DIR --out PACK [--candidates]`, `ml/pack_merge.py` |
+| train the card critics | `ml/train_value.py --packed P --out DIR --target margin --names ... --drop-prefix cards:in_my_hand_` |
+| train the phase critic | `ml/train_value.py --packed P --out DIR --types PICK_PHASE --target margin --names ... --drop-prefix ...` |
+| train the policy | `ml/train_policy_ce.py --packed P --out DIR --prev PARENT` (a chain, never from scratch) |
+| **is the candidate comparable?** | `ml/comparable.py --policy ... --value ... --phase ... --mulligan ... --laps N` |
+| one cell | `ml/bundle_accept.py` (policy, A/B swap), `ml/league_run.py` (value/bundle matrix, `--swap`) |
+| a plan world | `ml/world_run.py` (brick gate -> guard -> A/B swap) |
+| a night | `ml/night_loop.py` (ends in a verdict; `--prefer-phase` for a world) |
+| a player profile | `ml/check_player.py --model DIR --games 60 --search --value-model ...` |
+| the ledger | `docs/LEDGER.md` (append one row per question) |

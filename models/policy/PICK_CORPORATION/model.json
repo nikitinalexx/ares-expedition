@@ -1,0 +1,16 @@
+{
+ "kind": "phase_mlp",
+ "version": 1,
+ "decisionType": "PICK_CORPORATION",
+ "schemaHash": "859855895c331802",
+ "obsSize": 1282,
+ "candFeatures": 78,
+ "hidden": [
+  256,
+  128
+ ],
+ "clip": 5.0,
+ "weightsCount": 384005,
+ "weightsSha256": "f10184b773c1b4ca1a77777f917ce1fc538942c0f6799b5fe10871435db8124a",
+ "modelHash": "2366ee672b9da897"
+}

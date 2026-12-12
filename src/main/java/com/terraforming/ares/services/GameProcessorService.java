@@ -14,11 +14,13 @@ import com.terraforming.ares.repositories.crudRepositories.PlayerEntityRepositor
 import com.terraforming.ares.repositories.crudRepositories.SoloRecordEntityRepository;
 import com.terraforming.ares.services.ai.AiService;
 import com.terraforming.ares.services.ai.DeepNetwork;
+import com.terraforming.ares.services.ai.advanced.AdvancedAiDataCollectionService;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -40,6 +42,7 @@ public class GameProcessorService extends BaseProcessorService {
     private final CrisisRecordEntityRepository crisisRecordEntityRepository;
     private final GameEntityRepository gameEntityRepository;
     private final PlayerEntityRepository playerEntityRepository;
+    private final AdvancedAiDataCollectionService advancedAiDataCollectionService;
 
     public GameProcessorService(List<TurnProcessor<?>> turnProcessor,
                                 CachingGameRepository gameRepository,
@@ -51,7 +54,7 @@ public class GameProcessorService extends BaseProcessorService {
                                 CrisisRecordEntityRepository crisisRecordEntityRepository,
                                 GameEntityRepository gameEntityRepository,
                                 PlayerEntityRepository playerEntityRepository,
-                                DeepNetwork deepNetwork) {
+                                DeepNetwork deepNetwork, AdvancedAiDataCollectionService advancedAiDataCollectionService) {
         super(
                 turnTypeService,
                 stateFactory,
@@ -66,6 +69,7 @@ public class GameProcessorService extends BaseProcessorService {
         this.gameEntityRepository = gameEntityRepository;
         this.playerEntityRepository = playerEntityRepository;
         this.deepNetwork = deepNetwork;
+        this.advancedAiDataCollectionService = advancedAiDataCollectionService;
     }
 
     @Scheduled(fixedRate = 20)

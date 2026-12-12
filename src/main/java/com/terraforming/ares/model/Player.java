@@ -2,6 +2,7 @@ package com.terraforming.ares.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.terraforming.ares.model.turn.Turn;
+import com.terraforming.ares.services.ai.dto.BuildContext;
 import lombok.*;
 import org.springframework.util.CollectionUtils;
 
@@ -45,6 +46,13 @@ public class Player {
     @Builder.Default
     private int austellarMilestone = -1;
     private int lunaProjectOffice = 0;
+    /**
+     * The plan this player committed to for the whole game: a latent code sampled at the start of a self-play game
+     * ({@code -Dares.agent.planCode=random}) and kept until the end. It exists so that the policy can condition its whole
+     * style on it - different codes give different styles, and the game outcome decides which codes win. It is PRIVATE
+     * information (like the hand): the opponent's code never enters an observation.
+     */
+    private int planCode = 0;
     private int projectInspection = 0;
 
     private boolean confirmedGameEndThirdPhase;
@@ -75,6 +83,10 @@ public class Player {
     private int titaniumIncome;
 
     private int extraPoints;
+
+    private boolean aiSoldCards;
+    private int aiMadeStandardAction;
+    private BuildContext buildContext;
 
     @Builder.Default
     private List<Integer> phaseCards = new ArrayList<>(List.of(0, 0, 0, 0, 0));
@@ -140,6 +152,15 @@ public class Player {
         this.phaseCards = new ArrayList<>(copy.phaseCards);
 
         this.builds = new ArrayList<>(copy.builds);
+
+        this.aiSoldCards = copy.aiSoldCards;
+        this.aiMadeStandardAction = copy.aiMadeStandardAction;
+        if (copy.buildContext != null) {
+            this.buildContext = new BuildContext(copy.buildContext);
+        }
+        this.lunaProjectOffice = copy.lunaProjectOffice;
+        this.planCode = copy.planCode;
+        this.projectInspection = copy.projectInspection;
     }
 
     public void setTerraformingRating(int terraformingRating) {
@@ -147,6 +168,29 @@ public class Player {
             hasUnmiAction = true;
         }
         this.terraformingRating = terraformingRating;
+    }
+
+    // checked only with -ea (tests); a negative stockpile means a card or payment spent more than the player had
+    public void setPlants(int plants) {
+        assert plants >= 0 : "Negative plants: " + plants;
+        this.plants = plants;
+    }
+
+    public void setHeat(int heat) {
+        assert heat >= 0 : "Negative heat: " + heat;
+        this.heat = heat;
+    }
+
+    public void setMc(int mc) {
+        assert mc >= 0 : "Negative mc: " + mc;
+        this.mc = mc;
+    }
+
+    public void setCardIncome(int cardIncome) {
+        if (cardIncome < 0) {
+            System.out.println("CARD INCOME NEGATIVE");
+        }
+        this.cardIncome = cardIncome;
     }
 
     public void addNextTurn(Turn turn) {
@@ -242,11 +286,15 @@ public class Player {
         hasUnmiAction = false;
         didUnmiAction = false;
         mulligan = true;
+        aiMadeStandardAction = 0;
+        buildContext = null;
     }
 
     public void clearPhaseResults() {
         builds = new ArrayList<>();
 
+        buildContext = null;
+        aiSoldCards = false;
         hasUnmiAction = false;
         didUnmiAction = false;
 

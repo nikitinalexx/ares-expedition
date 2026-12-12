@@ -3,20 +3,21 @@ package com.terraforming.ares.services.ai.turnProcessors;
 import com.terraforming.ares.cards.blue.*;
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.*;
+import com.terraforming.ares.model.ai.AiExperimentalTurn;
 import com.terraforming.ares.model.ai.AiTurnChoice;
 import com.terraforming.ares.model.turn.TurnType;
 import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.CardValidationService;
 import com.terraforming.ares.services.StandardProjectService;
-import com.terraforming.ares.services.ai.AiCardValidationService;
-import com.terraforming.ares.services.ai.DeepNetwork;
-import com.terraforming.ares.services.ai.ProjectionStrategy;
-import com.terraforming.ares.services.ai.TestAiService;
+import com.terraforming.ares.services.agent.AgentDecisionService;
+import com.terraforming.ares.services.ai.*;
 import com.terraforming.ares.services.ai.dto.ActionInputParamsResponse;
 import com.terraforming.ares.services.ai.dto.BuildProjectPrediction;
 import com.terraforming.ares.services.ai.helpers.AiCardActionHelper;
 import com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService;
 import com.terraforming.ares.services.ai.helpers.AiPaymentService;
+import com.terraforming.ares.services.ai.network2.Network2ThirdPhaseActionProcessor;
+import com.terraforming.ares.services.ai.turnProcessors.random.AiRandomThirdPhaseActionProcessor;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
@@ -28,7 +29,6 @@ import java.util.stream.Collectors;
  */
 @Component
 public class AiThirdPhaseActionProcessor {
-    private final Random random = new Random();
     private final AiTurnService aiTurnService;
     private final CardService cardService;
     private final AiPaymentService aiPaymentHelper;
@@ -40,6 +40,10 @@ public class AiThirdPhaseActionProcessor {
     private final AiBuildProjectService aiBuildProjectService;
     private final DeepNetwork deepNetwork;
     private final CardValidationService cardValidationService;
+    private final AiEndgameService aiEndgameService;
+    private final AiRandomThirdPhaseActionProcessor aiRandomThirdPhaseActionProcessor;
+    private final Network2ThirdPhaseActionProcessor network2ThirdPhaseActionProcessor;
+    private final AgentDecisionService agentDecisionService;
 
     public AiThirdPhaseActionProcessor(AiTurnService aiTurnService,
                                        CardService cardService,
@@ -48,7 +52,10 @@ public class AiThirdPhaseActionProcessor {
                                        StandardProjectService standardProjectService,
                                        AiCardBuildParamsService aiCardBuildParamsService,
                                        TestAiService testAiService,
-                                       AiCardValidationService aiCardValidationService, AiBuildProjectService aiBuildProjectService, DeepNetwork deepNetwork, CardValidationService cardValidationService) {
+                                       AiCardValidationService aiCardValidationService, AiBuildProjectService aiBuildProjectService, DeepNetwork deepNetwork, CardValidationService cardValidationService,
+                                       AiEndgameService aiEndgameService,
+                                       AiRandomThirdPhaseActionProcessor aiRandomThirdPhaseActionProcessor, Network2ThirdPhaseActionProcessor network2ThirdPhaseActionProcessor,
+                                       AgentDecisionService agentDecisionService) {
         this.aiTurnService = aiTurnService;
         this.cardService = cardService;
         this.aiPaymentHelper = aiPaymentHelper;
@@ -60,13 +67,26 @@ public class AiThirdPhaseActionProcessor {
         this.aiBuildProjectService = aiBuildProjectService;
         this.deepNetwork = deepNetwork;
         this.cardValidationService = cardValidationService;
+        this.aiEndgameService = aiEndgameService;
+        this.aiRandomThirdPhaseActionProcessor = aiRandomThirdPhaseActionProcessor;
+        this.network2ThirdPhaseActionProcessor = network2ThirdPhaseActionProcessor;
+        this.agentDecisionService = agentDecisionService;
     }
 
     public boolean processTurn(List<TurnType> possibleTurns, MarsGame game, Player player) {
+        if (player.getDifficulty().isAgent()) {
+            return processAgentTurn(possibleTurns, game, player);
+        }
+        if (player.getDifficulty().EXPERIMENTAL_TURN == AiExperimentalTurn.EXPERIMENT) {
+            return network2ThirdPhaseActionProcessor.processTurn(game, player, possibleTurns);
+        }
+        if (player.getDifficulty().THIRD_PHASE_ACTION == AiTurnChoice.RANDOM) {
+            return aiRandomThirdPhaseActionProcessor.processTurn(game, player, possibleTurns);
+        }
         boolean played = playBlueCards(possibleTurns, game, player);
         if (played) {
             return true;
-        } else if (doStandardActionsIfAvailable(possibleTurns, game, player)) {
+        } else if (doMandatoryResourceIntoTerraformingActions(possibleTurns, game, player)) {
             return true;
         }
 
@@ -101,68 +121,7 @@ public class AiThirdPhaseActionProcessor {
             }
         }
 
-        if (game.gameEndCondition()) {
-            if (player.getHand().size() != 0) {
-                aiTurnService.sellCards(player, game, player.getHand().getCards());
-                return true;
-            } else {
-                switch (player.getDifficulty().THIRD_PHASE_ACTION) {
-                    case RANDOM:
-                    case SMART: {
-                        if (!game.getPlanetAtTheStartOfThePhase().isOxygenMax()) {
-                            String validationResult = standardProjectService.validateStandardProject(game, player, StandardProjectType.FOREST);
-                            if (validationResult == null) {
-                                aiTurnService.standardProjectTurn(game, player, StandardProjectType.FOREST);
-                                return true;
-                            }
-                        }
-                        String validationResult = standardProjectService.validateStandardProject(game, player, StandardProjectType.OCEAN);
-                        if (validationResult == null) {
-                            aiTurnService.standardProjectTurn(game, player, StandardProjectType.OCEAN);
-                            return true;
-                        }
-                        validationResult = standardProjectService.validateStandardProject(game, player, StandardProjectType.TEMPERATURE);
-                        if (validationResult == null) {
-                            aiTurnService.standardProjectTurn(game, player, StandardProjectType.TEMPERATURE);
-                            return true;
-                        }
-                        validationResult = standardProjectService.validateStandardProject(game, player, StandardProjectType.INFRASTRUCTURE);
-                        if (validationResult == null) {
-                            aiTurnService.standardProjectTurn(game, player, StandardProjectType.INFRASTRUCTURE);
-                            return true;
-                        }
-                        validationResult = standardProjectService.validateStandardProject(game, player, StandardProjectType.FOREST);
-                        if (validationResult == null) {
-                            aiTurnService.standardProjectTurn(game, player, StandardProjectType.FOREST);
-                            return true;
-                        }
-                    }
-                    break;
-                    case NETWORK: {
-                        StandardProjectType type = null;
-                        float bestState = -1;
-
-                        for (StandardProjectType standardProjectType : List.of(StandardProjectType.FOREST, StandardProjectType.OCEAN, StandardProjectType.TEMPERATURE, StandardProjectType.INFRASTRUCTURE)) {
-                            String validationResult = standardProjectService.validateStandardProject(game, player, standardProjectType);
-                            if (validationResult == null) {
-                                float projectedChance = testAiService.projectPlayStandardAction(game, player.getUuid(), standardProjectType);
-                                if (projectedChance > bestState) {
-                                    type = standardProjectType;
-                                    bestState = projectedChance;
-                                }
-                            }
-                        }
-
-                        if (type != null) {
-                            aiTurnService.standardProjectTurn(game, player, type);
-                            return true;
-                        }
-                    }
-                    break;
-                }
-            }
-
-            aiTurnService.confirmGameEnd(game, player);
+        if (aiEndgameService.doFinalActionsIfGameFinished(game, player)) {
             return true;
         }
 
@@ -170,6 +129,35 @@ public class AiThirdPhaseActionProcessor {
         return true;
     }
 
+    /**
+     * Agent spends (standard project / conversion / Helion heat), then activates blues one at a time, or stops.
+     * After a standard-action stop the agent still chooses blues; after a blue stop it must not fall back to SMART
+     * blue heuristics, but may still finish leftover builds and endgame.
+     */
+    private boolean processAgentTurn(List<TurnType> possibleTurns, MarsGame game, Player player) {
+        if (agentDecisionService.unmiRt(game, player, possibleTurns).isPresent()) {
+            agentDecisionService.playUnmiRt(game, player);
+            return true;
+        }
+        var spend = agentDecisionService.standardAction(game, player, possibleTurns);
+        if (spend.isPresent()) {
+            agentDecisionService.playStandardAction(game, player, spend.get());
+            return true;
+        }
+        var blue = agentDecisionService.blueAction(game, player);
+        if (blue.isPresent()) {
+            agentDecisionService.playBlueAction(game, player, blue.get());
+            return true;
+        }
+        if (buildProjectsIfPossible(game, player, possibleTurns)) {
+            return true;
+        }
+        if (agentDecisionService.endgame(game, player, possibleTurns)) {
+            return true;
+        }
+        aiTurnService.skipTurn(player);
+        return true;
+    }
 
     private boolean playBlueCards(List<TurnType> possibleTurns, MarsGame game, Player player) {
         Deck activatedBlueCards = player.getActivatedBlueCards();
@@ -181,7 +169,7 @@ public class AiThirdPhaseActionProcessor {
                 .filter(c -> !activatedBlueCards.containsCard(c.getId()))
                 .collect(Collectors.toList());
 
-        boolean actionPerformed = performCardAction(game, player, notUsedBlueCards);
+        boolean actionPerformed = performCardActionOrStandardProject(game, player, notUsedBlueCards);
 
         if (actionPerformed) {
             return true;
@@ -194,16 +182,16 @@ public class AiThirdPhaseActionProcessor {
                     .filter(c -> !activatedBlueCardsTwice.containsCard(c.getId()))
                     .collect(Collectors.toList());
 
-            actionPerformed = performCardAction(game, player, actionBlueCards);
+            actionPerformed = performCardActionOrStandardProject(game, player, actionBlueCards);
         }
 
         if (actionPerformed) {
             return true;
         }
 
-        if (!game.gameEndCondition() && canFinishGame(game, player) && (player.getDifficulty().THIRD_PHASE_ACTION != AiTurnChoice.NETWORK || deepNetwork.testState(game, player) >= 0.6)) {
-            if (player.getHand().size() != 0) {
-                aiTurnService.sellCards(player, game, player.getHand().getCards());
+        if (!game.gameEndCondition() && aiEndgameService.canFinishGame(game, player) && (player.getDifficulty().THIRD_PHASE_ACTION != AiTurnChoice.NETWORK || deepNetwork.testState(game, player) >= 0.6)) {
+            if (!player.getHand().isEmpty()) {
+                aiTurnService.sellCards(player, game, new ArrayList<>(player.getHand().getCards()));
                 return true;
             }
             if (game.getPlanet().temperatureLeft() > 0) {
@@ -228,22 +216,6 @@ public class AiThirdPhaseActionProcessor {
 
         if (buildProjects) {
             return true;
-        }
-
-        if (player.getDifficulty().THIRD_PHASE_ACTION == AiTurnChoice.NETWORK) {
-            float stateBeforeStandardProject = deepNetwork.testState(game, player);
-            StandardProjectType bestStandardProject = null;
-
-            for (StandardProjectType standardProjectType : List.of(StandardProjectType.FOREST, StandardProjectType.OCEAN, StandardProjectType.TEMPERATURE)) {
-                float nextState = testAiService.projectPlayStandardAction(game, player.getUuid(), StandardProjectType.FOREST);
-                if (nextState > stateBeforeStandardProject) {
-                    stateBeforeStandardProject = nextState;
-                    bestStandardProject = standardProjectType;
-                }
-            }
-            if (bestStandardProject != null) {
-                aiTurnService.standardProjectTurn(game, player, bestStandardProject);
-            }
         }
 
         return false;
@@ -294,7 +266,7 @@ public class AiThirdPhaseActionProcessor {
         return false;
     }
 
-    private boolean doStandardActionsIfAvailable(List<TurnType> possibleTurns, MarsGame game, Player player) {
+    private boolean doMandatoryResourceIntoTerraformingActions(List<TurnType> possibleTurns, MarsGame game, Player player) {
         if (possibleTurns.contains(TurnType.INCREASE_INFRASTRUCTURE)) {
             aiTurnService.increaseInfrastructure(player, game, Map.of());
             return true;
@@ -310,33 +282,6 @@ public class AiThirdPhaseActionProcessor {
         return false;
     }
 
-    private boolean canFinishGame(MarsGame game, Player player) {
-        int mc = player.getMc();
-        mc += player.getHand().size() * 3;
-
-        mc -= game.getPlanet().oceansLeft() * standardProjectService.getProjectPrice(player, StandardProjectType.OCEAN);
-
-        if (mc < 0) {
-            return false;
-        }
-
-        mc -= game.getPlanet().temperatureLeft() * standardProjectService.getProjectPrice(player, StandardProjectType.TEMPERATURE);
-
-        if (mc < 0) {
-            return false;
-        }
-
-        mc -= game.getPlanet().oxygenLeft() * standardProjectService.getProjectPrice(player, StandardProjectType.FOREST);
-
-        if (mc < 0) {
-            return false;
-        }
-
-        mc -= game.getPlanet().infrastructureLeft() * standardProjectService.getProjectPrice(player, StandardProjectType.INFRASTRUCTURE);
-
-        return mc >= 0;
-    }
-
     private final Set<Class<?>> ACTIONS_THAT_REQUIRE_NETWORK_VALIDATION = Set.of(
             AquiferPumping.class,
             DevelopedInfrastructure.class,
@@ -349,9 +294,9 @@ public class AiThirdPhaseActionProcessor {
             GasCooledReactors.class
     );
 
-    private boolean performCardAction(MarsGame game, Player player, List<Card> cards) {
+    private boolean performCardActionOrStandardProject(MarsGame game, Player player, List<Card> cards) {
         if (cards.isEmpty()) {
-            return false;
+            return doStandardTurnIfBetterThanChance(deepNetwork.testState(game, player), game, player);
         }
         cards = new ArrayList<>(cards);
 
@@ -374,12 +319,10 @@ public class AiThirdPhaseActionProcessor {
         }
 
         while (!cardsThatDontRequireNetworkValidation.isEmpty()) {
-            int selectedIndex = random.nextInt(cardsThatDontRequireNetworkValidation.size());
-            Card selectedCard = cardsThatDontRequireNetworkValidation.get(selectedIndex);
+            Card selectedCard = cardsThatDontRequireNetworkValidation.get(0);
 
             if (aiCardActionHelper.isUsablePlayAction(game, player, selectedCard)) {
                 ActionInputParamsResponse inputParams = aiCardActionHelper.getActionInputParamsForSmart(game, player, selectedCard);
-
 
                 if (inputParams.isMakeAction()) {
                     aiTurnService.performBlueAction(
@@ -392,7 +335,7 @@ public class AiThirdPhaseActionProcessor {
                 }
             }
 
-            cardsThatDontRequireNetworkValidation.remove(selectedIndex);
+            cardsThatDontRequireNetworkValidation.remove(0);
         }
 
         if (!cardsThatRequireNetworkValidation.isEmpty()) {
@@ -428,6 +371,11 @@ public class AiThirdPhaseActionProcessor {
                     }
                 }
             }
+
+            if (doStandardTurnIfBetterThanChance(bestChance, game, player)) {
+                return true;
+            }
+
             if (bestCard != null) {
                 ActionInputParamsResponse paramsResponse = aiCardActionHelper.getActionInputParamsForSmart(game, player, cardService.getCard(bestCard));
                 aiTurnService.performBlueAction(
@@ -440,6 +388,28 @@ public class AiThirdPhaseActionProcessor {
             }
         }
 
+        return false;
+    }
+
+    private boolean doStandardTurnIfBetterThanChance(float bestChance, MarsGame game, Player player) {
+        StandardProjectType bestStandardProject = null;
+
+        for (StandardProjectType standardProjectType : List.of(StandardProjectType.FOREST, StandardProjectType.OCEAN, StandardProjectType.TEMPERATURE)) {
+            String validationResult = standardProjectService.validateStandardProject(game, player, standardProjectType);
+            if (validationResult != null) {
+                continue;
+            }
+            float nextState = testAiService.projectPlayStandardAction(game, player.getUuid(), standardProjectType);
+            if (nextState > bestChance) {
+                bestChance = nextState;
+                bestStandardProject = standardProjectType;
+            }
+        }
+
+        if (bestStandardProject != null) {
+            aiTurnService.standardProjectTurn(game, player, bestStandardProject);
+            return true;
+        }
         return false;
     }
 

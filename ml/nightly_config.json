@@ -1,0 +1,136 @@
+{
+  "low_priority": false,
+  "storage": {
+    "run_root": "D:/ares/runs",
+    "data_root": "D:/ares/data",
+    "temp_root": "D:/ares/tmp",
+    "stage_root": "C:/ares/stage",
+    "reserves": [
+      {
+        "path": "C:/",
+        "gb": 30
+      },
+      {
+        "path": "D:/",
+        "gb": 30
+      }
+    ],
+    "data_budget_gb": 100,
+    "keep_data_iterations": 1,
+    "delete_data_of_other_runs": false
+  },
+  "java": {
+    "bin": "auto",
+    "xmx": "10g",
+    "threads": 0
+  },
+  "selfplay": {
+    "games_per_chunk": 500,
+    "stage_max_seconds": 3600,
+    "temperature": 0,
+    "max_rows_per_game_type": 8
+  },
+  "eval": {
+    "games": 2000,
+    "references": [
+      "RANDOM",
+      "SMART"
+    ],
+    "agent": "AGENT",
+    "concurrency": 32,
+    "timeout_seconds": 3600,
+    "bias_alarm_gap": 0.15
+  },
+  "benchmark": {
+    "references": [
+      "NETWORK"
+    ],
+    "games": 100,
+    "concurrency": 16,
+    "timeout_seconds": 3600,
+    "gate_refs": [
+      "RANDOM",
+      "SMART"
+    ],
+    "min_win_rate": 0.5
+  },
+  "rungs": [
+    {
+      "fraction": 1.0,
+      "keep": 2,
+      "games_factor": 1.0
+    }
+  ],
+  "experiments": [
+    {
+      "name": "vs_smart",
+      "hypothesis": "Curriculum stage 2: Agent has mastered RANDOM (85.7% win rate, 68 pts avg). Now face SMART (82 pts avg, current win rate 25.9%). Training on AGENT:SMART outcome data directly rewards moves that break the 68-point ceiling and punishes moves that lose tempo to SMART.",
+      "games_per_iteration": 10000,
+      "matchups": "AGENT:SMART:1",
+      "max_rows_per_game_type": 8,
+      "train_args": [
+        "--rows-per-game",
+        "8"
+      ]
+    },
+    {
+      "name": "mixed_smart_random",
+      "hypothesis": "Mixed curriculum: 70% pressure against SMART + 30% anchor against RANDOM (12000 games/it). Tests if keeping a 30% baseline against RANDOM prevents overfitting to SMART\u0027s specific heuristics while climbing against SMART.",
+      "games_per_iteration": 12000,
+      "matchups": "AGENT:SMART:0.7,AGENT:RANDOM:0.3",
+      "max_rows_per_game_type": 8,
+      "train_args": [
+        "--rows-per-game",
+        "8"
+      ]
+    }
+  ],
+  "train": {
+    "command": [
+      "{python}",
+      "ml/train_all.py",
+      "--data",
+      "{data}",
+      "--out",
+      "{model_dir}",
+      "--prev",
+      "{prev_model}",
+      "--epochs",
+      "50",
+      "--steps",
+      "100",
+      "--patience",
+      "5",
+      "--rows-per-game",
+      "8"
+    ],
+    "pack_command": [
+      "{python}",
+      "ml/train_all.py",
+      "--packed",
+      "{packed}",
+      "--out",
+      "{model_dir}",
+      "--prev",
+      "{prev_model}",
+      "--epochs",
+      "50",
+      "--steps",
+      "100",
+      "--patience",
+      "5",
+      "--rows-per-game",
+      "8"
+    ],
+    "timeout_seconds": 7200
+  },
+  "maven": {
+    "command": "mvn",
+    "args": [
+      "-s",
+      ".mvn/settings.xml"
+    ]
+  },
+  "plateau_patience": null,
+  "plateau_min_iterations": null
+}

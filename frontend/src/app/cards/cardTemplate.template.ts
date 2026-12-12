@@ -410,10 +410,6 @@ export class CardTemplateComponent {
     return card.cardAction === CardAction.ADVERTISING;
   }
 
-  actionBuffedGhgProduction(card: Card): boolean {
-    return card.cardAction === CardAction.BUFFED_GHG_PRODUCTION;
-  }
-
   actionGreenHouses(card: Card): boolean {
     return card.cardAction === CardAction.GREEN_HOUSES;
   }
@@ -532,10 +528,6 @@ export class CardTemplateComponent {
 
   actionRegolithEaters(card: Card): boolean {
     return card.cardAction === CardAction.REGOLITH_EATERS;
-  }
-
-  actionBuffedRegolithEaters(card: Card): boolean {
-    return card.cardAction === CardAction.BUFFED_REGOLITH_EATERS;
   }
 
   actionDiscountOne(card: Card): boolean {

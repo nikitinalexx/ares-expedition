@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -26,7 +27,9 @@ public class CardService {
     private final Map<Integer, Card> buffedProjectsMapping;
     private final Set<Integer> crysisExcludedCards;
     private final Map<Integer, CrysisCard> crysisCards;
-    private final Random random = new Random();
+    private final Map<Integer, Card> specialDummyCards;
+    /** Flat id -> card table (see {@link #buildById}): the hot-path lookup. */
+    private final Card[] byId;
 
     private final Set<Integer> crysisCardsTier1;
     private final Set<Integer> crysisCardsTier2;
@@ -48,12 +51,59 @@ public class CardService {
         this.crysisCards = cardFactory.getCrysisCards().stream().collect(
                 Collectors.toMap(CrysisCard::getId, Function.identity())
         );
+        this.specialDummyCards = cardFactory.getSpecialDummyCards();
 
         this.crysisCardsTier1 = getCrysisCardsByTier(cardFactory, CardTier.T1);
         this.crysisCardsTier2 = getCrysisCardsByTier(cardFactory, CardTier.T2);
         this.crysisCardsTier3 = getCrysisCardsByTier(cardFactory, CardTier.T3);
         this.crysisCardsTier4 = getCrysisCardsByTier(cardFactory, CardTier.T4);
         this.crysisCardsTier5 = getCrysisCardsByTier(cardFactory, CardTier.T5);
+        this.byId = buildById();
+    }
+
+    /**
+     * One flat id -> card table, built once at startup.
+     *
+     * <p>Why (owner, 20/11): `getCard` was iterating every expansion's map plus four more maps per call, and the observation builder calls it for
+     * every card in the hand and on the table, tens of thousands of times per game. A single array index removes the eight hash lookups and the
+     * boxing on the hottest path in the simulator. The fill order mirrors the check order of {@link #slowGetCard}: the source checked first is
+     * written LAST, so it wins where two sources carry the same id.
+     */
+    private Card[] buildById() {
+        int max = 0;
+        for (Map<Integer, Card> cards : projects.values()) {
+            for (Integer id : cards.keySet()) {
+                max = Math.max(max, id);
+            }
+        }
+        for (Map<Integer, Card> cards : List.of(discoveryCorporations, baseCorporations, buffedProjects,
+                specialDummyCards, buffedCorporations)) {
+            for (Integer id : cards.keySet()) {
+                max = Math.max(max, id);
+            }
+        }
+        Card[] table = new Card[max + 1];
+        for (Map.Entry<Integer, Card> entry : buffedCorporations.entrySet()) {
+            table[entry.getKey()] = entry.getValue();
+        }
+        for (Map.Entry<Integer, Card> entry : specialDummyCards.entrySet()) {
+            table[entry.getKey()] = entry.getValue();
+        }
+        for (Map.Entry<Integer, Card> entry : buffedProjects.entrySet()) {
+            table[entry.getKey()] = entry.getValue();
+        }
+        for (Map.Entry<Integer, Card> entry : baseCorporations.entrySet()) {
+            table[entry.getKey()] = entry.getValue();
+        }
+        for (Map.Entry<Integer, Card> entry : discoveryCorporations.entrySet()) {
+            table[entry.getKey()] = entry.getValue();
+        }
+        for (Map<Integer, Card> cards : projects.values()) {
+            for (Map.Entry<Integer, Card> entry : cards.entrySet()) {
+                table[entry.getKey()] = entry.getValue();
+            }
+        }
+        return table;
     }
 
     private Set<Integer> getCrysisCardsByTier(CardFactory cardFactory, CardTier tier) {
@@ -163,6 +213,7 @@ public class CardService {
         if (cards.size() < count) {
             throw new IllegalStateException("Unable to create a Crisis deck");
         }
+        java.util.Random random = ScopedRandom.current();
         for (int i = 0; i < count; i++) {
             cards.remove(random.nextInt(cards.size()));
         }
@@ -184,6 +235,20 @@ public class CardService {
     }
 
     public Card getCard(int id) {
+        if (id >= 0 && id < byId.length) {
+            Card fast = byId[id];
+            if (fast != null) {
+                return fast;
+            }
+        }
+        return slowGetCard(id);
+    }
+
+    /**
+     * The original lookup, kept for the ids the flat table does not carry (an unknown id must still return null rather than throw) and as the
+     * reference the equivalence test compares the fast path against.
+     */
+    Card slowGetCard(int id) {
         Card card;
 
         for (Map.Entry<Expansion, Map<Integer, Card>> expansionEntry : projects.entrySet()) {
@@ -207,6 +272,10 @@ public class CardService {
             return buffedProjects.get(id);
         }
 
+        if (specialDummyCards.containsKey(id)) {
+            return specialDummyCards.get(id);
+        }
+
         return buffedCorporations.get(id);
     }
 
@@ -216,6 +285,10 @@ public class CardService {
 
     public int countCardTagsWithDynamic(Card card, Player player, Set<Tag> tagsToCount) {
         int tagCount = 0;
+
+        if (card == null) {
+            System.out.println("Card is null");
+        }
 
         if (card.getTags().contains(Tag.DYNAMIC) && player.getCardToTag().containsKey(card.getClass())
                 && player.getCardToTag().get(card.getClass()).stream().anyMatch(tagsToCount::contains)) {
@@ -256,21 +329,28 @@ public class CardService {
             return 0;
         }
 
-        return (int) (
-                player.getPlayed().getCards().stream().map(this::getCard)
-                        .filter(card -> player.getCardToTag().containsKey(card.getClass()))
-                        .flatMap(card -> player.getCardToTag().get(card.getClass()).stream())
-                        .filter(tagsToCheck::contains)
-                        .count()
+        int result = 0;
 
-                        + player.getPlayed()
-                        .getCards()
-                        .stream()
-                        .map(this::getCard)
-                        .flatMap(card -> card.getTags().stream())
-                        .filter(tagsToCheck::contains)
-                        .count()
-        );
+        for (var rawCard : player.getPlayed().getCards()) {
+            var card = getCard(rawCard);
+
+            var dynamicTags = player.getCardToTag().get(card.getClass());
+            if (dynamicTags != null) {
+                for (var tag : dynamicTags) {
+                    if (tagsToCheck.contains(tag)) {
+                        result++;
+                    }
+                }
+            }
+
+            for (var tag : card.getTags()) {
+                if (tagsToCheck.contains(tag)) {
+                    result++;
+                }
+            }
+        }
+
+        return result;
     }
 
     public int countCardsWithoutTags(Player player) {
@@ -285,24 +365,45 @@ public class CardService {
         );
     }
 
-    public Map<Tag, Long> countPlayedTagsAsMap(Player player) {
-        if (player == null || player.getPlayed() == null || CollectionUtils.isEmpty(player.getPlayed().getCards())) {
-            return Map.of();
+    public int[] countPlayedTags(Player player) {
+        if (player == null
+                || player.getPlayed() == null
+                || CollectionUtils.isEmpty(player.getPlayed().getCards())) {
+            return new int[Tag.values().length];
         }
 
-        return Stream.concat(player.getCardToTag().values().stream().flatMap(
-                        List::stream
-                ),
-                player.getPlayed()
-                        .getCards()
-                        .stream()
-                        .map(this::getCard)
-                        .flatMap(card -> card.getTags().stream())
-        ).collect(Collectors.groupingBy(tag -> tag, Collectors.counting()));
+        int[] counts = new int[Tag.values().length];
+
+        // 1. Теги из cardToTag
+        Map<?, List<Tag>> cardToTag = player.getCardToTag();
+        if (cardToTag != null && !cardToTag.isEmpty()) {
+            for (List<Tag> tags : cardToTag.values()) {
+                if (tags == null) continue;
+                for (Tag tag : tags) {
+                    counts[tag.ordinal()]++;
+                }
+            }
+        }
+
+        // 2. Теги из played cards
+        for (int cardRef : player.getPlayed().getCards()) {
+            Card card = getCard(cardRef);
+            if (card == null) continue;
+
+            List<Tag> tags = card.getTags();
+            if (tags == null) continue;
+
+            for (Tag tag : tags) {
+                counts[tag.ordinal()]++;
+            }
+        }
+
+        return counts;
     }
 
-    public Map<Tag, Long> countTagsOnCards(List<Integer> cards) {
-        return cards.stream().map(this::getCard).flatMap(card -> card.getTags().stream()).collect(Collectors.groupingBy(tag -> tag, Collectors.counting()));
+
+    public Map<Tag, Long> countTagsOnCards(List<Card> cards) {
+        return cards.stream().flatMap(card -> card.getTags().stream()).collect(Collectors.groupingBy(tag -> tag, Collectors.counting()));
     }
 
     public int countUniquePlayedTags(Player player) {

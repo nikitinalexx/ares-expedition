@@ -9,10 +9,12 @@ import java.util.concurrent.ConcurrentHashMap;
  * Creation date 05.05.2022
  */
 public class Constants {
+    public static final int ESTIMATED_TURNS_PER_GAME = 24;
+
     public static Map<Integer, Integer> FIRST_PLAYER_PHASES = new ConcurrentHashMap<>();
     public static Map<Integer, Integer> SECOND_PLAYER_PHASES = new ConcurrentHashMap<>();
 
-    public static final List<PlayerDifficulty> AVAILABLE_DIFFICULTIES = List.of(PlayerDifficulty.NONE, PlayerDifficulty.RANDOM, PlayerDifficulty.SMART, PlayerDifficulty.NETWORK);
+    public static final List<PlayerDifficulty> AVAILABLE_DIFFICULTIES = List.of(PlayerDifficulty.NONE, PlayerDifficulty.RANDOM, PlayerDifficulty.SMART, PlayerDifficulty.NETWORK, PlayerDifficulty.NETWORK_V2, PlayerDifficulty.AGENT_V2);
 
     public static final int CORPORATION_ID_OFFSET = 10000;
 
@@ -109,6 +111,8 @@ public class Constants {
     public static final float GREEN_CARDS_RATIOO = 135f / TOTAL_CARDS_COUNT;
     public static final float BLUE_CARDS_RATIOO = 84f / TOTAL_CARDS_COUNT;
 
+    public static final int POWER_INFRASTRUCTURE_CARD_ID = 47;
+
     public static final Map<Tag, Integer> TAG_TO_CARDS_COUNT = Map.of(
             Tag.PLANT, 35,
             Tag.SCIENCE, 41,
@@ -126,17 +130,17 @@ public class Constants {
 
 
     public static final boolean PLAYER_CHOOSES_CARDS_FOR_FIRST_PLAYER = false;
-    public static final boolean INFRASTRUCTURE_SIMULATIONS = true;
+    public static final boolean INFRASTRUCTURE_SIMULATIONS = false;
 
-    public static final boolean WRITE_STATISTICS_TO_FILE = true;
-    public static final boolean WRITE_STATISTICS_TO_CONSOLE = false;
-    public static final boolean SAVE_SIMULATION_GAMES_TO_DB = false;
+    public static final boolean WRITE_STATISTICS_TO_FILE = false;
+    public static final boolean WRITE_CARD_STATISTICS_TO_CONSOLE = false;
 
 
-    public static final List<PlayerDifficulty> SIMULATION_PLAYERS = List.of(PlayerDifficulty.RANDOM, PlayerDifficulty.RANDOM, PlayerDifficulty.RANDOM, PlayerDifficulty.RANDOM);
+    public static final List<PlayerDifficulty> SIMULATION_PLAYERS = List.of(PlayerDifficulty.RANDOM, PlayerDifficulty.RANDOM);
 
     public static final boolean COLLECT_DATASET = false;
     public static final boolean LOG_NET_COMPARISON = false;
+    public static final boolean LOG_NET_COMPARISON_V2 = false;
 
     private Constants() {
     }

@@ -1,0 +1,142 @@
+# WHAT IS TRUE NOW - the ledger on one page
+
+**The ledger (`docs/LEDGER.md`) is the evidence: 625 rows, one per question, ~0.8 MB, and it must stay append-only - a claim is
+retracted where it lived (METHOD 24/30). This file is the DIGEST: the state of the project, every line with the row it comes from.
+It is what a reader (or a wake) should read first; the ledger is what a dispute is settled with.**
+
+Update rule: when a row changes the state, change ONE line here in the same commit. Never delete a line without the row that
+replaced it.
+
+## The player
+
+| fact | value | row |
+|---|---|---|
+| served champion | `2026-12-09_j117` (pointer in `D:/ares/CURRENT_CHAMPION.txt`) | L591/L612 |
+| its level | **66.58 % +- 1.03** vs NETWORK, 8 000 games, on the current code | L627 |
+| what the current code adds | the search's projection sees milestone points and Austellar's +3 TR | L623-L625 |
+| the bar a candidate must clear | 66.6, not 65.8 | L627 |
+| NETWORK is a weak ruler | the honest player is ~a coin flip against it (48.8 % [47.3, 50.4], 4 000) - our past selves are the ruler | L201 |
+| **the new lineage's base** | `2026-12-10_j117_remap` = the champion's six models remapped to 1260 (identity on the 1 256 shared names, 0/0/1 on the four new ones). Its 67.1 % [65.6, 68.6] against NETWORK is the SAME 4 000 games as L627's sample 1 - an exact identity, not an independent sample, and it must never be averaged with 66.58 | L647 |
+| **the new lineage's fresh bundles** | `2026-12-11_L1260` (10 000 games) 22.05 % and `_L1260b` (20 000 games) 30.84 % against the remapped champion: **the transition is free, the BRICKS are not** - and which brick costs the 69 points is being attributed (fresh trio + champion's phase vs champion's trio + fresh phase) | L645/L646/L647 |
+
+## The rulers (how a claim is accepted)
+
+1. **A/B swap** for a mirror; **one-way with the CHAMPION in the same cell** for a past self or a clamped opponent (the opponent's
+   weakness cancels instead of being estimated) - L628/L637/L638.
+2. **8 000 games** for a level (+-1.0); 4 000 (+-1.5) is a gross-break detector; a 1 500-game cell is a screen, not a verdict.
+3. **A candidate must lose nowhere** and beat the champion somewhere; coverage = the minimum over the held-out set - L628/L637.
+4. The **mirror is saturated** (L247) and proves nothing on its own; RANDOM sanity is measured in the same run (METHOD 15).
+5. A **paired arm on the same seeded deals** (joined by the mulligan hand, because the game id is a creation-order counter) answers
+   causal questions about a decision - `ml/austellar_paired.py`, `ml/paired_level.py` - L634.
+
+## What the game's economy says (measured)
+
+| fact | value | row |
+|---|---|---|
+| which channel carries the margin | resources on cards **33.4 %** of the variance, TR 12 %, printed card points 3 % | L622 |
+| income pays when | only when phase 4 resolves: **24.9 % of rounds = 5.9 collections a game** from the seats, 8-9 with the dummy | L620 |
+| collecting gives | MC = mcIncome + TR + 4 (7 with the upgrade, 1 + a double produce) | L620 |
+| the hand limit | 10, sold down at round end | L620 |
+| the milestone channel | all eleven types made visible was worth **+0.78 +- 0.95** - inside the noise | L627 |
+
+## What the agent can and cannot see
+
+| fact | value | row |
+|---|---|---|
+| BUILDER (the 11th milestone) | **invisible**: the pool has 11 types, the observation 10; **27.1 %** of games have it in play | L636 |
+| milestone scales | one column per type, normalised by that type's own target (Gardener 0/1/3/2/3/1, Energizer 1/10) - not mixed | L636 |
+| resource stocks | `mc`, `plants`, `heat` ARE encoded; `steel`/`titanium` have **no stock** - they are discounts (2 MC/point on building, 3 on space) | L640 |
+| the hand block | masked in every critic; worth +1.6 honestly, and ~29 points against NETWORK in the product config | L195/L239 |
+| what the critics CANNOT price | a card's identity: correlation with printed points +0.09..+0.14; the objective (margin) does not reward cards | L613/L614 |
+
+## What is closed (do not reopen without a new measurement)
+
+| lever | verdict | row |
+|---|---|---|
+| the policy loop (self-distillation) | **saturated**: three points +1.45, +0.86, -0.17/-0.03 | L617 |
+| the plan world v6.3 (sale gate, L2 line, plan codes) | **closed by measurement**: sale gate -3.4, deliberate sale 0.18/seat, L2 >400x, the plan-code channel inert | L606-L611 |
+| the league curriculum, iteration 1 | not a gain: a swapped cell with no baseline; by today's protocol the league brick is behind the champion | L628/L637/L638 |
+| the league curriculum, iteration 2 (with the caller) | **behind on all three cells**, including the caller one (-3.96) | L637 |
+| the caller in the mixture | the caller is EXONERATED - a four-selves brick loses the same -6.37; the CORPUS is the cost | L638 |
+| the row cap (`--max-rows-per-game-type 8`) | **the cheapest lever we have**: cap 16 doubles the phase rows at zero simulation cost, +2.3 points of coverage, still behind the champion | L639/L642 |
+| cap 24 | not a bigger step: the same 160k phase rows need only ~7 000 games, and more games buy more outcome diversity | NOW |
+| the Austellar question | **closed, causally**: forcing the corporation on every offer costs -11.71 points on the offers [-20.50, -2.91]; the 31.6 % take rate is right | L634 |
+| the counterfactual twins for the Austellar cue | **rejected before its cells**: it pushes toward the action the paired arm measures as harmful (an action's entailment carries its opportunity cost) | L634 |
+| the "missing bankroll" layout argument | **false**: the bankroll is visible for the three currencies that have one | L640 |
+| the phase brick's rebuilds | **closed**: four honest rebuilds sit 2-4 points behind the champion's brick, spread ~2 inside the cells' noise | L642/L643 |
+| the plan world as a rescue for the new lineage | **rejected twice**: the unconditional plan mix was measured at -1.5 points (L492) and `curr6`'s version (the wrong profile, no own-play half) put the trio at AUC 0.902 against curr5's 0.914 | L492/L647 |
+
+## What is open
+
+0. **The new lineage's bricks** (the live line). The block that ended at L655 rested on a SHAPE artefact, corrected by the
+   review (L656/L657): every "failed" candidate was a TWO-member mean of the base's strongest member and a fresh one, against a
+   THREE-member base - a mean of a strong and a weaker critic scores below both, so the "8 points behind", the "ceiling", and the
+   "history" story all inherited that defect. The cell that settles it, the DEPLOYMENT shape, was run: with the truncation fixed it
+   reads **48.55 % [47.00, 50.10] in the mirror and 62.65 % [61.58, 63.70] over 8 000 on the level** (L660) - the fresh member is
+   ~neutral head-to-head and costs ~4 points of level, so the deploy stays NO. (L657's "parity" was the base against ITSELF: a helper
+   truncated every ensemble to three members, L659.) **The brick's static quality is NOT the problem and never was**: with the width
+   (L666), the volume (L668), the mixture (L671) and the recipe (L672, seed spread 0.0098) all measured and closed, the champion-
+   recipe member reads within 0.011 R2 of the champion - and a PURE value-trio swap still costs **14 points of play** symmetric in
+   both seats (L673: 36.29 % [34.80, 37.78]). The controlled pair then closed the world question: 2 000 games of the champion's own
+   world and of the weak world play the same (24.68 against 24.89 %, L676), while the same recipe at 20 000 plays 36.29 % and the
+   champion (40 000) plays 50 % - **volume, not the generator's strength, is what the number follows**, and `val_r2` is a sanity
+   print only. **The live line is the CORRECTNESS FIX, and it is FREE:** the branch's failures were an ENSEMBLE SHAPE, not the bricks - the champion deploys
+   THREE DIFFERENT value nets and every candidate of 11/12 carried one net in all three slots, so the mirror measured the missing
+   diversity (three copies of alue_1, NO knowledge: 43.38 %; the same bytes under new paths: 50.00 %; L682/L684). With the trio
+   intact, the BUILDER-aware member reads **50.10 % [48.55, 51.65]** (L686) and the achievement-aware member **50.04 %
+   [48.49, 51.59]** (L687) - both parity, both with every other weight bit-identical (--train-columns + a byte check). The
+   observation now says WHO ACHIEVED each of the eleven milestones (22 public columns, layout 2026-12a, 1282 wide, hash
+   b5a02d3f816b7bb, champion REMAPPED with zero padding), so CityCouncil, CommunityAfforestation,
+   AwardWinningReflectorMaterial, the Austellar cube and the denial finally have inputs. The LEVEL cell (8 000, seed 700) is the
+   remaining gate. The earlier warm-start route (L675/L677): fine-tuning the padded champion (the 1260 remap, BUILDER at exactly
+   0.0000) on 2 000 games gives **42.05 % [40.52, 43.58]** in the mirror - 6 points better than a from-scratch member with ten times
+   the data - and the four BUILDER columns move to 0.006-0.007 (2 000 games) and 0.040-0.057 (20 000), so the correctness fix is
+   real without paying the play. The remaining ~8 points are volume and CONTRAST (no corpus on disk has a different policy on the
+   other seat; the champion's own trio was trained on a mixture of worlds). A 8 000-game champion corpus WITH a recipe is
+   generating; the 20 000-game fine-tune was REFUSED by `treatment_check` because `curr8sp` has no `recipe.generator`, which is the
+   guard working. **The deploy gate
+   FAILED**: `2026-12-11_abl_T12` reads **62.65 % [61.58, 63.70] over 8 000** against NETWORK, four points behind the champion's
+   66.58 - so parity in a mirror is transductive and a level is not (L658). The served champion stays; the new layout is a BRANCH
+   with its frozen bundles (`abl_T1` 41.47, `abl_T7` 42.12, `abl_T12` 48.55 in the mirror, 62.65 on the level), the validated
+   encoder and the measured map of every recipe that does not work. **The next block is the card objective** - the one unmeasured
+   lever of its kind - and the 1260 encoder is the right place for it, because a card-objective brick can now be tested against a
+   base that is provably the champion's own function.
+1. **The layout batch (BUILDER) is EXECUTING** - `docs/PLAN_LAYOUT_BATCH.md` rev 4, signed, ~17-21 h, a new brick lineage, a
+   correctness fix under the owner's rule (L625). The controls all pass (L644): OFF is byte-identical (1256 names, 16 schemas at
+   their historical hashes, `--mode layouthash` reproduces `99e231bd30b9cf8e` exactly), ON is **1260** with a new hash
+   `3a7c235af05cbbf9`, the raw names are 906 with BUILDER at 43-46, the mask is derived by name (692 of 906), the golden reads
+   `shared=1256 inserted=4`, and the **remapped champion's anchor is 67.1 % [65.6, 68.6] at 4 000** - the lineage is valid. The
+   first corpus (`curr4`, four remapped selves, 10 000 games at cap 16) is running; the old league is NOT comparable.
+2. **The phase brick's teacher is closed** (L643): four rebuilds read -4.07, -3.33 and -2.20 against `it3` (champion 0), a spread
+   of ~2 points inside the cells' +-2.7 - the champion's own corpus is gone and no rebuild reproduces it. The new lineage trains
+   the phase brick once, on its own corpus.
+3. **The value trio on the new corpus** (three seeds): the same volume question on the more important brick.
+4. **The card-value line is CLOSED BY RULE** (L663): **only the value net sees value** - `V(state with the card) - V(state without)`; a
+   per-card aggregate (yield, printed points, resources) integrates the state out and is identically `-price` for **35.9 %** of builds
+   and **40 of 290** cards, so it is a catalogue price, not a value (L661/L662/L663). The yield instrument survives only as a
+   build/draw **census**; its correctness parts are kept (game key = the decision log's id, the resource channel reproducing the
+   score breakdown on 4 132 seats, the real-game-only hook). The card factors the owner named are all ALREADY encoded: round,
+   both sides' tags, hand tags, effective price and affordability (`DiscountService`: 2 MC per BUILDING from steel, 3 per SPACE from
+   titanium). The open state question that replaced it - the opponent's engine - was pre-screened the same day: its LEVEL form is
+   the blue-card count again (t = -1.45, +0.006 % out of sample), the per-round form carries a real but small signal (t = -9.30,
+   +0.35 %), the ROUND INTERACTION is the strongest (up to t = +22.4, +2.0 % on BUILD_CARD) - and every input of it is already an
+   observation column, so the next question is whether a retrained member USES what is encoded (a cell), not a layout change (L664).
+
+## The instruments (what to run)
+
+| need | command |
+|---|---|
+| generate a corpus | `ml/gen_corpus.py --out DIR --games N [--max-rows-per-game-type 16] [--prefer-corporation ID]` |
+| pack / merge | `ml/pack_dataset.py --data DIR --out PACK [--candidates]`, `ml/pack_merge.py` |
+| train a critic | `ml/train_value.py --packed P --out DIR --target margin --names ... --drop-prefix cards:in_my_hand_` |
+| is a candidate comparable? | `ml/comparable.py --common-pack C:/ares/pack/fresh20k` |
+| one acceptance | `ml/curriculum_accept.py --candidate BUNDLE` (all cells, champion in each) |
+| a bundle cell | `ml/league_eval.py --candidate BUNDLE --reuse` |
+| a decision's causal value | `ml/austellar_paired.py --natural A --forced B --expect-all`, `ml/paired_level.py` |
+| does a critic use a cue? | `ml/critic_probe.py --models ... --pack ...` (per member AND the deployed aggregate) |
+| the player's profile | `ml/check_player.py --model DIR --games 60 --search --value-model ...` |
+| the disk | `py -3 ml/disk_audit.py` (PROVENANCE / PINNED / EXPERIMENT / RAW) |
+| is a card's yield a signal? | `ml/card_yield_split.py --yields DIR [--advantage DIR --value-model DIR]` (game-disjoint halves; refuses a file with no game key or an impossible collection count) |
+| where a brick came from | `ml/brick_lineage.py` (content hashes, not names) |
+| are two cells secretly the same? | `ml/cell_fingerprints.py --root DIR` (identical results with different members = a self-mirror) |
+| a new plan | the critic signs it first; the dossier lives in `docs/CRITIQUES.md` |

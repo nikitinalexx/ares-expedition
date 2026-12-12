@@ -1,0 +1,75 @@
+{
+ "rows_train": 157674,
+ "rows_val": 17506,
+ "target": "margin",
+ "games": 2000,
+ "label_mean": 0.1772,
+ "config": {
+  "batch": 4096,
+  "epochs": 2,
+  "lr": 0.0003,
+  "optimizer": "adam",
+  "momentum": 0.9,
+  "weight_decay": 0.001,
+  "seed": 1,
+  "rows_per_game": 0,
+  "games_limit": 0,
+  "include_afterstates": false,
+  "scale": "max99",
+  "clip": 40.0
+ },
+ "constant_val_loss": 3.0844,
+ "best_epoch": 2,
+ "best_val_loss": 1.2359,
+ "val_r2": 0.5993,
+ "auc": 0.9279,
+ "brier": null,
+ "export_check": 3.0591255351097857e-07,
+ "calibration": [
+  {
+   "rounds": "1-4",
+   "rows": 1797,
+   "predicted": 0.1689,
+   "observed": 0.5025
+  },
+  {
+   "rounds": "5-8",
+   "rows": 2136,
+   "predicted": 0.4478,
+   "observed": 0.5646
+  },
+  {
+   "rounds": "9-12",
+   "rows": 2491,
+   "predicted": 0.4062,
+   "observed": 0.548
+  },
+  {
+   "rounds": "13-16",
+   "rows": 2891,
+   "predicted": 0.3272,
+   "observed": 0.5455
+  },
+  {
+   "rounds": "17-99",
+   "rows": 6625,
+   "predicted": 0.3106,
+   "observed": 0.5623
+  },
+  {
+   "context": 0,
+   "rows": 17506,
+   "predicted": 0.3034,
+   "observed": 0.5466
+  }
+ ],
+ "rows_per_game_cap": 0,
+ "batch_probe": [],
+ "data": "C:/ares/pack/champ1282sp",
+ "observation_hash": "bb5a02d3f816b7bb",
+ "dropped_columns": 268,
+ "masked_gain": 0.0,
+ "token_twins": 0,
+ "seconds": 8.4,
+ "weightsSha256": "6c8731a40a4d4f419e35f0eb7d7b425760418d5e6631d2e95b7f626c59c20bbe"
+}

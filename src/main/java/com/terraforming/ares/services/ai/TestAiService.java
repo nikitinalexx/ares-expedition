@@ -3,6 +3,7 @@ package com.terraforming.ares.services.ai;
 import com.terraforming.ares.dataset.DatasetCollectionService;
 import com.terraforming.ares.dataset.MarsGameRow;
 import com.terraforming.ares.dataset.MarsPlayerRow;
+import com.terraforming.ares.dto.DraftCardsDto;
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.*;
 import com.terraforming.ares.services.CardService;
@@ -104,8 +105,6 @@ public class TestAiService {
                 ? players.get(1)
                 : players.get(0);
 
-        BuildProjectPrediction bestPredictionBeforeIncome = getBestCardToBuild(game, player, Set.of(CardColor.GREEN, CardColor.RED, CardColor.BLUE));
-
         addMainIncome(player);
         addMainIncome(anotherPlayer);
 
@@ -120,31 +119,6 @@ public class TestAiService {
             if (doubleIncomeCardId != null) {
                 Card doubleIncomeCard = cardService.getCard(doubleIncomeCardId);
                 doubleIncomeCard.payAgain(game, cardService, player);
-            }
-        }
-
-        if (false) {
-            float bestStateBeforeBuild = deepNetwork.testState(game, player);
-
-            BuildProjectPrediction prediction = getBestCardToBuild(game, player, Set.of(CardColor.GREEN, CardColor.RED, CardColor.BLUE));
-
-            if (prediction.isCanBuild() && prediction.getCard() != null && (!bestPredictionBeforeIncome.isCanBuild() || bestPredictionBeforeIncome.getCard() != prediction.getCard())) {
-                float relativeRatio = (prediction.getExpectedValue() - (bestPredictionBeforeIncome.isCanBuild() ? bestPredictionBeforeIncome.getExpectedValue() : bestStateBeforeBuild)) / (1 - bestStateBeforeBuild);
-                if (relativeRatio >= 1f && prediction.getExpectedValue() != 1.0) {
-                    System.out.println("Relative " + relativeRatio + " " + prediction.getCard());
-                    game = aiBuildProjectService.assumeProjectIsBuiltFromPickPhase(game, player, prediction.getCard());
-                    player = game.getPlayerByUuid(player.getUuid());
-                    anotherPlayer = game.getPlayerByUuid(anotherPlayer.getUuid());
-
-                    if (Constants.LOG_NET_COMPARISON) {
-                        Card bestCardAfterIncome = prediction.getCard();
-                        System.out.println(
-                                "CardBeforeIncome " + (bestPredictionBeforeIncome.isCanBuild() ? bestPredictionBeforeIncome.getCard() : " null ")
-                                        + " " +
-                                        "CardAfterIncome " + bestCardAfterIncome.getClass().getSimpleName()
-                        );
-                    }
-                }
             }
         }
 
@@ -226,10 +200,9 @@ public class TestAiService {
             initialCardsToDraft = 8;
         }
 
-        int cardsToTake = draftCardsService.countExtraCardsToTake(player);
-        int cardsToDraft = draftCardsService.countExtraCardsToDraft(player);
+        DraftCardsDto draftCardsDto = draftCardsService.countExtraCardsToTakeAndDraft(player);
 
-        return (initialCardsToTake + cardsToTake) + (initialCardsToDraft + cardsToDraft) * 0.45f;
+        return (initialCardsToTake + draftCardsDto.getCardsToTake()) + (initialCardsToDraft + draftCardsDto.getCardsToSee()) * 0.45f;
     }
 
     private void addCardIncome(Player player, MarsPlayerRow marsPlayerRow) {

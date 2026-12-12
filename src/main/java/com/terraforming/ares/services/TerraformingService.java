@@ -5,6 +5,7 @@ import com.terraforming.ares.model.MarsContext;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.StateType;
 import com.terraforming.ares.model.parameters.Ocean;
+import com.terraforming.ares.model.parameters.ParameterColor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -63,6 +64,7 @@ public class TerraformingService {
         }
 
         player.setTerraformingRating(player.getTerraformingRating() + 1);
+        EndGameAudit.record(game, player);
 
         player.getPlayed().getCards().stream().map(cardService::getCard).forEach(
                 projectCard -> projectCard.onOceanFlippedEffect(context)
@@ -95,6 +97,7 @@ public class TerraformingService {
         game.getPlanet().increaseOxygen();
 
         player.setTerraformingRating(player.getTerraformingRating() + 1);
+        EndGameAudit.record(game, player);
 
         onOxygenChangedEffect(context);
     }
@@ -119,6 +122,7 @@ public class TerraformingService {
         game.getPlanet().increaseTemperature();
 
         player.setTerraformingRating(player.getTerraformingRating() + 1);
+        EndGameAudit.record(game, player);
 
         player.getPlayed()
                 .getCards()
@@ -145,6 +149,7 @@ public class TerraformingService {
         game.getPlanet().increaseInfrastructure();
 
         player.setTerraformingRating(player.getTerraformingRating() + 1);
+        EndGameAudit.record(game, player);
 
         player.getPlayed()
                 .getCards()
@@ -152,7 +157,7 @@ public class TerraformingService {
                 .map(cardService::getCard)
                 .forEach(project -> project.onInfrastructureChangedEffect(context));
 
-        player.getHand().addCard(cardService.dealCards(game, 1).get(0));
+        player.getHand().addCard(cardService.dealCards(game, 1).getFirst());
     }
 
     public void reduceTemperature(MarsContext context) {
@@ -205,3 +210,4 @@ public class TerraformingService {
     }
 
 }
+

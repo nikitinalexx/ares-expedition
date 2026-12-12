@@ -9,7 +9,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 /**
@@ -24,7 +28,6 @@ public class StateTransitionService {
     private final CrisisDetrimentService crisisDetrimentService;
     private final WinPointsService winPointsService;
     private final MarsContextProvider contextProvider;
-    private final Random random = new Random();
 
     public void performStateTransferIntoResolveDetrimentTokens(MarsGame game) {
         if (game.getStateType() == StateType.GAME_END) {
@@ -48,6 +51,7 @@ public class StateTransitionService {
         crisisDetrimentService.updateDetrimentTokens(game);
 
         if (crisisDetrimentService.detrimentFromOceanIsPresent(game)) {
+            java.util.Random random = ScopedRandom.current();
             List<Player> players = new ArrayList<>(game.getPlayerUuidToPlayer().values());
 
             final Player player = players.get(random.nextInt(players.size()));
@@ -219,11 +223,20 @@ public class StateTransitionService {
                     player -> {
                         if (player.getChosenPhase() == 3 && player.hasPhaseUpgrade(Constants.PHASE_3_UPGRADE_REVEAL_CARDS)) {
                             final List<Integer> cards = cardService.dealCards(game, 3);
+                            final List<Integer> kept = new java.util.ArrayList<>();
                             for (Integer cardId : cards) {
                                 final Card card = cardService.getCard(cardId);
                                 if (card.getColor() == CardColor.BLUE || card.getColor() == CardColor.RED) {
                                     player.getHand().addCard(cardId);
+                                    kept.add(cardId);
                                 }
+                            }
+                            if (com.terraforming.ares.selfplay.CardYieldWriter.active() != null) {
+                                // The reveal leaves no decision row (L619/L620's census gap): what it dealt and what it kept is
+                                // the only record that these cards were SEEN at all.
+                                com.terraforming.ares.selfplay.CardYieldWriter.active()
+                                        .noteDraw(game, player.getUuid(), String.valueOf(player.getDifficulty()), "reveal3",
+                                                cards, kept);
                             }
                         }
                         if (player.getProjectInspection() > 0) {

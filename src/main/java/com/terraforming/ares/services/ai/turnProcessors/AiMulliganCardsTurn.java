@@ -2,13 +2,13 @@ package com.terraforming.ares.services.ai.turnProcessors;
 
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.*;
+import com.terraforming.ares.model.ai.AiExperimentalTurn;
 import com.terraforming.ares.model.turn.TurnType;
-import com.terraforming.ares.processors.turn.PickCorporationProcessor;
-import com.terraforming.ares.services.CardFactory;
 import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.MarsContextProvider;
 import com.terraforming.ares.services.ai.*;
 import com.terraforming.ares.services.ai.dto.CardValueResponse;
+import com.terraforming.ares.services.ai.network2.Network2CorporationAndMulliganService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -24,14 +24,13 @@ public class AiMulliganCardsTurn implements AiTurnProcessor {
     private final AiTurnService aiTurnService;
     private final ICardValueService cardValueService;
     private final AiBalanceService aiBalanceService;
-    private final PickCorporationProcessor pickCorporationProcessor;
     private final AiPickCardProjectionService aiPickCardProjectionService;
     private final CardService cardService;
     private final AiDiscoveryDecisionService aiDiscoveryDecisionService;
     private final MarsContextProvider marsContextProvider;
     private final DeepNetwork deepNetwork;
-
-    private final Random random = new Random();
+    private final Network2CorporationAndMulliganService network2CorporationAndMulliganService;
+    private final com.terraforming.ares.services.agent.AgentDecisionService agentDecisionService;
 
 
     @Override
@@ -41,6 +40,10 @@ public class AiMulliganCardsTurn implements AiTurnProcessor {
 
     @Override
     public boolean processTurn(MarsGame game, Player player) {
+        if (player.getDifficulty().isAgent()) {
+            aiTurnService.mulliganCards(game, player, agentDecisionService.mulligan(game, player));
+            return true;
+        }
         List<Integer> cardsToDiscardSmart = getCardsToDiscardSmart(game, player, player.getHand().getCards().size());
         aiTurnService.mulliganCards(game, player, cardsToDiscardSmart);
         return true;
@@ -49,12 +52,14 @@ public class AiMulliganCardsTurn implements AiTurnProcessor {
     public List<Integer> getCardsToDiscardSmart(MarsGame game, Player player, int max) {
         List<Integer> cards = new ArrayList<>(player.getHand().getCards());
 
+        if (player.getDifficulty().EXPERIMENTAL_TURN == AiExperimentalTurn.EXPERIMENT) {
+            return network2CorporationAndMulliganService.getCardsToDiscard(game, player.getUuid());
+        }
+
         List<Integer> cardsToDiscard = new ArrayList<>();
 
         switch (player.getDifficulty().CARDS_PICK) {
-            case RANDOM:
-                int toDiscard = random.nextInt(cards.size());
-                cardsToDiscard.addAll(cards.subList(0, toDiscard));
+            case RANDOM://doesn't discard anything because doesn't see the difference
                 break;
             case FILE_VALUE:
                 while (cardsToDiscard.size() != max) {
