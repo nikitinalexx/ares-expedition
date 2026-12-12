@@ -32,6 +32,23 @@ players of different strength. Production is Heroku (auto-deploy from `main`).
 Do not put ND4J/DL4J/CUDA back into `pom.xml` (inference is pure Java: `NNService` -> `PureJavaValueNetwork`). Do not push
 to `main` or change `system.properties`/pom without an explicit ask.
 
+## HOW A PLAN IS MADE (owner, 13/12): build it JOINTLY
+
+**A plan is not written alone and then handed to a critic.** Every plan is built **jointly with at least one subagent** that
+works on the plan itself - not only judging it afterwards. The sequence is:
+
+1. **CO-PLANNER** (a fresh subagent, given the FACTS - the game's rules, the architecture, the constraints - and the
+   question): it proposes, argues and edits the plan *with* me. This is where the plan is formed.
+2. **I implement** the signed plan alone: the cells, the code, the instruments, the record.
+3. **ADVERSARIAL CRITIC** (METHOD 27/28): the verdict on the plan before it runs, as today. The co-planner and the critic are
+   different roles and should not be the same session when the plan is large.
+4. **When the plan is exhausted** (a line closes, a refutation lands, the queue empties), a **new co-planner** is launched for
+   the next plan - fresh context, same facts. The search never continues on an empty queue.
+
+Why (owner): a plan built alone inherits the author's blind spot, and the critic can only refuse what exists. A co-planner
+adds a second generator of options; the critic keeps the teeth. The record has both kinds of miss: plans that were refused
+because they were built alone around a defect, and directions that stalled because no new plan was generated after a closure.
+
 ## RULE ZERO: THE SEARCH NEVER ENDS (owner, 13/12)
 
 **This project is a machine for finding a better player, and that search is the permanent task - not a phase, not a campaign

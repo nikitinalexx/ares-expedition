@@ -37,6 +37,14 @@ What the day bought instead: the gate's blindness is written down and its ruler 
 deleted 63.2 GiB of closed-branch provenance in one verified run (L698); and the next line is named - the 2-column
 used-count of activated blue cards (L691), priced by a paired level at 1282.
 
+## 12/13 (the working protocol, owner): plans are built jointly, then held to a verdict
+
+A plan is formed **with at least one subagent** (a co-planner given the facts - rules, architecture, constraints - and the
+question), implemented by me alone once signed, and judged by the adversarial critic before it runs. When a plan is exhausted,
+a NEW co-planner is launched for the next one; the queue is never allowed to run empty. The critic judges; the co-planner
+generates. Today's first application: three fresh lenses (the game's economy, the architecture of the value/policy, the
+learning signal) were launched to build the next strength plan together, not to grade one I had already written.
+
 ## 12/13 (the permanent task, owner): the search never ends
 
 **The permanent task is to find a better player. There is no end state.** Every "closed" row in the ledger is a fact about a
