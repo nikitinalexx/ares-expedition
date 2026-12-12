@@ -80,7 +80,15 @@ replaced it.
    both seats (L673: 36.29 % [34.80, 37.78]). The controlled pair then closed the world question: 2 000 games of the champion's own
    world and of the weak world play the same (24.68 against 24.89 %, L676), while the same recipe at 20 000 plays 36.29 % and the
    champion (40 000) plays 50 % - **volume, not the generator's strength, is what the number follows**, and `val_r2` is a sanity
-   print only. **The live line is the WARM START** (L675/L677): fine-tuning the padded champion (the 1260 remap, BUILDER at exactly
+   print only. **The live line is the CORRECTNESS FIX, and it is FREE:** the branch's failures were an ENSEMBLE SHAPE, not the bricks - the champion deploys
+   THREE DIFFERENT value nets and every candidate of 11/12 carried one net in all three slots, so the mirror measured the missing
+   diversity (three copies of alue_1, NO knowledge: 43.38 %; the same bytes under new paths: 50.00 %; L682/L684). With the trio
+   intact, the BUILDER-aware member reads **50.10 % [48.55, 51.65]** (L686) and the achievement-aware member **50.04 %
+   [48.49, 51.59]** (L687) - both parity, both with every other weight bit-identical (--train-columns + a byte check). The
+   observation now says WHO ACHIEVED each of the eleven milestones (22 public columns, layout 2026-12a, 1282 wide, hash
+   b5a02d3f816b7bb, champion REMAPPED with zero padding), so CityCouncil, CommunityAfforestation,
+   AwardWinningReflectorMaterial, the Austellar cube and the denial finally have inputs. The LEVEL cell (8 000, seed 700) is the
+   remaining gate. The earlier warm-start route (L675/L677): fine-tuning the padded champion (the 1260 remap, BUILDER at exactly
    0.0000) on 2 000 games gives **42.05 % [40.52, 43.58]** in the mirror - 6 points better than a from-scratch member with ten times
    the data - and the four BUILDER columns move to 0.006-0.007 (2 000 games) and 0.040-0.057 (20 000), so the correctness fix is
    real without paying the play. The remaining ~8 points are volume and CONTRAST (no corpus on disk has a different policy on the
