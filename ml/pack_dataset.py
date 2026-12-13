@@ -43,7 +43,7 @@ def chunks_of(directory, decision):
     return sorted(glob.glob(os.path.join(directory, f"{decision}.[0-9]*.ares")))
 
 
-def pack(data_dirs, out, limit_chunks=0, types=None, candidates=False, verbose=True):
+def pack(data_dirs, out, limit_chunks=0, types=None, candidates=False, verbose=True, space_ratio=0.0):
     started = time.time()
     os.makedirs(out, exist_ok=True)
     # Refuse before writing instead of dying with ENOSPC halfway: a partial pack is useless and the error arrives after
@@ -61,7 +61,7 @@ def pack(data_dirs, out, limit_chunks=0, types=None, candidates=False, verbose=T
         free = value.value
     except Exception:
         pass
-    needed = int(raw_bytes * (args.space_ratio if args.space_ratio > 0 else (0.7 if candidates else 0.3))) + 2 * 2 ** 30
+    needed = int(raw_bytes * (space_ratio if space_ratio > 0 else (0.7 if candidates else 0.3))) + 2 * 2 ** 30
     if free is not None and free < needed:
         raise SystemExit(f'{out}: needs about {needed / 2 ** 30:.0f} GiB for a {raw_bytes / 2 ** 30:.0f} GiB corpus, '
                          f'{free / 2 ** 30:.0f} GiB free. Pack to another disk or free space first.')
@@ -298,7 +298,8 @@ def main():
                              "corpus of the same width may pass 0.4 - the guard stays, its estimate becomes the measured one")
     args = parser.parse_args()
     pack(args.data, args.out, limit_chunks=args.limit_chunks,
-         types=[t for t in args.types.split(",") if t] or None, candidates=args.candidates)
+         types=[t for t in args.types.split(",") if t] or None, candidates=args.candidates,
+         space_ratio=args.space_ratio)
 
 
 if __name__ == "__main__":
