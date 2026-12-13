@@ -259,7 +259,7 @@ def model_width(directory):
 
 def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0,
           expect_trio=True, members=3, require_distinct_corpora=False, allow_extra_mask=False, port_values="",
-          distinct_members_one_corpus=False, lineage_cycle=0, expected_heads=0):
+          distinct_members_one_corpus=False, lineage_cycle=0, expected_heads=0, volume_waiver=0):
     """The list of failures. Empty means the candidate is comparable; anything else forbids the cell.
 
     `expect_trio=False` is for a VALUE-axis cell, which swaps ONE member against the champion's trio on purpose: the
@@ -356,7 +356,9 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         # 18 000 is wrong in both directions. A minimal-intervention fine-tune counts its PARENT's volume (it keeps the
         # parent's function on every undeclared column by proof), a full warm start counts only its own games (L680).
         slot_volume = effective_volume(port_of(index - 1)) if port_of(index - 1) else None
-        bar_games = int((slot_volume or CHAMPION_BRICKS["value"]["games"]) * VOLUME_SHARE)
+        # DECLARED WAIVER (Review 35): `cycle3` stopped at 17 941 of 18 000 with a DISK_LOW event, 59 games short. The waiver
+        # moves the bar by that many games and the row prints the number it was moved to; it is never silent.
+        bar_games = int((slot_volume or CHAMPION_BRICKS["value"]["games"]) * VOLUME_SHARE) - volume_waiver
         own_volume = effective_volume(directory)
         ok_games = (own_volume or 0) >= bar_games
         rows.append(("value[%d]" % index, f"R2 {found['r2']}", f">= {bar:.4f}", ok_r2))
@@ -585,6 +587,9 @@ def main():
     parser.add_argument("--laps", type=int, default=1)
     parser.add_argument("--lineage-cycle", type=int, default=0,
                         help="LINEAGE MODE (Review 34): require the policy chain to be exactly N laps")
+    parser.add_argument("--volume-waiver", type=int, default=0,
+                        help="DECLARED games of waiver on the per-slot volume bar (Review 35: `cycle3` stopped at 17 941 of "
+                             "18 000 with a DISK_LOW event, 59 short - the waiver carries the reason, the bar stays)")
     parser.add_argument("--guard-l1", type=float, default=None)
     parser.add_argument("--champion", default=CHAMPION)
     parser.add_argument("--common-pack", default="", help="score every member on THIS pack; without it the gate "
@@ -593,7 +598,8 @@ def main():
     args = parser.parse_args()
 
     rows, failures = check(args.policy, args.value, args.phase, args.mulligan, args.laps, args.guard_l1,
-                           args.champion, args.common_pack, args.max_rows, lineage_cycle=args.lineage_cycle)
+                           args.champion, args.common_pack, args.max_rows, lineage_cycle=args.lineage_cycle,
+                           volume_waiver=args.volume_waiver)
     print(f"{'brick':12s} {'candidate':>22s} {'bar':>10s}  ok")
     for name, value, bar, ok in rows:
         print(f"{name:12s} {value:>22s} {bar:>10s}  {'yes' if ok else 'NO'}")

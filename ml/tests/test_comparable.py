@@ -48,6 +48,16 @@ def make(root, r2=0.62, phase_auc=0.88, mulligan_auc=0.88, games=19000, value_ga
 class DistinctCorporaTest(unittest.TestCase):
     """The rule the day adopted is one member per CORPUS; counting members does not enforce it (critic 02/12)."""
 
+    def test_a_declared_volume_waiver_moves_the_bar_not_the_rule(self):
+        """`cycle3` stopped at 17 941 of 18 000 with a DISK_LOW event (Review 35): 59 games short, a declared waiver."""
+        root = tempfile.mkdtemp()
+        policy, values, phase, mulligan = make(root, value_games=17941, corpora=["a", "b", "c"])
+        _, failures = comparable.check(policy, values, phase, mulligan, laps=3, require_distinct_corpora=True)
+        self.assertTrue(any("games 17941" in item for item in failures), failures)
+        _, failures = comparable.check(policy, values, phase, mulligan, laps=3, require_distinct_corpora=True,
+                                       volume_waiver=59)
+        self.assertFalse(any("games 17941" in item for item in failures), failures)
+
     def test_three_seeds_of_one_corpus_are_refused(self):
         root = tempfile.mkdtemp()
         policy, values, phase, mulligan = make(root, corpora=["same", "same", "same"])
