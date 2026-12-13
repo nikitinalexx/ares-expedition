@@ -25,6 +25,10 @@ def read_cells(directory):
         result = None
         with open(path, encoding="utf-8") as handle:
             result = json.load(handle)
+        if "games" not in result:
+            # `members-<a>-vs-<b>.json` is the per-member run of the same cell, not a cell result (13/12: the report died
+            # on it after a successful cell, `KeyError: games`). It carries the member names and the seed, nothing to read.
+            continue
         if result.get("failedGames", 0) > max(5, result["games"] // 20):
             print(f"  skip {name}: {result['failedGames']} failed of {result['games']}")
             continue
