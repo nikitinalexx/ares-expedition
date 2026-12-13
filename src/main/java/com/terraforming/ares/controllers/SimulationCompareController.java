@@ -55,8 +55,19 @@ public class SimulationCompareController {
             double aScore, double aScoreCi95Low, double aScoreCi95High, double zScore,
             double aAvgWinPoints, double bAvgWinPoints, double avgTurns,
             int aWinsWhenSeatedFirst, int gamesAFirst, int aWinsWhenSeatedSecond, int gamesASecond,
-            double seconds
+            double seconds, java.util.List<Integer> margins
     ) {
+        @Override
+        public String toString() {
+            return "CompareResult[a=" + a + ", b=" + b + ", games=" + games + ", failedGames=" + failedGames
+                    + ", aWins=" + aWins + ", bWins=" + bWins + ", draws=" + draws + ", aScore=" + aScore
+                    + ", aScoreCi95Low=" + aScoreCi95Low + ", aScoreCi95High=" + aScoreCi95High
+                    + ", zScore=" + zScore + ", aAvgWinPoints=" + aAvgWinPoints + ", bAvgWinPoints=" + bAvgWinPoints
+                    + ", avgTurns=" + avgTurns + ", aWinsWhenSeatedFirst=" + aWinsWhenSeatedFirst
+                    + ", gamesAFirst=" + gamesAFirst + ", aWinsWhenSeatedSecond=" + aWinsWhenSeatedSecond
+                    + ", gamesASecond=" + gamesASecond + ", seconds=" + seconds
+                    + ", margins=" + (margins == null ? 0 : margins.size()) + " games]";
+        }
     }
 
     @GetMapping("/simulations/compare")
@@ -122,6 +133,8 @@ public class SimulationCompareController {
         // and only a per-game record lets the comparison exploit that (a paired difference has a fraction of the variance of
         // two independent rates). `-Dares.compare.pergame=FILE` writes `index,outcome` (1 = a won, -1 = a lost, 0 = draw).
         int[] perGame = new int[games];
+        int[] gameMargins = new int[games];
+        java.util.Arrays.fill(gameMargins, Integer.MIN_VALUE);
         java.util.Arrays.fill(perGame, Integer.MIN_VALUE);   // a slot nobody wrote means the game never finished
         String[] deckPerGame = new String[games];
         long seed = Long.parseLong(System.getProperty("ares.compare.seed", "0"));
@@ -181,6 +194,7 @@ public class SimulationCompareController {
                         // `i` is the game index, so both arms of a paired comparison store the outcome of the SAME deck here.
                         perGame[gameIndex] = Integer.compare(aWp, bWp);
 
+                        gameMargins[gameIndex] = aWp - bWp;
                         aPoints.add(aWp);
                         bPoints.add(bWp);
                         turns.add(game.getTurns());
@@ -240,6 +254,12 @@ public class SimulationCompareController {
                 System.out.println("[COMPARE] could not write " + perGamePath + ": " + error);
             }
         }
+        java.util.List<Integer> margins = new java.util.ArrayList<>();
+        for (int i = 0; i < games; i++) {
+            if (gameMargins[i] != Integer.MIN_VALUE && perGame[i] != 2) {
+                margins.add(gameMargins[i]);
+            }
+        }
         CompareResult result = new CompareResult(
                 a.name(), b.name(), played, (int) failed.sum(),
                 (int) aWins.sum(), (int) bWins.sum(), (int) draws.sum(),
@@ -248,7 +268,7 @@ public class SimulationCompareController {
                 played == 0 ? 0 : (double) bPoints.sum() / played,
                 played == 0 ? 0 : (double) turns.sum() / played,
                 (int) aWinsFirst.sum(), (int) gamesAFirst.sum(), (int) aWinsSecond.sum(), (int) gamesASecond.sum(),
-                (System.currentTimeMillis() - start) / 1000.0
+                (System.currentTimeMillis() - start) / 1000.0, margins
         );
         System.out.println("[COMPARE] RESULT " + result);
         return result;
