@@ -170,7 +170,13 @@ public class SelfPlayRunner {
                         com.terraforming.ares.services.ScopedRandom.push(pinned);
                     }
                     Matchup matchup = pick(options.matchups());
-                    boolean swap = ScopedRandom.nextBoolean();
+                    // THE SEAT IS PINNED ON DEMAND (Review 35, E2): the swap balances seats but it also means that, in an
+                    // ASYMMETRIC corpus (seat A = our player, seat B = a past self), the `seat` field no longer identifies
+                    // the policy - so `--seat 0` keeps our rows from half the games and the opponent's from the other half,
+                    // and a policy distilled on it learns their AVERAGE (train_policy_ce warns exactly this). With
+                    // `-Dares.selfplay.noSwap=true` seat 0 is always the matchup's first difficulty, so the filter works.
+                    boolean swap = !Boolean.parseBoolean(System.getProperty("ares.selfplay.noSwap", "false"))
+                            && ScopedRandom.nextBoolean();
                     PlayerDifficulty first = swap ? matchup.b() : matchup.a();
                     PlayerDifficulty second = swap ? matchup.a() : matchup.b();
                     MarsGame game = null;
