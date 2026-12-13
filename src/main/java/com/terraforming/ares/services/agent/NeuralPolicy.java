@@ -50,9 +50,11 @@ public class NeuralPolicy {
         // -Dares.*, and a deployment that passes no flags used to look exactly like a working one until someone played
         // a game and watched it do nothing (Heroku, 12/12). One grep decides: `heroku logs | grep POLICY`.
         if (models.isEmpty() && strongModels.isEmpty()) {
+            boolean zero = Boolean.parseBoolean(System.getProperty("ares.seed.zero", "false"));
             System.out.println("[POLICY] NO MODEL LOADED: ares.agent.models=" + root + ", ares.agent.models2=" + strongRoot
-                    + " - every decision falls back to the heuristic DecisionAgent; the JVM flags did not reach the"
-                    + " process (see Procfile)");
+                    + " - every decision falls back to the heuristic DecisionAgent"
+                    + (zero ? " (EXPECTED: a --zero seed launch, see the [ZERO] line)"
+                            : "; the JVM flags did not reach the process (see Procfile)"));
         } else {
             System.out.println("[POLICY] models=" + models.size() + " from " + root + ", strong=" + strongModels.size()
                     + " from " + strongRoot + ", layout=" + ObservationLayout.VERSION

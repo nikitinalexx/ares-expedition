@@ -28,6 +28,13 @@ public class UniformRandomAgent implements DecisionAgent {
     private static final java.util.concurrent.atomic.AtomicLong DEBUG_PRINTS = new java.util.concurrent.atomic.AtomicLong();
 
     static {
+        if (Boolean.parseBoolean(System.getProperty("ares.seed.zero", "false"))) {
+            // THE POSITIVE MARKER (Review 33, finding 16): the two alarm lines above and below this one are the DEPLOY
+            // checks (`[POLICY] NO MODEL LOADED`, `[SEARCH] OFF`) and mean failure at play. In a zero seed they are the
+            // goal, so the launch says so itself instead of leaving the next reader to "fix" a working launch.
+            System.out.println("[ZERO] no learned player: this is a --zero seed launch (ares.seed.zero=true), not a"
+                    + " broken deploy - every decision is UniformRandomAgent");
+        }
         if (RandomConstraints.SP_MIN_MC > 0) {
             if (MC_INDEX < 0) {
                 throw new IllegalStateException("ares.random.spMinMc=" + RandomConstraints.SP_MIN_MC

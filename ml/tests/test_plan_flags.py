@@ -158,6 +158,24 @@ class ZeroLaunchTest(unittest.TestCase):
         command = gen_corpus.build_command(arm(zero=True, zero_layout="2026-12"), self.BUNDLE, "cp")
         self.assertIn("-Dares.obs.layout=2026-12", command)
 
+    def test_the_zero_launch_declares_itself(self):
+        """The alarm lines (`[POLICY] NO MODEL LOADED`, `[SEARCH] OFF`) are the DEPLOY checks; a zero launch must say that
+        its lack of a player is the goal (Review 33, finding 16)."""
+        command = gen_corpus.build_command(arm(zero=True), self.BUNDLE, "cp")
+        self.assertIn("-Dares.seed.zero=true", command)
+
+    def test_a_set_cannot_re_break_the_width(self):
+        """`--set` runs AFTER the zero's forced layout, so this would silently undo it."""
+        with self.assertRaises(SystemExit):
+            gen_corpus.build_command(arm(zero=True, set=["ares.obs.layout=2026-01"]), self.BUNDLE, "cp")
+
+    def test_the_world_rules_are_part_of_the_corpus_identity(self):
+        """The zero's rules arrive through `--set`; a corpus whose rules live only in a shell history cannot be compared
+        (METHOD 32.4; Review 33, finding 14)."""
+        identity = gen_corpus.corpus_identity(arm(bundle="C:/ares/bundles/champ", seed=1201, zero=True,
+                                                 set=["ares.random.spMinMc=51", "ares.agent.buildAlways=true"]))
+        self.assertEqual(identity["set"], ["ares.agent.buildAlways=true", "ares.random.spMinMc=51"])
+
 
 if __name__ == "__main__":
     unittest.main()

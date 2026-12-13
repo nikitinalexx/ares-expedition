@@ -122,7 +122,8 @@ def main():
         theirs = theirs / max(1, used)
         print("seats' own pick mix      :", [round(float(x), 3) for x in mine], "(phase 3 must be 0.000)")
         print("opponent's own pick mix  :", [round(float(x), 3) for x in theirs])
-        print("median rounds            :", float(np.median(rounds)))
+        print("median round of the KEPT rows:", float(np.median(rounds)),
+              "(the cap samples 16 rows/game, so this is the middle of the game, NOT its length)")
         if "STANDARD_ACTION" in kinds:
             phase3_rounds = set()
             for block in blocks(args.data, "STANDARD_ACTION"):
@@ -192,6 +193,21 @@ def main():
         totals = [sum(float(row[key]) for key in SCORE_KEYS) for row in score_rows]
         if totals:
             print("the world: mean final score %.1f over %d seat-rows" % (statistics.mean(totals), len(totals)))
+            channel = {key: statistics.mean(float(row[key]) for row in score_rows) for key in SCORE_KEYS}
+            print("the channels (points per seat): " + ", ".join("%s %.1f" % (k, v) for k, v in channel.items()))
+
+    # THE GAME'S LENGTH, not the sampling's: the runner's summary carries it (`rounds` = mean/min/max over games), and the
+    # median round of the capped rows is not the same number (13/12: 17 against a real 33.6 - Review 33, finding 2).
+    summary_path = os.path.join(args.data, "summary.json")
+    if os.path.exists(summary_path):
+        try:
+            summary = json.load(open(summary_path, encoding="utf-8-sig"))
+        except (ValueError, OSError):
+            summary = {}
+        rounds = summary.get("rounds") if isinstance(summary, dict) else None
+        if rounds:
+            print("the game length: mean %.2f rounds (min %d, max %d, %d games)" %
+                  (rounds.get("mean", 0.0), rounds.get("min", 0), rounds.get("max", 0), rounds.get("games", 0)))
 
 
 if __name__ == "__main__":

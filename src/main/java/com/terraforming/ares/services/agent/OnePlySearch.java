@@ -632,8 +632,10 @@ public class OnePlySearch {
                         + " valueModel2: the search would silently do nothing (was the model path set?)");
             }
             System.out.println("[SEARCH] OFF: ares.agent.search=" + mode + ", valueModel=" + spec
-                    + " - the served player plays the RAW POLICY with no critic and no lookahead; the JVM flags did not"
-                    + " reach the process (see Procfile)");
+                    + " - the served player plays the RAW POLICY with no critic and no lookahead"
+                    + (Boolean.parseBoolean(System.getProperty("ares.seed.zero", "false"))
+                            ? " (EXPECTED: a --zero seed launch, see the [ZERO] line)"
+                            : "; the JVM flags did not reach the process (see Procfile)"));
             this.models = List.of();
             this.models2 = List.of();
             this.phaseModels = List.of();

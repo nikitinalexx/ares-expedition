@@ -258,12 +258,16 @@ def main():
             classes["EXPERIMENT"].append((name, bytes_, age, "no frozen brick was trained on it"))
 
     raws = []
-    for path in sorted(glob.glob(os.path.join(DATA, "*"))):
-        if not os.path.isdir(path):
-            continue
-        name = os.path.basename(path)
-        packed = any(os.path.isdir(os.path.join(root, name)) for root in PACK_ROOTS)
-        raws.append((name, size(path), packed))
+    # The raw roots (13/12, Review 33 finding 15): the seed's raw lived in `C:/ares/spl/seed_zero` - 43.5 GiB, the largest
+    # object of the zero flow - and `DATA` alone never saw it, so the audit printed "RAW: 0.0 GiB" the day the flow's own
+    # corpus was the thing to delete. A root that does not exist is skipped, as everywhere else in this file.
+    for root in (DATA, "C:/ares/spl"):
+        for path in sorted(glob.glob(os.path.join(root, "*"))):
+            if not os.path.isdir(path):
+                continue
+            name = os.path.basename(path)
+            packed = any(os.path.isdir(os.path.join(pack_root, name)) for pack_root in PACK_ROOTS)
+            raws.append((name, size(path), packed))
 
     gb = 2 ** 30
     print("free: C: %.1f GiB, D: %.1f GiB" % (free_gib("C") or 0, free_gib("D") or 0))
@@ -283,11 +287,15 @@ def main():
 
     if args.apply:
         freed = 0.0
-        for name, bytes_, packed in raws:
-            if packed:
-                shutil.rmtree(os.path.join(DATA, name), ignore_errors=True)
-                freed += bytes_ / gb
-                print("deleted raw %s" % name)
+        for root in (DATA, "C:/ares/spl"):
+            for path in sorted(glob.glob(os.path.join(root, "*"))):
+                if not os.path.isdir(path):
+                    continue
+                name = os.path.basename(path)
+                if any(os.path.isdir(os.path.join(pack_root, name)) for pack_root in PACK_ROOTS):
+                    shutil.rmtree(path, ignore_errors=True)
+                    freed += size(path) / gb
+                    print("deleted raw %s" % name)
         if args.delete_packs:
             index_path = os.path.join(PACK_ROOTS[0], "deleted_packs.json")
             # THE PACK'S OWN ROOT (11/12): deletion used the first root only, so a D: pack was classified EXPERIMENT, printed
