@@ -107,6 +107,19 @@ the **ruler** (sequential stopping / a lower-variance paired design), priced bef
 **not** re-proposed (his explicit instruction); the 144 h Q corpus is not licensed (value ~0 at 64 worlds). The 20k corpus
 arm 3 was stopped to give the cell the CPU (15k/20k; arm 3 to re-run).
 
+**L719-L722 - the end-game line: a real decision-level signal, a null win rate, a POSITIVE margin.** The end-game
+stratum (the window `max(oxygen_left, temperature_left, oceans_left) <= 0.5`) is the first held-out, game-clustered signal
+over the deployed playout: **+1.79** [+0.96, +2.67] per window decision (n=118, 97 games; wins5 +1.69, drop-top-5 +1.17),
+while the mid-game is -1.31. The signed plan added a `terminalWindow` branch (the exact full-game `endMargin` instead of
+`V` in the window; a misfire is a cost, not a fallback) and the one-seat cell (terminalWindow=0.5, 4 000/direction, A/B
+swap): the **win rate is null - 0.495 [0.484, 0.506]** - but the **continuous margin is +1.67 points/game** (forward
++0.55, reverse +2.78). So the decision-level gain did not transfer to the win rate at 8 000 games, while the margin
+readout sees an effect the win rate cannot resolve - exactly the case the plan flagged. The average margin is not
+winsorised and the per-game distribution is not recorded. The next attempt is the **margin ruler's validation** (the L703
+known-effect pair at 4 000 x 2, ~1 day): if the continuous margin orders the known +2.8/+2.4/-14 players correctly, the
+end-game +1.67 is a **ship proposal to the owner**; if not, the win-rate null stands and the end-game line closes, handing
+the search to a new label/architecture constraint change, priced.
+
 ## 12/13: the strength line is CLOSED by measurement, and the ruler is the binding constraint
 
 *(Superseded 13/12 by the phase-Q line above: the closures below are findings about designs, not the end of the search -
