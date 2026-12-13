@@ -108,6 +108,10 @@ public class AgentDecisionService {
     private static final boolean VOLUNTARY_SELL = Boolean.parseBoolean(System.getProperty("ares.agent.sell", "true"));
     /** Opening-hand mulligan; {@code -Dares.agent.mulligan=false} keeps the hand, like the legacy RANDOM seat. */
     private static final boolean MULLIGAN_ENABLED = Boolean.parseBoolean(System.getProperty("ares.agent.mulligan", "true"));
+    /** MIRROR PROBE (owner, 13/12): the SECOND seat keeps its whole opening hand while the first mulligans as usual. */
+    private static final boolean MULLIGAN_KEEP_SECOND = Boolean.parseBoolean(System.getProperty("ares.agent.mulliganKeep2", "false"));
+    private static final boolean DEBUG_SEED = Boolean.parseBoolean(System.getProperty("ares.seed.debug", "false"));
+    private static final java.util.concurrent.atomic.AtomicInteger MULLIGAN_DEBUG = new java.util.concurrent.atomic.AtomicInteger();
     /**
      * {@code -Dares.agent.inputs=heuristic}: resolve placement, tags and blue-action targets with the engine's helper
      * instead of the value. A probe style (owner, 27/11, METHOD 22): the critic cannot learn that a card pays while
@@ -969,6 +973,17 @@ public class AgentDecisionService {
             // it doesn't see the difference"). A uniform-random chooser on the agent's menu discards about four cards a
             // game instead, which alone costs more than any value function can win back - measured at 3.2% against the
             // same RANDOM seat with no value model at all.
+            return List.of();
+        }
+        if (DEBUG_SEED && MULLIGAN_DEBUG.getAndIncrement() < 200) {
+            System.out.println("[MULLDBG] keep2=" + MULLIGAN_KEEP_SECOND + " difficulty=" + player.getDifficulty()
+                    + " mulliganEnabled=" + MULLIGAN_ENABLED);
+        }
+        if (MULLIGAN_KEEP_SECOND && player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2) {
+            // A MIRROR PROBE (owner, 13/12): "one seat discards as it does, the other discards zero - who wins?" The second
+            // seat keeps the whole opening hand, so a two-seat self-play cell isolates the mulligan's effect from every
+            // other brick. Generation/probe only: the deployed player never sets it, and the decision rows record what was
+            // actually done (the keep), so a corpus made with it teaches the keep, not the discard.
             return List.of();
         }
         if (MULLIGAN_CARDS > 0) {
