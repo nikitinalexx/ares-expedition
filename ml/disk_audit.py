@@ -293,9 +293,15 @@ def main():
                     continue
                 name = os.path.basename(path)
                 if any(os.path.isdir(os.path.join(pack_root, name)) for pack_root in PACK_ROOTS):
-                    shutil.rmtree(path, ignore_errors=True)
-                    freed += size(path) / gb
-                    print("deleted raw %s" % name)
+                    # METHOD 34 (L548): a deletion must not swallow the failure and must not report a size it did not free -
+                    # `size()` AFTER `rmtree` reads 0, and `ignore_errors=True` printed "deleted" for a live directory. The
+                    # pack path has this guard; the raw path, newly extended to a second root, did not (Review 34, E.1).
+                    bytes_ = size(path)
+                    shutil.rmtree(path)
+                    if os.path.exists(path):
+                        raise SystemExit("raw %s is still there after the delete" % path)
+                    freed += bytes_ / gb
+                    print("deleted raw %s (%.2f GiB)" % (name, bytes_ / gb))
         if args.delete_packs:
             index_path = os.path.join(PACK_ROOTS[0], "deleted_packs.json")
             # THE PACK'S OWN ROOT (11/12): deletion used the first root only, so a D: pack was classified EXPERIMENT, printed

@@ -1,6 +1,37 @@
 # The ZERO seed lineage - v3 (after Review 33; for the critic's third signature)
 
-v1 was refused because the seed was not the zero. v2 fixed it, and Review 33 **signed the seed** and refused the flow's
+## v4 amendments (Review 34, `docs/reviews/critic_plan_zero_round3.md`; commit after `edf7be2b`)
+
+1. **The gate separates the ladder from the deployment.** A LADDER cell binds: the gate's own-rows rows (R2 >= 0.6057, the
+   masks, the volume, the member/exemption shape with the three distinct hashes), the two shape defects below, and Z2 + the
+   profile. The foreign-pack dR2 / phase AUC / the constant mulligan bar / the lap count bind only the DEPLOYMENT gate - and
+   the record now carries the reason: the SERVED champion reads R2 **-1.05..-0.76** on the seed's pack against the
+   candidate's 0.20 on the champion's, so that bar orders the pair of worlds, not the pair of bricks.
+2. **The mulligan's constant bar (0.8632) is DELETED** in `comparable.py`: it sat 0.298 above the champion's own same-rows
+   reading (0.5654) and above the target's ceiling (0.554-0.558, L496). The same-rows row stays and the mask row stays.
+   The zero cannot produce a mulligan brick (its discard labels are random, its margin sd 0.670): the brick is DECLARED
+   null by construction, priced by the cell; no port of the champion's mulligan (the plan's premise forbids it).
+3. **`--lineage-cycle N`** (`comparable.check` + `brick_gate`): the policy chain must be exactly N laps, the chain row
+   leaves the ladder's gate, and the one-corpus exemption is refused beyond cycle 1. The ladder IS the chain.
+4. **The derivative's "measured null" is withdrawn as one draw**: one extra training seed gives one difference, not an SD.
+   The 3.0 bar is cited from L560 (four seeds, sd 1.2) and L204 (cell SD 1.28 at 2 000) - `SD(diff) = 1.48` at
+   4 000/direction -> 95 % = 2.9. A cycle-specific null would need k >= 3 draws (~a night); not bought.
+5. **The audit's raw deletion** no longer ignores errors and sizes BEFORE the delete (Review 34, E.1: the two defects L548
+   pinned, re-introduced by the new `C:/ares/spl` root).
+6. **The seed pack's recipe is PATCHED** (Review 34, E.2): the fix landed 14 minutes after the pack and the raw is gone, so
+   the three rules (`buildAlways`, `phase3MinActive=99`, `spMinMc=51`), the `generator: "zero"` and a `recipe_patch` note
+   citing the launch log's `[GEN]`/`[CONFIG]` lines were written into `C:/ares/pack/seed_zero/manifest.json`.
+7. **The inherited `search.junkMargin=117` is a threshold in the champion's V units** (Review 34, E.4): the candidate's V
+   prediction sd is 0.55 against the champion's 1.5, so the gate is ~2.7x stricter for the new player. DECLARED; the
+   200-game profile reads the junkGate's fire count per game and the effect is priced by the cell.
+8. **The `BUILD_INPUT` head is absent** (the zero's corpus has none): declared; the search ranks the slot when the trio is
+   loaded, and the 200-game profile counts how many `BUILD_INPUT` decisions fall to the uniform fallback. Cycle 2's corpus
+   (the cycle-1 player builds) restores the head.
+9. **The pre-screen**: Z2 and the profile are named: `ml/check_player.py --model <bundle>/models --games 200` plus the
+   behaviour read (phase-3 rate, build-stop share, the card channel, the `BUILD_INPUT` fallback count, the mulligan's
+   discard rate, the junkGate fire count).
+
+Status: **v1 was REFUSED** (Review 32, `docs/reviews/critic_plan_zero.md`).
 five cheap items: the trio shape (cycle 1 was unbuildable), the derivative bar (2.76 misread its own noise), signature
 clause 4 (the champion fails it), clause 1 as a conjunct (a stronger player could be rejected), and the unstated player
 configuration. v3 is v2 with those five written in, and with the world's sentence CORRECTED by measurement.

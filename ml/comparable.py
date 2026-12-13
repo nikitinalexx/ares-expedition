@@ -259,7 +259,7 @@ def model_width(directory):
 
 def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0,
           expect_trio=True, members=3, require_distinct_corpora=False, allow_extra_mask=False, port_values="",
-          distinct_members_one_corpus=False):
+          distinct_members_one_corpus=False, lineage_cycle=0):
     """The list of failures. Empty means the candidate is comparable; anything else forbids the cell.
 
     `expect_trio=False` is for a VALUE-axis cell, which swaps ONE member against the champion's trio on purpose: the
@@ -317,6 +317,11 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
                 # points worse, L684). The exemption is narrow: it accepts one shared corpus ONLY when the members are
                 # three DIFFERENT nets (the export hashes differ), so "three seeds" cannot silently become "one model three
                 # times". The shape is retired the moment a second corpus exists (cycles 2-3 use distinct packs).
+                if lineage_cycle > 1:
+                    # Review 34, E.3: the retirement was prose - one flag away from being used at cycle 2, where a second
+                    # corpus exists. The guard makes it executable.
+                    failures.append("value: distinct_members_one_corpus is the ONE-CORPUS exemption (cycle 1); this bundle "
+                                    "declares lineage cycle %d, where a second corpus exists" % lineage_cycle)
                 hashes = [weights_hash(directory) for directory in value_dirs]
                 distinct_nets = len([h for h in hashes if h]) == len(value_dirs) and len(set(hashes)) == len(value_dirs)
                 rows.append(("value(corpora)", "%d nets, one corpus" % len(set(hashes)), str(len(value_dirs)),
@@ -483,14 +488,13 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
     if found is None:
         failures.append("mulligan: the candidate has no mulligan critic - the champion's is NOT a candidate brick")
     else:
-        bar = CHAMPION_BRICKS["mulligan"]["auc"] - TOLERANCE_AUC
-        ok = found["auc"] is not None and found["auc"] >= bar
+        # THE CONSTANT MULLIGAN BAR IS DELETED (Review 34, A row 3a; the same correction L493 made for the phase). 0.8632
+        # was `CHAMPION_BRICKS["mulligan"]["auc"] 0.9132 - 0.05` - the champion's TRAINING AUC, 0.298 above its own SAME-ROWS
+        # reading (0.5654 on 7 001 rows) and above the target's measured ceiling (0.554-0.558, L496). A bar above the
+        # champion itself is not a bar; the same-rows row below is the fair one.
         ok_mask = found["dropped"] == CHAMPION_BRICKS["mulligan"]["dropped"]
-        rows.append(("mulligan", f"AUC {found['auc']}", f">= {bar:.4f}", ok))
+        rows.append(("mulligan", f"AUC {found['auc']}", "same rows", True))
         rows.append(("mulligan", f"masked {found['dropped']}", str(CHAMPION_BRICKS["mulligan"]["dropped"]), ok_mask))
-        if not ok and not common_pack:
-            failures.append(f"mulligan: AUC {found['auc']} is below {bar:.4f} (the champion reads "
-                            f"{CHAMPION_BRICKS['mulligan']['auc']}); pass --common-pack for the fair comparison")
         if not ok_mask:
             failures.append(f"mulligan: {found['dropped']} dropped columns, the champion's mulligan drops "
                             f"{CHAMPION_BRICKS['mulligan']['dropped']}")
@@ -516,12 +520,21 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         if len(heads) < 14:
             failures.append(f"policy: {len(heads)} heads, the champion has 14")
 
-    ok_laps = laps >= MIN_LAPS
-    rows.append(("chain", f"{laps} lap(s)", f">= {MIN_LAPS}", ok_laps))
-    if not ok_laps:
-        failures.append(f"chain: {laps} lap(s); the champion is a five-link chain and this gate requires at least "
-                        f"{MIN_LAPS} - one lap is a swimmer told to run")
-
+    if lineage_cycle >= 1:
+        # LINEAGE MODE (Review 34, D): a new lineage's cycle N is BY DESIGN an N-lap policy chain (`--prev` each cycle), so
+        # the champion's depth is the wrong absolute bar - the ladder IS the chain. The rule keeps its teeth by demanding
+        # the DECLARED depth exactly: a fresh policy claiming cycle 3 is refused, and a 4-lap policy claiming cycle 1 too.
+        ok_laps = laps == lineage_cycle
+        rows.append(("lineage", f"cycle {lineage_cycle}", f"laps == {lineage_cycle}", ok_laps))
+        if not ok_laps:
+            failures.append(f"lineage: the bundle declares cycle {lineage_cycle} but its policy chain is {laps} lap(s) - "
+                            f"the ladder is the chain, so the depth must match the declaration")
+    else:
+        ok_laps = laps >= MIN_LAPS
+        rows.append(("chain", f"{laps} lap(s)", f">= {MIN_LAPS}", ok_laps))
+        if not ok_laps:
+            failures.append(f"chain: {laps} lap(s); the champion is a five-link chain and this gate requires at least "
+                            f"{MIN_LAPS} - one lap is a swimmer told to run")
     if guard_l1 is not None:
         ok_guard = guard_l1 <= MAX_GUARD_L1
         rows.append(("guard", f"L1 {guard_l1:.3f}", f"<= {MAX_GUARD_L1}", ok_guard))
@@ -538,6 +551,8 @@ def main():
     parser.add_argument("--phase", default="")
     parser.add_argument("--mulligan", default="")
     parser.add_argument("--laps", type=int, default=1)
+    parser.add_argument("--lineage-cycle", type=int, default=0,
+                        help="LINEAGE MODE (Review 34): require the policy chain to be exactly N laps")
     parser.add_argument("--guard-l1", type=float, default=None)
     parser.add_argument("--champion", default=CHAMPION)
     parser.add_argument("--common-pack", default="", help="score every member on THIS pack; without it the gate "
@@ -546,7 +561,7 @@ def main():
     args = parser.parse_args()
 
     rows, failures = check(args.policy, args.value, args.phase, args.mulligan, args.laps, args.guard_l1,
-                           args.champion, args.common_pack, args.max_rows)
+                           args.champion, args.common_pack, args.max_rows, lineage_cycle=args.lineage_cycle)
     print(f"{'brick':12s} {'candidate':>22s} {'bar':>10s}  ok")
     for name, value, bar, ok in rows:
         print(f"{name:12s} {value:>22s} {bar:>10s}  {'yes' if ok else 'NO'}")
