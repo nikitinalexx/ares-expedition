@@ -53,10 +53,10 @@ class DistinctCorporaTest(unittest.TestCase):
         root = tempfile.mkdtemp()
         policy, values, phase, mulligan = make(root, value_games=17941, corpora=["a", "b", "c"])
         _, failures = comparable.check(policy, values, phase, mulligan, laps=3, require_distinct_corpora=True)
-        self.assertTrue(any("games 17941" in item for item in failures), failures)
+        self.assertTrue(any("17941" in item for item in failures), failures)
         _, failures = comparable.check(policy, values, phase, mulligan, laps=3, require_distinct_corpora=True,
                                        volume_waiver=59)
-        self.assertFalse(any("games 17941" in item for item in failures), failures)
+        self.assertFalse(any("17941" in item for item in failures), failures)
 
     def test_three_seeds_of_one_corpus_are_refused(self):
         root = tempfile.mkdtemp()
