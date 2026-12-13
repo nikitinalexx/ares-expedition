@@ -59,7 +59,12 @@ PINNED = {"fresh20k", "planflat", "onpolicy3", "it3",
           "curr7net", "champ1282sp",
           # 12/12: the FOREIGN 1282 ruler (1 000 games of the served player against NETWORK) - the only 1282 pack that a
           # candidate's own generator did not write, so it judges instead of licensing.
-          "served_net1282"}
+          "served_net1282",
+          # 13/12: THE ZERO SEED (`docs/PLAN_ZERO.md`) - the from-scratch lineage's first corpus, and for a while its ONLY
+          # provenance: no bundle references it until cycle 1's bricks exist, so the classifier would read it as an
+          # EXPERIMENT and propose deleting the lineage's own seed (the worst failure this tool can have). It stays for the
+          # life of the lineage; when the lineage closes, it moves to `closed_branches.json`, not to this list.
+          "seed_zero"}
 CLOSED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "closed_branches.json")
 
 
