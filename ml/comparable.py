@@ -541,6 +541,21 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         if not ok_guard:
             failures.append(f"guard: L1 {guard_l1:.3f} to its own world, the bar is {MAX_GUARD_L1} - the player is "
                             f"closer to the world than to the champion but not CLOSE, i.e. a hybrid")
+    if lineage_cycle >= 1:
+        # LINEAGE MODE - WHAT THE DISTRIBUTION ROWS MEAN (Review 34, A/B): the foreign-pack dR2, the phase's same-rows AUC
+        # and the mulligan's same-rows AUC answer "may this replace the served bricks", and the record measured that they
+        # order the pair of WORLDS, not the pair of bricks: on the seed's pack the SERVED champion's own trio reads R2
+        # -1.05..-0.76 against the candidate's 0.69, while the candidate reads 0.20 on the champion's pack. A bar the
+        # incumbent fails in the mirror cannot judge a young lineage's lap, so these rows are REPORTED and the cell decides.
+        # The shape rows (volume, masks, distinct corpora, heads, the declared depth) keep their teeth.
+        distribution = ("value[slot", "value: on ", "phase: on ", "mulligan: on ")
+        kept = []
+        for failure in failures:
+            if failure.startswith(distribution):
+                rows.append(("diagnostic", failure[:70], "deployment, not ladder", True))
+            else:
+                kept.append(failure)
+        failures = kept
     return rows, failures
 
 

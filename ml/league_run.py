@@ -157,11 +157,37 @@ def gate_member(axis, name, strict=True, champion_models="", port_of=""):
         # The recipe's size is the bundle's own size: a 4-member candidate must be gated as four, not refused for being
         # four (the saturation question needs exactly that experiment, L452).
         members = len([part for part in found["value"].split(",") if part])
+        # LINEAGE MODE (Review 34, D): a bundle that DECLARES its cycle (`RUN.json` -> lineage.cycle) is a young lineage's
+        # link, not a deployment: the champion's lap depth is the wrong absolute bar, so the gate demands the DECLARED depth
+        # exactly instead. Without the declaration nothing changes.
+        lineage = 0
+        # `--members` names the MODELS dir (`<bundle>/models`), `make_bundle`'s RUN.json sits one level up - check both.
+        for candidate_root in (root, os.path.dirname(root)):
+            recipe = os.path.join(candidate_root, "RUN.json")
+            if os.path.exists(recipe):
+                try:
+                    lineage = int((json.load(open(recipe, encoding="utf-8-sig")).get("lineage") or {}).get("cycle") or 0)
+                except (ValueError, OSError):
+                    lineage = 0
+                break
+        if lineage:
+            print("[GATE] %s declares lineage cycle %d - gated in lineage mode" % (name, lineage), flush=True)
         rows, failures, depth = brick_gate.gate_pieces(
             found["policy"], found["value"], found["phase"], found["mulligan"], pack,
             champion=champion_models or brick_gate.comparable.CHAMPION,
             members=members, require_distinct_corpora=strict, allow_extra_mask=GATE.get("extra_mask", False),
-            port_values=brick_gate.parts(port_of)["value"] if port_of else "")
+            port_values=brick_gate.parts(port_of)["value"] if port_of else "",
+            lineage_cycle=lineage,
+            # A lineage's cycle 1 has ONE corpus by construction: its three members are three nets on it (B1). The exemption
+            # is refused beyond cycle 1 (the guard inside comparable.check), so this cannot launder a later cycle.
+            distinct_members_one_corpus=(lineage == 1))
+        if not strict:
+            # THE OPPONENT IS NOT A CANDIDATE (13/12): `strict=False` claimed "its LEVEL is not compared", but the shape rows
+            # (mask, heads, laps) still fired and refused every past self - the held-out league was empty, which is the
+            # failure this line exists to prevent. An opponent's gate keeps one question: are its bricks its OWN (provable
+            # corpora), so a mixer cannot smuggle one corpus in as three members. Everything else is the candidate's.
+            failures = [failure for failure in failures
+                        if failure.startswith("value(corpora") or failure.startswith("value: cannot prove")]
         if port_of:
             port = brick_gate.parts(port_of)
             kept = []
