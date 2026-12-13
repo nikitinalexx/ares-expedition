@@ -110,6 +110,10 @@ public class AgentDecisionService {
     private static final boolean MULLIGAN_ENABLED = Boolean.parseBoolean(System.getProperty("ares.agent.mulligan", "true"));
     /** MIRROR PROBE (owner, 13/12): the SECOND seat keeps its whole opening hand while the first mulligans as usual. */
     private static final boolean MULLIGAN_KEEP_SECOND = Boolean.parseBoolean(System.getProperty("ares.agent.mulliganKeep2", "false"));
+    /** THE VALUE MULLIGAN (owner, 13/12): the SECOND seat prices 40 deck cards through VALUE and discards every hand card below their mean. */
+    private static final boolean MULLIGAN_VALUE_SECOND = Boolean.parseBoolean(System.getProperty("ares.agent.mulliganValue2", "false"));
+    /** The deck sample size of the value mulligan (owner: "take 40 cards from the deck"). */
+    private static final int MULLIGAN_SAMPLE = Integer.parseInt(System.getProperty("ares.agent.mulliganSample", "40"));
     private static final boolean DEBUG_SEED = Boolean.parseBoolean(System.getProperty("ares.seed.debug", "false"));
     private static final java.util.concurrent.atomic.AtomicInteger MULLIGAN_DEBUG = new java.util.concurrent.atomic.AtomicInteger();
     /**
@@ -986,6 +990,9 @@ public class AgentDecisionService {
             // actually done (the keep), so a corpus made with it teaches the keep, not the discard.
             return List.of();
         }
+        if (MULLIGAN_VALUE_SECOND && player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2) {
+            return mulliganByValue(game, player);
+        }
         if (MULLIGAN_CARDS > 0) {
             List<Integer> forced = new ArrayList<>();
             for (int step = 0; step < MULLIGAN_CARDS; step++) {
@@ -1009,6 +1016,50 @@ public class AgentDecisionService {
             }
             discard.add(id);
         }
+    }
+
+    /**
+     * THE VALUE MULLIGAN (owner, 13/12): "take 40 cards from the deck, price them through VALUE, and discard exactly the
+     * hand cards worse than their mean." Both sides are priced the same way: a deck card is worth
+     * {@code VALUE(hand + card) - VALUE(hand)} and a hand card {@code VALUE(hand) - VALUE(hand - card)}; a hand card whose
+     * marginal is below the sample's mean marginal is discarded. Generation/probe only (`-Dares.agent.mulliganValue2`,
+     * the second seat) - the deployed player never sets it.
+     */
+    private List<Integer> mulliganByValue(MarsGame game, Player player) {
+        List<Integer> discard = new ArrayList<>();
+        float base = onePlySearch.stateValue(game, player);
+
+        MarsGame deckCopy = new MarsGame(game);
+        List<Integer> sample = deckCopy.getProjectsDeck().dealCards(MULLIGAN_SAMPLE);
+        if (sample.isEmpty()) {
+            return discard;
+        }
+        float sum = 0f;
+        for (int card : sample) {
+            MarsGame copy = new MarsGame(game);
+            Player me = copy.getPlayerByUuid(player.getUuid());
+            if (!me.getHand().getCards().contains(card)) {
+                me.getHand().getCards().add(card);
+            }
+            sum += onePlySearch.stateValue(copy, me) - base;
+        }
+        float mean = sum / sample.size();
+
+        for (int card : new ArrayList<>(player.getHand().getCards())) {
+            MarsGame copy = new MarsGame(game);
+            Player me = copy.getPlayerByUuid(player.getUuid());
+            me.getHand().getCards().remove(Integer.valueOf(card));
+            float marginal = base - onePlySearch.stateValue(copy, me);
+            if (marginal < mean) {
+                discard.add(card);
+            }
+        }
+        if (DEBUG_SEED && MULLIGAN_DEBUG.getAndIncrement() < 40) {
+            System.out.println("[VALUEMULL] hand=" + player.getHand().getCards().size() + " sample=" + sample.size()
+                    + " meanMarginal=" + String.format(java.util.Locale.ROOT, "%.4f", mean)
+                    + " discarded=" + discard.size());
+        }
+        return discard;
     }
 
     /**

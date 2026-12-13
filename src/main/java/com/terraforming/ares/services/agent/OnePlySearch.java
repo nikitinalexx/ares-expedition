@@ -1055,6 +1055,18 @@ public class OnePlySearch {
     }
 
     /**
+     * The critic's reading of a state, in the search's own units (the same aggregation as {@link #logit(float[])}).
+     *
+     * Why (owner, 13/12): the mulligan rule he asked for prices the opening hand against a sample of the deck through
+     * VALUE - "sample 40 cards from the deck, discard the cards worse than their mean". That needs one public entry point
+     * from a {@link MarsGame} and a seat, and the search already owns the models and the observation layout.
+     */
+    public float stateValue(MarsGame game, Player player) {
+        return logit(observationBuilder.build(game, player));
+    }
+
+
+    /**
      * Mean over the ensemble of {@code (logit(me) - logit(opponent)) / 2}: the same quantity as the win probability of
      * the position with the part of the error that belongs to the position rather than to the player cancelled.
      */
