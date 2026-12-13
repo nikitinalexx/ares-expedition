@@ -125,5 +125,39 @@ class PlanFlagsTest(unittest.TestCase):
         self.assertIn("-Dares.agent.phaseProfile2=1:0.25,2:0.35,5:0.25,4:0.10,3:0.05", command)
 
 
+class ZeroLaunchTest(unittest.TestCase):
+    """A `--zero` launch must carry NO learned player and must declare its width.
+
+    Why (critic 13/12, findings 1 and 2): the seed launched without `--bundle` inherited `CHAMPION` (five_it1: search=oneply,
+    a policy and four critics), so the "random" seat decided 13 types by search and only the build by `buildAlways`; its
+    games averaged 108.2 final score against the legacy random world's 74.7. And the engine's default layout is 1256
+    columns while the served champion speaks 1282 (`2026-12a`), so the seed could not be compared with the champion.
+    """
+
+    BUNDLE = {"ares.agent.search": "oneply", "ares.agent.search.phasePlayout": "true",
+              "ares.agent.models": "C:/b/policy", "ares.agent.models2": "C:/b2/policy",
+              "ares.agent.valueModel": "C:/b/value_1,C:/b/value_2", "ares.agent.valueModel.phase": "C:/b/phase",
+              "ares.agent.valueModel.mulligan": "C:/b/mulligan", "ares.obs.layout": "2026-12a"}
+
+    def test_no_learned_player_survives(self):
+        command = gen_corpus.build_command(arm(zero=True), self.BUNDLE, "cp")
+        joined = " ".join(command)
+        for prefix in ("-Dares.agent.search", "-Dares.agent.models", "-Dares.agent.valueModel"):
+            self.assertNotIn(prefix, joined, "a zero launch cannot inherit %s" % prefix)
+
+    def test_the_width_is_declared_explicitly(self):
+        command = gen_corpus.build_command(arm(zero=True), self.BUNDLE, "cp")
+        self.assertIn("-Dares.obs.layout=2026-12a", command, "1282 is the served champion's width")
+
+    def test_a_non_zero_launch_is_untouched(self):
+        command = gen_corpus.build_command(arm(), self.BUNDLE, "cp")
+        self.assertIn("-Dares.agent.search=oneply", command)
+        self.assertIn("-Dares.agent.models=C:/b/policy", command)
+
+    def test_the_other_width_is_available(self):
+        command = gen_corpus.build_command(arm(zero=True, zero_layout="2026-12"), self.BUNDLE, "cp")
+        self.assertIn("-Dares.obs.layout=2026-12", command)
+
+
 if __name__ == "__main__":
     unittest.main()

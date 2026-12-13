@@ -1136,11 +1136,20 @@ public class AgentDecisionService {
             CardPreference.POLICY_MENU.increment();
         }
         if (BUILD_ALWAYS) {
+            // A UNIFORM DRAW among the affordable builds, not the first candidate (critic 13/12, finding 3): taking index 0
+            // made the BUILD_CARD label a near-constant, so a policy trained on this seed would learn "take the first
+            // offer" instead of a build decision. The rule the owner asked for is "never decline an affordable build";
+            // the choice among them stays random.
+            List<Integer> affordable = new ArrayList<>();
             for (int i = 0; i < decision.candidates().size(); i++) {
                 if (decision.candidates().get(i).id() != BuildCardDecisions.STOP) {
-                    record(game, player, decision, i);
-                    return Optional.of(decision.candidates().get(i).id());
+                    affordable.add(i);
                 }
+            }
+            if (!affordable.isEmpty()) {
+                int i = affordable.get(ScopedRandom.nextInt(affordable.size()));
+                record(game, player, decision, i);
+                return Optional.of(decision.candidates().get(i).id());
             }
         }
         boolean nudge = PlanCodes.rollNudge();

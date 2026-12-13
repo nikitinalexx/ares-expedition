@@ -23,6 +23,15 @@ def classpath():
     return "target/classes" + os.pathsep + extra
 
 
+# The properties a ZERO launch must not inherit from its bundle (critic 13/12, finding 1): a learned policy answers 13
+# decision types before UniformRandomAgent is ever reached, so a "random" seat with these flags is the bundle's player with
+# four extra menu constraints. `models` also covers `models2`; `valueModel` covers `valueModel2`/`.phase`/`.mulligan`.
+ZERO_STRIPPED = ("ares.agent.search", "ares.agent.models", "ares.agent.valueModel", "ares.agent.planRandom",
+                 "ares.agent.planNudges", "ares.agent.planNudgeRate", "ares.agent.planCode2", "ares.agent.explore",
+                 "ares.agent.preferCard", "ares.agent.preferPhase", "ares.agent.phaseProfile", "ares.agent.preferActiveCards",
+                 "ares.obs.layout")
+
+
 def build_command(args, flags, cp):
     """The JVM command for one generation arm. A pure function so a test can prove the PLAN flags reach the JVM.
 
@@ -33,7 +42,17 @@ def build_command(args, flags, cp):
     """
     command = ["java", "-Xmx12g"]
     for key, value in flags.items():
+        # THE ZERO SEED (owner 15/12; critic S1). The bundle is read for its LAYOUT and nothing else: the search, the
+        # policy, the four critics and the plan nudges are stripped, because a launch that inherits them generates
+        # `five_it1`-under-search, not the zero (13/12: mean final score 108.2 against the legacy random world's 74.7,
+        # +45 %, while the plan's own sanity guard is 15 %). The layout is then forced EXPLICITLY: the default is
+        # "2026-01" (1256 columns) while the served champion speaks "2026-12a" (1282), and a seed at the wrong width
+        # cannot be compared with the champion without an undeclared shape change (critic 13/12, finding 2).
+        if getattr(args, "zero", False) and any(key.startswith(prefix) for prefix in ZERO_STRIPPED):
+            continue
         command.append(f"-D{key}={value}")
+    if getattr(args, "zero", False):
+        command.append("-Dares.obs.layout=" + getattr(args, "zero_layout", "2026-12a"))
     for setting in getattr(args, "set", []) or []:
         # `--set KEY=VALUE`: one extra -D property for THIS world (e.g. ares.agent.search.stopMargins=BUILD_CARD:-400). Without it
         # a corpus could only be built from flags some argument had already wrapped, so a "build-heavy teacher" was not
@@ -219,7 +238,8 @@ def corpus_identity(args):
             "phase_profile_rate": args.phase_profile_rate, "phase_profile_when": args.phase_profile_when,
             "phase_profile_condition": args.phase_profile_condition, "opponent_bundle": args.opponent_bundle,
             "opponent_code": args.opponent_code, "explore": args.explore, "prefer_cards": args.prefer_cards,
-            "prefer_corporation": getattr(args, "prefer_corporation", -1), "prefer_phase": args.prefer_phase}
+            "prefer_corporation": getattr(args, "prefer_corporation", -1), "prefer_phase": args.prefer_phase,
+            "zero": getattr(args, "zero", False), "zero_layout": getattr(args, "zero_layout", "")}
 
 
 def foreign_output(out, identity):
@@ -322,6 +342,13 @@ def main():
     parser.add_argument("--seed", type=int, default=0,
                         help="make the run reproducible game for game (game i draws from Random(seed * 1_000_003 + i)), so two "
                              "runs with the same seed see the same decks and can be compared PAIRED; 0 = off")
+    parser.add_argument("--zero", action="store_true",
+                        help="THE ZERO SEED: strip the bundle's search/policy/critics/plan nudges and force the layout, so both "
+                             "seats decide by UniformRandomAgent - the owner's absolute zero (no AGENT anywhere). The bundle is "
+                             "then read for nothing; --zero-layout selects the width")
+    parser.add_argument("--zero-layout", default="2026-12a",
+                        help="the observation layout a --zero run speaks (default 2026-12a = 1282, the served champion's width; "
+                             "the engine's default is 2026-01 = 1256)")
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)  # the lock lives in it, and a lock on a missing directory is a crash, not a guard
     # APPENDED, NOT REPLACED: refuse a directory that another world wrote (15/12, the zero seed - see foreign_output).
@@ -375,7 +402,8 @@ def main():
               "phase_profile": args.phase_profile, "phase_profile_rate": args.phase_profile_rate,
               "phase_profile_when": args.phase_profile_when, "phase_profile_condition": args.phase_profile_condition,
               "opponent_bundle": args.opponent_bundle, "opponent_code": args.opponent_code,
-              "opponent_prefer_phase": args.opponent_prefer_phase}
+              "opponent_prefer_phase": args.opponent_prefer_phase,
+              "zero": getattr(args, "zero", False), "zero_layout": getattr(args, "zero_layout", "")}
     with open(recipe_path, "w", encoding="utf-8") as handle:
         json.dump(recipe, handle, indent=1)
     flags = json.load(open(os.path.join(args.bundle, "RUN.json"), encoding="utf-8-sig"))["flags"]

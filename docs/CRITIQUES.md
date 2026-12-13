@@ -2041,3 +2041,29 @@ It licenses the foreign-pack test, not the corpus.
 register it in `COMMON_PACK_BY_WIDTH[1282]`, re-gate C1 with `--port-of`/`--champion` = the served bundle, and read the C1
 member's same-slot dR2 on a pack its generator never saw. Rule: >= -0.010 licenses C2's 20 000 games; < -0.010 closes the
 value-freshness line with a row and the next line is the observation's own debt (the 2-column used-count, L691).
+
+## Review 32 - 13/12 (the ZERO seed: REFUSED as written, the axis signed)
+
+Full dossier: `docs/reviews/critic_plan_zero.md` (33 kB, read the code, the live JVM's flags, the log and the corpus).
+
+**Refused:** the seed that was generating was NOT the zero. It inherited `2026-11-27_five_it1`'s `search=oneply`, policy
+and four critics (13 decision types by search), so the "random" seats were that player under four menu constraints - mean
+final score 108.2 against the legacy random world's 74.7 (+45 %, while the plan's own guard was 15 %). It spoke 1256
+columns while the served champion speaks 1282 (`-Dares.obs.layout` default `"2026-01"`). And the SP floor compared a
+NORMALISED `mc` (`mc/393`) with a raw 51, so the paid standard projects were banned at every MC - the no-op class again.
+
+**Also refused:** PS-1 (L1 >= 0.10 as the basin test: the mix is measured dead as an explanation, L552; L1 0.109 paid
+nothing, L535; no L1 noise floor exists); the 12 000-game cycle (the gate's bar is 18 000, `comparable.py`); the
+"trio (3 seeds)" (refused by `require_distinct_corpora`); "both seats >= 50" (a per-direction floor on a design that
+exists to cancel the seat, L718); the un-numbered shape signature; a flow with no stop rule.
+
+**Signed:** the zero-seed axis, the ladder as the mechanism, the seed as PROVENANCE, the pooled 52.5 / CI-low-50.5 bar,
+the deploy gate; with S1 (the smoke), S2 (the seed at 2026-12a), S3 (cycles >= 18k cumulative, three distinct corpora,
+`comparable.py` before every cell, `league_run --axis bundle`, one asymmetric cycle, the mulligan once, the derivative
+stop rule) and S4 (the disk sequence).
+
+**Outcome:** all three defects were fixed (the `--zero` launch path, the explicit layout, the raw-MC floor with a startup
+failure) and S1 was measured on 200 games: no model, no search, obs 1282, seats' phase-3 picks 0.000 %, phase-3 menus
+16.9-19.0 % of rounds, paid SPs 0.00 % below 50 MC and 85.5 % above 60, mean 60.2 / median 17 rounds / 81.9 % build stops
+(the zero is broke), 126 rows/game. The floor's fallback returned the stop's ID instead of its index - a fourth defect,
+found by the measurement. Plan v2 carries S1-S4; the seed was regenerated into a clean directory.
