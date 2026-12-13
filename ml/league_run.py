@@ -178,6 +178,9 @@ def gate_member(axis, name, strict=True, champion_models="", port_of=""):
             members=members, require_distinct_corpora=strict, allow_extra_mask=GATE.get("extra_mask", False),
             port_values=brick_gate.parts(port_of)["value"] if port_of else "",
             lineage_cycle=lineage,
+            # The waiver travels with the artefact (`RUN.json.lineage.volumeWaiver`): a number declared for one command and
+            # forgotten in the league makes the same bundle comparable in one tool and refused in another (13/12).
+            volume_waiver=brick_gate.lineage_volume_waiver(root),
             # A lineage's cycle 1 has ONE corpus by construction: its three members are three nets on it (B1). The exemption
             # is refused beyond cycle 1 (the guard inside comparable.check), so this cannot launder a later cycle.
             distinct_members_one_corpus=(lineage == 1))
