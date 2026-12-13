@@ -560,6 +560,19 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
             else:
                 kept.append(failure)
         failures = kept
+        # A CRASHED TRAINING MUST NOT PASS (Review 35, F8): with the distribution rows demoted and a common pack passed, every
+        # quality row of a lineage bundle is a diagnostic - provenance, masks and volume only. `val_r2 > 0` is the one sanity
+        # that says the member learned something (better than a constant predictor on its own rows); it cannot be a bar.
+        for index, directory in enumerate(value_dirs, start=1):
+            found_sanity = metrics(directory, "value") if not ported_member(index - 1, directory) else None
+            if found_sanity is None:
+                continue
+            r2 = found_sanity.get("r2")
+            ok = r2 is not None and r2 > 0
+            rows.append(("value[%d] sanity" % index, f"own-rows R2 {r2}", "> 0", ok))
+            if not ok:
+                failures.append("value[%d]: own-rows R2 %s - the member did not learn even the sign of the margin "
+                                "(a crashed training cannot pass a gate whose quality rows are diagnostics)" % (index, r2))
     return rows, failures
 
 

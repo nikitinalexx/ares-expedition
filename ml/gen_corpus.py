@@ -407,6 +407,12 @@ def main():
     # THE RECIPE IS RECORDED, not remembered (11/12, L656): `curr11cond` was described in the ledger as "the champion's conditional
     # plan world" while it was that world ALONE at 7.5k games, and `planmix` was the world MERGED with 20k own-play games. A corpus
     # whose generator arguments live only in a shell history cannot be compared with another one.
+    flags = json.load(open(os.path.join(args.bundle, "RUN.json"), encoding="utf-8-sig"))["flags"]
+    # The recipe is written AFTER the command is built (Review 35, F5): `build_command` rewrites `AGENT:AGENT:1` to
+    # `AGENT:AGENT_V2:1` for an opponent bundle, and the recipe recorded the string BEFORE that rewrite - so `cycle3`'s and
+    # `cycle4`'s manifests say "AGENT:AGENT:1" while the runs were AGENT:AGENT_V2 (verified in the live JVM and the summary).
+    # A reader would conclude the corpora are symmetric; they are not.
+    command = build_command(args, flags, classpath())
     recipe_path = os.path.join(args.out, "recipe.json")
     recipe = {"generator": os.path.abspath(args.bundle), "games": args.games, "threads": args.threads,
               "matchups": args.matchups, "max_rows_per_game_type": args.max_rows_per_game_type,
@@ -426,8 +432,6 @@ def main():
         recipe["generator"] = "zero"
     with open(recipe_path, "w", encoding="utf-8") as handle:
         json.dump(recipe, handle, indent=1)
-    flags = json.load(open(os.path.join(args.bundle, "RUN.json"), encoding="utf-8-sig"))["flags"]
-    command = build_command(args, flags, classpath())
     print("[GEN] " + " ".join(command[:6]) + " ... " + " ".join(command[-10:]), flush=True)
     try:
         result = subprocess.run(command, cwd=ROOT, text=True, encoding="utf-8", errors="replace")
