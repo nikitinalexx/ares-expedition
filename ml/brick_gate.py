@@ -115,7 +115,7 @@ def laps(policy):
 def gate_pieces(policy, values, phase, mulligan, common_pack=DEFAULT_COMMON_PACK, max_rows=10000,
                 allow_extra_mask=False,
                 champion=comparable.CHAMPION, expect_trio=True, members=3, require_distinct_corpora=True,
-                port_values="", distinct_members_one_corpus=False, lineage_cycle=0):
+                port_values="", distinct_members_one_corpus=False, lineage_cycle=0, expected_heads=0):
     """(rows, failures, laps) for an explicit brick list. A non-empty failure list forbids the cell.
 
     `port_values` (review 31) is the DECLARED PORT's value list: a member byte-identical to the port's same slot, or a
@@ -137,8 +137,24 @@ def gate_pieces(policy, values, phase, mulligan, common_pack=DEFAULT_COMMON_PACK
                                       require_distinct_corpora=require_distinct_corpora,
                                       port_values=port_values,
                                       distinct_members_one_corpus=distinct_members_one_corpus,
-                                      lineage_cycle=lineage_cycle)
+                                      lineage_cycle=lineage_cycle, expected_heads=expected_heads)
     return rows, failures, depth
+
+
+def expected_heads(bundle):
+    """How many policy heads the bundle's OWN configuration needs: the champion's 14, minus the voluntary SELL_CARDS menu
+    when the bundle turns selling off (`ares.agent.sell=false` - the engine then never offers it, Review 34's spirit applied
+    to a declared behaviour). An unreadable recipe keeps 14."""
+    for root in (bundle, os.path.dirname(os.path.abspath(bundle))):
+        recipe = os.path.join(root, "RUN.json")
+        if os.path.exists(recipe):
+            try:
+                with open(recipe, encoding="utf-8-sig") as handle:
+                    flags = json.load(handle).get("flags", {})
+            except (OSError, ValueError):
+                return 14
+            return 13 if str(flags.get("ares.agent.sell", "true")).lower() == "false" else 14
+    return 14
 
 
 def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=comparable.CHAMPION, members=3,  # noqa: C901
@@ -171,7 +187,7 @@ def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=compa
             common_pack = resolved
     port_values = parts(port_of)["value"] if port_of else ""
     rows, failures, depth = _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora,
-                                  port_values, distinct_members_one_corpus, lineage_cycle)
+                                  port_values, distinct_members_one_corpus, lineage_cycle, expected_heads(bundle))
     if port_of:
         # A DECLARED PORT (11/12, L669): a bundle can be the champion's own player PORTED to another observation layout - its
         # policy, phase and mulligan are the champion's bricks remapped (identity on every shared column), and the only NEW brick
@@ -193,11 +209,12 @@ def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=compa
 
 
 def _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora, port_values="",
-          distinct_members_one_corpus=False, lineage_cycle=0):
+          distinct_members_one_corpus=False, lineage_cycle=0, expected_heads=0):
     return gate_pieces(found["policy"], found["value"], found["phase"], found["mulligan"], common_pack, max_rows,
                        champion=champion, expect_trio=True, members=members,
                        require_distinct_corpora=require_distinct_corpora, port_values=port_values,
-                       distinct_members_one_corpus=distinct_members_one_corpus, lineage_cycle=lineage_cycle)
+                       distinct_members_one_corpus=distinct_members_one_corpus, lineage_cycle=lineage_cycle,
+                       expected_heads=expected_heads)
 
 
 def main():

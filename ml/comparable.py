@@ -259,7 +259,7 @@ def model_width(directory):
 
 def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0,
           expect_trio=True, members=3, require_distinct_corpora=False, allow_extra_mask=False, port_values="",
-          distinct_members_one_corpus=False, lineage_cycle=0):
+          distinct_members_one_corpus=False, lineage_cycle=0, expected_heads=0):
     """The list of failures. Empty means the candidate is comparable; anything else forbids the cell.
 
     `expect_trio=False` is for a VALUE-axis cell, which swaps ONE member against the champion's trio on purpose: the
@@ -516,9 +516,13 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         failures.append(f"policy: {policy or '(none)'} is not a directory")
     else:
         heads = [name for name in os.listdir(policy) if os.path.isdir(os.path.join(policy, name))]
-        rows.append(("policy", f"{len(heads)} heads", ">= 14", len(heads) >= 14))
-        if len(heads) < 14:
-            failures.append(f"policy: {len(heads)} heads, the champion has 14")
+        # A DECLARED BEHAVIOUR CAN REMOVE A MENU (Review 34's spirit, applied to the sell flag): with `ares.agent.sell=false`
+        # the engine never offers the voluntary SELL_CARDS menu, so a policy without that head is COMPLETE for its own config
+        # - a 13-head policy was otherwise refused as a silent fallback. Anything else keeps the champion's 14.
+        expected = expected_heads or 14
+        rows.append(("policy", f"{len(heads)} heads", f">= {expected}", len(heads) >= expected))
+        if len(heads) < expected:
+            failures.append(f"policy: {len(heads)} heads, its configuration needs {expected}")
 
     if lineage_cycle >= 1:
         # LINEAGE MODE (Review 34, D): a new lineage's cycle N is BY DESIGN an N-lap policy chain (`--prev` each cycle), so
