@@ -66,6 +66,22 @@ def corpus(directory):
         return None
 
 
+def weights_hash(directory):
+    """The export hash of a member's weights (`weightsSha256`), or "" when the metrics do not carry it.
+
+    Why: the B1 exemption (`distinct_members_one_corpus`) accepts three members trained on ONE corpus, and its teeth are
+    that the three nets are different - the hash is the only field that proves it without reading the weights.
+    """
+    path = os.path.join(directory, "train_metrics.json")
+    if not os.path.exists(path):
+        return ""
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            return str(json.load(handle).get("weightsSha256") or "")
+    except (OSError, ValueError):
+        return ""
+
+
 def metrics(directory, kind):
     path = os.path.join(directory, "train_metrics.json")
     if not os.path.exists(path):
@@ -242,7 +258,8 @@ def model_width(directory):
 
 
 def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0,
-          expect_trio=True, members=3, require_distinct_corpora=False, allow_extra_mask=False, port_values=""):
+          expect_trio=True, members=3, require_distinct_corpora=False, allow_extra_mask=False, port_values="",
+          distinct_members_one_corpus=False):
     """The list of failures. Empty means the candidate is comparable; anything else forbids the cell.
 
     `expect_trio=False` is for a VALUE-axis cell, which swaps ONE member against the champion's trio on purpose: the
@@ -293,6 +310,20 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
             copied = len(set(value_dirs)) == 1
             if copied:
                 rows.append(("value(corpora)", "one model copied", str(len(value_dirs)), True))
+                duplicates = set()
+            if distinct_members_one_corpus and not copied:
+                # B1 (Review 33, finding 7): a NEW lineage's cycle 1 has ONE corpus by construction - there is no second
+                # world to train a member on, and the copies shape is refused for a fresh candidate (and measured 6.6
+                # points worse, L684). The exemption is narrow: it accepts one shared corpus ONLY when the members are
+                # three DIFFERENT nets (the export hashes differ), so "three seeds" cannot silently become "one model three
+                # times". The shape is retired the moment a second corpus exists (cycles 2-3 use distinct packs).
+                hashes = [weights_hash(directory) for directory in value_dirs]
+                distinct_nets = len([h for h in hashes if h]) == len(value_dirs) and len(set(hashes)) == len(value_dirs)
+                rows.append(("value(corpora)", "%d nets, one corpus" % len(set(hashes)), str(len(value_dirs)),
+                             distinct_nets))
+                if not distinct_nets:
+                    failures.append("value: distinct_members_one_corpus needs three DIFFERENT nets (the export hashes "
+                                    "collide or are missing): %s" % hashes)
                 duplicates = set()
             ok = not duplicates
             rows.append(("value(corpora)", f"{len(set(corpora))} distinct", str(len(value_dirs)), ok))

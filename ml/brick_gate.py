@@ -115,7 +115,7 @@ def laps(policy):
 def gate_pieces(policy, values, phase, mulligan, common_pack=DEFAULT_COMMON_PACK, max_rows=10000,
                 allow_extra_mask=False,
                 champion=comparable.CHAMPION, expect_trio=True, members=3, require_distinct_corpora=True,
-                port_values=""):
+                port_values="", distinct_members_one_corpus=False):
     """(rows, failures, laps) for an explicit brick list. A non-empty failure list forbids the cell.
 
     `port_values` (review 31) is the DECLARED PORT's value list: a member byte-identical to the port's same slot, or a
@@ -135,12 +135,13 @@ def gate_pieces(policy, values, phase, mulligan, common_pack=DEFAULT_COMMON_PACK
                                      allow_extra_mask=allow_extra_mask,
                                       expect_trio=expect_trio, members=members,
                                       require_distinct_corpora=require_distinct_corpora,
-                                      port_values=port_values)
+                                      port_values=port_values,
+                                      distinct_members_one_corpus=distinct_members_one_corpus)
     return rows, failures, depth
 
 
 def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=comparable.CHAMPION, members=3,  # noqa: C901
-         require_distinct_corpora=True, port_of=""):
+         require_distinct_corpora=True, port_of="", distinct_members_one_corpus=False):
     """(rows, failures, laps) for a bundle directory (its RUN.json names the bricks).
 
     `require_distinct_corpora` is ON by default here because a bundle handed to this function is a CANDIDATE being frozen
@@ -168,7 +169,8 @@ def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=compa
             print("[GATE] common pack for a %d-wide candidate: %s" % (width, resolved), flush=True)
             common_pack = resolved
     port_values = parts(port_of)["value"] if port_of else ""
-    rows, failures, depth = _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora, port_values)
+    rows, failures, depth = _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora,
+                                  port_values, distinct_members_one_corpus)
     if port_of:
         # A DECLARED PORT (11/12, L669): a bundle can be the champion's own player PORTED to another observation layout - its
         # policy, phase and mulligan are the champion's bricks remapped (identity on every shared column), and the only NEW brick
@@ -189,10 +191,12 @@ def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=compa
     return rows, failures, depth
 
 
-def _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora, port_values=""):
+def _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora, port_values="",
+          distinct_members_one_corpus=False):
     return gate_pieces(found["policy"], found["value"], found["phase"], found["mulligan"], common_pack, max_rows,
                        champion=champion, expect_trio=True, members=members,
-                       require_distinct_corpora=require_distinct_corpora, port_values=port_values)
+                       require_distinct_corpora=require_distinct_corpora, port_values=port_values,
+                       distinct_members_one_corpus=distinct_members_one_corpus)
 
 
 def main():
@@ -208,11 +212,16 @@ def main():
     parser.add_argument("--lenient", action="store_true",
                         help="accept a bundle built before the distinct-corpora rule (use it to gate an OPPONENT, never a "
                              "candidate)")
+    parser.add_argument("--distinct-members-one-corpus", action="store_true",
+                        help="B1 (Review 33): a NEW lineage's cycle 1 has one corpus; accept three members trained on it "
+                             "ONLY when their export hashes differ (three nets, not one net copied). Retire it as soon as "
+                             "a second corpus exists")
     args = parser.parse_args()
 
     rows, failures, depth = gate(args.bundle, args.common_pack, args.max_rows, port_of=args.port_of,
                                  champion=args.champion or comparable.CHAMPION,
-                                 require_distinct_corpora=not args.lenient)
+                                 require_distinct_corpora=not args.lenient,
+                                 distinct_members_one_corpus=args.distinct_members_one_corpus)
     print(f"{'brick':12s} {'candidate':>22s} {'bar':>10s}  ok")
     for name, value, bar, ok in rows:
         print(f"{name:12s} {value:>22s} {bar:>10s}  {'yes' if ok else 'NO'}")

@@ -100,6 +100,27 @@ class BrickGateTest(unittest.TestCase):
             brick_gate.gate_pieces = original
         self.assertIn("NOT comparable", str(caught.exception))
 
+    def test_one_corpus_is_accepted_only_when_the_nets_differ(self):
+        """B1 (Review 33, finding 7): a new lineage's cycle 1 has ONE corpus. The exemption accepts it ONLY with three
+        different export hashes - three seeds, not one net copied three times."""
+        import comparable
+        root = tempfile.mkdtemp()
+        values = []
+        for index, weights in ((1, "hash_a"), (2, "hash_b"), (3, "hash_c")):
+            directory = os.path.join(root, f"value_{index}")
+            os.makedirs(directory, exist_ok=True)
+            with open(os.path.join(directory, "train_metrics.json"), "w", encoding="utf-8") as handle:
+                json.dump({"data": "C:/ares/pack/seed_zero", "weightsSha256": weights}, handle)
+            values.append(directory)
+        joined = ",".join(values)
+        _rows, failures = comparable.check("/p/policy", joined, "", "", 1, require_distinct_corpora=True)
+        self.assertTrue(any("shares its corpus" in item for item in failures),
+                        "without the exemption three seeds of one pack are refused: %s" % failures)
+        rows, failures = comparable.check("/p/policy", joined, "", "", 1, require_distinct_corpora=True,
+                                          distinct_members_one_corpus=True)
+        self.assertFalse(any("shares its corpus" in item for item in failures), failures)
+        self.assertTrue(any("nets, one corpus" in str(row) for row in rows), rows)
+
     def test_a_passing_brick_allows_the_cell(self):
         original = brick_gate.gate_pieces
         brick_gate.gate_pieces = lambda *a, **k: ([("value[1]", "R2", "bar", True)], [], 5)
