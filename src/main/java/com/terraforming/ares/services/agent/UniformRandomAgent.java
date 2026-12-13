@@ -1,6 +1,7 @@
 package com.terraforming.ares.services.agent;
 
 import com.terraforming.ares.services.ScopedRandom;
+import com.terraforming.ares.services.ai.turnProcessors.random.RandomConstraints;
 
 import org.springframework.stereotype.Component;
 
@@ -29,9 +30,12 @@ public class UniformRandomAgent implements DecisionAgent {
             return 0;
         }
         DecisionType type = decision.type();
-        if (type == DecisionType.BUILD_CARD || type == DecisionType.STANDARD_ACTION) {
+        if (type == DecisionType.BUILD_CARD || type == DecisionType.STANDARD_ACTION
+                || type == DecisionType.PERFORM_BLUE_ACTION) {
             int stopId = type == DecisionType.STANDARD_ACTION
                     ? StandardActionDecisions.STOP
+                    : type == DecisionType.PERFORM_BLUE_ACTION
+                    ? BlueActionDecisions.STOP
                     : BuildCardDecisions.STOP;
             List<Integer> others = new ArrayList<>(size);
             for (int i = 0; i < size; i++) {
@@ -39,10 +43,30 @@ public class UniformRandomAgent implements DecisionAgent {
                     others.add(i);
                 }
             }
+            // The owner's seed rule (15/12): the expensive standard projects are a late-game surplus purchase, never an
+            // early one. Below the MC floor the SP kinds are removed from the menu, so the random keeps the organic
+            // conversions (plants/heat/infrastructure) and skips the paid projects - the AGENT_R seed too, which is why
+            // this lives here and not only in the RANDOM turn processor.
+            if (type == DecisionType.STANDARD_ACTION && RandomConstraints.SP_MIN_MC > 0) {
+                int mcIndex = ObservationBuilder.names().indexOf("mc");
+                float mc = mcIndex >= 0 && mcIndex < decision.observation().length
+                        ? decision.observation()[mcIndex] : Float.MAX_VALUE;
+                if (mc < RandomConstraints.SP_MIN_MC) {
+                    others.removeIf(i -> isStandardProject(decision.candidates().get(i).id()));
+                }
+            }
             if (!others.isEmpty()) {
                 return others.get(ScopedRandom.nextInt(others.size()));
             }
         }
         return ScopedRandom.nextInt(size);
+    }
+
+    private static boolean isStandardProject(int id) {
+        return id == StandardActionDecisions.SP_OCEAN
+                || id == StandardActionDecisions.SP_FOREST
+                || id == StandardActionDecisions.SP_TEMPERATURE
+                || id == StandardActionDecisions.SP_INFRASTRUCTURE_PLANTS
+                || id == StandardActionDecisions.SP_INFRASTRUCTURE_HEAT;
     }
 }

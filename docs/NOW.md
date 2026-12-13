@@ -7,6 +7,25 @@ every measurement crawls. When several experiments are queued, run them SEQUENTI
 a corpus while a cell is running. If a run must be abandoned to make room, kill the JVM by its command line (the python parent
 alone leaves the JVM alive).
 
+## 15/12: the ZERO seed - a from-scratch fighter from the absolute zero (the owner's frame)
+
+**The owner's frame.** Every method so far optimizes the champion's own basin: the current champion sits on a 1-2 km hill,
+and a random jump lands in the plain. So the next champion must come from a DIFFERENT SEED - a different basin - developed
+from absolute zero with the usual from-scratch flow. The old and the new champion are pitted together ONLY at the very late
+optimized stage.
+
+**The seed (generating, `C:/ares/spl/seed_zero`, 20 000 games).** Random decisions in the 1282 architecture (`AGENT_R`, L727:
+the legacy `RANDOM` logs 0 rows and cannot be trained on), with the owner's four generator rules: phase 3 ignored maximally
+(the dummy plays it, `phase3MinActive=99`), always build in phases 1-2 (`buildAlways` + the `UniformRandomAgent` non-stop),
+stop-vs-action -> action in phase 3 (`PERFORM_BLUE_ACTION`), and the expensive standard projects only above 50 MC
+(`spMinMc=51`, the `STANDARD_ACTION` SP filter in `UniformRandomAgent`). ~2 games/s, ~10 k rows per 60 games.
+
+**The flow (`docs/PLAN_ZERO.md`, at the critic).** Cycle 1 on the zero seed, cycles 2-3 at 12k with the seed's rules off, each
+cycle: the pack, the trio, the phase, the mulligan, the policy; the ladder against the SERVED champion, the bar pooled
+>= 52.5 % [CI low > 50.5] both seats + the shape signature. Pre-screen: PS-0 (the seed fires: phase 3 ~5-10 %, p1+p2 >= 0.50,
+rows > 0), PS-1 (the basin: the cycle-1 player's mix vs the plain `AGENT_R`'s, L1 >= 0.10 above the trio's noise floor),
+PS-2 (the cycle-1 ladder vs the champion).
+
 ## 13/12 (night): the phase-Q line is SIGNED - a candidate-aware Q from cross-fitted terminal labels
 
 **The first new signal in months.** The three fresh co-planners (game economy, architecture, learning signal) were run per

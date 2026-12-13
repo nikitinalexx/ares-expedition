@@ -212,6 +212,53 @@ def finished_games(out, games_per_chunk):
     return highest * games_per_chunk
 
 
+def corpus_identity(args):
+    """The fields that define WHICH corpus this is. Two runs with different values are two corpora, not one resumed one."""
+    return {"generator": os.path.abspath(args.bundle), "matchups": args.matchups, "seed": args.seed,
+            "max_rows_per_game_type": args.max_rows_per_game_type, "phase_profile": args.phase_profile,
+            "phase_profile_rate": args.phase_profile_rate, "phase_profile_when": args.phase_profile_when,
+            "phase_profile_condition": args.phase_profile_condition, "opponent_bundle": args.opponent_bundle,
+            "opponent_code": args.opponent_code, "explore": args.explore, "prefer_cards": args.prefer_cards,
+            "prefer_corporation": getattr(args, "prefer_corporation", -1), "prefer_phase": args.prefer_phase}
+
+
+def foreign_output(out, identity):
+    """A chunk directory is APPENDED to, never replaced - so a launch into somebody else's directory silently mixes two corpora.
+
+    15/12, the zero seed: `C:/ares/spl/seed_zero` still held the 0-row legacy RANDOM run's scores.csv / card_yields.csv /
+    summary.json, and the AGENT_R launch appended 20 000 games to them. The chunks were clean (the RANDOM run wrote none),
+    but its scores.csv read as 60 000 games and every per-game number taken from it would have been a mix of two worlds -
+    exactly the stale output METHOD 4 forbids in a cell runner. It cost 18 minutes to notice and a re-run.
+    The check has teeth in two places: csv/ranking WITHOUT a chunk means a run that logged no rows wrote here; a recipe.json
+    whose identity differs from this launch means a different world wrote here. Returns the reason or None.
+    """
+    if not os.path.isdir(out):
+        return None
+    entries = [name for name in os.listdir(out) if not name.startswith(".")]
+    if not entries:
+        return None
+    chunks = [name for name in entries if name.endswith(".ares")]
+    logged = [name for name in entries if name.endswith(".csv") or name.endswith(".jsonl") or name == "summary.json"]
+    if logged and not chunks:
+        return ("%s holds %d csv/ranking files and NO chunk: a run that logged no rows (a legacy RANDOM seat) wrote them, and "
+                "this run would APPEND its scores to those. Use a fresh --out or delete the directory on purpose"
+                % (out, len(logged)))
+    recipe_path = os.path.join(out, "recipe.json")
+    if os.path.exists(recipe_path):
+        try:
+            with open(recipe_path, encoding="utf-8-sig") as handle:
+                previous = json.load(handle)
+        except (ValueError, OSError):
+            previous = None
+        if previous:
+            differing = [key for key, value in identity.items() if str(previous.get(key)) != str(value)]
+            if differing:
+                return ("%s was written by a different corpus (%s differs: %s != %s). Resuming would append one world's games "
+                        "to another's; use a fresh --out or delete the directory on purpose"
+                        % (out, ", ".join(differing), previous.get(differing[0]), identity[differing[0]]))
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
@@ -277,6 +324,10 @@ def main():
                              "runs with the same seed see the same decks and can be compared PAIRED; 0 = off")
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)  # the lock lives in it, and a lock on a missing directory is a crash, not a guard
+    # APPENDED, NOT REPLACED: refuse a directory that another world wrote (15/12, the zero seed - see foreign_output).
+    reason = foreign_output(args.out, corpus_identity(args))
+    if reason:
+        raise SystemExit(reason)
     # ONE WRITER PER OUTPUT DIRECTORY (11/12): two JVMs were alive on the same `curr12chain_0` and the chunk writer's rename would
     # have raced (the class of failure the record already paid for). A lock file with the owner's pid makes the second launch
     # refuse instead of corrupting, and a dead owner's lock is cleared.
