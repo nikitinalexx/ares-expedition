@@ -61,7 +61,7 @@ def pack(data_dirs, out, limit_chunks=0, types=None, candidates=False, verbose=T
         free = value.value
     except Exception:
         pass
-    needed = int(raw_bytes * (0.7 if candidates else 0.3)) + 2 * 2 ** 30
+    needed = int(raw_bytes * (args.space_ratio if args.space_ratio > 0 else (0.7 if candidates else 0.3))) + 2 * 2 ** 30
     if free is not None and free < needed:
         raise SystemExit(f'{out}: needs about {needed / 2 ** 30:.0f} GiB for a {raw_bytes / 2 ** 30:.0f} GiB corpus, '
                          f'{free / 2 ** 30:.0f} GiB free. Pack to another disk or free space first.')
@@ -291,6 +291,11 @@ def main():
     parser.add_argument("--types", default="", help="comma-separated decision types to pack (default: all)")
     parser.add_argument("--candidates", action="store_true",
                         help="also pack the candidate block, without padding to the menu maximum (for a policy head)")
+    parser.add_argument("--space-ratio", type=float, default=0.0,
+                        help="the pack/raw ratio the free-space preflight assumes (0 = the built-in 0.7 with candidates, "
+                             "0.3 without). The MEASURED ratio on 1282 corpora with candidates is 0.19-0.25 (cycle2: 7.3 GiB "
+                             "for 39 GiB of raw; the 0.45-0.6 in the comment is the older 1256 measurement), so a re-pack of a "
+                             "corpus of the same width may pass 0.4 - the guard stays, its estimate becomes the measured one")
     args = parser.parse_args()
     pack(args.data, args.out, limit_chunks=args.limit_chunks,
          types=[t for t in args.types.split(",") if t] or None, candidates=args.candidates)
