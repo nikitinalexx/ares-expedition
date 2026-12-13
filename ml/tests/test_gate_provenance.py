@@ -111,5 +111,49 @@ class PortMemberTest(unittest.TestCase):
             self.assertFalse(comparable.is_port_member(remap, port))
 
 
+class FrozenDeltaTest(unittest.TestCase):
+    """`train_value` writes a MEASURED `frozen_delta_max` - and the code that writes it must exist.
+
+    Why (13/12): the block that writes the three provenance fields referenced `init_from`, `train_columns`, `frozen` and
+    `model`, none of which exist in `main` - every training run since commit 66937197 died there, after the export and
+    before `train_metrics.json`, and the zero lineage's first trio was the run that found it. The number itself is what
+    tells a minimal fine-tune (0.0, volume inherited) from a drifted one.
+    """
+
+    def params(self, w1=None):
+        import numpy as np
+        return {"mean": np.zeros(3), "std": np.ones(3),
+                "w1": np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]) if w1 is None else np.array(w1),
+                "b1": np.array([0.5, -0.5]), "w2": np.array([[1.0, 2.0]]), "b2": np.array([0.25]),
+                "w3": np.array([1.0]), "b3": np.array([0.0])}
+
+    def test_identical_parameters_read_exactly_zero(self):
+        import train_value
+        source = self.params()
+        self.assertEqual(train_value.frozen_delta_max(source, self.params(), [0]), 0.0)
+
+    def test_a_moved_untouched_column_is_positive(self):
+        import numpy as np
+        import train_value
+        trained = self.params()
+        trained["w1"] = trained["w1"].copy()
+        trained["w1"][:, 2] += 1e-3          # column 2 is NOT in the declared set
+        self.assertGreater(train_value.frozen_delta_max(trained, self.params(), [0]), 0.0)
+
+    def test_a_moved_declared_column_is_not_a_drift(self):
+        import train_value
+        trained = self.params()
+        trained["w1"] = trained["w1"].copy()
+        trained["w1"][:, 0] += 1.0           # column 0 IS declared
+        self.assertEqual(train_value.frozen_delta_max(trained, self.params(), [0]), 0.0)
+
+    def test_second_layer_movement_is_a_drift(self):
+        import numpy as np
+        import train_value
+        trained = self.params()
+        trained["w2"] = trained["w2"] + np.float32(1e-4)
+        self.assertGreater(train_value.frozen_delta_max(trained, self.params(), [0]), 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

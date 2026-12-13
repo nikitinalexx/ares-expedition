@@ -120,6 +120,21 @@ def column_indices(names_path, prefixes):
     return found
 
 
+def frozen_delta_max(params, source, columns):
+    """The max |delta| over every tensor the declared columns did NOT touch (`--train-columns`).
+
+    The first layer's weights on the declared columns may move; every OTHER first-layer weight, and the whole second and
+    third layer, must stay bit-identical for the parent's volume to be inherited (comparable.effective_volume). A drifted
+    fine-tune reads a positive number here and keeps only its own games (L680).
+    """
+    keep = np.ones(params["w1"].shape[1], dtype=bool)
+    keep[np.asarray(columns, dtype=np.int64)] = False
+    untouched = np.abs(params["w1"][:, keep].astype(np.float64) - source["w1"][:, keep].astype(np.float64)).max()
+    whole = max(float(np.abs(params[name].astype(np.float64) - source[name].astype(np.float64)).max())
+                for name in ("b1", "w2", "b2", "w3", "b3"))
+    return float(max(untouched, whole))
+
+
 def load_exported_value(directory):
     """The parameters and metadata of an exported value model (weights.bin layout = mean, std, w1, b1, w2, b2, w3, b3).
 
@@ -1358,21 +1373,19 @@ def main():
     # indistinguishable from a from-scratch 2 000-game member, and the gate refused the served player's own value_1 for
     # being "2 000 games". `frozen_delta_max` is measured, not claimed: it is the max |delta| over every tensor the
     # declared columns did NOT touch, and it must be exactly 0.0 for the volume to be inherited from the parent.
+    # 13/12: the block referenced `init_from`, `train_columns`, `frozen` and `model`, none of which exist in main - every
+    # training run since commit 66937197 died HERE, after writing the weights and before writing train_metrics.json (the
+    # zero lineage's first trio was the run that found it). The parent's export is read back by `load_exported_value`.
+    init_from = args.init_from or None
+    train_columns = column_indices(args.names, args.train_columns)
     if init_from:
         with open(os.path.join(init_from, "weights.bin"), "rb") as handle:
             source_sha = hashlib.sha256(handle.read()).hexdigest()
         metrics["init_from"] = {"path": init_from, "weights_sha256": source_sha}
-    if train_columns is not None and frozen is not None:
-        metrics["train_columns"] = args.train_columns
-        with torch.no_grad():
-            untouched = ~frozen["mask"]
-            metrics["frozen_delta_max"] = float(max(
-                (model.w1.weight.detach()[:, untouched] - frozen["w1"][:, untouched]).abs().max(),
-                (model.w1.bias.detach() - frozen["b1"]).abs().max(),
-                (model.w2.weight.detach() - frozen["w2w"]).abs().max(),
-                (model.w2.bias.detach() - frozen["b2"]).abs().max(),
-                (model.w3.weight.detach() - frozen["w3w"]).abs().max(),
-                (model.w3.bias.detach() - frozen["w3b"]).abs().max()))
+        if train_columns:
+            source, _ = load_exported_value(init_from)
+            metrics["train_columns"] = args.train_columns
+            metrics["frozen_delta_max"] = frozen_delta_max(params, source, train_columns)
     with open(os.path.join(args.out, "train_metrics.json"), "w", encoding="utf-8") as f:
         json.dump(metrics, f, indent=1)
     with open(os.path.join(args.out, "history.json"), "w", encoding="utf-8") as f:
