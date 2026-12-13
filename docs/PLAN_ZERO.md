@@ -40,11 +40,26 @@ carry a stop. Endgame rows: 156 of 3 200, 100 % paid - the rule is about the pha
 menu `[6,7,8,0]` that picked `SP_OCEAN`. Executable check: `ml/tests/test_gen_corpus_foreign.py` and the `ZeroLaunchTest`
 in `ml/tests/test_plan_flags.py` pin the launch; the floor's behaviour is pinned by the S1 numbers above.
 
-## S2 - the seed (generating)
+## S2 - the seed (generated; Z0 measured on all 20 000 games)
 
-20 000 games of the S1 launch into `C:/ares/spl/seed_zero` (seed 1201, cap 16, ~41 games/s, ~23 GB). Volume, for the
-critic's reason, not the basin's: ~320 000 `PICK_PHASE` rows against the champion's phase brick of 214 131 (L639), and it
-clears the gate's 18 000-game volume bar. The seed raw is deleted at pack time; the pack is PROVENANCE (E below).
+20 000 games of the S1 launch into `C:/ares/spl/seed_zero` (seed 1201, cap 16, 171 games/s, **2 550 460 rows**,
+**43.5 GB**, 40 chunks). Z0 (`ml/seed_report.py --data C:/ares/spl/seed_zero`):
+
+| number | measured |
+|---|---|
+| rows / rows per game | 2 550 460 / **127.5** |
+| `PICK_PHASE` rows | **320 000** (the champion's phase brick was trained on 214 131, L639) |
+| seats' own phase-3 pick | **0.000 %** both seats |
+| rounds with a phase-3 menu | **17.7 %** of 282 941 rounds seen |
+| paid SP below 50 MC (phase-3 menus) | **0.00 %** - 0 of 125 866 rows |
+| paid SP at 50-60 / above 60 | 93.19 % / 86.95 % |
+| the endgame exception | 14 721 rows (4.6 %), 100 % paid (the engine's forced spend) |
+| `BUILD_CARD` | 82.4 % stop, median 1 candidate, 268 distinct cards |
+| the world | mean final score **59.6**, median rounds **17** |
+
+Volume, for the critic's reason, not the basin's: the phase rows exceed the champion's own brick by 49 % on a world that
+does not exist anywhere in the record, and the seed clears the gate's 18 000-game volume bar. The seed raw is deleted at
+pack time; the pack is PROVENANCE (E below).
 
 ## S3 - the flow (the critic's conditions)
 
