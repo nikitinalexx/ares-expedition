@@ -57,6 +57,11 @@ def decisions_of(data_dirs):
 # epochs; the branch's members were built at batch 64 with 1e-5, and the SAME corpus then read 0.5762 against 0.6367 on a foreign
 # pack. A default that is not the deployed recipe is a silent treatment of its own (METHOD 33).
 DEFAULT_BATCH = 4096
+# The margin target's winsorising (the clip on margin/20). 3.0 is the deployed recipe; a tighter clip trains the critic on
+# the TYPICAL margin and ignores the blowouts - the end-game line measured that the tail is where a margin's signal lives
+# (the win rate was null while the winsorised margin read +1.22, L723), so the value of a tighter target is an open question
+# this constant makes testable (`--target-clip`).
+TARGET_CLIP = 3.0
 
 
 def value_weight_layout(obs_size, hidden):
@@ -516,7 +521,7 @@ def fit_stream(data_dirs, rows_per_game, hidden, epochs, lr, weight_decay, batch
 
     def to_target(rows):
         if regression:
-            return torch.from_numpy(np.clip(rows["margin"] / margin_scale, -3.0, 3.0).astype(np.float32)).to(device)
+            return torch.from_numpy(np.clip(rows["margin"] / margin_scale, -TARGET_CLIP, TARGET_CLIP).astype(np.float32)).to(device)
         return torch.from_numpy(rows["outcome"].astype(np.float32)).to(device)
 
     seen_files = train_files[-train_eval_chunks:] if train_eval_chunks > 0 else []
@@ -1043,6 +1048,10 @@ def main():
                         help="every N-th chunk file per type is held out for validation (whole games, no leakage)")
     parser.add_argument("--scale-vector", default="",
                         help="a JSON list of per-column scales; with --scale fixed the representation is frozen")
+    parser.add_argument("--target-clip", type=float, default=3.0,
+                        help="the winsorising of the margin TARGET (margin/20 clipped at +/- this). 3.0 is the deployed "
+                             "recipe; a tighter clip (1.5) trains the critic on the typical margin and ignores the blowouts "
+                             "- the open question the end-game line's +1.22 winsorised margin (L723) left behind")
     parser.add_argument("--scale", choices=("mean", "max", "max99", "fixed"), default="max99",
                         help="how the observation is scaled before the first layer: `mean` = standardise and clamp at "
                              "--clip sigmas; `max` = divide by the observed maximum, no clamp (the owner's scheme); "
@@ -1059,6 +1068,9 @@ def main():
                         help="margin target is margin/scale; only used with --target margin")
     args = parser.parse_args()
     seat_filter = ([int(part) for part in args.seats.split(",") if part.strip()] if args.seats.strip() else args.seat)
+
+    global TARGET_CLIP
+    TARGET_CLIP = args.target_clip
 
     global TYPES_FILTER
     TYPES_FILTER = {t.strip() for t in args.types.split(",") if t.strip()}
