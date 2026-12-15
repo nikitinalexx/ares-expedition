@@ -439,9 +439,11 @@ public class OnePlySearch {
      * on the whole property strips the mulligan playout from the CONTROL seat too - so a cell "blue playout added" would really
      * compare "blue + mulligan" against "neither" (the confound that voided L526/L527/L529). This set ADDS to the champion's
      * own behaviour on one seat, which is the treatment the cells meant to test.
+     * <p>
+     * Critic round 7: read in the constructor like the other flags (it was a static final parsed ONCE per JVM, so tests could
+     * not see a changed property, and it was never printed or dead-flag-checked - a treatment that could silently do nothing).
      */
-    private static final java.util.Set<DecisionType> PLAYOUT_EXTRA = parseTypes(
-            System.getProperty("ares.agent.search.playoutExtra", ""));
+    private final Set<DecisionType> playoutExtraTypes;
     /**
      * {@code -Dares.agent.search.junkGateExtra=TYPE,...}: menus whose free-removal gate applies to the TREATED SEAT ONLY.
      * <p>
@@ -677,6 +679,7 @@ public class OnePlySearch {
             this.junkGateExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.junkMargins = new java.util.EnumMap<>(DecisionType.class);
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
+            this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.horizonTypes = EnumSet.noneOf(DecisionType.class);
             this.treeTypes = EnumSet.noneOf(DecisionType.class);
             this.treeBudget = 32;
@@ -718,6 +721,7 @@ public class OnePlySearch {
         this.junkGateExtraTypes = parseTypes(System.getProperty("ares.agent.search.junkGateExtra", ""));
         this.junkMargins = parseMargins(System.getProperty("ares.agent.search.junkMargins", ""));
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
+        this.playoutExtraTypes = parseTypes(System.getProperty("ares.agent.search.playoutExtra", ""));
         this.horizonTypes = parseTypes(System.getProperty("ares.agent.search.horizonTypes", ""));
         this.treeTypes = parseTypes(System.getProperty("ares.agent.search.tree", ""));
         this.treeBudget = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.tree.budget", "32")));
@@ -840,6 +844,10 @@ public class OnePlySearch {
             dead.add("tree and playout overlap: " + intersection(treeTypes, playoutTypes)
                     + " (the tree's leaf is score(), never the playout)");
         }
+        if (!java.util.Collections.disjoint(treeTypes, playoutExtraTypes)) {
+            dead.add("tree and playoutExtra overlap: " + intersection(treeTypes, playoutExtraTypes)
+                    + " (the tree's leaf is score(), never the playout)");
+        }
         if (!java.util.Collections.disjoint(treeTypes, policyChoiceTypes)) {
             dead.add("tree and policyChoice overlap: " + intersection(treeTypes, policyChoiceTypes)
                     + " (the tree returns before policyChoice is applied)");
@@ -886,7 +894,12 @@ public class OnePlySearch {
                     + " (the other seat in every rollout is that player, not our clone)");
         }
         System.out.println("[SEARCH] tree " + treeTypes + " budget " + treeBudget);
-        System.out.println("[SEARCH] playout " + playoutTypes + ", horizon types " + horizonTypes
+        java.util.Set<DecisionType> effectivePlayout = java.util.EnumSet.noneOf(DecisionType.class);
+        effectivePlayout.addAll(playoutTypes);
+        effectivePlayout.addAll(playoutExtraTypes);
+        System.out.println("[SEARCH] playout " + effectivePlayout
+                + (playoutExtraTypes.isEmpty() ? "" : " (extra " + playoutExtraTypes + ")")
+                + ", horizon types " + horizonTypes
                 + " x" + horizonTurns + ", junk margin " + junkMargin);
         System.out.println("[SEARCH] junk gate " + junkGateTypes + ", policy choice " + policyChoiceTypes
                 + ", stop margins " + stopMargins + ", symmetric " + symmetric + ", rankOnly " + rankOnly);
@@ -2650,7 +2663,7 @@ public class OnePlySearch {
             // read ~50 % whatever the lever did (the same class as L588; L526/L527/L529/L531 inherited it).
             // The GLOBAL set is the champion's own behaviour and stays global (a seat gate here would strip the mulligan
             // playout from the control seat and confound every "add a playout type" cell). Only the additive set is one-seated.
-            if (playoutTypes.contains(type) || (PLAYOUT_EXTRA.contains(type) && treatedSeat(me))) {
+            if (playoutTypes.contains(type) || (playoutExtraTypes.contains(type) && treatedSeat(me))) {
                 mine = roundScore(copy, me, seed);
                 if (Float.isNaN(mine)) {
                     return null;

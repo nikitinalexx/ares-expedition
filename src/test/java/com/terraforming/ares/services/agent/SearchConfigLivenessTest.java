@@ -42,7 +42,7 @@ class SearchConfigLivenessTest extends EngineTestBase {
             "ares.agent.search.junkGate", "ares.agent.search.tree", "ares.agent.search.playout",
             "ares.agent.search.policyChoice", "ares.agent.search.phasePlayout",
             "ares.agent.search.opponentPick",
-            "ares.agent.search.junkGateExtra",
+            "ares.agent.search.junkGateExtra", "ares.agent.search.playoutExtra",
             "ares.agent.search.tree.turn", "ares.agent.search.tree.depth", "ares.agent.search.tree.breadth",
             "ares.agent.search.tree.iterations"};
 
@@ -157,6 +157,21 @@ class SearchConfigLivenessTest extends EngineTestBase {
             IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
                     "the tree returns before the pairs block: pairs=true with tree=BUILD_CARD is a silent no-op");
             assertTrue(e.getMessage().contains("pairs"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void playoutExtraWithTheTreeOnTheSameMenuIsRejected() {
+        // Critic round 7: `playoutExtra` was a static final never printed and never dead-flag-checked; on a tree menu the
+        // tree's leaf is score(), never the playout, so the additive playout would silently do nothing.
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.search.playoutExtra", "BUILD_CARD");
+        props.put("ares.agent.search.tree", "BUILD_CARD");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "playoutExtra on a tree menu is a silent no-op: the tree returns before the playout branch");
+            assertTrue(e.getMessage().contains("playoutExtra"), "the failure must name the dead flag: " + e.getMessage());
         });
     }
 
