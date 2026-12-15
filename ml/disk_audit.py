@@ -64,7 +64,12 @@ PINNED = {"fresh20k", "planflat", "onpolicy3", "it3",
           # provenance: no bundle references it until cycle 1's bricks exist, so the classifier would read it as an
           # EXPERIMENT and propose deleting the lineage's own seed (the worst failure this tool can have). It stays for the
           # life of the lineage; when the lineage closes, it moves to `closed_branches.json`, not to this list.
-          "seed_zero"}
+          "seed_zero",
+          # 15/12 (critic round 8): `world_ps0` is the surviving component of the merge `world_c8` that the current best
+          # trio's `v_world`, phase and policy were trained on (the merge itself was deleted as a mix) - its metrics name
+          # the deleted merge, so the provenance class read it as EXPERIMENT and `--delete-packs` would have removed the
+          # best player's own world. Pinned for the life of the lineage.
+          "world_ps0"}
 CLOSED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "closed_branches.json")
 
 

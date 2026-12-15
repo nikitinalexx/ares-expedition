@@ -50,6 +50,12 @@ class PackRootTest(unittest.TestCase):
     def test_deletion_of_a_missing_pack_reports_nothing_removed(self):
         self.assertIsNone(disk_audit.delete_pack("nothing", [self.first, self.second]))
 
+    def test_world_ps0_is_pinned_as_the_current_bests_world(self):
+        # Critic round 8: world_ps0 is the surviving component of the deleted merge world_c8 that v_world/phase/policy of
+        # the current best zero_world were trained on; without the pin the audit classed it EXPERIMENT and would delete it.
+        self.assertIn("world_ps0", disk_audit.PINNED)
+        self.assertIn("seed_zero", disk_audit.PINNED)
+
 
 if __name__ == "__main__":
     unittest.main()
