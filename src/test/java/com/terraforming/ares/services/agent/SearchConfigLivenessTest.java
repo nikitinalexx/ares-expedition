@@ -43,6 +43,7 @@ class SearchConfigLivenessTest extends EngineTestBase {
             "ares.agent.search.policyChoice", "ares.agent.search.phasePlayout",
             "ares.agent.search.opponentPick",
             "ares.agent.search.junkGateExtra", "ares.agent.search.playoutExtra",
+            "ares.agent.search.corpPlayout", "ares.agent.search.corpPlayoutRounds",
             "ares.agent.search.tree.turn", "ares.agent.search.tree.depth", "ares.agent.search.tree.breadth",
             "ares.agent.search.tree.iterations"};
 
@@ -172,6 +173,50 @@ class SearchConfigLivenessTest extends EngineTestBase {
             IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
                     "playoutExtra on a tree menu is a silent no-op: the tree returns before the playout branch");
             assertTrue(e.getMessage().contains("playoutExtra"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void corpPlayoutRoundsWithoutTheFlagIsRejected() {
+        // Review 40: a round count set while corpPlayout=false would silently do nothing.
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("PICK_CORPORATION");
+        props.put("ares.agent.search.corpPlayoutRounds", "2");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "corpPlayoutRounds without corpPlayout is a dead option");
+            assertTrue(e.getMessage().contains("corpPlayoutRounds"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void corpPlayoutWithoutPickCorporationInTypesIsRejected() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.search.corpPlayout", "true");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "corpPlayout without PICK_CORPORATION in search.types would never fire");
+            assertTrue(e.getMessage().contains("PICK_CORPORATION"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void treeAndPlayoutOnPickCorporationAreRejectedAsSilentNoOps() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("PICK_CORPORATION");
+        props.put("ares.agent.search.tree", "PICK_CORPORATION");
+        withProps(props, () -> {
+            IllegalStateException e1 = assertThrows(IllegalStateException.class, this::make,
+                    "tree=PICK_CORPORATION never reaches the tree: chooseCorporation has its own leaf");
+            assertTrue(e1.getMessage().contains("PICK_CORPORATION"), "the failure must name the dead flag: " + e1.getMessage());
+        });
+        Map<String, String> props2 = base("PICK_CORPORATION");
+        props2.put("ares.agent.search.playoutExtra", "PICK_CORPORATION");
+        withProps(props2, () -> {
+            IllegalStateException e2 = assertThrows(IllegalStateException.class, this::make,
+                    "playoutExtra=PICK_CORPORATION would silently do nothing; corpPlayout is the named path");
+            assertTrue(e2.getMessage().contains("PICK_CORPORATION"), "the failure must name the dead flag: " + e2.getMessage());
         });
     }
 

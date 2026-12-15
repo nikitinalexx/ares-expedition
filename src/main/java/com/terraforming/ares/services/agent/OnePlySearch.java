@@ -445,6 +445,20 @@ public class OnePlySearch {
      */
     private final Set<DecisionType> playoutExtraTypes;
     /**
+     * {@code -Dares.agent.search.corpPlayout=true}: rank PICK_CORPORATION candidates by a round playout leaf instead of
+     * the raw afterstate logit (Review 40; the opening is the critic's weakest zone, L582). The leaf is
+     * {@code roundScore(copy, me, seed, rounds)} from the corporation-choice afterstate. From {@code PICK_CORPORATIONS}
+     * with turns == 0, {@code rounds=1} stops at the FIRST PICK_PHASE after setup (zero phases played); therefore the
+     * default is {@code rounds=2} = one full round played by policy continuation. One shared decision seed per menu
+     * (common random numbers across candidates). Treated seat only via {@code treatPolicy}/{@code search.seat}.
+     */
+    private final boolean corpPlayout;
+    private final int corpPlayoutRounds;
+    private final AtomicLong corpDecisions = new AtomicLong();
+    private final AtomicLong corpChoices = new AtomicLong();
+    private final AtomicLong corpChanged = new AtomicLong();
+    private final AtomicLong corpFallbacks = new AtomicLong();
+    /**
      * {@code -Dares.agent.search.junkGateExtra=TYPE,...}: menus whose free-removal gate applies to the TREATED SEAT ONLY.
      * <p>
      * The champion's `junkGate=MULLIGAN` is one GLOBAL set, so a cell that added a menu to it would gate BOTH seats - the
@@ -598,6 +612,67 @@ public class OnePlySearch {
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
         String spec2 = System.getProperty("ares.agent.valueModel2", "").trim();
         this.types = parseTypes(System.getProperty("ares.agent.search.types", "BUILD_CARD"));
+        // Early validation of the new leaf flags BEFORE the search=off early return (Review 40): a flag that can never
+        // fire must fail at startup, not be measured on the wrong path.
+        boolean configuredCorpPlayout = Boolean.parseBoolean(System.getProperty("ares.agent.search.corpPlayout", "false"));
+        String corpRoundsRaw = System.getProperty("ares.agent.search.corpPlayoutRounds", "").trim();
+        int configuredCorpPlayoutRounds = 2;
+        if (!corpRoundsRaw.isEmpty()) {
+            if (!configuredCorpPlayout) {
+                throw new IllegalStateException("ares.agent.search.corpPlayoutRounds is set while corpPlayout=false: "
+                        + "the property would silently do nothing");
+            }
+            try {
+                configuredCorpPlayoutRounds = Integer.parseInt(corpRoundsRaw);
+            } catch (NumberFormatException error) {
+                throw new IllegalStateException("ares.agent.search.corpPlayoutRounds is not an integer: " + corpRoundsRaw, error);
+            }
+            if (configuredCorpPlayoutRounds != 1 && configuredCorpPlayoutRounds != 2) {
+                throw new IllegalStateException("ares.agent.search.corpPlayoutRounds must be 1 (setup leaf) or 2 (one full "
+                        + "round played from the corporation pick), got " + configuredCorpPlayoutRounds);
+            }
+        }
+        java.util.Set<DecisionType> earlyPlayoutExtra = parseTypes(System.getProperty("ares.agent.search.playoutExtra", ""));
+        if (!mode.equals("oneply")) {
+            if (configuredCorpPlayout) {
+                throw new IllegalStateException("ares.agent.search.corpPlayout=true with ares.agent.search=" + mode
+                        + ": the search is off, the flag would silently do nothing");
+            }
+            if (!earlyPlayoutExtra.isEmpty()) {
+                throw new IllegalStateException("ares.agent.search.playoutExtra=" + earlyPlayoutExtra
+                        + " with ares.agent.search=" + mode + ": the search is off, the flag would silently do nothing");
+            }
+        } else {
+            if (!earlyPlayoutExtra.isEmpty()) {
+                if (!types.containsAll(earlyPlayoutExtra)) {
+                    throw new IllegalStateException("ares.agent.search.playoutExtra=" + earlyPlayoutExtra
+                            + " has a type not in ares.agent.search.types=" + types + ": it would never reach score()");
+                }
+                for (DecisionType type : earlyPlayoutExtra) {
+                    if (type == DecisionType.PICK_CORPORATION || type == DecisionType.BUILD_PAYMENT
+                            || type == DecisionType.BUILD_INPUT || type == DecisionType.BLUE_INPUT) {
+                        throw new IllegalStateException("ares.agent.search.playoutExtra=" + type
+                                + ": that menu has no valid afterstate branch in applyOn; its playout would be invalid "
+                                + "(PICK_CORPORATION uses corpPlayout)");
+                    }
+                }
+            }
+            if (configuredCorpPlayout) {
+                if (!types.contains(DecisionType.PICK_CORPORATION)) {
+                    throw new IllegalStateException("ares.agent.search.corpPlayout=true requires PICK_CORPORATION in "
+                            + "ares.agent.search.types=" + types + ": the flag would never fire");
+                }
+                String treat = System.getProperty("ares.agent.search.treatPolicy", "").trim().replace('\\', '/');
+                if (!treat.isEmpty()) {
+                    String p1 = System.getProperty("ares.agent.models", "").trim().replace('\\', '/');
+                    String p2 = System.getProperty("ares.agent.models2", "").trim().replace('\\', '/');
+                    if (!p1.startsWith(treat) && !p2.startsWith(treat)) {
+                        throw new IllegalStateException("treatPolicy=" + treat + " matches neither ares.agent.models=" + p1
+                                + " nor ares.agent.models2=" + p2 + ": corpPlayout would silently apply to no seat");
+                    }
+                }
+            }
+        }
         /**
          * Menus where the policy's candidate is kept and the critic only gates the act (with stopMargin).
          * <p>
@@ -680,6 +755,8 @@ public class OnePlySearch {
             this.junkMargins = new java.util.EnumMap<>(DecisionType.class);
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
+            this.corpPlayout = false;
+            this.corpPlayoutRounds = 2;
             this.horizonTypes = EnumSet.noneOf(DecisionType.class);
             this.treeTypes = EnumSet.noneOf(DecisionType.class);
             this.treeBudget = 32;
@@ -721,7 +798,9 @@ public class OnePlySearch {
         this.junkGateExtraTypes = parseTypes(System.getProperty("ares.agent.search.junkGateExtra", ""));
         this.junkMargins = parseMargins(System.getProperty("ares.agent.search.junkMargins", ""));
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
-        this.playoutExtraTypes = parseTypes(System.getProperty("ares.agent.search.playoutExtra", ""));
+        this.playoutExtraTypes = earlyPlayoutExtra;
+        this.corpPlayout = configuredCorpPlayout;
+        this.corpPlayoutRounds = configuredCorpPlayoutRounds;
         this.horizonTypes = parseTypes(System.getProperty("ares.agent.search.horizonTypes", ""));
         this.treeTypes = parseTypes(System.getProperty("ares.agent.search.tree", ""));
         this.treeBudget = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.tree.budget", "32")));
@@ -848,6 +927,14 @@ public class OnePlySearch {
             dead.add("tree and playoutExtra overlap: " + intersection(treeTypes, playoutExtraTypes)
                     + " (the tree's leaf is score(), never the playout)");
         }
+        if (treeTypes.contains(DecisionType.PICK_CORPORATION)) {
+            dead.add("tree=PICK_CORPORATION is a silent no-op: chooseCorporation never calls search()/the tree");
+        }
+        if (playoutTypes.contains(DecisionType.PICK_CORPORATION)
+                || playoutExtraTypes.contains(DecisionType.PICK_CORPORATION)) {
+            dead.add("playout/playoutExtra on PICK_CORPORATION is a silent no-op outside corpPlayout: chooseCorporation "
+                    + "has its own leaf; use ares.agent.search.corpPlayout=true");
+        }
         if (!java.util.Collections.disjoint(treeTypes, policyChoiceTypes)) {
             dead.add("tree and policyChoice overlap: " + intersection(treeTypes, policyChoiceTypes)
                     + " (the tree returns before policyChoice is applied)");
@@ -894,6 +981,11 @@ public class OnePlySearch {
                     + " (the other seat in every rollout is that player, not our clone)");
         }
         System.out.println("[SEARCH] tree " + treeTypes + " budget " + treeBudget);
+        if (corpPlayout) {
+            System.out.println("[SEARCH] corp playout rounds=" + corpPlayoutRounds
+                    + (corpPlayoutRounds == 1 ? " (setup leaf: first PICK_PHASE after corporation pick, zero phases)"
+                    : " (one full round played from the corporation pick)"));
+        }
         java.util.Set<DecisionType> effectivePlayout = java.util.EnumSet.noneOf(DecisionType.class);
         effectivePlayout.addAll(playoutTypes);
         effectivePlayout.addAll(playoutExtraTypes);
@@ -2006,8 +2098,33 @@ public class OnePlySearch {
         currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
+            boolean treatment = corpPlayout && treatedSeat(player);
+            long menuSeed = 0L;
+            if (treatment) {
+                // ONE decision seed for the whole menu (common random numbers): every candidate is judged in the same
+                // determinized worlds, never seed-per-candidate noise (Review 40).
+                if (SEARCH_SEED == 0) {
+                    menuSeed = ScopedRandom.nextLong();
+                } else {
+                    long h = SEARCH_SEED ^ SEED_SALT_SEARCH;
+                    h = h * 31 + game.getTurns();
+                    h = h * 31 + (player.getUuid() == null ? 0 : player.getUuid().hashCode());
+                    h = h * 31 + DecisionType.PICK_CORPORATION.ordinal();
+                    for (CorporationChoice c : choices) {
+                        h = h * 31 + c.corporationId();
+                        if (c.input() != null) {
+                            h = h * 31 + c.input().hashCode();
+                        }
+                    }
+                    menuSeed = h;
+                }
+                corpDecisions.incrementAndGet();
+            }
             int best = -1;
+            int bestBaseline = -1;
             float bestScore = Float.NEGATIVE_INFINITY;
+            float bestBaselineScore = Float.NEGATIVE_INFINITY;
+            int fallbacks = 0;
             for (int i = 0; i < choices.size(); i++) {
                 try {
                     MarsGame copy = new MarsGame(game);
@@ -2016,7 +2133,25 @@ public class OnePlySearch {
                     pickCorporationProcessor.processTurn(new com.terraforming.ares.model.turn.CorporationChoiceTurn(
                             player.getUuid(), choice.corporationId(), choice.input()), copy);
                     settleQueuedDiscards(copy, me);
-                    float score = logit(observationBuilder.build(copy, me));
+                    float baseline = logit(observationBuilder.build(copy, me));
+                    if (baseline > bestBaselineScore) {
+                        bestBaselineScore = baseline;
+                        bestBaseline = i;
+                    }
+                    float score = baseline;
+                    if (treatment) {
+                        corpChoices.incrementAndGet();
+                        // roundScore mutates the passed copy on k == 0: play out a fresh copy of the afterstate.
+                        MarsGame playout = new MarsGame(copy);
+                        Player playoutMe = playout.getPlayerByUuid(player.getUuid());
+                        float leaf = roundScore(playout, playoutMe, menuSeed, corpPlayoutRounds);
+                        if (Float.isNaN(leaf)) {
+                            fallbacks++;
+                            corpFallbacks.incrementAndGet();
+                        } else {
+                            score = leaf;
+                        }
+                    }
                     if (score > bestScore) {
                         bestScore = score;
                         best = i;
@@ -2024,6 +2159,9 @@ public class OnePlySearch {
                 } catch (RuntimeException ignored) {
                     // a corporation the engine rejects on a copy is not a candidate for the ranking
                 }
+            }
+            if (treatment && best >= 0 && bestBaseline >= 0 && best != bestBaseline) {
+                corpChanged.incrementAndGet();
             }
             if (judgeAudit && judgeTypes.contains(DecisionType.PICK_CORPORATION)) {
                 auditCorporation(game, player, choices, game.getTurns() * 31L + 17);
@@ -3534,7 +3672,14 @@ public class OnePlySearch {
     }
 
     private void report() {
-        if (!hasCritic() || decisions.get() == 0) {
+        if (!hasCritic() || (decisions.get() == 0 && corpDecisions.get() == 0)) {
+            return;
+        }
+        if (corpDecisions.get() > 0 || corpChoices.get() > 0) {
+            System.out.printf(Locale.ROOT, "[CORP-PLAYOUT] decisions=%d choices=%d changed=%d fallbacks=%d%n",
+                    corpDecisions.get(), corpChoices.get(), corpChanged.get(), corpFallbacks.get());
+        }
+        if (decisions.get() == 0) {
             return;
         }
         long n = decisions.get();
