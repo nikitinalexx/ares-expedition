@@ -435,7 +435,35 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
         # `design` must travel with the reverse direction too: the recursive call dropped it, so the second cell printed
         # "no declaration" and wrote no per-cell design file - the same class as `extra` being dropped before 05/12 (L565).
         run_cell(axis, b, a, out, games, concurrency, swap=False, force=force, extra=extra, design=design, seed=seed)
+        check_swap_pair(a, b, out)
         return path
+
+
+def check_swap_pair(a, b, out):
+    """The sign guard (critic round 6, L754/L757): a swap pair's two files each record the score of the bundle named
+    FIRST in their file name; the candidate's score is `aScore` of `a-vs-b.json` and `1 - aScore` of `b-vs-a.json`.
+    L754 and L757 were read as if the second direction's aScore belonged to `a`, which put a player 8.2 points behind
+    its own best in the current-best seat for four links. Print both directions explicitly and refuse a pair whose two
+    readings of the candidate disagree by more than 5 points (they should sum to ~1).
+    """
+    forward = os.path.join(out, f"{a}-vs-{b}.json")
+    reverse = os.path.join(out, f"{b}-vs-{a}.json")
+    if not (os.path.exists(forward) and os.path.exists(reverse)):
+        return
+    with open(forward, encoding="utf-8") as handle:
+        fa = json.load(handle)
+    with open(reverse, encoding="utf-8") as handle:
+        rb = json.load(handle)
+    a_forward = float(fa["aScore"])
+    a_reverse = 1.0 - float(rb["aScore"])
+    pooled = 0.5 * (a_forward + a_reverse)
+    gap = abs(a_forward - a_reverse)
+    print(f"[LEAGUE] SWAP {a} vs {b}: {a} scores {a_forward * 100:.2f} % forward, {a_reverse * 100:.2f} % reverse -> "
+          f"pooled {pooled * 100:.2f} % ({b} {100 - pooled * 100:.2f} %); direction gap {gap * 100:.1f} pts", flush=True)
+    if gap > 0.05:
+        raise SystemExit(f"[LEAGUE] SWAP guard: {a} reads {a_forward * 100:.1f} % forward against {a_reverse * 100:.1f} % "
+                         f"reverse (gap {gap * 100:.1f} > 5) - the pair is not a clean swap; do not read it before checking "
+                         "the cells' players and flags")
 
 
 def main():
