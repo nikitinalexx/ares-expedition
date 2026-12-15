@@ -106,6 +106,14 @@ public class AgentDecisionService {
     private static final boolean APPLY_TO_AGENT = Boolean.parseBoolean(System.getProperty("ares.agent.heuristic.applyToAgent", "false"));
     /** Voluntary (not forced) card selling; {@code -Dares.agent.sell=false} turns it off entirely. */
     private static final boolean VOLUNTARY_SELL = Boolean.parseBoolean(System.getProperty("ares.agent.sell", "true"));
+    /**
+     * THE SECOND-SEAT SELL OVERRIDE (critic round 6, B4): a league corpus pits our seat (sell=false) against the served
+     * champion, whose own config sells voluntarily. Without a per-seat value the flag is global and the champion would be
+     * recorded playing our economy, not its own. Absent or empty = inherit {@link #VOLUNTARY_SELL}.
+     */
+    private static final String SELL_SECOND_RAW = System.getProperty("ares.agent.sell2", "").trim();
+    private static final boolean VOLUNTARY_SELL_SECOND = SELL_SECOND_RAW.isEmpty()
+            ? VOLUNTARY_SELL : Boolean.parseBoolean(SELL_SECOND_RAW);
     /** Opening-hand mulligan; {@code -Dares.agent.mulligan=false} keeps the hand, like the legacy RANDOM seat. */
     private static final boolean MULLIGAN_ENABLED = Boolean.parseBoolean(System.getProperty("ares.agent.mulligan", "true"));
     /** MIRROR PROBE (owner, 13/12): the SECOND seat keeps its whole opening hand while the first mulligans as usual. */
@@ -1089,7 +1097,9 @@ public class AgentDecisionService {
      * clean-room V trained on random play sold 42.6 cards a game and scored 45 points against RANDOM's 69.
      */
     public List<Integer> sell(MarsGame game, Player player) {
-        if (!VOLUNTARY_SELL) {
+        boolean sell = player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2
+                ? VOLUNTARY_SELL_SECOND : VOLUNTARY_SELL;
+        if (!sell) {
             return List.of();
         }
         return takeUntilStop(DecisionType.SELL_CARDS, game, player, player.getHand().getCards(), 0);
