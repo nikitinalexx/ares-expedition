@@ -269,6 +269,27 @@ public class OnePlySearch {
      * gate discards the zero-value cards and stops at the ones that carry points or income.
      */
     private static final float JUNK_EPSILON = 10f;
+
+    /**
+     * THE ONE-SEAT TREATMENT PORT (14/12, the owner's one-seat protocol): a second junk margin that applies ONLY to the
+     * strong seat, so a treatment cell can run the same bricks on both sides and change nothing but the gate's threshold.
+     * Without it the league refuses a two-bundle cell whose non-model flags differ ("the cell would measure the config as
+     * well as the bricks"), which is exactly what a margin experiment is.
+     */
+    private static final Float JUNK_MARGIN2 = optionalFloat("ares.agent.search.junkMargin2");
+
+    private static Float optionalFloat(String key) {
+        String raw = System.getProperty(key, "").trim();
+        if (raw.isEmpty()) {
+            return null;
+        }
+        try {
+            return Float.parseFloat(raw);
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException(key + " is not a number: " + raw, error);
+        }
+    }
+
     /** {@code -Dares.agent.search.mulliganCorp=false}: the A/B switch for the corporation branch of the mulligan afterstate. */
     private static final boolean MULLIGAN_CORP =
             Boolean.parseBoolean(System.getProperty("ares.agent.search.mulliganCorp", "true"));
@@ -2242,6 +2263,10 @@ public class OnePlySearch {
                 // effect), so a threshold of 0 fires almost always. A negative margin would accept a removal that costs
                 // that much; the default 0 is the owner's literal rule "it costs me nothing".
                 float menuMargin = junkMargins.getOrDefault(decision.type(), junkMargin);
+                if (JUNK_MARGIN2 != null && player != null && player.getDifficulty() != null
+                        && player.getDifficulty().isStrongAgent()) {
+                    menuMargin = JUNK_MARGIN2;
+                }
                 boolean freeRemoval = gated && bestCardScore >= bestOfStop + menuMargin;
                 if (gated && debugJunk) {
                     long gap = Math.round(bestCardScore - bestOfStop);
