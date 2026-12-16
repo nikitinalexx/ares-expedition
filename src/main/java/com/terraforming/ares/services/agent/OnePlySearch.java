@@ -1768,8 +1768,7 @@ public class OnePlySearch {
         if (count == 0) {
             return -1;
         }
-        int stopId = decision.type() == DecisionType.STANDARD_ACTION
-                ? StandardActionDecisions.STOP : BuildCardDecisions.STOP;
+        int stopId = stopIdOf(decision.type());
         float[] prior = neuralPolicy == null ? null : neuralPolicy.probabilities(decision, strongAnswer.get());
         if (prior == null || prior.length != count) {
             prior = new float[count];
@@ -2008,8 +2007,7 @@ public class OnePlySearch {
     private Map<Integer, Float> rootSeeds(Decision decision, MarsGame game, Player player, long seed) {
         Map<Integer, Float> seeds = new HashMap<>();
         com.terraforming.ares.services.agent.tree.TreeDriver.clear();
-        int stopId = decision.type() == DecisionType.STANDARD_ACTION
-                ? StandardActionDecisions.STOP : BuildCardDecisions.STOP;
+        int stopId = stopIdOf(decision.type());
         for (int index = 0; index < decision.candidates().size(); index++) {
             int id = decision.candidates().get(index).id();
             try {
@@ -2612,6 +2610,15 @@ public class OnePlySearch {
         }
     }
 
+    /** The stop candidate id of a decision type: STANDARD_ACTION codes STOP as 0, the shared menus as 65535. */
+    static int stopIdOf(DecisionType type) {
+        return type == DecisionType.STANDARD_ACTION ? StandardActionDecisions.STOP : BuildCardDecisions.STOP;
+    }
+
+    static boolean isStopId(DecisionType type, int id) {
+        return id == stopIdOf(type);
+    }
+
     private int search(Decision decision, MarsGame game, Player player) {
         if (treeTypes.contains(decision.type()) && treeAllowed(player)) {
             (treatedSeat(player) ? treeMenusTreated : treeMenusOther).incrementAndGet();
@@ -2631,8 +2638,7 @@ public class OnePlySearch {
         }
         List<Candidate> options = decision.candidates();
         // STANDARD_ACTION codes its stop as kind 0, the card decisions use the shared STOP id.
-        int stopId = decision.type() == DecisionType.STANDARD_ACTION
-                ? StandardActionDecisions.STOP : BuildCardDecisions.STOP;
+        int stopId = stopIdOf(decision.type());
         boolean rankThis = rankOnly && !fullTypes.contains(decision.type());
         boolean debugThis = debug > 0 && decisions.get() < debug;
         // The stop candidate changes nothing: its afterstate is the current state, whose observation the decision
@@ -2858,7 +2864,7 @@ public class OnePlySearch {
             if (bestCard >= 0) {
                 menuDecisions.incrementAndGet();
             }
-            if (policy < 0 || options.get(policy).id() == BuildCardDecisions.STOP) {
+            if (policy < 0 || options.get(policy).id() == stopId) {
                 if (bestCard >= 0 && policy >= 0) {
                     policyStops.incrementAndGet();
                 }
@@ -4250,7 +4256,7 @@ public class OnePlySearch {
                 bestCard = i;
             }
         }
-        if (policy < 0 || options.get(policy).id() == BuildCardDecisions.STOP) {
+        if (policy < 0 || options.get(policy).id() == stopId) {
             float margin = stopMargins.getOrDefault(decision.type(), stopMargin);
             boolean marginSaysBuild = margin > 0f && bestCard >= 0 && bestCardScore - bestOfStop > margin;
             boolean gated = gatesMenu(decision.type(), player) && bestCard >= 0;

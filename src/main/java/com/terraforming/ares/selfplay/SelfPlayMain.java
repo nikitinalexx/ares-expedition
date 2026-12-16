@@ -201,6 +201,8 @@ public final class SelfPlayMain {
                     return rolloutTest(context, arguments);
                 case "relabel":
                     return relabel(context, arguments);
+                case "parentstop":
+                    return parentstop(context, arguments);
                 case "relabelq":
                     return relabelQ(context, arguments);
                 case "agreement":
@@ -329,20 +331,40 @@ public final class SelfPlayMain {
     }
 
     private static int relabel(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
-        int forceId = Integer.parseInt(a.getOrDefault("forceId", "0"));
-        int forcePhase = Integer.parseInt(a.getOrDefault("forcePhase", "0"));
-        if (forceId > 0 && forcePhase > 0 && forceId != forcePhase) {
-            throw new IllegalArgumentException("--forceId=" + forceId + " and legacy --forcePhase=" + forcePhase
-                    + " disagree; pass one forced id");
+        com.terraforming.ares.services.agent.DecisionType type =
+                com.terraforming.ares.services.agent.DecisionType.valueOf(a.getOrDefault("type", "BUILD_CARD"));
+        Integer target = RelabelGreedy.labelStopId(type);
+        int effectiveForce;
+        if (target != null) {
+            if (!a.containsKey("forceId")) {
+                throw new IllegalArgumentException("supported label type " + type
+                        + " requires explicit --forceId=" + target);
+            }
+            int forceId = Integer.parseInt(a.get("forceId"));
+            if (forceId != target) {
+                throw new IllegalArgumentException("supported label type " + type + " requires --forceId="
+                        + target + ", got " + forceId);
+            }
+            if (a.containsKey("forcePhase") && Integer.parseInt(a.get("forcePhase")) != 0) {
+                throw new IllegalArgumentException("legacy --forcePhase is not allowed for label type " + type);
+            }
+            effectiveForce = target;
+        } else {
+            int forceId = Integer.parseInt(a.getOrDefault("forceId", "0"));
+            int forcePhase = Integer.parseInt(a.getOrDefault("forcePhase", "0"));
+            if (forceId > 0 && forcePhase > 0 && forceId != forcePhase) {
+                throw new IllegalArgumentException("--forceId=" + forceId + " and legacy --forcePhase=" + forcePhase
+                        + " disagree; pass one forced id");
+            }
+            effectiveForce = forceId > 0 ? forceId : forcePhase;
         }
-        int effectiveForce = forceId > 0 ? forceId : forcePhase;
         long seed0 = Long.parseLong(a.getOrDefault("seed0", "0"));
         int minTurn = Integer.parseInt(a.getOrDefault("minTurn", "0"));
         int maxTurn = Integer.parseInt(a.getOrDefault("maxTurn", "0"));
         RelabelGreedy.Report report = context.getBean(RelabelGreedy.class).run(
                 Path.of(required(a, "out")),
                 Integer.parseInt(a.getOrDefault("positions", "2000")),
-                com.terraforming.ares.services.agent.DecisionType.valueOf(a.getOrDefault("type", "BUILD_CARD")),
+                type,
                 Double.parseDouble(a.getOrDefault("rate", "1.0")),
                 Integer.parseInt(a.getOrDefault("worlds", "2")),
                 Integer.parseInt(a.getOrDefault("threads", "8")),
@@ -350,6 +372,14 @@ public final class SelfPlayMain {
                 a.getOrDefault("require", "any"),
                 seed0, minTurn, maxTurn);
         return report.positions() == 0 ? 1 : 0;
+    }
+
+    private static int parentstop(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        int games = Integer.parseInt(a.getOrDefault("games", "500"));
+        int threads = Integer.parseInt(a.getOrDefault("threads", "14"));
+        long seed = Long.parseLong(a.getOrDefault("seed", "42000"));
+        context.getBean(ParentStopPrevalence.class).run(Path.of(required(a, "out")), games, threads, seed);
+        return 0;
     }
 
     private static int relabelQ(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
