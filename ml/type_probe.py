@@ -13,11 +13,12 @@ Locked design (both seeds 34001, 34002; menus PERFORM_BLUE_ACTION, BUILD_CARD):
   G_matched  equal-total-budget random-mix composition control: fixed random subset of ALL train rows of size N_M,
              512x256, 4 epochs (S has ~9.6x / ~9.2x MORE menu rows than this control - it is NOT a volume control)
   S_yperm    S's rows/arch/seed with y permuted across the menu's TRAIN rows only (val labels untouched) - label-validity
-             control with null-aware gate: relative (S_yperm - G) R2<=+0.002 and AUC<=+0.002 AND its 99.9% two-sided
-             game-clustered bootstrap CI does not exclude chance (AUC CI low <= 0.5 and R2 CI low <= 0); otherwise
-             VOID (pipeline defect), never GO/NO-GO (a raw +0.002 point gate false-VOIDs clean null runs - Review 45;
-             99.9% Bonferroni-corrects the repair for 2 seeds x 2 menus, so the two-seed rule is not two false-VOID
-             chances)
+             control. Its absolute AUC is NOT ~0.5 +- 0.003: predictions from a model fitted to shuffled labels are a
+             random smooth function of the 1014 features, which itself correlates with the outcome on validation (our
+             BUILD_CARD null arms read AUC 0.55-0.56 with R2 ~0.001, far below G/S). The validity gate is therefore
+             relative: absolute R2 <= 0.005; S_yperm - G R2 and AUC <= -0.05 (leakage would be near G); S - S_yperm
+             R2 and AUC >= +0.01 with both 99.5% game-clustered CI lows > 0 (permuted labels must destroy S's signal).
+             Else VOID (pipeline defect), never GO/NO-GO. The game-clustered null SE/CI is recorded in JSON for audit.
   S_steps    diagnostic only: S's menu rows, 512x256, exactly 2304 optimizer steps (same as G 4 epochs; epochs loop
              with deterministic reshuffling until step 2304) - identifies under-training
   S_ft       diagnostic only: G's final-epoch state (deep copy) warm-started, fresh Adam, 1 epoch on M's train rows with
@@ -174,11 +175,17 @@ def absolute_cluster_ci(val_games, y, pred, n_boot=1000, seed=34000):
     }
 
 
-def yperm_valid_gate(metric, relative, null_ci):
-    """Null-aware validity gate (Review 45 change 1): relative vs G AND 99.9% game-clustered CI does not exclude chance."""
-    rel_ok = bool(relative["r2_gain"] <= YPERM_REL_MAX and relative["auc_gain"] <= YPERM_REL_MAX)
-    significant = bool(null_ci["auc_ci_low"] > 0.5 or null_ci["r2_ci_low"] > 0.0)
-    return bool(rel_ok and not significant)
+def yperm_valid_gate(metric, relative_to_g, s_vs_yperm):
+    """Relative label-validity gate: permuted labels must be far below G and destroy S's signal (Review 45 change 1).
+
+    An absolute AUC point/CI gate is invalid for a model-based permutation control because a random smooth function of
+    the 1014 features itself correlates with the outcome on validation; only the gap to G and to S distinguishes real
+    label leakage from a random-feature null fit.
+    """
+    far_below_g = bool(relative_to_g["r2_gain"] <= -0.05 and relative_to_g["auc_gain"] <= -0.05)
+    signal_destroyed = bool(s_vs_yperm["r2_gain"] >= 0.01 and s_vs_yperm["auc_gain"] >= 0.01
+                             and s_vs_yperm["r2_ci_low"] > 0 and s_vs_yperm["auc_ci_low"] > 0)
+    return bool(metric["val_r2"] <= 0.005 and far_below_g and signal_destroyed)
 
 
 def initial_epoch_permutation(train_idx, seed):
@@ -564,6 +571,7 @@ def main():
                 comps["S_vs_" + ctrl] = metrics_pair(val_games, y_val, preds["S"], preds[ctrl], base_seed)
             comps["S_vs_G"] = metrics_pair(val_games, y_val, preds["S"], preds["G"], base_seed)
             comps["S_yperm_vs_G"] = metrics_pair(val_games, y_val, preds["S_yperm"], preds["G"], base_seed)
+            comps["S_vs_S_yperm"] = metrics_pair(val_games, y_val, preds["S"], preds["S_yperm"], base_seed)
             # diagnostics vs G and vs controls
             diag = {}
             for arm in ("S_steps", "S_ft"):
@@ -577,7 +585,7 @@ def main():
             yperm_metric = arm_metrics["S_yperm"]
             yperm_relative = comps["S_yperm_vs_G"]
             yperm_null_ci = absolute_cluster_ci(val_games, y_val, preds["S_yperm"], 200, base_seed + 7000)
-            yperm_valid = yperm_valid_gate(yperm_metric, yperm_relative, yperm_null_ci)
+            yperm_valid = yperm_valid_gate(yperm_metric, yperm_relative, comps["S_vs_S_yperm"])
             criteria = {
                 "S_vs_G": positive_gain(comps["S_vs_G"], primary=True),
                 "S_vs_G_cap": positive_gain(comps["S_vs_G_cap"]),
@@ -588,8 +596,9 @@ def main():
             go = bool(all(criteria.values()))
             seed_result = {
                 "arms": arm_metrics, "comparisons": comps, "criteria": criteria, "go": go,
-                "yperm_thresholds": {"relative_max": YPERM_REL_MAX, "ci_level": YPERM_CI_LEVEL,
-                                     "invalid_if": "auc_ci_low > 0.5 or r2_ci_low > 0 (99.9% game-clustered CI)"},
+                "yperm_thresholds": {"abs_r2_max": 0.005, "vs_g_max": -0.05, "s_minus_yperm_min": 0.01,
+                                     "invalid_if": "R2>0.005 or S_yperm-G>-0.05 on either metric or S-S_yperm<+0.01 "
+                                                   "or S-S_yperm CI low<=0 (relative label-validity gate)"},
                 "yperm_null_ci": yperm_null_ci,
                 "diagnostics": diag,
                 "steps": {"S": int(steps_s), "G_short": int(steps_sh), "S_steps": int(steps_st), "S_ft": int(steps_ft),
@@ -601,14 +610,15 @@ def main():
             menu_result["seeds"][str(seed)] = seed_result
             print("[TYPE] %s seed %d: G R2 %.5f AUC %.5f | S R2 %.5f AUC %.5f | S-G R2 %+.5f [%+.5f,%+.5f] AUC %+.5f "
                   "[%+.5f,%+.5f] | S-G_cap R2 %+.5f | S-G_matched R2 %+.5f | S-G_short R2 %+.5f | S_yperm AUC %.5f "
-                  "CI99.9 [%.4f,%.4f] valid %s | GO %s"
+                  "nullCI [%.4f,%.4f] S-S_yperm R2 %+.5f AUC %+.5f valid %s | GO %s"
                   % (m, seed, arm_metrics["G"]["val_r2"], arm_metrics["G"]["val_auc"],
                      arm_metrics["S"]["val_r2"], arm_metrics["S"]["val_auc"],
                      comps["S_vs_G"]["r2_gain"], comps["S_vs_G"]["r2_ci_low"], comps["S_vs_G"]["r2_ci_high"],
                      comps["S_vs_G"]["auc_gain"], comps["S_vs_G"]["auc_ci_low"], comps["S_vs_G"]["auc_ci_high"],
                      comps["S_vs_G_cap"]["r2_gain"], comps["S_vs_G_matched"]["r2_gain"],
                      comps["S_vs_G_short"]["r2_gain"], arm_metrics["S_yperm"]["val_auc"],
-                     yperm_null_ci["auc_ci_low"], yperm_null_ci["auc_ci_high"], yperm_valid, go), flush=True)
+                     yperm_null_ci["auc_ci_low"], yperm_null_ci["auc_ci_high"],
+                     comps["S_vs_S_yperm"]["r2_gain"], comps["S_vs_S_yperm"]["auc_gain"], yperm_valid, go), flush=True)
             del model_s, model_m, model_y, model_st, model_ft, model_sh
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()

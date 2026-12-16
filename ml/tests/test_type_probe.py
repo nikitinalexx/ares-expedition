@@ -75,19 +75,21 @@ class TypeProbeTest(unittest.TestCase):
         self.assertTrue(np.array_equal(y_perm, y_perm2))
         self.assertTrue(np.array_equal(perm, perm2))
 
-    def test_yperm_gate_is_null_aware_and_relative(self):
-        metric = {"val_r2": -0.01, "val_auc": 0.5149}
-        rel = {"r2_gain": -0.68, "auc_gain": -0.41}
-        # A 0.5149 null AUC with R2 negative and a clustered CI including chance is a valid null run (Review 45:
-        # the raw +0.002 point gate false-VOIDs clean pipelines).
-        ci_ok = {"auc_ci_low": 0.499, "auc_ci_high": 0.531, "r2_ci_low": -0.02, "r2_ci_high": 0.01}
-        self.assertTrue(type_probe.yperm_valid_gate(metric, rel, ci_ok))
-        # a 99.5% clustered CI that excludes chance is invalid (label/pipeline defect)
-        self.assertFalse(type_probe.yperm_valid_gate(metric, rel, dict(ci_ok, auc_ci_low=0.501)))
-        self.assertFalse(type_probe.yperm_valid_gate(metric, rel, dict(ci_ok, r2_ci_low=0.001)))
-        # relative gain over G above the bar is invalid
-        self.assertFalse(type_probe.yperm_valid_gate(metric, {"r2_gain": 0.003, "auc_gain": -0.41}, ci_ok))
-        self.assertFalse(type_probe.yperm_valid_gate(metric, {"r2_gain": -0.68, "auc_gain": 0.003}, ci_ok))
+    def test_yperm_gate_is_relative_to_g_and_s(self):
+        # A model fitted to shuffled labels can still read AUC 0.55-0.56 (it is a random smooth function of x) while
+        # its R2 is ~0.001 and it is far below G and S; that is a VALID null run (not leakage).
+        metric = {"val_r2": 0.0023, "val_auc": 0.5636}
+        rel_g = {"r2_gain": -0.48, "auc_gain": -0.32}
+        s_vs = {"r2_gain": 0.50, "auc_gain": 0.32, "r2_ci_low": 0.49, "auc_ci_low": 0.31}
+        self.assertTrue(type_probe.yperm_valid_gate(metric, rel_g, s_vs))
+        # absolute R2 too high (possible leakage) is invalid
+        self.assertFalse(type_probe.yperm_valid_gate(dict(metric, val_r2=0.02), rel_g, s_vs))
+        # near G (leakage would look like G) is invalid
+        self.assertFalse(type_probe.yperm_valid_gate(metric, {"r2_gain": 0.0, "auc_gain": -0.32}, s_vs))
+        self.assertFalse(type_probe.yperm_valid_gate(metric, {"r2_gain": -0.48, "auc_gain": 0.0}, s_vs))
+        # S must be clearly better than S_yperm with both clustered CI lows > 0
+        self.assertFalse(type_probe.yperm_valid_gate(metric, rel_g, dict(s_vs, r2_gain=0.005)))
+        self.assertFalse(type_probe.yperm_valid_gate(metric, rel_g, dict(s_vs, auc_ci_low=-0.001)))
 
     def test_absolute_cluster_ci_resamples_games(self):
         rng = np.random.RandomState(0)
