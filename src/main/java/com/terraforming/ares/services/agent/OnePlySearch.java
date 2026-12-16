@@ -2635,6 +2635,13 @@ public class OnePlySearch {
                 bluePairChanged.incrementAndGet();
             }
         }
+        // The ranking is a policy-improvement target: record the final search scores for THIS scored menu even when
+        // rankThis returns the policy STOP (or no non-stop card) early. Publishing after those early returns censored
+        // every policy-STOP row and 719 guaranteed-free blue rows (Review 49). Scores, return values and policy calls
+        // are unchanged; this is instrumentation-only.
+        if (!models.isEmpty()) {
+            SearchScores.put(decision, scores.clone());
+        }
         // Ranking mode: V only re-ranks the cards, the policy keeps the build-or-stop decision. The afterstate of a build
         // is off the distribution V was trained on (a state between two decisions, building inside one action attempt),
         // so V(s) and V(after build) are not on one scale; card against card is a fair comparison.
@@ -2714,15 +2721,6 @@ public class OnePlySearch {
         }
         if (policy != best) {
             disagreements.incrementAndGet();
-        }
-        // The ranking is a policy-improvement target: the trainer can distil the whole ordering (all candidates) instead
-        // of only the card that was taken. Recorded by DecisionLogs when it writes this decision's row.
-        // Every scored menu is published for the guided exploration: writing only BUILD_CARD and DRAFT_CARDS silently
-        // turned `explore.guided` into a uniform draw on exactly the types the coverage gap names (BLUE_INPUT,
-        // PERFORM_BLUE_ACTION, BUILD_INPUT), i.e. it injected the "random stop / random target" defect the loop exists
-        // to remove (reviewer, 27/11).
-        if (!models.isEmpty()) {
-            SearchScores.put(decision, scores.clone());
         }
         if (auditHere > 0 && JudgeDump.enabled()) {
             dumpJudgeRow(auditHere, game, player, decision, options, scores, best, policy, seed);

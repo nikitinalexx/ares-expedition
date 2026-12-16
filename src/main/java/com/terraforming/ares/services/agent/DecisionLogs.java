@@ -425,6 +425,7 @@ public class DecisionLogs {
             int myPoints = points.get(me.getUuid());
             int otherPoints = points.entrySet().stream().filter(e -> !e.getKey().equals(me.getUuid())).findFirst().orElseThrow().getValue();
             float outcome = myPoints > otherPoints ? 1f : (myPoints == otherPoints ? 0.5f : 0f);
+            int seat = seatOf(p, players, me);
             Decision d = p.decision();
 
             float[][] features = new float[d.candidates().size()][];
@@ -436,7 +437,7 @@ public class DecisionLogs {
             DecisionFile.Schema schema = new DecisionFile.Schema(d.type(), d.observation().length,
                     d.type().maxCandidates(), d.candidates().getFirst().features().length, d.type().observationLayout());
             DecisionFile.Row row = new DecisionFile.Row(d.observation(), ids.length, ids, features, p.chosen(),
-                    seatOf(p, players, me), me.getDifficulty().agentContext(), p.round(), outcome,
+                    seat, me.getDifficulty().agentContext(), p.round(), outcome,
                     myPoints - otherPoints, gameId, p.step());
             encoded.add(new EncodedRow(d.type(), schema.obsSize(), schema.maxCandidates(), schema.candidateFeatures(),
                     schema.observationLayout(), DecisionFile.encodeRow(schema, row)));
@@ -447,7 +448,8 @@ public class DecisionLogs {
                 StringBuilder line = new StringBuilder(32 + ids.length * 18);
                 line.append("{\"game\":").append(gameId).append(",\"step\":").append(p.step())
                         .append(",\"round\":").append(p.round()).append(",\"type\":\"").append(d.type())
-                        .append("\",\"chosen\":").append(p.chosen()).append(",\"ids\":[");
+                        .append("\",\"seat\":").append(seat)
+                        .append(",\"chosen\":").append(p.chosen()).append(",\"ids\":[");
                 for (int i = 0; i < ids.length; i++) {
                     line.append(i == 0 ? "" : ",").append(ids[i]);
                 }

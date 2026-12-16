@@ -1,0 +1,226 @@
+package com.terraforming.ares;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.terraforming.ares.mars.MarsGame;
+import com.terraforming.ares.model.BuildDto;
+import com.terraforming.ares.model.BuildType;
+import com.terraforming.ares.model.Expansion;
+import com.terraforming.ares.model.GameParameters;
+import com.terraforming.ares.model.Player;
+import com.terraforming.ares.model.PlayerDifficulty;
+import com.terraforming.ares.model.StateType;
+import com.terraforming.ares.services.CardService;
+import com.terraforming.ares.services.GameService;
+import com.terraforming.ares.services.MarsContextProvider;
+import com.terraforming.ares.services.SimulationProcessorService;
+import com.terraforming.ares.services.StateTransitionService;
+import com.terraforming.ares.services.WinPointsService;
+import com.terraforming.ares.services.agent.AgentDecisionService;
+import com.terraforming.ares.services.agent.BlueActionDecisions;
+import com.terraforming.ares.services.agent.BlueInputDecisions;
+import com.terraforming.ares.services.agent.BuildCardDecisions;
+import com.terraforming.ares.services.agent.BuildInputDecisions;
+import com.terraforming.ares.services.agent.BuildPaymentDecisions;
+import com.terraforming.ares.services.agent.CorporationDecisions;
+import com.terraforming.ares.services.agent.Decision;
+import com.terraforming.ares.services.agent.DecisionLogs;
+import com.terraforming.ares.services.agent.DecisionType;
+import com.terraforming.ares.services.agent.HandCardDecisions;
+import com.terraforming.ares.services.agent.NeuralPolicy;
+import com.terraforming.ares.services.agent.ObservationBuilder;
+import com.terraforming.ares.services.agent.OnePlySearch;
+import com.terraforming.ares.services.agent.PickPhaseDecisions;
+import com.terraforming.ares.services.agent.SearchScores;
+import com.terraforming.ares.services.ai.helpers.AiCardActionHelper;
+import com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService;
+import com.terraforming.ares.services.ai.turnProcessors.AiTurnService;
+import com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor;
+import com.terraforming.ares.processors.turn.PickCorporationProcessor;
+import com.terraforming.ares.processors.turn.PickPhaseProcessor;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Review 49/49b: RANKING must contain policy-STOP decisions (SearchScores.put before rankThis early returns) and carry
+ * seat provenance. No Assumptions skip: this fixture always runs and fails loudly if the local value model is absent.
+ */
+class RankingCompletenessTest extends EngineTestBase {
+    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_new_s1");
+    private static final String[] PROPS = {
+            "ares.agent.search", "ares.agent.valueModel", "ares.agent.valueModel2",
+            "ares.agent.valueModel.phase", "ares.agent.valueModel.phase2",
+            "ares.agent.valueModel.mulligan", "ares.agent.valueModel.mulligan2",
+            "ares.agent.search.types", "ares.agent.models", "ares.agent.models2", "ares.agent.model",
+            "ares.agent.search.pairs", "ares.agent.search.symmetric", "ares.agent.search.phasePlayout",
+            "ares.agent.search.rank", "ares.agent.search.determinize", "ares.agent.search.junkGate"};
+
+    @TempDir
+    Path dir;
+
+    @Autowired GameService gameService;
+    @Autowired MarsContextProvider marsContextProvider;
+    @Autowired SimulationProcessorService simulation;
+    @Autowired WinPointsService winPointsService;
+    @Autowired CardService cardService;
+    @Autowired BuildCardDecisions buildCardDecisions;
+    @Autowired DecisionLogs decisionLogs;
+    @Autowired ObservationBuilder observationBuilder;
+    @Autowired BuildInputDecisions buildInputDecisions;
+    @Autowired BuildPaymentDecisions buildPaymentDecisions;
+    @Autowired BlueInputDecisions blueInputDecisions;
+    @Autowired BlueActionDecisions blueActionDecisions;
+    @Autowired HandCardDecisions handCardDecisions;
+    @Autowired AiTurnService aiTurnService;
+    @Autowired StateTransitionService stateTransitionService;
+    @Autowired PickPhaseProcessor pickPhaseProcessor;
+    @Autowired PickCorporationProcessor pickCorporationProcessor;
+    @Autowired CorporationDecisions corporationDecisions;
+    @Autowired CollectIncomeTurnProcessor collectIncomeTurnProcessor;
+    @Autowired AiCardBuildParamsService buildParamsService;
+    @Autowired AiCardActionHelper actionHelper;
+    @Autowired com.terraforming.ares.services.CardResourceService cardResourceService;
+    @Autowired PickPhaseDecisions pickPhaseDecisions;
+
+    private static final class StopPolicy extends NeuralPolicy {
+        private final int stopIndex;
+
+        StopPolicy(int stopIndex) {
+            super();
+            this.stopIndex = stopIndex;
+        }
+
+        @Override
+        public int choose(Decision decision, boolean strongAnswer) {
+            return stopIndex;
+        }
+    }
+
+    private OnePlySearch searchWith(NeuralPolicy policy) {
+        return new OnePlySearch(observationBuilder, policy, buildInputDecisions, buildPaymentDecisions,
+                blueInputDecisions, blueActionDecisions, handCardDecisions, aiTurnService, cardService,
+                stateTransitionService, pickPhaseProcessor, pickCorporationProcessor, corporationDecisions,
+                collectIncomeTurnProcessor, simulation, winPointsService, buildParamsService, actionHelper,
+                cardResourceService, pickPhaseDecisions);
+    }
+
+    @Test
+    void policyStopMenuPublishesRankingWithSeatAndChosenStop() throws Exception {
+        assertTrue(Files.isDirectory(MODEL), "local value model fixture is required, no silent skip: " + MODEL);
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : PROPS) {
+            before.put(name, System.getProperty(name));
+            System.clearProperty(name);
+        }
+        try {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.valueModel", MODEL.toString());
+            System.setProperty("ares.agent.search.types", "BUILD_CARD");
+            System.setProperty("ares.agent.search.rank", "true");
+
+            MarsGame game = phaseOne();
+            Player player = named(game, "A");
+            player.setMc(60);
+            player.setHeat(20);
+            player.setPlants(20);
+            List<Integer> cards = cardService.dealCards(game, 8);
+            player.getHand().addCards(cards);
+            Decision decision = buildCardDecisions.build(game, player);
+            assertEquals(DecisionType.BUILD_CARD, decision.type());
+            int stopIndex = -1;
+            for (int i = 0; i < decision.candidates().size(); i++) {
+                if (decision.candidates().get(i).id() == BuildCardDecisions.STOP) {
+                    stopIndex = i;
+                    break;
+                }
+            }
+            assertTrue(stopIndex >= 0, "BUILD_CARD menu carries STOP");
+            assertTrue(decision.candidates().size() > 1, "fixture offers at least one card so the policy-STOP branch is live");
+
+            OnePlySearch search = searchWith(new StopPolicy(stopIndex));
+            int chosen = search.choose(decision, game, player);
+            assertEquals(stopIndex, chosen, "the stub policy STOP wins the rankThis stop gate");
+            float[] scores = SearchScores.take(decision);
+            assertNotNull(scores, "a policy-STOP decision must publish SearchScores before the rankThis early return");
+            assertEquals(decision.candidates().size(), scores.length);
+
+            // Writer half: recording this decision must emit a RANKING line with seat and chosen STOP index.
+            decisionLogs.startRecording(dir);
+            try {
+                SearchScores.put(decision, scores);
+                decisionLogs.record(game, player, decision, stopIndex);
+                decisionLogs.finish(game);
+            } finally {
+                decisionLogs.stopRecording();
+            }
+            Path ranking = null;
+            try (var files = Files.list(dir)) {
+                ranking = files.filter(f -> f.getFileName().toString().startsWith("RANKING."))
+                        .filter(f -> f.getFileName().toString().endsWith(".jsonl")).findFirst().orElse(null);
+            }
+            assertNotNull(ranking, "RANKING sidecar written");
+            List<String> lines = Files.readAllLines(ranking, StandardCharsets.UTF_8);
+            assertTrue(lines.size() >= 2, "header + scored line");
+            ObjectMapper mapper = new ObjectMapper();
+            JsonNode header = mapper.readTree(lines.get(0));
+            assertTrue(header.has("breakdown"), "first line is the per-game breakdown header");
+            JsonNode scored = null;
+            for (String line : lines) {
+                JsonNode node = mapper.readTree(line);
+                if (node.has("step")) {
+                    scored = node;
+                    break;
+                }
+            }
+            assertNotNull(scored, "one scored RANKING line for the recorded policy-STOP decision");
+            assertEquals(0, scored.get("seat").asInt(), "seat provenance present");
+            assertEquals(stopIndex, scored.get("chosen").asInt(), "RANKING records the policy-STOP choice");
+            assertEquals("BUILD_CARD", scored.get("type").asText());
+            assertEquals(decision.candidates().size(), scored.get("scores").size());
+        } finally {
+            for (String name : PROPS) {
+                if (before.get(name) == null) {
+                    System.clearProperty(name);
+                } else {
+                    System.setProperty(name, before.get(name));
+                }
+            }
+        }
+    }
+
+    private MarsGame phaseOne() {
+        MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                .playerNames(new ArrayList<>(List.of("A", "B")))
+                .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT))
+                .mulligan(true)
+                .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY).expansion(Expansion.BUFFED_CORPORATION)
+                .dummyHand(true).build());
+        game.setStateType(StateType.BUILD_GREEN_PROJECTS, marsContextProvider.provide(game));
+        for (Player player : game.getPlayerUuidToPlayer().values()) {
+            while (player.getNextTurn() != null) {
+                player.removeNextTurn();
+            }
+            player.getBuilds().clear();
+            player.getBuilds().add(new BuildDto(BuildType.GREEN));
+        }
+        return game;
+    }
+
+    private static Player named(MarsGame game, String name) {
+        return game.getPlayerUuidToPlayer().values().stream()
+                .filter(p -> p.getName().equals(name)).findFirst().orElseThrow();
+    }
+}
