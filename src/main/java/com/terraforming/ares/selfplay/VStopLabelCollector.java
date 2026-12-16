@@ -46,8 +46,8 @@ public class VStopLabelCollector {
     public record Row(long positionKey, long gameKey, String type, int turn, int seat, int count,
                       int[] menuIds, float[][] menuFeatures, float[] observation,
                       int stopIndex, int bestActIndex, int bestActId,
-                      float rawStopScore, float matchedStopScore, float bestActScore,
-                      float gapRaw, float gap, boolean labelStop,
+                      double rawStopScore, double matchedStopScore, double bestActScore,
+                      double gapRaw, double gap, boolean labelStop,
                       int policyIndex, int policyId, int deployedIndex, int deployedId) {
     }
 
@@ -313,11 +313,12 @@ public class VStopLabelCollector {
             if (positionKey <= 0 || gameKey <= 0) {
                 throw new IllegalStateException("vstop: non-positive positionKey/gameKey");
             }
-            float gapRaw = bestActScore - rawStop;
-            float gap = bestActScore - matchedStop;
-            boolean labelStop = gap < 0f;
+            double gapRaw = (double) bestActScore - (double) rawStop;
+            double gap = (double) bestActScore - (double) matchedStop;
+            boolean labelStop = gap < 0.0;
             Row row = new Row(positionKey, gameKey, "STANDARD_ACTION", turn, seat, count, ids, feats, obs.clone(),
-                    stopIndex, bestActIndex, ids[bestActIndex], rawStop, matchedStop, bestActScore, gapRaw, gap,
+                    stopIndex, bestActIndex, ids[bestActIndex], (double) rawStop, (double) matchedStop,
+                    (double) bestActScore, gapRaw, gap,
                     labelStop, pendingPolicyIndex, pendingPolicyId, index, deployedId);
             stats.rows.add(row);
             stats.rowsWritten++;

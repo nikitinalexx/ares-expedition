@@ -219,9 +219,9 @@ class VStopLabelCollectorTest extends EngineTestBase {
             assertEquals(0, row.stopIndex());
             assertEquals(1, row.bestActIndex());
             assertEquals(10, row.bestActId());
-            assertEquals(rawStop, row.rawStopScore());
-            assertEquals(matched, row.matchedStopScore(), 1e-5f);
-            assertEquals(matched - 1f, row.bestActScore());
+            assertEquals((double) rawStop, row.rawStopScore(), 1e-6);
+            assertEquals((double) matched, row.matchedStopScore(), 1e-5);
+            assertEquals((double) (matched - 1f), row.bestActScore(), 1e-5);
             assertTrue(row.gap() < 0f);
             assertTrue(row.labelStop());
             assertEquals(43100L * 1_000_000_000L, row.positionKey());
