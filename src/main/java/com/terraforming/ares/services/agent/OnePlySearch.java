@@ -316,6 +316,17 @@ public class OnePlySearch {
     private final AtomicLong mulliganCorps = new AtomicLong();
     /** Two builds deep: score card A together with the best follow-up card B (synergies), not only A alone. */
     private final boolean pairs;
+    /** -Dares.agent.search.pairsTop=N (2..4, default 2): how many top single-score BUILD_CARD candidates are pair-scored
+     * on the TREATED seat only (the other seat always stays at K=2; Review 41). */
+    private final int pairsTop;
+    /** -Dares.agent.search.pairsProbe=true (preflight only): count eligible treated-seat menus where the top-K pair
+     * winner differs from the old top-2 pair winner. */
+    private final boolean pairsProbe;
+    private final AtomicLong pairsMenus = new AtomicLong();
+    private final AtomicLong pairsCalls = new AtomicLong();
+    private final AtomicLong pairsChanged = new AtomicLong();
+    private final AtomicLong pairsProbeMenus = new AtomicLong();
+    private final AtomicLong pairsProbeChanged = new AtomicLong();
     /** Generations to play out before the leaf value is read (0 = score the immediate afterstate, the original search). */
     private final int horizonTurns;
     /** Determinized playouts per candidate at the horizon (1 = one fair sample). */
@@ -573,6 +584,11 @@ public class OnePlySearch {
     private final AtomicLong treeRootMenus = new AtomicLong();
     private final AtomicLong treePrunedCandidates = new AtomicLong();
     private final AtomicLong treeRootCandidates = new AtomicLong();
+    /** -Dares.agent.search.treeProbe=true (preflight only): compares the tree/root choice with the argmax of the projected
+     * root seeds (NOT the deployed one-ply afterstate) on the treated seat and reports the child decision types chosen. */
+    private final boolean treeProbe;
+    private final java.util.Map<DecisionType, long[]> treeProbeByType = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<DecisionType, long[]> treeProbeChildTypes = new java.util.concurrent.ConcurrentHashMap<>();
 
     public OnePlySearch(ObservationBuilder observationBuilder, NeuralPolicy neuralPolicy,
                         BuildInputDecisions buildInputDecisions, BuildPaymentDecisions buildPaymentDecisions,
@@ -633,7 +649,49 @@ public class OnePlySearch {
             }
         }
         java.util.Set<DecisionType> earlyPlayoutExtra = parseTypes(System.getProperty("ares.agent.search.playoutExtra", ""));
+        boolean configuredTreeProbe = Boolean.parseBoolean(System.getProperty("ares.agent.search.treeProbe", "false"));
+        java.util.Set<DecisionType> earlyTreeTypes = parseTypes(System.getProperty("ares.agent.search.tree", ""));
+        String earlyTreatPolicy = System.getProperty("ares.agent.search.treatPolicy", "").trim().replace('\\', '/');
+        String pairsTopRaw = System.getProperty("ares.agent.search.pairsTop", "").trim();
+        boolean configuredPairsEarly = Boolean.parseBoolean(System.getProperty("ares.agent.search.pairs", "false"));
+        int configuredPairsTop = 2;
+        if (!pairsTopRaw.isEmpty()) {
+            try {
+                configuredPairsTop = Integer.parseInt(pairsTopRaw);
+            } catch (NumberFormatException error) {
+                throw new IllegalStateException("ares.agent.search.pairsTop is not an integer: " + pairsTopRaw, error);
+            }
+            if (configuredPairsTop < 2 || configuredPairsTop > 4) {
+                throw new IllegalStateException("ares.agent.search.pairsTop must be 2..4, got " + configuredPairsTop);
+            }
+            if (!configuredPairsEarly) {
+                throw new IllegalStateException("ares.agent.search.pairsTop=" + configuredPairsTop
+                        + " while pairs=false: the pair block would never run");
+            }
+        }
+        boolean configuredPairsProbe = Boolean.parseBoolean(System.getProperty("ares.agent.search.pairsProbe", "false"));
+        if (configuredPairsProbe) {
+            if (!configuredPairsEarly) {
+                throw new IllegalStateException("ares.agent.search.pairsProbe=true requires pairs=true");
+            }
+            if (configuredPairsTop <= 2) {
+                throw new IllegalStateException("ares.agent.search.pairsProbe=true requires pairsTop>2: a top-2 probe "
+                        + "cannot change anything");
+            }
+        }
+        if (configuredPairsTop != 2) {
+            String seatGate = System.getProperty("ares.agent.search.seat", "").trim();
+            if (earlyTreatPolicy.isEmpty() && seatGate.isEmpty()) {
+                throw new IllegalStateException("ares.agent.search.pairsTop=" + configuredPairsTop + " requires a seat gate "
+                        + "(ares.agent.search.treatPolicy or ares.agent.search.seat): a global top-K treats both seats and "
+                        + "a self-pair is a symmetric mirror");
+            }
+        }
         if (!mode.equals("oneply")) {
+            if (configuredPairsProbe || configuredPairsTop != 2) {
+                throw new IllegalStateException("pairsTop/pairsProbe with ares.agent.search=" + mode
+                        + ": the search is off, the flag would silently do nothing");
+            }
             if (configuredCorpPlayout) {
                 throw new IllegalStateException("ares.agent.search.corpPlayout=true with ares.agent.search=" + mode
                         + ": the search is off, the flag would silently do nothing");
@@ -642,7 +700,32 @@ public class OnePlySearch {
                 throw new IllegalStateException("ares.agent.search.playoutExtra=" + earlyPlayoutExtra
                         + " with ares.agent.search=" + mode + ": the search is off, the flag would silently do nothing");
             }
+            if (configuredTreeProbe || !earlyTreeTypes.isEmpty()) {
+                throw new IllegalStateException("tree/treeProbe=" + earlyTreeTypes + "/" + configuredTreeProbe
+                        + " with ares.agent.search=" + mode + ": the search is off, the flag would silently do nothing");
+            }
         } else {
+            if (!earlyTreeTypes.isEmpty() && !types.containsAll(earlyTreeTypes)) {
+                throw new IllegalStateException("ares.agent.search.tree=" + earlyTreeTypes
+                        + " has a type not in ares.agent.search.types=" + types + ": it would never reach the tree");
+            }
+            if (configuredTreeProbe) {
+                if (earlyTreeTypes.isEmpty()) {
+                    throw new IllegalStateException("ares.agent.search.treeProbe=true with an empty tree: nothing to probe");
+                }
+                if (!Boolean.parseBoolean(System.getProperty("ares.agent.search.tree.turn", "false"))) {
+                    throw new IllegalStateException("ares.agent.search.treeProbe=true requires tree.turn=true: rootSeeds "
+                            + "is computed only on the line path");
+                }
+            }
+            if (!earlyTreatPolicy.isEmpty()) {
+                String p1 = System.getProperty("ares.agent.models", "").trim().replace('\\', '/');
+                String p2 = System.getProperty("ares.agent.models2", "").trim().replace('\\', '/');
+                if (!p1.startsWith(earlyTreatPolicy) && !p2.startsWith(earlyTreatPolicy)) {
+                    throw new IllegalStateException("treatPolicy=" + earlyTreatPolicy + " matches neither ares.agent.models="
+                            + p1 + " nor ares.agent.models2=" + p2 + ": the treatment would silently apply to no seat");
+                }
+            }
             if (!earlyPlayoutExtra.isEmpty()) {
                 if (!types.containsAll(earlyPlayoutExtra)) {
                     throw new IllegalStateException("ares.agent.search.playoutExtra=" + earlyPlayoutExtra
@@ -661,15 +744,6 @@ public class OnePlySearch {
                 if (!types.contains(DecisionType.PICK_CORPORATION)) {
                     throw new IllegalStateException("ares.agent.search.corpPlayout=true requires PICK_CORPORATION in "
                             + "ares.agent.search.types=" + types + ": the flag would never fire");
-                }
-                String treat = System.getProperty("ares.agent.search.treatPolicy", "").trim().replace('\\', '/');
-                if (!treat.isEmpty()) {
-                    String p1 = System.getProperty("ares.agent.models", "").trim().replace('\\', '/');
-                    String p2 = System.getProperty("ares.agent.models2", "").trim().replace('\\', '/');
-                    if (!p1.startsWith(treat) && !p2.startsWith(treat)) {
-                        throw new IllegalStateException("treatPolicy=" + treat + " matches neither ares.agent.models=" + p1
-                                + " nor ares.agent.models2=" + p2 + ": corpPlayout would silently apply to no seat");
-                    }
                 }
             }
         }
@@ -764,12 +838,15 @@ public class OnePlySearch {
             this.treeTurnDepth = 4;
             this.treeTurnBreadth = 4;
             this.treeTurnBudget = 32;
+            this.treeProbe = false;
         this.treeTurnRound = false;
             this.junkMargin = JUNK_EPSILON;
             this.opponentWeight = 1f;
             this.phaseBias = java.util.Map.of();
             this.planProbe = false;
             this.pairs = false;
+            this.pairsTop = 2;
+            this.pairsProbe = false;
             this.horizonTurns = 0;
             this.samples = 1;
             this.phasePlayout = false;
@@ -801,6 +878,7 @@ public class OnePlySearch {
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
         this.corpPlayoutRounds = configuredCorpPlayoutRounds;
+        this.treeProbe = configuredTreeProbe;
         this.horizonTypes = parseTypes(System.getProperty("ares.agent.search.horizonTypes", ""));
         this.treeTypes = parseTypes(System.getProperty("ares.agent.search.tree", ""));
         this.treeBudget = Math.max(1, Integer.parseInt(System.getProperty("ares.agent.search.tree.budget", "32")));
@@ -814,6 +892,8 @@ public class OnePlySearch {
         this.phaseBias = parsePhaseBias(System.getProperty("ares.agent.search.phaseBias", ""));
         this.planProbe = Boolean.parseBoolean(System.getProperty("ares.agent.search.planProbe", "false"));
         this.pairs = configuredPairs;
+        this.pairsTop = configuredPairsTop;
+        this.pairsProbe = configuredPairsProbe;
         this.horizonTurns = Math.max(0, configuredHorizon);
         this.samples = configuredSamples;
         this.phasePlayout = configuredPhasePlayout;
@@ -915,6 +995,9 @@ public class OnePlySearch {
         if (configuredPairs && treeTypes.contains(DecisionType.BUILD_CARD)) {
             dead.add("pairs=true with tree=BUILD_CARD (the tree returns before the pairs block)");
         }
+        if (configuredPairs && configuredProjectBuilds) {
+            dead.add("pairs=true with projectBuilds=true (the pair block is skipped by !projectBuilds: the flag would be a no-op)");
+        }
         if (configuredHorizon > 0 && !java.util.Collections.disjoint(treeTypes, horizonTypes)) {
             dead.add("tree and horizonTypes overlap: " + intersection(treeTypes, horizonTypes)
                     + " (the tree decides the menu, the horizon is never read)");
@@ -980,11 +1063,15 @@ public class OnePlySearch {
             System.out.println("[SEARCH] playout opponent: " + PLAYOUT_OPPONENT
                     + " (the other seat in every rollout is that player, not our clone)");
         }
-        System.out.println("[SEARCH] tree " + treeTypes + " budget " + treeBudget);
+        System.out.println("[SEARCH] tree " + treeTypes + " turn=" + treeTurn + " depth=" + treeTurnDepth
+                + " breadth=" + treeTurnBreadth + " iterations=" + treeTurnBudget + " flatBudget=" + treeBudget);
         if (corpPlayout) {
             System.out.println("[SEARCH] corp playout rounds=" + corpPlayoutRounds
                     + (corpPlayoutRounds == 1 ? " (setup leaf: first PICK_PHASE after corporation pick, zero phases)"
                     : " (one full round played from the corporation pick)"));
+        }
+        if (pairs && (pairsTop != 2 || pairsProbe)) {
+            System.out.println("[SEARCH] pairs top=" + pairsTop + " (treated seat only; other seat K=2)");
         }
         java.util.Set<DecisionType> effectivePlayout = java.util.EnumSet.noneOf(DecisionType.class);
         effectivePlayout.addAll(playoutTypes);
@@ -1594,6 +1681,31 @@ public class OnePlySearch {
         treeRootCandidates.addAndGet(driver.rootMenuSize());
         treePrunedCandidates.addAndGet(driver.rootPruned());
         int best = root.best();
+        if (treeProbe && treatedSeat(player)) {
+            Integer seedBestId = null;
+            float seedBest = Float.NEGATIVE_INFINITY;
+            for (Map.Entry<Integer, Float> entry : seeds.entrySet()) {
+                Float seedValue = entry.getValue();
+                if (seedValue != null && !seedValue.isNaN() && seedValue > seedBest) {
+                    seedBest = seedValue;
+                    seedBestId = entry.getKey();
+                }
+            }
+            synchronized (treeProbeByType) {
+                long[] slot = treeProbeByType.computeIfAbsent(decision.type(), k -> new long[3]);
+                slot[0]++;
+                if (best < 0 || seedBestId == null) {
+                    slot[2]++;
+                } else if (root.candidateAt(best) != seedBestId) {
+                    slot[1]++;
+                }
+            }
+            synchronized (treeProbeChildTypes) {
+                for (Map.Entry<DecisionType, Integer> entry : driver.chosenTypeCounts().entrySet()) {
+                    treeProbeChildTypes.computeIfAbsent(entry.getKey(), k -> new long[1])[0] += entry.getValue();
+                }
+            }
+        }
         if (best < 0 && debug > 0) {
             System.out.println("[TREE] root has " + root.size() + " candidates but none usable: "
                     + root.totalVisits() + " visits (the engine rejected every line)");
@@ -2346,31 +2458,27 @@ public class OnePlySearch {
         // alone when its worth is the chain it enables (one microbe that unlocks the next card), and every candidate is
         // still compared through the same quantity: the value of the position after the builds.
         if (pairs && !projectBuilds && rankThis && decision.type() == DecisionType.BUILD_CARD && options.size() > 2) {
-            int[] top = new int[Math.min(2, options.size())];
-            float[] topScores = {Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};
-            for (int i = 0; i < scores.length; i++) {
-                if (options.get(i).id() == stopId || scores[i] == Float.NEGATIVE_INFINITY) {
-                    continue;
-                }
-                if (scores[i] > topScores[0]) {
-                    topScores[1] = topScores[0];
-                    top[1] = top[0];
-                    topScores[0] = scores[i];
-                    top[0] = i;
-                } else if (scores[i] > topScores[1]) {
-                    topScores[1] = scores[i];
-                    top[1] = i;
-                }
+            int pairsK = treatedSeat(player) ? pairsTop : 2;
+            boolean probeHere = pairsProbe && treatedSeat(player);
+            float[] prePair = probeHere ? scores.clone() : null;
+            int beforeBest = bestNonStopIndex(options, scores, stopId);
+            int[] top = topPairSlots(options, scores, stopId, pairsK);
+            pairsMenus.incrementAndGet();
+            applyPairScores(game, player, options, scores, top, seed, true);
+            int afterBest = bestNonStopIndex(options, scores, stopId);
+            if (beforeBest >= 0 && afterBest >= 0 && beforeBest != afterBest) {
+                pairsChanged.incrementAndGet();
             }
-            for (int a = 0; a < top.length; a++) {
-                for (int b = 0; b < top.length; b++) {
-                    if (a == b) {
-                        continue;
-                    }
-                    Integer pairScore = scorePair(game, player, options.get(top[a]).id(), options.get(top[b]).id(), seed);
-                    if (pairScore != null && pairScore > scores[top[a]]) {
-                        scores[top[a]] = pairScore;
-                    }
+            if (probeHere) {
+                // Compare the old top-2 pair winner with the live top-K winner on the same single-card scores; the old
+                // top-2 arm runs on a copy with fresh scorePair copies so the live scores are not touched.
+                int[] oldTop = topPairSlots(options, prePair, stopId, 2);
+                float[] oldScores = prePair.clone();
+                applyPairScores(game, player, options, oldScores, oldTop, seed, false);
+                int oldBest = bestNonStopIndex(options, oldScores, stopId);
+                pairsProbeMenus.incrementAndGet();
+                if (oldBest >= 0 && afterBest >= 0 && oldBest != afterBest) {
+                    pairsProbeChanged.incrementAndGet();
                 }
             }
         }
@@ -3604,6 +3712,66 @@ public class OnePlySearch {
     }
 
     /** Two builds on one copy: the afterstate of "A then B", which is what a synergy chain is worth. */
+    /** Top-K distinct non-stop finite single-score candidates, insertion-sorted; unfilled slots are -1. */
+    private static int[] topPairSlots(List<Candidate> options, float[] scores, int stopId, int k) {
+        int slots = Math.min(Math.max(1, k), options.size());
+        int[] top = new int[slots];
+        float[] topScores = new float[slots];
+        java.util.Arrays.fill(top, -1);
+        java.util.Arrays.fill(topScores, Float.NEGATIVE_INFINITY);
+        for (int i = 0; i < scores.length && i < options.size(); i++) {
+            if (options.get(i).id() == stopId || !Float.isFinite(scores[i])) {
+                continue;
+            }
+            for (int slot = 0; slot < slots; slot++) {
+                if (scores[i] > topScores[slot]) {
+                    for (int move = slots - 1; move > slot; move--) {
+                        topScores[move] = topScores[move - 1];
+                        top[move] = top[move - 1];
+                    }
+                    topScores[slot] = scores[i];
+                    top[slot] = i;
+                    break;
+                }
+            }
+        }
+        return top;
+    }
+
+    /** Score every ordered pair among the filled top slots and keep the better pair reading per first card. */
+    private void applyPairScores(MarsGame game, Player player, List<Candidate> options, float[] scores, int[] top,
+                                 long seed, boolean countCalls) {
+        for (int a = 0; a < top.length; a++) {
+            if (top[a] < 0) {
+                continue;
+            }
+            for (int b = 0; b < top.length; b++) {
+                if (b == a || top[b] < 0) {
+                    continue;
+                }
+                if (countCalls) {
+                    pairsCalls.incrementAndGet();
+                }
+                Integer pairScore = scorePair(game, player, options.get(top[a]).id(), options.get(top[b]).id(), seed);
+                if (pairScore != null && pairScore > scores[top[a]]) {
+                    scores[top[a]] = pairScore;
+                }
+            }
+        }
+    }
+
+    private static int bestNonStopIndex(List<Candidate> options, float[] scores, int stopId) {
+        int best = -1;
+        float bestScore = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < scores.length && i < options.size(); i++) {
+            if (options.get(i).id() != stopId && Float.isFinite(scores[i]) && scores[i] > bestScore) {
+                bestScore = scores[i];
+                best = i;
+            }
+        }
+        return best;
+    }
+
     private Integer scorePair(MarsGame game, Player player, int firstId, int secondId, long seed) {
         try {
             if (CardPreference.configured()) {
@@ -3683,8 +3851,11 @@ public class OnePlySearch {
             return;
         }
         long n = decisions.get();
-        if (treeMenus.get() > 0) {
-            System.out.println("[TREE] " + treeMenus.get() + " menus (" + treeMenusTreated.get() + " on the treated seat, "
+        long treeSeen = treeMenusTreated.get() + treeMenusOther.get();
+        if (treeMenus.get() > 0 || treeRootMenus.get() > 0 || treeSeen > 0) {
+            // Review 41: treeTurnChoice never incremented treeMenus, so a live line tree printed no [TREE] split at all.
+            // The treated/other counts come from search() (incremented on every tree menu before either tree path).
+            System.out.println("[TREE] " + treeSeen + " menus (" + treeMenusTreated.get() + " on the treated seat, "
                     + treeMenusOther.get() + " on the other), " + treeZeroVisits.get()
                     + " candidates the PUCT never sampled (they cannot win)");
         }
@@ -3694,6 +3865,24 @@ public class OnePlySearch {
             System.out.printf(Locale.ROOT, "[TREE-LINE] %d root menus, %.1f candidates each, %d pruned by the policy's "
                             + "breadth (%.1f%%)%n", menus, (double) candidates / menus, treePrunedCandidates.get(),
                     candidates == 0 ? 0.0 : 100.0 * treePrunedCandidates.get() / candidates);
+        }
+        if (pairsMenus.get() > 0) {
+            System.out.printf(Locale.ROOT, "[PAIRS] top=%d menus=%d calls=%d changed=%d%n",
+                    pairsTop, pairsMenus.get(), pairsCalls.get(), pairsChanged.get());
+        }
+        if (pairsProbe) {
+            System.out.printf(Locale.ROOT, "[PAIRS-PROBE] top=%d menus=%d changed=%d%n",
+                    pairsTop, pairsProbeMenus.get(), pairsProbeChanged.get());
+        }
+        if (treeProbe && !treeProbeByType.isEmpty()) {
+            for (java.util.Map.Entry<DecisionType, long[]> entry : new java.util.TreeMap<>(treeProbeByType).entrySet()) {
+                long[] slot = entry.getValue();
+                System.out.printf(Locale.ROOT, "[TREE-PROBE] %s menus=%d changed=%d fallbacks=%d%n",
+                        entry.getKey(), slot[0], slot[1], slot[2]);
+            }
+            for (java.util.Map.Entry<DecisionType, long[]> entry : new java.util.TreeMap<>(treeProbeChildTypes).entrySet()) {
+                System.out.printf(Locale.ROOT, "[TREE-PROBE-CHILD] %s lines=%d%n", entry.getKey(), entry.getValue()[0]);
+            }
         }
         if (debugJunk && junkSamples.get() > 0) {
             for (java.util.Map.Entry<DecisionType, long[]> entry : new java.util.TreeMap<>(junkByType).entrySet()) {

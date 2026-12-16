@@ -68,6 +68,9 @@ public final class TreeDriver {
     private int decisions;
     /** A line whose menu changed under the tree: from then on the policy plays it, so no index can point at another menu. */
     private boolean stopped;
+    /** Decision types the driver actually chose along its lines (diagnostic: a depth-2 line is root + our next decision,
+     * which may be a different type than the root menu - Review 41). */
+    private final Map<DecisionType, Integer> chosenTypes = new java.util.EnumMap<>(DecisionType.class);
 
     public TreeDriver(Function<Decision, float[]> prior, String seat, int maxDepth, int maxCandidates, float exploration,
                       float parentValue) {
@@ -146,12 +149,18 @@ public final class TreeDriver {
             return -1;
         }
         decisions++;
+        chosenTypes.merge(decision.type(), 1, Integer::sum);
         Step step = new Step(node, index);
         path.push(step);
         pathList.add(step);
         pendingParent = node;
         pendingIndex = index;
         return node.candidateAt(index);
+    }
+
+    /** The decision types the driver chose along its lines, for the treeProbe diagnostic. */
+    public Map<DecisionType, Integer> chosenTypeCounts() {
+        return chosenTypes;
     }
 
     /** The node this decision belongs to: the root on the first call, otherwise the child of the previous choice. */

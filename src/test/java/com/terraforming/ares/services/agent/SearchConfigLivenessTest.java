@@ -44,6 +44,9 @@ class SearchConfigLivenessTest extends EngineTestBase {
             "ares.agent.search.opponentPick",
             "ares.agent.search.junkGateExtra", "ares.agent.search.playoutExtra",
             "ares.agent.search.corpPlayout", "ares.agent.search.corpPlayoutRounds",
+            "ares.agent.search.tree", "ares.agent.search.treeProbe", "ares.agent.search.treatPolicy",
+            "ares.agent.search.pairsTop", "ares.agent.search.pairsProbe", "ares.agent.search.seat",
+            "ares.agent.models", "ares.agent.models2",
             "ares.agent.search.tree.turn", "ares.agent.search.tree.depth", "ares.agent.search.tree.breadth",
             "ares.agent.search.tree.iterations"};
 
@@ -217,6 +220,104 @@ class SearchConfigLivenessTest extends EngineTestBase {
             IllegalStateException e2 = assertThrows(IllegalStateException.class, this::make,
                     "playoutExtra=PICK_CORPORATION would silently do nothing; corpPlayout is the named path");
             assertTrue(e2.getMessage().contains("PICK_CORPORATION"), "the failure must name the dead flag: " + e2.getMessage());
+        });
+    }
+
+    @Test
+    void treeTypeOutsideSearchTypesIsRejected() {
+        // Review 41: tree=PERFORM_BLUE_ACTION with BUILD_CARD-only search.types would never reach the tree.
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.search.tree", "PERFORM_BLUE_ACTION");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "tree type not in search.types is a silent no-op");
+            assertTrue(e.getMessage().contains("PERFORM_BLUE_ACTION"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void treeProbeWithoutTreeOrWithoutTreeTurnIsRejected() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("PERFORM_BLUE_ACTION");
+        props.put("ares.agent.search.treeProbe", "true");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "treeProbe with an empty tree has nothing to probe");
+            assertTrue(e.getMessage().contains("treeProbe"), "the failure must name the dead flag: " + e.getMessage());
+        });
+        Map<String, String> props2 = base("PERFORM_BLUE_ACTION");
+        props2.put("ares.agent.search.tree", "PERFORM_BLUE_ACTION");
+        props2.put("ares.agent.search.treeProbe", "true");
+        withProps(props2, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "treeProbe requires tree.turn=true (rootSeeds is computed only on the line path)");
+            assertTrue(e.getMessage().contains("treeProbe"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void treatPolicyMatchingNoLoadedPolicyIsRejected() {
+        // Review 41: zero_world_treat/RUN.json still names zero_world paths, so a preflight without the models override
+        // had treatPolicy matching no seat; the constructor must refuse that loudly.
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.search.treatPolicy", "C:/ares/bundles/zero_world_treat/models/policy");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "treatPolicy matching neither loaded policy path would silently treat no seat");
+            assertTrue(e.getMessage().contains("treatPolicy"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void pairsTopRequiresPairsAndASeatGate() {
+        // Review 41: pairsTop needs pairs=true; a global pairsTop!=2 without treatPolicy/search.seat would treat both seats
+        // symmetrically (a self-pair mirror).
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.search.pairsTop", "3");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "pairsTop without pairs=true would never run");
+            assertTrue(e.getMessage().contains("pairsTop"), "the failure must name the dead flag: " + e.getMessage());
+        });
+        Map<String, String> props2 = base("BUILD_CARD");
+        props2.put("ares.agent.search.pairs", "true");
+        props2.put("ares.agent.search.pairsTop", "3");
+        withProps(props2, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "global pairsTop=3 without a seat gate is a symmetric mirror");
+            assertTrue(e.getMessage().contains("pairsTop"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void pairsTopWithProjectBuildsIsRejected() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.search.pairs", "true");
+        props.put("ares.agent.search.pairsTop", "3");
+        props.put("ares.agent.search.seat", "AGENT");
+        props.put("ares.agent.search.projectBuilds", "true");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "pairs with projectBuilds is a no-op because the pair block requires !projectBuilds");
+            assertTrue(e.getMessage().contains("projectBuilds"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void pairsProbeRequiresAPairsTopAboveTwo() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.search.pairs", "true");
+        props.put("ares.agent.search.seat", "AGENT");
+        props.put("ares.agent.search.pairsProbe", "true");
+        withProps(props, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "pairsProbe with pairsTop=2 cannot observe any change");
+            assertTrue(e.getMessage().contains("pairsProbe"), "the failure must name the dead flag: " + e.getMessage());
         });
     }
 
