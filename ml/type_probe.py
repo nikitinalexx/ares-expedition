@@ -13,9 +13,11 @@ Locked design (both seeds 34001, 34002; menus PERFORM_BLUE_ACTION, BUILD_CARD):
   G_matched  equal-total-budget random-mix composition control: fixed random subset of ALL train rows of size N_M,
              512x256, 4 epochs (S has ~9.6x / ~9.2x MORE menu rows than this control - it is NOT a volume control)
   S_yperm    S's rows/arch/seed with y permuted across the menu's TRAIN rows only (val labels untouched) - label-validity
-             control with null-aware gate: relative (S_yperm - G) R2<=+0.002 and AUC<=+0.002 AND its 99.5% two-sided
+             control with null-aware gate: relative (S_yperm - G) R2<=+0.002 and AUC<=+0.002 AND its 99.9% two-sided
              game-clustered bootstrap CI does not exclude chance (AUC CI low <= 0.5 and R2 CI low <= 0); otherwise
-             VOID (pipeline defect), never GO/NO-GO (a raw +0.002 point gate false-VOIDs clean null runs - Review 45)
+             VOID (pipeline defect), never GO/NO-GO (a raw +0.002 point gate false-VOIDs clean null runs - Review 45;
+             99.9% Bonferroni-corrects the repair for 2 seeds x 2 menus, so the two-seed rule is not two false-VOID
+             chances)
   S_steps    diagnostic only: S's menu rows, 512x256, exactly 2304 optimizer steps (same as G 4 epochs; epochs loop
              with deterministic reshuffling until step 2304) - identifies under-training
   S_ft       diagnostic only: G's final-epoch state (deep copy) warm-started, fresh Adam, 1 epoch on M's train rows with
@@ -39,8 +41,11 @@ import math
 import os
 import sys
 import time
+from statistics import NormalDist
 
 import numpy as np
+
+_NORMAL = NormalDist()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -56,7 +61,7 @@ EXPECTED = {
     "BUILD_CARD": {"kept": 283311, "train": 255006, "val": 28305, "val_games": 3600},
 }
 YPERM_REL_MAX = 0.002
-YPERM_CI_LEVEL = 0.995  # two-sided game-clustered bootstrap CI; invalid only if it excludes chance (Review 45)
+YPERM_CI_LEVEL = 0.999  # two-sided game-clustered bootstrap CI; Bonferroni over 2 seeds x 2 menus (Review 45)
 
 
 def resolve_columns(names):
@@ -126,19 +131,23 @@ def permute_train_labels(y, m_train, m_val, seed):
     return y_perm, perm
 
 
-def absolute_cluster_ci(val_games, y, pred, n_boot=200, seed=34000):
-    """Game-clustered bootstrap CI of the ABSOLUTE AUC and R2 of one prediction (null check for S_yperm).
+def absolute_cluster_ci(val_games, y, pred, n_boot=1000, seed=34000):
+    """Game-clustered bootstrap normal-approx CI of the ABSOLUTE AUC and R2 of one prediction (S_yperm null check).
 
     The null AUC sampling SD on these val rows is cluster-dominated (3600 games, both seat perspectives per game),
     not the independent-row ~0.003 value; a raw +0.002/+0.005 point cutoff false-VOIDs a clean pipeline (Review 45
-    change 1). We therefore VOID only if the 99.5% two-sided game-clustered CI excludes chance (AUC low > 0.5 or
-    R2 low > 0).
+    change 1). We estimate the game-clustered SE by resampling game clusters and form a 99.9% two-sided normal-approx
+    bound (point +/- z * SE). We VOID only if the 99.9% bound excludes chance (AUC low > 0.5 or R2 low > 0); the 99.9%
+    level Bonferroni-corrects for two seeds x two menus. A percentile at 0.05% is NOT estimated from a few hundred
+    resamples (its quantile is just the sample minimum and badly under-covers).
     """
     rng = np.random.RandomState(seed)
     unique = np.unique(val_games)
     game_to_pos = {int(g) & 0xFFFFFFFFFFFFFFFF: i for i, g in enumerate(unique)}
     row_game = np.asarray([game_to_pos[int(g) & 0xFFFFFFFFFFFFFFFF] for g in val_games], dtype=np.int64)
     labels = hp.auc_labels(y)
+    point_auc = hp.auc_weighted(pred, labels)
+    point_r2 = hp.r2_score_weighted(y, pred)
     aucs, r2s = [], []
     for _ in range(n_boot):
         counts = np.bincount(rng.choice(len(unique), size=len(unique), replace=True), minlength=len(unique))
@@ -150,19 +159,23 @@ def absolute_cluster_ci(val_games, y, pred, n_boot=200, seed=34000):
         if np.isfinite(a) and np.isfinite(r):
             aucs.append(a)
             r2s.append(r)
-    if not aucs:
-        raise SystemExit("type probe: absolute clustered CI has no finite resamples")
-    lo = 100.0 * (1.0 - YPERM_CI_LEVEL) / 2.0
-    hi = 100.0 - lo
+    if len(aucs) < 20:
+        raise SystemExit("type probe: absolute clustered CI has too few finite resamples")
+    auc_sd = float(np.std(np.asarray(aucs), ddof=1))
+    r2_sd = float(np.std(np.asarray(r2s), ddof=1))
+    z_crit = float(_NORMAL.inv_cdf(1.0 - (1.0 - YPERM_CI_LEVEL) / 2.0))
     return {
-        "n_boot": int(len(aucs)), "ci_level": YPERM_CI_LEVEL, "percentile_low": lo, "percentile_high": hi,
-        "auc_ci_low": float(np.percentile(aucs, lo)), "auc_ci_high": float(np.percentile(aucs, hi)),
-        "r2_ci_low": float(np.percentile(r2s, lo)), "r2_ci_high": float(np.percentile(r2s, hi)),
+        "n_boot": int(len(aucs)), "ci_level": YPERM_CI_LEVEL, "method": "game-clustered bootstrap SE normal approx",
+        "z_critical": z_crit,
+        "auc_point": float(point_auc), "auc_sd": auc_sd,
+        "auc_ci_low": float(point_auc - z_crit * auc_sd), "auc_ci_high": float(point_auc + z_crit * auc_sd),
+        "r2_point": float(point_r2), "r2_sd": r2_sd,
+        "r2_ci_low": float(point_r2 - z_crit * r2_sd), "r2_ci_high": float(point_r2 + z_crit * r2_sd),
     }
 
 
 def yperm_valid_gate(metric, relative, null_ci):
-    """Null-aware validity gate (Review 45 change 1): relative vs G AND 99.5% game-clustered CI does not exclude chance."""
+    """Null-aware validity gate (Review 45 change 1): relative vs G AND 99.9% game-clustered CI does not exclude chance."""
     rel_ok = bool(relative["r2_gain"] <= YPERM_REL_MAX and relative["auc_gain"] <= YPERM_REL_MAX)
     significant = bool(null_ci["auc_ci_low"] > 0.5 or null_ci["r2_ci_low"] > 0.0)
     return bool(rel_ok and not significant)
@@ -576,7 +589,7 @@ def main():
             seed_result = {
                 "arms": arm_metrics, "comparisons": comps, "criteria": criteria, "go": go,
                 "yperm_thresholds": {"relative_max": YPERM_REL_MAX, "ci_level": YPERM_CI_LEVEL,
-                                     "invalid_if": "auc_ci_low > 0.5 or r2_ci_low > 0 (99.5% game-clustered CI)"},
+                                     "invalid_if": "auc_ci_low > 0.5 or r2_ci_low > 0 (99.9% game-clustered CI)"},
                 "yperm_null_ci": yperm_null_ci,
                 "diagnostics": diag,
                 "steps": {"S": int(steps_s), "G_short": int(steps_sh), "S_steps": int(steps_st), "S_ft": int(steps_ft),
@@ -588,7 +601,7 @@ def main():
             menu_result["seeds"][str(seed)] = seed_result
             print("[TYPE] %s seed %d: G R2 %.5f AUC %.5f | S R2 %.5f AUC %.5f | S-G R2 %+.5f [%+.5f,%+.5f] AUC %+.5f "
                   "[%+.5f,%+.5f] | S-G_cap R2 %+.5f | S-G_matched R2 %+.5f | S-G_short R2 %+.5f | S_yperm AUC %.5f "
-                  "CI99.5 [%.4f,%.4f] valid %s | GO %s"
+                  "CI99.9 [%.4f,%.4f] valid %s | GO %s"
                   % (m, seed, arm_metrics["G"]["val_r2"], arm_metrics["G"]["val_auc"],
                      arm_metrics["S"]["val_r2"], arm_metrics["S"]["val_auc"],
                      comps["S_vs_G"]["r2_gain"], comps["S_vs_G"]["r2_ci_low"], comps["S_vs_G"]["r2_ci_high"],
