@@ -149,7 +149,15 @@ def load_exported_value(directory):
     member trained on a corpus whose world is not the champion's.
     """
     meta = json.load(open(os.path.join(directory, "model.json"), encoding="utf-8"))
-    raw = np.fromfile(os.path.join(directory, "weights.bin"), dtype="<f4")
+    if meta.get("kind") != KIND:
+        raise SystemExit("%s: model.json kind %r != %r" % (directory, meta.get("kind"), KIND))
+    with open(os.path.join(directory, "weights.bin"), "rb") as handle:
+        raw_bytes = handle.read()
+    if "weightsSha256" in meta and hashlib.sha256(raw_bytes).hexdigest() != meta["weightsSha256"]:
+        raise SystemExit("%s: weights.bin does not match model.json weightsSha256" % directory)
+    if "weightsCount" in meta and len(raw_bytes) != int(meta["weightsCount"]) * 4:
+        raise SystemExit("%s: weights.bin length does not match weightsCount" % directory)
+    raw = np.frombuffer(raw_bytes, dtype="<f4")
     params, position = {}, 0
     for name, shape in value_weight_layout(meta["obsSize"], meta["hidden"]):
         size = int(np.prod(shape))
@@ -159,6 +167,61 @@ def load_exported_value(directory):
         params[name] = np.array(chunk, dtype=np.float32).reshape(shape)
         position += size
     return params, meta
+
+
+def clip_aware_twin_deltas(margin_raw, margin_scale=20.0, target_clip=TARGET_CLIP):
+    """Per-row derivative of the clipped margin target (margin/scale clipped at +/-target_clip) for +1 own VP / +1 op VP."""
+    margin = np.asarray(margin_raw, dtype=np.float64)
+    limit = float(target_clip) * float(margin_scale)
+    clipped = np.clip(margin, -limit, limit)
+    d_own = (np.clip(margin + 1.0, -limit, limit) - clipped) / float(margin_scale)
+    d_op = (np.clip(margin - 1.0, -limit, limit) - clipped) / float(margin_scale)
+    return d_own, d_op
+
+
+def validate_cue_twin_names(names_list):
+    if not isinstance(names_list, list) or len(names_list) != 1282 \
+            or names_list[727] != "score:my_winning_points" \
+            or names_list[728] != "score:opponent_winning_points":
+        raise SystemExit("--cue-twins names validation failed (1282 and columns 727/728)")
+    return True
+
+
+def validate_cue_twin_drop(drop):
+    if len(drop) != 268 or len(set(drop)) != len(drop) \
+            or min(drop) < 0 or max(drop) >= 1282 or 727 in drop or 728 in drop:
+        raise SystemExit("--cue-twins drop-prefix mask must be 268 valid non-score columns")
+    return True
+
+
+LOCKED_INIT_FROM = "C:/ares/bundles/zero_world/models/value_3"
+LOCKED_INIT_SHA = "7fe7c243973491ccb4dc6d140811ee8f5ab275489c0572fee6d27dd9e1d7d378"
+
+
+def validate_value_init_from(directory):
+    """Strict validation of a warm-start value model before any output directory is created."""
+    directory_norm = os.path.normpath(directory).replace("\\", "/")
+    locked_norm = os.path.normpath(LOCKED_INIT_FROM).replace("\\", "/")
+    if directory_norm.lower() != locked_norm.lower():
+        raise SystemExit("--cue-twins locks --init-from C:/ares/bundles/zero_world/models/value_3, got %s" % directory)
+    mp = os.path.join(directory, "model.json")
+    wp = os.path.join(directory, "weights.bin")
+    if not os.path.exists(mp) or not os.path.exists(wp):
+        raise SystemExit("init-from missing model.json/weights.bin: %s" % directory)
+    meta = json.load(open(mp, encoding="utf-8"))
+    expected = {"kind": "value_mlp", "obsSize": 1282, "hidden": [512, 256], "clip": 40.0,
+                "weightsCount": 791045, "observationHash": "bb5a02d3f816b7bb",
+                "weightsSha256": LOCKED_INIT_SHA}
+    for key, want in expected.items():
+        if meta.get(key) != want:
+            raise SystemExit("init-from %s=%r != locked %r" % (key, meta.get(key), want))
+    with open(wp, "rb") as handle:
+        raw_bytes = handle.read()
+    if len(raw_bytes) != int(meta["weightsCount"]) * 4:
+        raise SystemExit("init-from weights.bin length mismatch")
+    if hashlib.sha256(raw_bytes).hexdigest() != expected["weightsSha256"]:
+        raise SystemExit("init-from weights.bin sha256 mismatch")
+    return meta
 
 
 def export_value(out_dir, observation_hash, obs_size, hidden, clip, params, reference):
@@ -264,7 +327,7 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
               clip=40.0, scale="mean", optimizer="adam", momentum=0.9, game=None, batch_probe=0,
               shuffle=True, train_eval_rows=0, train_eval_games=200,
               dropout_first=0.0, dropout_second=0.0, fixed_scale=None, fixed_clip=1e6, init_from=None,
-              train_columns=None, sample_weights=None):
+              train_columns=None, sample_weights=None, cue_twin=None):
     """Trains V on (obs f16/f32 [n, obsSize], outcome f32 [n]). Returns the best epoch as numpy parameters.
 
     The split is by game (`train_idx` / `val_idx` from the caller, or a hash of the row's game id), so the same game
@@ -380,14 +443,15 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
     probe = []
     for epoch in range(1, epochs + 1):
         model.train()
-        running, seen, batches = 0.0, 0, 0
+        running, running_twin, seen, batches = 0.0, 0.0, 0, 0
         permutation = rng.permutation(train_idx) if shuffle else np.asarray(train_idx)
         for b in range(steps):
             slice_ = permutation[b * batch:(b + 1) * batch]
             if len(slice_) < 2:
                 break
             batches += 1
-            logits = model(tensor(obs, slice_))
+            xb = tensor(obs, slice_)
+            logits = model(xb)
             if sample_weights is None:
                 loss = loss_fn(logits, tensor(target, slice_))
             else:
@@ -399,6 +463,22 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
                 wb = torch.from_numpy(np.asarray(sample_weights, dtype=np.float32)[slice_]).to(device)
                 wb = wb / wb.mean().clamp_min(1e-12)
                 loss = (per_example * wb).mean()
+            twin_value = 0.0
+            if cue_twin is not None:
+                own_col = int(cue_twin["own_col"])
+                op_col = int(cue_twin["op_col"])
+                x_own = xb.clone()
+                x_own[:, own_col] += 1.0
+                x_op = xb.clone()
+                x_op[:, op_col] += 1.0
+                d_own = torch.from_numpy(np.asarray(cue_twin["delta_own"][slice_], dtype=np.float32)).to(device)
+                d_op = torch.from_numpy(np.asarray(cue_twin["delta_op"][slice_], dtype=np.float32)).to(device)
+                twin = (((model(x_own) - logits - d_own) ** 2).mean()
+                        + ((model(x_op) - logits - d_op) ** 2).mean())
+                if not torch.isfinite(twin):
+                    raise SystemExit("the cue-twin loss is non-finite in epoch %d" % epoch)
+                twin_value = float(twin.detach())
+                loss = loss + float(cue_twin["weight"]) * twin
             if not torch.isfinite(loss):
                 raise SystemExit(f"the value loss is {float(loss)} in epoch {epoch}: the training diverged")
             if batch_probe and epoch == 1 and len(probe) < batch_probe:
@@ -428,6 +508,7 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
                     model.w3.weight.copy_(frozen["w3w"])
                     model.w3.bias.copy_(frozen["w3b"])
             running += float(loss) * len(slice_)
+            running_twin += twin_value * len(slice_)
             seen += len(slice_)
         val_logits = evaluate(val_idx)
         if regression:
@@ -440,6 +521,9 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
                "constant_val_loss": constant, "auc": auc(val_logits, outcome[val_idx]),
                "brier": float(np.mean((1 / (1 + np.exp(-val_logits)) - outcome[val_idx]) ** 2)),
                "batches": batches}
+        if cue_twin is not None:
+            row["twin_loss"] = running_twin / max(seen, 1)
+            row["twin_weight"] = float(cue_twin["weight"])
         if seen_idx is not None:
             seen_logits = evaluate(seen_idx)
             if regression:
@@ -1156,6 +1240,10 @@ def main():
     parser.add_argument("--token-twins", action="store_true",
                         help="repeat every row that carries the Austellar token with the token zeroed and the same label "
                              "(a counterfactual twin; removes the selection weight, L630). Needs --names.")
+    parser.add_argument("--cue-twins", action="store_true",
+                        help="round 26 paired score-twin consistency regularizer (requires the locked cue-twin flags)")
+    parser.add_argument("--cue-twin-weight", type=float, default=0.0,
+                        help="weight of the clip-aware score-twin consistency term (locked 50.0 with --cue-twins)")
     parser.add_argument("--names", default="", help="feature names of the current encoder (--mode names)")
     parser.add_argument("--types", default="",
                         help="comma-separated decision types to train on (default: every type in the corpus)")
@@ -1233,6 +1321,60 @@ def main():
         raise SystemExit("--drop-hand-identity/--drop-hand-all need --names to identify the 536/556 columns")
     if getattr(args, "weight_by", "off") != "off" and (not args.packed or args.stream):
         raise SystemExit("--weight-by is implemented for --packed only (not raw --data/--stream): refusing a silent no-op")
+    if not args.cue_twins and args.cue_twin_weight != 0.0:
+        raise SystemExit("--cue-twin-weight requires --cue-twins")
+    cue_drop = None
+    cue_twin_columns = None
+    if args.cue_twins:
+        if not np.isfinite(args.cue_twin_weight) or args.cue_twin_weight <= 0 \
+                or abs(float(args.cue_twin_weight) - 50.0) > 1e-12:
+            raise SystemExit("--cue-twins locks --cue-twin-weight 50.0")
+        locked_packs = [os.path.normpath(p).replace("\\", "/") for p in str(args.packed).split(",")]
+        if locked_packs != ["C:/ares/pack/cycle8", "C:/ares/pack/world_ps0"]:
+            raise SystemExit("--cue-twins locks --packed C:/ares/pack/cycle8,C:/ares/pack/world_ps0")
+        if args.data.strip() or args.stream or args.games_limit != 0 or args.seat != -1 or args.seats.strip():
+            raise SystemExit("--cue-twins refuses --data/--stream/--games-limit/seat overrides")
+        if args.types.strip() != "" or args.token_twins or args.td_bootstrap.strip() or args.td_steps != 1:
+            raise SystemExit("--cue-twins refuses types/token-twins/td-bootstrap/td-steps overrides")
+        if args.include_afterstates or getattr(args, "weight_by", "off") != "off" \
+                or getattr(args, "balance_outcome", False):
+            raise SystemExit("--cue-twins refuses afterstates/weight-by/balance-outcome")
+        if args.target != "margin" or abs(float(args.target_clip) - 3.0) > 1e-12 \
+                or abs(float(args.margin_scale) - 20.0) > 1e-12:
+            raise SystemExit("--cue-twins locks --target margin --target-clip 3.0 --margin-scale 20.0")
+        if args.optimizer != "adam" or abs(float(args.momentum) - 0.9) > 1e-12 \
+                or [int(x) for x in args.hidden.split(",")] != [512, 256] or args.scale != "max99" \
+                or abs(float(args.clip) - 40.0) > 1e-12 or args.rows_per_game != 0 \
+                or abs(float(args.val_fraction) - 0.1) > 1e-12 or args.epochs != 1 \
+                or abs(float(args.lr) - 3e-4) > 1e-12 or args.batch != 4096 or args.seed != 1 \
+                or abs(float(args.weight_decay) - 1e-3) > 1e-12 or args.stats != "random" \
+                or args.dropout_first != 0.0 or args.dropout_second != 0.0:
+            raise SystemExit("--cue-twins flags differ from the locked recipe")
+        if args.drop_unprefixed or args.drop_hand_identity or args.drop_hand_all \
+                or str(args.train_columns).strip() != "":
+            raise SystemExit("--cue-twins refuses drop-unprefixed/hand-drop flags and --train-columns")
+        if str(args.drop_prefix).strip() != "cards:in_my_hand_":
+            raise SystemExit("--cue-twins locks --drop-prefix cards:in_my_hand_")
+        names_path = os.path.normpath(args.names).replace("\\", "/")
+        if names_path != "D:/ares/tmp/names_2026-12a.json":
+            raise SystemExit("--cue-twins locks --names D:/ares/tmp/names_2026-12a.json")
+        if not os.path.exists(names_path):
+            raise SystemExit("--cue-twins names file missing: %s" % names_path)
+        names_list = json.load(open(names_path, encoding="utf-8"))
+        validate_cue_twin_names(names_list)
+        cue_drop = dropped_columns(names_path, args.drop_prefix)
+        validate_cue_twin_drop(cue_drop)
+        init_path = os.path.normpath(args.init_from).replace("\\", "/")
+        locked_init = os.path.normpath(LOCKED_INIT_FROM).replace("\\", "/")
+        if init_path.lower() != locked_init.lower():
+            raise SystemExit("--cue-twins locks --init-from C:/ares/bundles/zero_world/models/value_3")
+        validate_value_init_from(init_path)
+        out_norm = os.path.normpath(args.out).replace("\\", "/")
+        if not os.path.isabs(out_norm) or not out_norm.lower().startswith("c:/"):
+            raise SystemExit("--cue-twins requires an absolute C: --out")
+        if os.path.exists(out_norm):
+            raise SystemExit("--cue-twins refuses existing --out (no stale reuse): %s" % out_norm)
+        cue_twin_columns = (727, 728)
     started = time.time()
     os.makedirs(args.out, exist_ok=True)
     rng = np.random.default_rng(args.seed)
@@ -1297,7 +1439,7 @@ def main():
             json.dump(fitted["history"], f, indent=1)
         print(json.dumps({k: v for k, v in metrics.items() if k != "history"}, indent=1), flush=True)
         return 0
-    drop = dropped_columns(args.names, args.drop_prefix) if (args.names and args.drop_prefix) else []
+    drop = cue_drop if args.cue_twins else (dropped_columns(args.names, args.drop_prefix) if (args.names and args.drop_prefix) else [])
     if args.drop_hand_identity or args.drop_hand_all:
         hand_names = json.load(open(args.names, encoding="utf-8"))
         hand_drop = hand_mask_columns(hand_names, include_summary=args.drop_hand_all)
@@ -1380,7 +1522,7 @@ def main():
         raise SystemExit(f"not enough data: {train_count} train / {val_count} validation rows")
     target = pool["outcome"]
     if args.target == "margin":
-        target = np.clip(pool["margin"] / args.margin_scale, -3.0, 3.0).astype(np.float32)
+        target = np.clip(pool["margin"] / args.margin_scale, -float(TARGET_CLIP), float(TARGET_CLIP)).astype(np.float32)
     if args.target == "myscore":
         # Predicting MY score rather than the difference is the one target that still points at the cards the game pays
         # points for after economy has already won every game in the corpus we can generate: the margin answers "who won",
@@ -1434,6 +1576,53 @@ def main():
                                                         args.weight_by)
         print(f"  weight-by {args.weight_by}: train-row weights mean {weight_stats['mean']:.4f} "
               f"min {weight_stats['min']:.4f} max {weight_stats['max']:.4f} groups {weight_stats['groups']}", flush=True)
+    cue_twin_arg = None
+    limit = float(TARGET_CLIP) * float(args.margin_scale)
+    delta_formula = ("own=(clip(m+1,-%g,%g)-clip(m,-%g,%g))/%g; "
+                     "op=(clip(m-1,-%g,%g)-clip(m,-%g,%g))/%g"
+                     % (limit, limit, limit, limit, float(args.margin_scale),
+                        limit, limit, limit, limit, float(args.margin_scale)))
+    if args.cue_twins:
+        own_col, op_col = cue_twin_columns
+        margin_raw = pool["margin"].astype(np.float64)
+        d_own64, d_op64 = clip_aware_twin_deltas(margin_raw, float(args.margin_scale), float(TARGET_CLIP))
+        d_own = d_own64.astype(np.float32)
+        d_op = d_op64.astype(np.float32)
+        cue_twin_arg = {"own_col": own_col, "op_col": op_col, "delta_own": d_own, "delta_op": d_op,
+                        "weight": float(args.cue_twin_weight)}
+        train_d_own = d_own64[train_mask]
+        train_d_op = d_op64[train_mask]
+        sat = np.abs(margin_raw[train_mask]) >= limit
+        nonlin = (np.abs(train_d_own - 0.05) > 1e-9) | (np.abs(train_d_op + 0.05) > 1e-9)
+        cue_twin_metrics = {
+            "enabled": True,
+            "mode": "clip_aware_paired_score_vp_consistency",
+            "target_policy": "per_row_clipped_target_derivative",
+            "own_column": own_col, "op_column": op_col, "delta_obs": 1.0,
+            "margin_scale": float(args.margin_scale), "target_clip": float(TARGET_CLIP),
+            "clip_bounds_margin": limit, "delta_formula": delta_formula,
+            "delta_scaled_linear_own": 0.05, "delta_scaled_linear_op": -0.05,
+            "weight": float(args.cue_twin_weight), "train_rows": int(train_count),
+            "val_rows": int(val_count), "saturated_abs_margin_ge": limit,
+            "saturated_train_rows": int(np.sum(sat)),
+            "saturated_train_fraction": float(np.mean(sat)),
+            "nonlinear_target_train_rows": int(np.sum(nonlin)),
+            "nonlinear_target_train_fraction": float(np.mean(nonlin)),
+        }
+    else:
+        cue_twin_metrics = {
+            "enabled": False,
+            "mode": "clip_aware_paired_score_vp_consistency",
+            "target_policy": "per_row_clipped_target_derivative",
+            "own_column": 727, "op_column": 728, "delta_obs": 1.0,
+            "margin_scale": float(args.margin_scale), "target_clip": float(TARGET_CLIP),
+            "clip_bounds_margin": limit, "delta_formula": delta_formula,
+            "delta_scaled_linear_own": 0.05, "delta_scaled_linear_op": -0.05,
+            "weight": float(args.cue_twin_weight), "train_rows": int(train_count),
+            "val_rows": int(val_count), "saturated_abs_margin_ge": limit,
+            "saturated_train_rows": 0, "saturated_train_fraction": 0.0,
+            "nonlinear_target_train_rows": 0, "nonlinear_target_train_fraction": 0.0,
+        }
     train_idx = np.flatnonzero(train_mask)
     stats_idx = None
     if args.stats == "random":
@@ -1455,7 +1644,7 @@ def main():
                        dropout_first=args.dropout_first, dropout_second=args.dropout_second,
                        init_from=(args.init_from or None),
                        train_columns=column_indices(args.names, args.train_columns),
-                       sample_weights=sample_weights)
+                       sample_weights=sample_weights, cue_twin=cue_twin_arg)
     params, history = fitted["params"], fitted["history"]
     if drop:
         # The A/B may drop a block; then the DEPLOYED model must ignore it, not just the training rows.
@@ -1531,7 +1720,13 @@ def main():
                "config": {"batch": args.batch, "epochs": args.epochs, "lr": args.lr, "optimizer": args.optimizer,
                           "momentum": args.momentum, "weight_decay": args.weight_decay, "seed": args.seed,
                           "rows_per_game": args.rows_per_game, "games_limit": args.games_limit,
-                          "include_afterstates": args.include_afterstates, "scale": args.scale, "clip": args.clip},
+                          "include_afterstates": args.include_afterstates, "scale": args.scale, "clip": args.clip,
+                          "target_clip": float(args.target_clip), "margin_scale": float(args.margin_scale),
+                          "val_fraction": float(args.val_fraction), "drop_prefix": args.drop_prefix,
+                          "drop_hand_identity": bool(args.drop_hand_identity), "drop_hand_all": bool(args.drop_hand_all),
+                          "drop_unprefixed": bool(args.drop_unprefixed),
+                          "hidden": [int(x) for x in args.hidden.split(",")],
+                          "cue_twins": bool(args.cue_twins), "cue_twin_weight": float(args.cue_twin_weight)},
                "constant_val_loss": round(fitted["constant_loss"], 4),
                "best_epoch": fitted["best_epoch"], "best_val_loss": round(val_loss, 4),
                # The value is a regression on the margin: the loss (MSE against the constant predictor) is the objective,
@@ -1547,7 +1742,9 @@ def main():
                "drop_hand_identity": bool(args.drop_hand_identity or args.drop_hand_all),
                "drop_hand_all": bool(args.drop_hand_all),
                "weight_by": getattr(args, "weight_by", "off"), "weight_stats": weight_stats,
+               "device": fitted.get("device", str(device)),
                "seconds": round(time.time() - started, 1), "weightsSha256": meta["weightsSha256"]}
+    metrics["cue_twins"] = cue_twin_metrics
     # THE INTERVENTION IS PART OF THE ARTEFACT (review 31): without these three fields a 2 000-game minimal fine-tune is
     # indistinguishable from a from-scratch 2 000-game member, and the gate refused the served player's own value_1 for
     # being "2 000 games". `frozen_delta_max` is measured, not claimed: it is the max |delta| over every tensor the
