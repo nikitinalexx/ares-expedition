@@ -158,6 +158,9 @@ public final class SelfPlayMain {
             System.out.println("[SCHEMAS] written to " + file);
             return 0;
         }
+        if (mode.equals("decprofile")) {
+            validateDecprofileArgs(arguments);
+        }
         // the agent model is read by NeuralPolicy when the context starts
         if (arguments.containsKey("models")) {
             System.setProperty("ares.agent.models", arguments.get("models"));
@@ -207,6 +210,8 @@ public final class SelfPlayMain {
                     return vstop(context, arguments);
                 case "relabelvgap":
                     return relabelvgap(context, arguments);
+                case "decprofile":
+                    return decprofile(context, arguments);
                 case "relabelq":
                     return relabelQ(context, arguments);
                 case "agreement":
@@ -461,6 +466,41 @@ public final class SelfPlayMain {
         RelabelVgapDiagnostic.Counters counters = context.getBean(RelabelVgapDiagnostic.class)
                 .run(outPath, positions, threads, seed0, minTurn, maxTurn);
         return counters.rowsWritten == 0 ? 1 : 0;
+    }
+
+    private static void validateDecprofileArgs(Map<String, String> a) {
+        java.util.Set<String> allowed = java.util.Set.of("mode", "out", "games", "threads", "seed");
+        for (String key : a.keySet()) {
+            if (!allowed.contains(key)) {
+                throw new IllegalArgumentException("decprofile: unknown argument --" + key);
+            }
+        }
+        for (String key : java.util.List.of("out", "games", "threads", "seed")) {
+            if (!a.containsKey(key)) {
+                throw new IllegalArgumentException("decprofile: missing required --" + key);
+            }
+        }
+        String out = a.get("out");
+        if (out == null || out.isBlank()) {
+            throw new IllegalArgumentException("decprofile: --out must be non-empty");
+        }
+        Path outPath = Path.of(out);
+        if (Files.exists(outPath)) {
+            throw new IllegalArgumentException("decprofile: output exists (refusing overwrite): " + outPath);
+        }
+        int games = Integer.parseInt(a.get("games"));
+        int threads = Integer.parseInt(a.get("threads"));
+        Long.parseLong(a.get("seed"));
+        if (games <= 0 || threads <= 0) {
+            throw new IllegalArgumentException("decprofile: games/threads must be positive");
+        }
+    }
+
+    private static int decprofile(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        validateDecprofileArgs(a);
+        context.getBean(DecisionProfileDiagnostic.class).run(Path.of(a.get("out")),
+                Integer.parseInt(a.get("games")), Integer.parseInt(a.get("threads")), Long.parseLong(a.get("seed")));
+        return 0;
     }
 
     private static int relabelQ(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {

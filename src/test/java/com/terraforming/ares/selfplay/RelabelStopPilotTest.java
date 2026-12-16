@@ -45,7 +45,7 @@ class RelabelStopPilotTest extends EngineTestBase {
             f[0] = id;
             candidates.add(new Candidate(id, f));
         }
-        return new Decision(DecisionType.BUILD_CARD, "p", new float[1282], candidates);
+        return new Decision(DecisionType.BUILD_CARD, "p", new float[com.terraforming.ares.services.agent.ObservationBuilder.size()], candidates);
     }
 
     private static Player named(MarsGame game, String name) {
@@ -88,13 +88,13 @@ class RelabelStopPilotTest extends EngineTestBase {
         assertThrows(IllegalStateException.class, () -> noStop.beforeChoice(buildMenu(10, 11), game, player));
         RelabelGreedy.ExploreCapture dupStop = capture(0, 65535);
         assertThrows(IllegalStateException.class, () -> dupStop.beforeChoice(buildMenu(10, 65535, 65535), game, player));
-        Decision badWidth = new Decision(DecisionType.BUILD_CARD, "p", new float[1282],
+        Decision badWidth = new Decision(DecisionType.BUILD_CARD, "p", new float[com.terraforming.ares.services.agent.ObservationBuilder.size()],
                 List.of(new Candidate(10, new float[3]), new Candidate(65535, new float[3])));
         RelabelGreedy.ExploreCapture width = capture(0, 65535);
         assertThrows(IllegalStateException.class, () -> width.beforeChoice(badWidth, game, player));
         float[] nan = new float[269];
         nan[0] = Float.NaN;
-        Decision badFinite = new Decision(DecisionType.BUILD_CARD, "p", new float[1282],
+        Decision badFinite = new Decision(DecisionType.BUILD_CARD, "p", new float[com.terraforming.ares.services.agent.ObservationBuilder.size()],
                 List.of(new Candidate(10, nan), new Candidate(65535, new float[269])));
         RelabelGreedy.ExploreCapture finite = capture(0, 65535);
         assertThrows(IllegalStateException.class, () -> finite.beforeChoice(badFinite, game, player));
