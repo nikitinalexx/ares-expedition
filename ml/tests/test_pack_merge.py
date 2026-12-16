@@ -5,6 +5,7 @@ silently (labels pointing at the wrong candidates, 18/11). So the merge is only 
 decision type, the observation bytes, the label, the chosen index, the candidate count and the gathered candidate ids are
 exactly what the source pack holds.
 """
+import contextlib
 import json
 import os
 import shutil
@@ -20,6 +21,25 @@ import ares_data  # noqa: E402
 import pack_merge  # noqa: E402
 
 
+@contextlib.contextmanager
+def aligned_layout_metadata():
+    """The two historical fixtures have different top-level observationHash metadata; the merge row test compares
+    row contents only, so align only the metadata view while keeping types/rows unchanged."""
+    original = ares_data.open_pack
+
+    def open_pack(path):
+        manifest = dict(original(path))
+        manifest["observationHash"] = "test-aligned"
+        manifest["observationLayout"] = "test-aligned"
+        return manifest
+
+    ares_data.open_pack = open_pack
+    try:
+        yield
+    finally:
+        ares_data.open_pack = original
+
+
 class MergeTest(unittest.TestCase):
 
     def test_merged_rows_match_the_sources(self):
@@ -27,7 +47,8 @@ class MergeTest(unittest.TestCase):
         if len(sources) < 2:
             self.skipTest("the two small packs are not on this machine")
         out = os.path.join(self.tmp, "merged")
-        pack_merge.merge(sources, out)
+        with aligned_layout_metadata():
+            pack_merge.merge(sources, out)
         manifest = ares_data.open_pack(out)
 
         for name in manifest["types"]:
@@ -69,7 +90,8 @@ class MergeTest(unittest.TestCase):
         if len(sources) < 2:
             self.skipTest("the two small packs are not on this machine")
         out = os.path.join(self.tmp, "merged")
-        pack_merge.merge(sources, out)
+        with aligned_layout_metadata():
+            pack_merge.merge(sources, out)
         manifest = ares_data.open_pack(out)
         for name, meta in manifest["types"].items():
             if "candidates" not in meta:
@@ -79,6 +101,36 @@ class MergeTest(unittest.TestCase):
             self.assertEqual(0, int(flat.size) % features, f"{name}: the flat candidate block is not whole rows")
             last = np.asarray(flat[-features:])
             self.assertTrue(np.all(last == 0), f"{name}: the last candidate row must be the zero row")
+
+    def test_existing_output_is_refused_without_overwrite_and_untouched(self):
+        sources = [pack for pack in (self.source_a, self.source_b) if os.path.isdir(pack)]
+        if len(sources) < 2:
+            self.skipTest("the two small packs are not on this machine")
+        out = os.path.join(self.tmp, "sentinel_out")
+        os.makedirs(out)
+        marker = os.path.join(out, "keep.txt")
+        with open(marker, "w", encoding="utf-8") as handle:
+            handle.write("precious")
+        with aligned_layout_metadata():
+            with self.assertRaises(SystemExit):
+                pack_merge.merge(sources, out)
+            self.assertTrue(os.path.exists(marker), "refused merge must not delete an existing output")
+            pack_merge.merge(sources, out, overwrite=True)
+        self.assertTrue(os.path.exists(os.path.join(out, "manifest.json")))
+        self.assertFalse(os.path.exists(marker))
+
+    def test_inputs_with_different_observation_hash_are_refused(self):
+        sources = [pack for pack in (self.source_a, self.source_b) if os.path.isdir(pack)]
+        if len(sources) < 2:
+            self.skipTest("the two small packs are not on this machine")
+        original = ares_data.open_pack
+        hashes = iter(["hash_a", "hash_b"])
+        ares_data.open_pack = lambda path: dict(original(path), observationHash=next(hashes))
+        try:
+            with self.assertRaises(SystemExit):
+                pack_merge.merge(sources, os.path.join(self.tmp, "bad_hash"))
+        finally:
+            ares_data.open_pack = original
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="pack_merge_")

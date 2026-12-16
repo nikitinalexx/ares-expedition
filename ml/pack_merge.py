@@ -31,12 +31,25 @@ def free_bytes(path):
     return usage.free
 
 
-def merge(packs, out):
+def merge(packs, out, overwrite=False):
+    if os.path.exists(out):
+        if not overwrite:
+            raise SystemExit("pack_merge: output already exists (refusing to delete it): %s - pass --overwrite only "
+                             "when replacing a declared output" % out)
+        shutil.rmtree(out)
     manifests = [ares_data.open_pack(p) for p in packs]
     obs_size = manifests[0]["obsSize"]
+    base_hash = manifests[0].get("observationHash")
+    base_layout = manifests[0].get("observationLayout")
     for path, manifest in zip(packs, manifests):
         if manifest["obsSize"] != obs_size:
             raise SystemExit(f"{path}: observation size {manifest['obsSize']} against {obs_size} - refusing to merge")
+        if manifest.get("observationHash") != base_hash:
+            raise SystemExit(f"{path}: observationHash {manifest.get('observationHash')} against {base_hash} - "
+                             "refusing to merge packs from different observation layouts")
+        if manifest.get("observationLayout") != base_layout:
+            raise SystemExit(f"{path}: observationLayout {manifest.get('observationLayout')} against {base_layout} - "
+                             "refusing to merge packs from different observation layouts")
 
     # A MERGE WRITES AS MUCH AS ITS INPUTS (11/12): three 1260 packs needed 48 GB, the disk had 47, and the merge filled it to
     # 0.1 GB free and died mid-type - leaving a half-written pack that then had to be deleted by hand, with no room to diagnose.
@@ -180,15 +193,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--packs", required=True, help="comma-separated pack directories")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--overwrite", action="store_true",
+                        help="explicitly replace an existing --out directory (default: refuse and leave it untouched)")
     args = parser.parse_args()
     packs = [part.strip() for part in args.packs.split(",") if part.strip()]
     if len(packs) < 2:
         raise SystemExit("nothing to merge: give at least two packs")
-    if os.path.isdir(args.out):
-        shutil.rmtree(args.out)
+    if os.path.exists(args.out) and not args.overwrite:
+        raise SystemExit("pack_merge: output already exists (refusing to delete it): %s - pass --overwrite only when "
+                         "replacing a declared output" % args.out)
     print(f"merging {len(packs)} packs into {args.out}")
     try:
-        manifest = merge(packs, args.out)
+        manifest = merge(packs, args.out, overwrite=args.overwrite)
     except BaseException:
         # a failed merge leaves nothing behind: a partial pack is indistinguishable from a finished one to every reader.
         if os.path.isdir(args.out) and os.path.exists(os.path.join(args.out, "manifest.json")) is False:
