@@ -76,7 +76,8 @@ def main():
     for start in range(0, rows, BLOCK):
         stop = min(start + BLOCK, rows)
         obs = np.asarray(data["obs"][start:stop], dtype=np.float32)
-        per_model = [value_rows.predict(value_rows.load_value_params(directory), obs) for directory in model_dirs]
+        loaded = [value_rows.load_value_params(directory) for directory in model_dirs]
+        per_model = [value_rows.predict(p, obs, meta=p.get("meta")) for p in loaded]
         predictions.append(np.mean(per_model, axis=0))
     value = np.concatenate(predictions)
     design = np.column_stack([my_blue, their_blue, their_activated, their_builds])

@@ -25,6 +25,10 @@ TYPES = ["BLUE_INPUT", "BUILD_CARD", "BUILD_INPUT", "BUILD_PAYMENT", "DISCARD_CA
 
 def load_value_params(directory):
     meta = json.load(open(os.path.join(directory, "model.json"), encoding="utf-8"))
+    if meta.get("kind") == "value_mlp_residual":
+        raise SystemExit(f"{directory}: residual model unsupported; refusing raw scoring")
+    if meta.get("kind") not in (None, "value_mlp"):
+        raise SystemExit(f"{directory}: unsupported value model kind {meta.get('kind')!r}")
     raw = np.fromfile(os.path.join(directory, "weights.bin"), dtype="<f4")
     obs, (h1, h2), clip = meta["obsSize"], meta["hidden"], float(meta["clip"])
     pos = 0

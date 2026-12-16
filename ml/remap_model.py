@@ -23,6 +23,8 @@ CLIP_KEYS = ("obsSize", "candFeatures", "hidden", "clip")
 
 def read_model(model_dir):
     meta = json.load(open(os.path.join(model_dir, "model.json"), encoding="utf-8"))
+    if meta.get("kind") == "value_mlp_residual":
+        raise SystemExit(f"{model_dir}: residual model unsupported; refusing remap without residual semantics")
     raw = open(os.path.join(model_dir, "weights.bin"), "rb").read()
     values = list(struct.unpack("<%df" % (len(raw) // 4), raw))
     return meta, values

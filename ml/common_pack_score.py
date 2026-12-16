@@ -16,8 +16,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from critic_probe import load_model  # noqa: E402
-from train_value import numpy_forward  # noqa: E402
+from critic_probe import load_model, forward_model  # noqa: E402
 
 
 def rows_of(pack, names, types, limit, rng):
@@ -112,7 +111,7 @@ def main():
         meta, params = load_model(directory)
         if meta["obsSize"] != len(names):
             raise SystemExit("%s is %d wide, the pack is %d - another layout" % (directory, meta["obsSize"], len(names)))
-        prediction = np.array([numpy_forward(params, meta["clip"], row) for row in obs], dtype=np.float64)
+        prediction = np.array([forward_model(meta, params, row) for row in obs], dtype=np.float64)
         ss_res = float(((prediction - target) ** 2).sum())
         ss_tot = float(((target - target.mean()) ** 2).sum())
         r2 = 1.0 - ss_res / ss_tot if ss_tot else float("nan")

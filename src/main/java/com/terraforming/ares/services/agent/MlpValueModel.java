@@ -14,7 +14,9 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * Pure Java forward pass of the state value network written by {@code ml/train_value.py} (kind {@code value_mlp}).
+ * Pure Java forward pass of the state value network written by {@code ml/train_value.py} (kind {@code value_mlp}
+ * or {@code value_mlp_residual}). For the residual kind the network input excludes the two score columns and the raw
+ * absolute logit adds {@code (own points - opponent points) / marginScale} at inference.
  * <pre>
  *   z = clip((obs - mean) / std)     h1 = relu(W1 z + b1)     h2 = relu(W2 h1 + b2)     logit = w3 . h2 + b3
  *   V(s) = sigmoid(logit) = probability that the player the observation describes wins the game
@@ -49,6 +51,10 @@ public final class MlpValueModel {
     private final float[] b2;
     private final float[] w3;
     private final float b3;
+    private final boolean residual;
+    private final int residualOwnColumn;
+    private final int residualOppColumn;
+    private final float residualMarginScale;
 
     private MlpValueModel(JsonNode meta, ByteBuffer weights) {
         this.observationHash = meta.get("observationHash").asText();
@@ -56,6 +62,44 @@ public final class MlpValueModel {
         this.h1 = meta.get("hidden").get(0).asInt();
         this.h2 = meta.get("hidden").get(1).asInt();
         this.clip = (float) meta.get("clip").asDouble();
+        String kind = meta.path("kind").asText();
+        if (!"value_mlp".equals(kind) && !"value_mlp_residual".equals(kind)) {
+            throw new IllegalArgumentException("Unsupported value model kind: " + kind);
+        }
+        this.residual = "value_mlp_residual".equals(kind);
+        if (this.residual) {
+            JsonNode residualNode = meta.path("residual");
+            if (!residualNode.isObject()) {
+                throw new IllegalArgumentException("value_mlp_residual requires a residual object");
+            }
+            java.util.Set<String> keys = new java.util.HashSet<>();
+            residualNode.fieldNames().forEachRemaining(keys::add);
+            if (!keys.equals(java.util.Set.of("ownColumn", "oppColumn", "marginScale"))) {
+                throw new IllegalArgumentException("residual metadata keys must be exactly ownColumn, oppColumn, marginScale");
+            }
+            if (!residualNode.get("ownColumn").isIntegralNumber() || !residualNode.get("oppColumn").isIntegralNumber()) {
+                throw new IllegalArgumentException("residual columns must be integers");
+            }
+            int own = residualNode.get("ownColumn").asInt();
+            int opp = residualNode.get("oppColumn").asInt();
+            double scale = residualNode.get("marginScale").asDouble();
+            if (own != 727 || opp != 728 || own >= trainedOn || opp >= trainedOn || own < 0 || opp < 0 || own == opp) {
+                throw new IllegalArgumentException("residual columns must be 727 and 728 in range and distinct");
+            }
+            if (!Double.isFinite(scale) || Math.abs(scale - 20.0) > 1e-12) {
+                throw new IllegalArgumentException("residual marginScale must be 20.0");
+            }
+            this.residualOwnColumn = own;
+            this.residualOppColumn = opp;
+            this.residualMarginScale = (float) scale;
+        } else {
+            if (meta.has("residual")) {
+                throw new IllegalArgumentException("legacy value_mlp must not carry residual metadata");
+            }
+            this.residualOwnColumn = 0;
+            this.residualOppColumn = 0;
+            this.residualMarginScale = 1f;
+        }
         if (trainedOn != ObservationBuilder.size()) {
             // Same rule as the policy: a value model belongs to the encoder it was trained on. Warm starts across an
             // encoder change are the trainer's job (zero-padded input columns), not a silent reshape at load time.
@@ -89,6 +133,19 @@ public final class MlpValueModel {
         if (!Float.isFinite(b3)) {
             throw new IllegalArgumentException("weights.bin contains " + b3 + ": the model is damaged");
         }
+        if (this.residual) {
+            for (int col : new int[]{residualOwnColumn, residualOppColumn}) {
+                if (mean[col] != 0f || std[col] != 1f) {
+                    throw new IllegalArgumentException("residual score column " + col + " requires mean=0 and std=1");
+                }
+                int offset = col * h1;
+                for (int j = 0; j < h1; j++) {
+                    if (w1T[offset + j] != 0f) {
+                        throw new IllegalArgumentException("residual model has nonzero first-layer weight on score column " + col);
+                    }
+                }
+            }
+        }
         this.zAtZero = new float[obsSize];
         this.aBase = Arrays.copyOf(b1, h1);
         for (int i = 0; i < obsSize; i++) {
@@ -107,8 +164,15 @@ public final class MlpValueModel {
 
     public static MlpValueModel load(Path dir) throws IOException {
         JsonNode meta = new ObjectMapper().readTree(dir.resolve("model.json").toFile());
-        if (!"value_mlp".equals(meta.path("kind").asText()) || meta.path("version").asInt() != 1) {
-            throw new IOException("Unsupported model: " + meta.path("kind").asText() + " v" + meta.path("version").asInt());
+        String kind = meta.path("kind").asText();
+        if (!("value_mlp".equals(kind) || "value_mlp_residual".equals(kind)) || meta.path("version").asInt() != 1) {
+            throw new IOException("Unsupported model: " + kind + " v" + meta.path("version").asInt());
+        }
+        if ("value_mlp".equals(kind) && meta.has("residual")) {
+            throw new IOException("legacy value_mlp must not carry residual metadata");
+        }
+        if ("value_mlp_residual".equals(kind) && !meta.path("residual").isObject()) {
+            throw new IOException("value_mlp_residual requires residual metadata");
         }
         byte[] raw = Files.readAllBytes(dir.resolve("weights.bin"));
         try {
@@ -235,6 +299,17 @@ public final class MlpValueModel {
         if (!Float.isFinite(logit)) {
             throw new IllegalStateException("The model produced " + logit + " (NaN/Inf in the input?)");
         }
+        if (residual) {
+            float own = obs[residualOwnColumn];
+            float opp = obs[residualOppColumn];
+            if (!Float.isFinite(own) || !Float.isFinite(opp)) {
+                throw new IllegalStateException("residual score observation is not finite");
+            }
+            logit = logit + (own - opp) / residualMarginScale;
+            if (!Float.isFinite(logit)) {
+                throw new IllegalStateException("The residual model produced " + logit + " (NaN/Inf in the input?)");
+            }
+        }
         return logit;
     }
 
@@ -258,11 +333,17 @@ public final class MlpValueModel {
             boolean any = false;
             for (int k = 0; k < count; k++) {
                 float raw = observations[k][i];
+                if (!Float.isFinite(raw)) {
+                    throw new IllegalStateException("Observation " + i + " is " + raw + " (NaN/Inf in the input?)");
+                }
                 if (raw == 0f) {
                     deltas[k] = 0f;
                     continue;
                 }
                 float v = (raw - mean[i]) / std[i];
+                if (!Float.isFinite(v)) {
+                    throw new IllegalStateException("Observation " + i + " is " + raw + " (NaN/Inf in the input?)");
+                }
                 float clipped = v < -clip ? -clip : Math.min(v, clip);
                 float delta = clipped - zAtZero[i];
                 deltas[k] = delta;
@@ -307,9 +388,36 @@ public final class MlpValueModel {
                     logit += w3[j] * hidden2[j];
                 }
             }
+            if (residual) {
+                float own = observations[k][residualOwnColumn];
+                float opp = observations[k][residualOppColumn];
+                if (!Float.isFinite(own) || !Float.isFinite(opp)) {
+                    throw new IllegalStateException("residual score observation is not finite");
+                }
+                logit = logit + (own - opp) / residualMarginScale;
+                if (!Float.isFinite(logit)) {
+                    throw new IllegalStateException("The residual model produced " + logit + " (NaN/Inf in the input?)");
+                }
+            }
             result[k] = logit;
         }
         return result;
+    }
+
+    public boolean isResidual() {
+        return residual;
+    }
+
+    public int residualOwnColumn() {
+        return residualOwnColumn;
+    }
+
+    public int residualOppColumn() {
+        return residualOppColumn;
+    }
+
+    public float residualMarginScale() {
+        return residualMarginScale;
     }
 
     public float value(float[] obs) {

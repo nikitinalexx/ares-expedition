@@ -186,8 +186,16 @@ def warm_start(model, bundle, decision):
 
 
 def load_value_params(directory):
-    """The exported value model (mean, std, w1, b1, w2, b2, w3, b3) as numpy arrays, for the advantage baseline."""
+    """The exported value model (mean, std, w1, b1, w2, b2, w3, b3) as numpy arrays, for the advantage baseline.
+
+    Residual models validate their exact metadata and zero-score-weight/mean/std contract; value_of adds the exact
+    score-difference term so no caller can score a residual model raw.
+    """
+    import residual_common as rc
     meta = json.load(open(os.path.join(directory, "model.json"), encoding="utf-8"))
+    if meta.get("kind") not in (rc.LEGACY_KIND, rc.KIND):
+        raise SystemExit("%s: unsupported value model kind %r" % (directory, meta.get("kind")))
+    rc.validate_residual_metadata(meta, require_kind=False)
     raw = np.fromfile(os.path.join(directory, "weights.bin"), dtype="<f4")
     obs, (h1, h2), clip = meta["obsSize"], meta["hidden"], float(meta["clip"])
     pos = 0
@@ -198,22 +206,42 @@ def load_value_params(directory):
         pos += n
         return chunk
 
-    return {"mean": take(obs), "std": take(obs), "w1": take(h1 * obs).reshape(h1, obs), "b1": take(h1),
-            "w2": take(h2 * h1).reshape(h2, h1), "b2": take(h2), "w3": take(h2), "b3": take(1), "clip": clip}
-
+    params = {"mean": take(obs), "std": take(obs), "w1": take(h1 * obs).reshape(h1, obs), "b1": take(h1),
+              "w2": take(h2 * h1).reshape(h2, h1), "b2": take(h2), "w3": take(h2), "b3": take(1), "clip": clip}
+    if pos != raw.size:
+        raise SystemExit("%s: weights.bin size mismatch" % directory)
+    if meta.get("kind") == rc.KIND:
+        rc.validate_residual_params(meta, params)
+        params["kind"] = rc.KIND
+        params["residual"] = dict(meta["residual"])
+    else:
+        params["kind"] = rc.LEGACY_KIND
+    params["meta"] = meta
+    return params
 
 def value_of(obs, value, raw=False):
     """V(s) of a batch of observations, torch tensors, same numerics as the Java inference.
 
     `raw=True` returns the output before the sigmoid: for a margin-trained critic that number IS the predicted margin/20,
-    which is the scale a "how many points is this worth" advantage has to be compared on.
+    which is the scale a "how many points is this worth" advantage has to be compared on. For a residual model the
+    raw output is the absolute margin/20 (`raw_network_logit + (own - opp) / 20`), exact as in Java.
     """
     z = torch.clamp((obs - value["mean"]) / value["std"], -value["clip"], value["clip"])
     h1 = torch.relu(z @ value["w1"].T + value["b1"])
     h2 = torch.relu(h1 @ value["w2"].T + value["b2"])
     logit = h2 @ value["w3"] + value["b3"]
+    if value.get("kind") == "value_mlp_residual":
+        import residual_common as rc
+        meta = value.get("meta")
+        if not isinstance(meta, dict):
+            raise SystemExit("residual model requires validated metadata; refusing raw scoring")
+        rc.validate_residual_metadata(meta, require_kind=True)
+        r = meta["residual"]
+        obs_t = obs if isinstance(obs, torch.Tensor) else torch.as_tensor(obs, dtype=logit.dtype)
+        own = obs_t[..., int(r["ownColumn"])].to(dtype=logit.dtype, device=logit.device)
+        opp = obs_t[..., int(r["oppColumn"])].to(dtype=logit.dtype, device=logit.device)
+        logit = logit + (own - opp) / float(r["marginScale"])
     return logit if raw else torch.sigmoid(logit)
-
 
 def main():
     parser = argparse.ArgumentParser()

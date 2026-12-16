@@ -155,6 +155,8 @@ def train(obs, outcome, game, args):
         for arr in (mean, std, w1, b1, w2, b2, w3, b3):
             np.asarray(arr, dtype="<f4").tofile(f)
     ref = json.load(open(args.reference, encoding="utf-8"))
+    if ref.get("kind") == "value_mlp_residual":
+        raise SystemExit(f"{args.reference}: residual model unsupported as phase-value reference; refusing raw scoring")
     # The encoder hash must describe the ROWS this critic was trained on. A hardcoded reference hash loads and misreads
     # every feature if the encoder is re-ordered at the same width (critic 01/12, section 5 item 6).
     observation_hash = ref["observationHash"]

@@ -28,7 +28,11 @@ LAYOUT_ORDER = ("mean", "std", "w1", "b1", "w2", "b2", "w3", "b3")
 
 
 def load_model(directory):
+    import residual_common as rc
     meta = json.load(open(os.path.join(directory, "model.json"), encoding="utf-8"))
+    if meta.get("kind") not in (rc.LEGACY_KIND, rc.KIND):
+        raise SystemExit("%s: unsupported value model kind %r" % (directory, meta.get("kind")))
+    rc.validate_residual_metadata(meta, require_kind=False)
     raw = open(os.path.join(directory, "weights.bin"), "rb").read()
     layout = value_weight_layout(meta["obsSize"], meta["hidden"])
     weights = np.frombuffer(raw, dtype="<f4")
@@ -39,14 +43,32 @@ def load_model(directory):
         offset += size
     if offset != weights.size:
         raise SystemExit("%s: the weights file has %d floats, the layout wants %d" % (directory, weights.size, offset))
+    params["kind"] = meta.get("kind")
+    if meta.get("kind") == rc.KIND:
+        rc.validate_residual_params(meta, params)
+        params["residual"] = dict(meta["residual"])
     return meta, params
 
 
-def forward(params, obs, clip):
+def forward(params, obs, clip, meta=None):
+    residual = (meta is not None and meta.get("kind") == "value_mlp_residual") or params.get("kind") == "value_mlp_residual"
+    if residual:
+        if meta is None:
+            raise SystemExit("residual value model requires validated metadata; refusing raw scoring")
+        import residual_common as rc
+        rc.validate_residual_metadata(meta, require_kind=True)
     z = np.clip((obs - params["mean"]) / params["std"], -clip, clip)
     h1 = np.maximum(z @ params["w1"].T + params["b1"], 0.0)
     h2 = np.maximum(h1 @ params["w2"].T + params["b2"], 0.0)
-    return h2 @ params["w3"] + params["b3"][0]
+    raw = h2 @ params["w3"] + params["b3"][0]
+    if residual:
+        obs = np.asarray(obs, dtype=np.float64)
+        raw = np.asarray(raw, dtype=np.float64) + (obs[..., 727] - obs[..., 728]) / 20.0
+    return raw
+
+
+def forward_model(meta, params, obs):
+    return forward(params, obs, float(meta.get("clip", 5.0)), meta=meta)
 
 
 def main():
@@ -108,11 +130,11 @@ def main():
         meta, params = load_model(directory)
         if meta["obsSize"] != len(names):
             raise SystemExit("%s: obsSize %d, names %d" % (directory, meta["obsSize"], len(names)))
-        base = forward(params, obs, meta["clip"])
+        base = forward(params, obs, meta["clip"], meta=meta)
         print("\n%s (%s)" % (directory, meta.get("kind")))
         print("  base V on these rows: %+.4f (sd %.4f)" % (base.mean(), base.std()))
         for label in ("no token", "progress 0.8", "progress 0.0"):
-            moved = forward(params, variants[label], meta["clip"])
+            moved = forward_model(meta, params, variants[label])
             delta = moved - base
             se = delta.std(ddof=1) / np.sqrt(len(delta))
             print("  %-13s dV %+8.4f +- %.4f  (%.0f %% of +3 points)"
@@ -123,13 +145,13 @@ def main():
                                ("rounds 13+", rounds > 12)):
                 if keep.sum() < 50:
                     continue
-                moved = forward(params, variants["no token"], meta["clip"])
+                moved = forward_model(meta, params, variants["no token"])
                 delta = (moved - base)[keep]
                 print("    %-12s no token dV %+7.4f +- %.4f  n=%d"
                       % (band, delta.mean(), 1.96 * delta.std(ddof=1) / np.sqrt(len(delta)), len(delta)))
         if np.abs(base_token.sum()) == 0:
             raise SystemExit("no token to perturb")
-        readings[directory] = (base, {label: forward(params, variants[label], meta["clip"])
+        readings[directory] = (base, {label: forward_model(meta, params, variants[label])
                                       for label in ("no token", "progress 0.8", "progress 0.0")})
     if len(readings) > 1:
         # The CORPORATION PICK reads the MEDIAN of the trio (`OnePlySearch.chooseCorporation` -> `logit` ->

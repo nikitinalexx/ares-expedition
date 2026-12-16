@@ -247,16 +247,27 @@ def load_value_model(model_dir):
         raise ValidationError("model dir missing: %s" % model_dir)
     with open(os.path.join(model_dir, "model.json"), encoding="utf-8") as handle:
         meta = json.load(handle)
-    if meta.get("kind") != "value_mlp" or int(meta.get("obsSize", -1)) != OBS_SIZE \
+    kind = meta.get("kind")
+    if kind not in ("value_mlp", "value_mlp_residual") or int(meta.get("obsSize", -1)) != OBS_SIZE \
             or list(meta.get("hidden", [])) != VALUE_HIDDEN \
             or abs(float(meta.get("clip", -1)) - VALUE_CLIP) > 1e-9 \
             or int(meta.get("weightsCount", -1)) != VALUE_WEIGHTS_COUNT \
             or meta.get("observationHash") != OBSERVATION_HASH:
         raise ValidationError("value model metadata mismatch in %s" % model_dir)
+    if kind == "value_mlp" and "residual" in meta:
+        raise ValidationError("legacy value_mlp must not carry residual metadata in %s" % model_dir)
+    if kind == "value_mlp_residual":
+        r = meta.get("residual")
+        if not isinstance(r, dict) or set(r.keys()) != {"ownColumn", "oppColumn", "marginScale"} \
+                or r.get("ownColumn") != 727 or r.get("oppColumn") != 728 \
+                or not isinstance(r.get("marginScale"), (int, float)) or isinstance(r.get("marginScale"), bool) \
+                or not np.isfinite(float(r["marginScale"])) or abs(float(r["marginScale"]) - 20.0) > 1e-12:
+            raise ValidationError("residual metadata mismatch in %s" % model_dir)
     weights_path = os.path.join(model_dir, "weights.bin")
     if not os.path.exists(weights_path):
         raise ValidationError("weights.bin missing in %s" % model_dir)
-    raw = open(weights_path, "rb").read()
+    with open(weights_path, "rb") as handle:
+        raw = handle.read()
     sha = hashlib.sha256(raw).hexdigest()
     if sha != meta.get("weightsSha256"):
         raise ValidationError("weightsSha256 mismatch in %s" % model_dir)
@@ -276,13 +287,22 @@ def load_value_model(model_dir):
         pos += n
     if not np.isfinite(params["mean"]).all() or not np.isfinite(params["std"]).all() or np.any(params["std"] == 0):
         raise ValidationError("invalid mean/std in %s" % model_dir)
+    if kind == "value_mlp_residual":
+        for col in (727, 728):
+            if params["mean"][col] != 0.0 or params["std"][col] != 1.0:
+                raise ValidationError("residual model requires mean=0/std=1 on score column %d" % col)
+            if np.any(params["w1"][:, col] != 0.0):
+                raise ValidationError("residual model has nonzero first-layer weights on score column %d" % col)
+    params["kind"] = kind
+    if kind == "value_mlp_residual":
+        params["residual"] = dict(meta["residual"])
     meta = dict(meta)
     meta["tree_sha256"] = tree_hash(model_dir)
     meta["dir"] = model_dir
     return meta, params
 
 
-def forward_value(params, clip, obs):
+def forward_value_raw(params, clip, obs):
     obs = np.asarray(obs, dtype=np.float32)
     single = obs.ndim == 1
     if single:
@@ -292,3 +312,33 @@ def forward_value(params, clip, obs):
     h2 = np.maximum(h1 @ params["w2"].T + params["b2"][None, :], 0.0)
     out = h2 @ params["w3"] + params["b3"][0]
     return out.astype(np.float64) if not single else np.asarray(out, dtype=np.float64)[0]
+
+
+def forward_value(params, clip, obs):
+    """Raw forward; refuses a residual model without validated metadata (no silent raw scoring)."""
+    if params.get("kind") == "value_mlp_residual":
+        raise ValidationError("residual model unsupported without metadata; refusing raw scoring")
+    return forward_value_raw(params, clip, obs)
+
+
+def forward_value_absolute(meta, params, clip, obs):
+    """Absolute value output (margin/20 units): raw network output + exact score difference for residual models."""
+    import residual_common as rc
+    if not isinstance(meta, dict) or meta.get("kind") not in (rc.LEGACY_KIND, rc.KIND):
+        raise ValidationError("forward_value_absolute requires validated model metadata kind")
+    try:
+        rc.validate_residual_metadata(meta, require_kind=False)
+        if meta.get("kind") == rc.KIND:
+            rc.validate_residual_params(meta, params)
+    except rc.ValidationError as error:
+        raise ValidationError(str(error))
+    raw = forward_value_raw(params, clip, obs)
+    if meta.get("kind") == rc.KIND:
+        r = meta["residual"]
+        obs_arr = np.asarray(obs, dtype=np.float64)
+        if obs_arr.shape[-1] != OBS_SIZE:
+            raise ValidationError("observation width mismatch for residual model")
+        own = obs_arr[..., int(r["ownColumn"])]
+        opp = obs_arr[..., int(r["oppColumn"])]
+        raw = np.asarray(raw, dtype=np.float64) + (own - opp) / float(r["marginScale"])
+    return np.asarray(raw, dtype=np.float64) if not np.isscalar(raw) else float(raw)

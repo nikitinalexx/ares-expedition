@@ -26,6 +26,8 @@ def load(model_dir):
     """The forward pass of one exported value model, as (mean, std, clip, w1, b1, w2, b2, w3, b3)."""
     with open(os.path.join(model_dir, "model.json"), encoding="utf-8") as f:
         meta = json.load(f)
+    if meta.get("kind") == "value_mlp_residual":
+        raise ValueError(f"{model_dir}: residual model unsupported; refusing raw scoring")
     if meta.get("kind") != "value_mlp":
         raise ValueError(f"{model_dir} is not a value_mlp model")
     obs = int(meta["obsSize"])

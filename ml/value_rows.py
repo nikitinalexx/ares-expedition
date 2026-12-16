@@ -40,11 +40,25 @@ def auc_of(scores, labels):
     return float((ranks[positives].sum() - n_pos * (n_pos + 1) / 2.0) / (n_pos * n_neg))
 
 
-def predict(params, obs):
+def predict(params, obs, meta=None):
+    residual = params.get("kind") == "value_mlp_residual" or (meta is not None and meta.get("kind") == "value_mlp_residual")
+    if residual:
+        if meta is None:
+            raise SystemExit("residual value model requires validated metadata; refusing raw scoring")
+        import residual_common as rc
+        rc.validate_residual_metadata(meta, require_kind=True)
+        rc.validate_residual_params(meta, params)
+    elif meta is not None:
+        import residual_common as rc
+        rc.validate_residual_metadata(meta, require_kind=False)
     z = np.clip((obs - params["mean"]) / params["std"], -params["clip"], params["clip"])
     h1 = np.maximum(z @ params["w1"].T + params["b1"], 0.0)
     h2 = np.maximum(h1 @ params["w2"].T + params["b2"], 0.0)
-    return (h2 @ params["w3"].reshape(-1) + float(np.ravel(params["b3"])[0])).astype(np.float64)
+    raw = (h2 @ params["w3"].reshape(-1) + float(np.ravel(params["b3"])[0])).astype(np.float64)
+    if residual:
+        o = np.asarray(obs, dtype=np.float64)
+        raw = raw + (o[..., 727] - o[..., 728]) / 20.0
+    return raw
 
 
 def warn_on_layout(manifest, model):
@@ -71,6 +85,7 @@ def score(pack, model, types_list=None, max_rows=0):
     manifest = ares_data.open_pack(pack)
     warn_on_layout(manifest, model)
     params = load_value_params(model)
+    meta = params.get("meta")
     types = types_list or sorted(manifest["types"])
     report = {"pack": pack, "model": model, "types": {}}
     pooled_p, pooled_y = [], []
@@ -85,7 +100,7 @@ def score(pack, model, types_list=None, max_rows=0):
         for start in range(0, total, BLOCK):
             stop = min(start + BLOCK, total)
             obs = np.asarray(data["obs"][start:stop], dtype=np.float32)
-            preds.append(predict(params, obs))
+            preds.append(predict(params, obs, meta=meta))
             labels.append(np.asarray(data["margin"][start:stop], dtype=np.float32) / 20.0)
         p = np.concatenate(preds)
         y = np.concatenate(labels)

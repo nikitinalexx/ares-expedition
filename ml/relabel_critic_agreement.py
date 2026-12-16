@@ -44,7 +44,7 @@ def main():
         scores = []
         for arm in arms:
             obs = np.asarray([arm["observation"]], dtype=np.float32)
-            scores.append(float(np.mean([predict(model, obs)[0] for model in models])))
+            scores.append(float(np.mean([predict(model, obs, meta=model.get("meta"))[0] for model in models])))
         means = [float(np.mean(arm["worlds"])) for arm in arms]
         state_agree = state_disagree = 0
         for left, right in itertools.combinations(range(len(arms)), 2):

@@ -17,6 +17,8 @@ class ValueModel:
     def __init__(self, directory):
         self.dir = directory
         meta = json.load(open(os.path.join(directory, "model.json"), encoding="utf-8"))
+        if meta.get("kind") == "value_mlp_residual":
+            raise SystemExit(f"{directory}: residual model unsupported; refusing raw scoring")
         if meta.get("kind") != "value_mlp":
             raise SystemExit(f"{directory}: not a value_mlp model ({meta.get('kind')})")
         self.meta = meta

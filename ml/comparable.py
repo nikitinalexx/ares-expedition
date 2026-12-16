@@ -89,10 +89,25 @@ def metrics(directory, kind):
     with open(path, encoding="utf-8") as handle:
         blob = json.load(handle)
     if kind == "value":
+        model_kind = ""
+        residual_ok = False
+        try:
+            mm = json.load(open(os.path.join(directory, "model.json"), encoding="utf-8"))
+            model_kind = str(mm.get("kind", ""))
+        except Exception:
+            model_kind = ""
+        if model_kind == "value_mlp_residual":
+            try:
+                import residual_common as rc
+                rc.validate_bundle_value_member(directory)
+                residual_ok = True
+            except Exception:
+                residual_ok = False
         return {"r2": blob.get("val_r2"), "auc": blob.get("auc"), "dropped": blob.get("dropped_columns"),
                 "games": blob.get("games"), "target": blob.get("target"),
                 "init_from": blob.get("init_from"), "train_columns": blob.get("train_columns"),
-                "frozen_delta_max": blob.get("frozen_delta_max"), "ported_from": blob.get("ported_from")}
+                "frozen_delta_max": blob.get("frozen_delta_max"), "ported_from": blob.get("ported_from"),
+                "kind": model_kind, "residual_ok": residual_ok}
     return {"auc": blob.get("auc"), "dropped": blob.get("dropped_columns"), "games": blob.get("games"),
             "target": blob.get("target")}
 
@@ -257,6 +272,19 @@ def model_width(directory):
         return 0
 
 
+def value_mask_ok(found, allow_extra_mask=False):
+    """Exact mask rule: residual requires kind+exact contract+270; legacy requires 268 (extra-mask >268 except 270)."""
+    kind = found.get("kind") if isinstance(found, dict) else None
+    dropped = found.get("dropped") if isinstance(found, dict) else None
+    if kind == "value_mlp_residual":
+        return dropped == 270 and found.get("residual_ok") is True
+    if kind in ("", "value_mlp", None):
+        return dropped == CHAMPION_BRICKS["value"]["dropped"] or (
+            bool(allow_extra_mask) and dropped is not None and dropped > CHAMPION_BRICKS["value"]["dropped"]
+            and dropped != 270)
+    return False
+
+
 def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPION, common_pack="", max_rows=0,
           expect_trio=True, members=3, require_distinct_corpora=False, allow_extra_mask=False, port_values="",
           distinct_members_one_corpus=False, lineage_cycle=0, expected_heads=0, volume_waiver=0):
@@ -350,8 +378,7 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         # A DECLARED ablation (05/12, L510): dropping MORE than the champion's hand mask is a deliberate input change, not an
         # accident - it is what makes the model use a feature the count was crowding out. It is admitted only when the caller asks
         # for it by name, only above the champion's mask, and the fact is printed; the cell remains the verdict.
-        ok_mask = found["dropped"] == CHAMPION_BRICKS["value"]["dropped"] or (
-            allow_extra_mask and (found["dropped"] or 0) > CHAMPION_BRICKS["value"]["dropped"])
+        ok_mask = value_mask_ok(found, allow_extra_mask)
         # THE VOLUME BAR IS PER SLOT (review 31): the champion's trio was trained on 39 999 / 20 000 / 19 999 games, so a flat
         # 18 000 is wrong in both directions. A minimal-intervention fine-tune counts its PARENT's volume (it keeps the
         # parent's function on every undeclared column by proof), a full warm start counts only its own games (L680).
@@ -362,7 +389,8 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         own_volume = effective_volume(directory)
         ok_games = (own_volume or 0) >= bar_games
         rows.append(("value[%d]" % index, f"R2 {found['r2']}", f">= {bar:.4f}", ok_r2))
-        rows.append(("value[%d]" % index, f"masked {found['dropped']}", str(CHAMPION_BRICKS["value"]["dropped"]), ok_mask))
+        mask_bar = "270 residual" if found.get("kind") == "value_mlp_residual" else str(CHAMPION_BRICKS["value"]["dropped"])
+        rows.append(("value[%d]" % index, f"masked {found['dropped']}", mask_bar, ok_mask))
         rows.append(("value[%d]" % index, f"games {own_volume}", f">= {bar_games}", ok_games))
         if not ok_r2 and not common_pack:
             # With a common pack the same-rows dR2 is the bar (critic 01/12, finding 1): a model trained on a different
@@ -370,8 +398,9 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
             failures.append(f"value[{index}]: R2 {found['r2']} is below {bar:.4f} (the champion reads "
                             f"{CHAMPION_BRICKS['value']['r2']}); pass --common-pack for the fair comparison")
         if not ok_mask:
-            failures.append(f"value[{index}]: {found['dropped']} dropped columns, the champion drops "
-                            f"{CHAMPION_BRICKS['value']['dropped']} (the hand mask)")
+            failures.append(f"value[{index}]: {found['dropped']} dropped columns / kind {found.get('kind')!r} "
+                            f"fails mask contract (residual needs exact kind+metadata+270+masked_gain0+zero score weights; "
+                            f"legacy needs {CHAMPION_BRICKS['value']['dropped']})")
         if not ok_games:
             failures.append(f"value[{index}]: effective volume {own_volume} is below {bar_games} (0.9 x the port's same "
                             f"slot, {slot_volume or CHAMPION_BRICKS['value']['games']} games)")

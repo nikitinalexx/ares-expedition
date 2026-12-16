@@ -147,9 +147,15 @@ def main():
     if not models:
         raise SystemExit("no usable decision types")
 
+    raw_critic = load_value_params(args.adv_value_model)
     critic = {k: torch.as_tensor(v if np.ndim(v) else float(v), dtype=torch.float32, device=device)
-              for k, v in load_value_params(args.adv_value_model).items()}
+              for k, v in raw_critic.items()
+              if k in ("mean", "std", "w1", "b1", "w2", "b2", "w3", "b3", "clip")}
     critic["clip"] = float(critic["clip"])
+    critic["kind"] = raw_critic.get("kind")
+    if raw_critic.get("residual") is not None:
+        critic["residual"] = dict(raw_critic["residual"])
+        critic["meta"] = raw_critic["meta"]
     optimizers = {d: torch.optim.Adam(models[d].parameters(), lr=args.lr) for d in models}
     rng = np.random.default_rng(args.seed)
 

@@ -43,7 +43,7 @@ def main():
             obs = np.asarray(block["obs"][:take], dtype=np.float32)
             margin = np.asarray(block["margin"][:take], dtype=np.float32)
             rounds = np.asarray(block["round"][:take], dtype=np.int32)
-            pred = predict(params, obs) * 20.0     # the model is margin/20
+            pred = predict(params, obs, meta=params.get("meta")) * 20.0     # the model is margin/20
             rows.append((pred, margin, rounds))
         pred = np.concatenate([part[0] for part in rows])
         margin = np.concatenate([part[1] for part in rows])

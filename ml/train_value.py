@@ -239,14 +239,14 @@ def frozen_delta_max(params, source, columns):
 def load_exported_value(directory):
     """The parameters and metadata of an exported value model (weights.bin layout = mean, std, w1, b1, w2, b2, w3, b3).
 
-    Why (11/12, the critic after L674): the only value that plays at the champion's level is the champion's own, and the padded
-    champion (`pad_model.py`, and the 1260 remap) already carries the BUILDER columns at weight 0. Fine-tuning THAT on a small
-    1260 corpus preserves the working function and makes BUILDER live, instead of gambling 14 points of play on a from-scratch
-    member trained on a corpus whose world is not the champion's.
+    Accepts legacy `value_mlp` and `value_mlp_residual`; a residual model must satisfy the exact metadata and exported
+    score-column zero-weight/mean-0/std-1 contract. Legacy output/arithmetic is unchanged.
     """
+    import residual_common as rc
     meta = json.load(open(os.path.join(directory, "model.json"), encoding="utf-8"))
-    if meta.get("kind") != KIND:
-        raise SystemExit("%s: model.json kind %r != %r" % (directory, meta.get("kind"), KIND))
+    if meta.get("kind") not in (rc.LEGACY_KIND, rc.KIND):
+        raise SystemExit("%s: unsupported value model kind %r" % (directory, meta.get("kind")))
+    rc.validate_residual_metadata(meta, require_kind=False)
     with open(os.path.join(directory, "weights.bin"), "rb") as handle:
         raw_bytes = handle.read()
     if "weightsSha256" in meta and hashlib.sha256(raw_bytes).hexdigest() != meta["weightsSha256"]:
@@ -262,8 +262,15 @@ def load_exported_value(directory):
             raise SystemExit("%s: weights.bin is shorter than its model.json layout" % directory)
         params[name] = np.array(chunk, dtype=np.float32).reshape(shape)
         position += size
+    if position != raw.size:
+        raise SystemExit("%s: weights.bin has %d unexpected values" % (directory, raw.size - position))
+    if meta.get("kind") == rc.KIND:
+        rc.validate_residual_params(meta, params)
+    params["kind"] = meta.get("kind")
+    if meta.get("kind") == rc.KIND:
+        params["residual"] = dict(meta["residual"])
+    params["meta"] = meta
     return params, meta
-
 
 def clip_aware_twin_deltas(margin_raw, margin_scale=20.0, target_clip=TARGET_CLIP):
     """Per-row derivative of the clipped margin target (margin/scale clipped at +/-target_clip) for +1 own VP / +1 op VP."""
@@ -320,7 +327,7 @@ def validate_value_init_from(directory):
     return meta
 
 
-def export_value(out_dir, observation_hash, obs_size, hidden, clip, params, reference):
+def export_value(out_dir, observation_hash, obs_size, hidden, clip, params, reference, kind=None, extra_meta=None):
     layout = value_weight_layout(obs_size, hidden)
     chunks = []
     for name, shape in layout:
@@ -331,9 +338,12 @@ def export_value(out_dir, observation_hash, obs_size, hidden, clip, params, refe
             raise ValueError(f"{name} contains NaN/Inf: the training diverged, the model is not exported")
         chunks.append(arr.reshape(-1).tobytes())
     raw = b"".join(chunks)
-    meta = {"kind": KIND, "version": FORMAT_VERSION, "observationHash": observation_hash, "obsSize": obs_size,
+    meta = {"kind": KIND if kind is None else kind, "version": FORMAT_VERSION,
+            "observationHash": observation_hash, "obsSize": obs_size,
             "hidden": list(hidden), "clip": clip, "weightsCount": len(raw) // 4,
             "weightsSha256": hashlib.sha256(raw).hexdigest()}
+    if extra_meta:
+        meta.update(extra_meta)
     for name, data in (("weights.bin", raw), ("model.json", json.dumps(meta, indent=1).encode()),
                        ("reference.json", json.dumps(reference).encode())):
         tmp = os.path.join(out_dir, name + ".tmp")
@@ -477,6 +487,8 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
         # The source's mean/std ARE the transform the weights were learned in; recomputing them here would silently rotate the
         # function the warm start is supposed to preserve.
         source, source_meta = load_exported_value(init_from)
+        if source_meta.get("kind") == "value_mlp_residual":
+            raise SystemExit("init_from residual value model is unsupported; refusing silent raw warm start")
         if int(source_meta["obsSize"]) != int(obs.shape[1]) or list(source_meta["hidden"]) != list(hidden):
             raise SystemExit("init-from %s is %dx%s, this run is %dx%s - a warm start must keep the shape"
                              % (init_from, source_meta["obsSize"], source_meta["hidden"], obs.shape[1], list(hidden)))
@@ -910,8 +922,15 @@ def fit_stream(data_dirs, rows_per_game, hidden, epochs, lr, weight_decay, batch
 
 
 def load_value_params(directory):
-    """The exported value model (mean, std, w1, b1, w2, b2, w3, b3) as numpy arrays: the TD bootstrap reads its own kind."""
+    """The exported value model (mean, std, w1, b1, w2, b2, w3, b3) as numpy arrays: the TD bootstrap reads its own kind.
+
+    Accepts legacy and residual kinds; residual metadata and the exported score-column contract are validated.
+    """
+    import residual_common as rc
     meta = json.load(open(os.path.join(directory, "model.json"), encoding="utf-8"))
+    if meta.get("kind") not in (rc.LEGACY_KIND, rc.KIND):
+        raise SystemExit("%s: unsupported value model kind %r" % (directory, meta.get("kind")))
+    rc.validate_residual_metadata(meta, require_kind=False)
     raw = np.fromfile(os.path.join(directory, "weights.bin"), dtype="<f4")
     obs, (h1, h2), clip = meta["obsSize"], meta["hidden"], float(meta["clip"])
     pos = 0
@@ -922,13 +941,51 @@ def load_value_params(directory):
         pos += n
         return chunk
 
-    return {"mean": take(obs), "std": take(obs), "w1": take(h1 * obs).reshape(h1, obs), "b1": take(h1),
-            "w2": take(h2 * h1).reshape(h2, h1), "b2": take(h2), "w3": take(h2), "b3": take(1), "clip": clip}
+    params = {"mean": take(obs), "std": take(obs), "w1": take(h1 * obs).reshape(h1, obs), "b1": take(h1),
+              "w2": take(h2 * h1).reshape(h2, h1), "b2": take(h2), "w3": take(h2), "b3": take(1), "clip": clip}
+    if pos != raw.size:
+        raise SystemExit("%s: weights.bin size mismatch" % directory)
+    if meta.get("kind") == rc.KIND:
+        rc.validate_residual_params(meta, params)
+        params["residual"] = dict(meta["residual"])
+    params["kind"] = meta.get("kind")
+    params["meta"] = meta
+    return params
+
+def _predict_raw(params, obs, batch=200_000, clip=CLIP):
+    """Raw network output (no residual score addition), batched float32; the export/reference primitive."""
+    mean, std = params["mean"], params["std"]
+    result = np.empty(len(obs), dtype=np.float32)
+    for s in range(0, len(obs), batch):
+        z = (obs[s:s + batch].astype(np.float32) - mean) / std
+        if clip > 0:
+            z = np.clip(z, -clip, clip)
+        h1 = np.maximum(z @ params["w1"].T + params["b1"], 0.0)
+        h2 = np.maximum(h1 @ params["w2"].T + params["b2"], 0.0)
+        raw = h2 @ params["w3"] + params["b3"][0]
+        result[s:s + batch] = raw
+    return result
 
 
-def predict(params, obs, batch=200_000, squash=True, clip=CLIP):
+def predict(params, obs, batch=200_000, squash=True, clip=CLIP, meta=None):
     """V of every row, batched, with the exported numpy parameters (no torch). `squash=False` keeps the raw output, which
-    is what a margin model predicts."""
+    is what a margin model predicts. A residual model REQUIRES validated metadata and returns the exact absolute output
+    (raw network + (own - opp) / marginScale); legacy models are bit/behavior-identical to the old path.
+    """
+    residual = params.get("kind") == "value_mlp_residual" or (meta is not None and meta.get("kind") == "value_mlp_residual")
+    if residual:
+        if meta is None:
+            raise SystemExit("residual value model requires validated metadata; refusing raw scoring")
+        import residual_common as rc
+        rc.validate_residual_metadata(meta, require_kind=True)
+        rc.validate_residual_params(meta, params)
+        raw = _predict_raw(params, obs, batch=batch, clip=clip).astype(np.float64)
+        o = np.asarray(obs, dtype=np.float64)
+        r = meta["residual"]
+        out = raw + (o[..., int(r["ownColumn"])] - o[..., int(r["oppColumn"])]) / float(r["marginScale"])
+        if squash:
+            out = 1.0 / (1.0 + np.exp(-out))
+        return out
     mean, std = params["mean"], params["std"]
     result = np.empty(len(obs), dtype=np.float32)
     for s in range(0, len(obs), batch):
@@ -940,7 +997,6 @@ def predict(params, obs, batch=200_000, squash=True, clip=CLIP):
         raw = h2 @ params["w3"] + params["b3"][0]
         result[s:s + batch] = 1.0 / (1.0 + np.exp(-raw)) if squash else raw
     return result
-
 
 def cap_per_game(games, k, rng):
     """Positions of at most k randomly chosen rows of every game (sorted, so a file is read forward)."""
@@ -1065,7 +1121,7 @@ def load_pool(data_dirs, rows_per_game, rng, val_fraction, keep_round=False, dro
 
 def load_packed(directory, rows_per_game, rng, val_fraction, drop_columns=None, score_columns=None,
                 include_afterstates=False, with_breakdown=False, games_limit=0, seat_filter=-1,
-                twin_columns=None):
+                twin_columns=None, residual_score_columns=None):
     """The same pool as load_pool, read from a pack (ml/pack_dataset.py) instead of the raw chunks.
 
     Two costs dominated every earlier run and both are gone here: the raw files are 78% candidate blocks, which a value
@@ -1173,19 +1229,32 @@ def load_packed(directory, rows_per_game, rng, val_fraction, drop_columns=None, 
 
     score = None
     if score_columns:
-        # Only two columns are needed for the TD score, and the pack is much larger than the pool: read them in
-        # ascending row order (sequential for the disk) instead of gathering two columns out of every random row.
-        mine, other = score_columns
-        local_of = np.empty(total, dtype=np.int64)
-        local_of[index] = np.arange(len(index))
-        values = np.empty((len(index), 2), dtype=np.float32)
-        ascending = np.argsort(index, kind="stable")
-        block = 1 << 18
-        for start in range(0, len(ascending), block):
-            part = ascending[start:start + block]
-            gathered = obs[local_of[index[part]]][:, [mine, other]]
-            values[part] = gathered
-        score = (values[:, 0] - values[:, 1]).astype(np.float32)
+        if residual_score_columns is not None:
+            if len(residual_score_columns) != 2:
+                raise SystemExit("residual_score_columns need exactly two columns")
+            cols = [int(residual_score_columns[0]), int(residual_score_columns[1])]
+            starts = np.r_[0, np.cumsum(sizes)].astype(np.int64)
+            vals = np.empty((len(index), 2), dtype=np.float64)
+            type_of = np.searchsorted(starts, index, side="right") - 1
+            for t in np.unique(type_of):
+                pos = np.flatnonzero(type_of == t)
+                local = index[pos] - starts[t]
+                vals[pos] = np.asarray(arrays[int(t)][local][:, cols], dtype=np.float64)
+            score = vals[:, 0] - vals[:, 1]
+        else:
+            # Only two columns are needed for the TD score, and the pack is much larger than the pool: read them in
+            # ascending row order (sequential for the disk) instead of gathering two columns out of every random row.
+            mine, other = score_columns
+            local_of = np.empty(total, dtype=np.int64)
+            local_of[index] = np.arange(len(index))
+            values = np.empty((len(index), 2), dtype=np.float32)
+            ascending = np.argsort(index, kind="stable")
+            block = 1 << 18
+            for start in range(0, len(ascending), block):
+                part = ascending[start:start + block]
+                gathered = obs[local_of[index[part]]][:, [mine, other]]
+                values[part] = gathered
+            score = (values[:, 0] - values[:, 1]).astype(np.float32)
 
     self_score = None
     if with_breakdown:
@@ -1340,6 +1409,315 @@ def verify_hand_identity_duplicates(packed, names, sample_per_type=2000, verbose
     return checked
 
 
+
+def numpy_forward_absolute(meta, params, clip, obs):
+    """Absolute output: raw numpy forward + exact residual score difference for value_mlp_residual."""
+    import residual_common as rc
+    if not isinstance(meta, dict) or meta.get("kind") not in (rc.LEGACY_KIND, rc.KIND):
+        raise SystemExit("numpy_forward_absolute needs validated model metadata kind")
+    rc.validate_residual_metadata(meta, require_kind=False)
+    raw = numpy_forward(params, clip, obs)
+    if meta.get("kind") == rc.KIND:
+        rc.validate_residual_params(meta, params)
+        r = meta["residual"]
+        o = np.asarray(obs, dtype=np.float64)
+        if o.shape[-1] != rc.OBS_SIZE:
+            raise SystemExit("numpy_forward_absolute observation width mismatch")
+        raw = np.asarray(raw, dtype=np.float64) + (o[..., int(r["ownColumn"])] - o[..., int(r["oppColumn"])]) / float(r["marginScale"])
+    return raw
+
+
+def validate_residual_args(args):
+    import residual_common as rc
+    mapping = rc.CANONICAL_TRAINING
+    if args.packed not in mapping:
+        raise SystemExit("--residual-score locks --packed to one of the three canonical pack strings")
+    expected = mapping[args.packed]
+    if args.out != expected["out"]:
+        raise SystemExit("--residual-score maps %s to %s, got %s" % (args.packed, expected["out"], args.out))
+    if os.path.exists(args.out):
+        raise SystemExit("--residual-score refuses existing --out: %s" % args.out)
+    if args.data != "" or args.stream or args.types.strip() != "" or args.token_twins \
+            or args.td_bootstrap.strip() != "" or args.td_steps != 1 or args.include_afterstates \
+            or args.balance_outcome or args.train_columns.strip() != "" or args.init_from != "" \
+            or args.cue_twins or args.cue_preserve_a2 or args.cue_twin_weight != 0.0 \
+            or args.cue_preserve_weight != 0.0 or args.drop_hand_identity or args.drop_hand_all \
+            or args.drop_unprefixed or args.scale_vector != "" or args.no_shuffle \
+            or args.weight_by != "off" or args.seats.strip() != "" or args.seat != -1 \
+            or args.games_limit != 0 or args.rows_per_game != 0:
+        raise SystemExit("--residual-score refuses conflicting flags/defaults")
+    if args.names != "D:/ares/tmp/names_2026-12a.json":
+        raise SystemExit("--residual-score locks --names D:/ares/tmp/names_2026-12a.json")
+    if not os.path.exists(args.names):
+        raise SystemExit("--residual-score names missing")
+    names = json.load(open(args.names, encoding="utf-8"))
+    if not isinstance(names, list) or len(names) != 1282 \
+            or names[727] != "score:my_winning_points" or names[728] != "score:opponent_winning_points":
+        raise SystemExit("--residual-score names[727/728] mismatch")
+    locked = {
+        "target": "margin", "target_clip": 3.0, "margin_scale": 20.0, "hidden": "512,256",
+        "scale": "max99", "clip": 40.0, "epochs": 4, "batch": 4096, "lr": 1e-3,
+        "weight_decay": 1e-3, "val_fraction": 0.1, "seed": 1, "optimizer": "adam",
+        "momentum": 0.9, "stats": "random", "train_eval_games": 0, "train_eval_rows": 0,
+        "batch_probe": 0, "steps": 0, "val_every": 10, "pool_ram_gb": 8.0, "score_scale": 30.0,
+        "drop_prefix": "cards:in_my_hand_", "dropout_first": 0.0, "dropout_second": 0.0,
+    }
+    for k, want in locked.items():
+        got = getattr(args, k)
+        if isinstance(want, float):
+            ok = abs(float(got) - want) <= 1e-12
+        else:
+            ok = got == want
+        if not ok:
+            raise SystemExit("--residual-score locks --%s=%r, got %r" % (k.replace("_", "-"), want, got))
+    if args.device not in ("auto", "cpu", "cuda"):
+        raise SystemExit("--residual-score device must be auto/cpu/cuda")
+    hand_drop = dropped_columns(args.names, args.drop_prefix)
+    if len(hand_drop) != 268 or len(set(hand_drop)) != 268 or 727 in hand_drop or 728 in hand_drop:
+        raise SystemExit("--residual-score drop-prefix mask must be 268 non-score columns")
+    drop_all = sorted(set(hand_drop) | {727, 728})
+    if len(drop_all) != 270:
+        raise SystemExit("--residual-score drop_all must be 270")
+    return expected, names, drop_all
+
+
+def disabled_cue_twins_object(args, train_count, val_count):
+    limit = float(TARGET_CLIP) * float(args.margin_scale)
+    delta_formula = ("own=(clip(m+1,-%g,%g)-clip(m,-%g,%g))/%g; "
+                     "op=(clip(m-1,-%g,%g)-clip(m,-%g,%g))/%g"
+                     % (limit, limit, limit, limit, float(args.margin_scale),
+                        limit, limit, limit, limit, float(args.margin_scale)))
+    return {
+        "enabled": False, "mode": "clip_aware_paired_score_vp_consistency",
+        "target_policy": "per_row_clipped_target_derivative", "own_column": 727, "op_column": 728,
+        "delta_obs": 1.0, "margin_scale": float(args.margin_scale),
+        "target_clip": float(TARGET_CLIP), "clip_bounds_margin": limit,
+        "delta_formula": delta_formula, "delta_scaled_linear_own": 0.05,
+        "delta_scaled_linear_op": -0.05, "weight": 0.0, "train_rows": int(train_count),
+        "val_rows": int(val_count), "saturated_abs_margin_ge": limit,
+        "saturated_train_rows": 0, "saturated_train_fraction": 0.0,
+        "nonlinear_target_train_rows": 0, "nonlinear_target_train_fraction": 0.0,
+    }
+
+
+def run_residual_training(args):
+    import residual_common as rc
+    expected, names, drop_all = validate_residual_args(args)
+    global TARGET_CLIP
+    TARGET_CLIP = args.target_clip
+    started = time.time()
+    os.makedirs(args.out, exist_ok=True)
+    rng = np.random.default_rng(args.seed)
+    hidden = [int(x) for x in args.hidden.split(",")]
+    device = (torch.device("cuda" if torch.cuda.is_available() else "cpu")
+              if args.device == "auto" else torch.device(args.device))
+    print("device %s, reading %s" % (device, args.packed), flush=True)
+    pool = load_packed(args.packed, 0, rng, args.val_fraction, drop_columns=drop_all,
+                       score_columns=(rc.OWN_COL, rc.OP_COL), include_afterstates=False,
+                       with_breakdown=False, games_limit=0, seat_filter=-1, twin_columns=None,
+                       residual_score_columns=(rc.OWN_COL, rc.OP_COL))
+    raw_source = pool["obs"]
+    if args.pool_ram_gb:
+        mb = len(pool["obs"]) * pool["obsSize"] * 2 / 2 ** 20
+        if mb <= args.pool_ram_gb * 1024:
+            pool["obs"] = raw_source.to_ram()
+    split = pool["validation"]
+    train_mask = ~split
+    for key in ("rows_train", "rows_val", "games"):
+        want = expected[key]
+        got = int(train_mask.sum()) if key == "rows_train" else (
+            int(split.sum()) if key == "rows_val" else int(len(np.unique(pool["game"]))))
+        if got != want:
+            raise SystemExit("residual rows/games mismatch %s: %d != %d" % (key, got, want))
+    if pool["score"] is None or len(pool["score"]) != len(pool["margin"]):
+        raise SystemExit("residual raw score_diff missing/aligned")
+    score_all = pool["score"].astype(np.float64)
+    margin_all = pool["margin"].astype(np.float64)
+    R_raw = margin_all - score_all
+    target = np.clip(R_raw / float(args.margin_scale), -float(TARGET_CLIP), float(TARGET_CLIP)).astype(np.float32)
+    target_res_all = np.clip(R_raw / float(args.margin_scale), -float(TARGET_CLIP), float(TARGET_CLIP))
+    train_idx = np.flatnonzero(train_mask)
+    val_idx = np.flatnonzero(split)
+    stats_idx = np.random.default_rng(args.seed + 11).choice(train_idx, size=min(200_000, len(train_idx)),
+                                                             replace=False)
+    fitted = fit_value(pool["obs"], pool["outcome"], hidden=hidden, epochs=args.epochs, lr=args.lr,
+                       weight_decay=args.weight_decay, batch=args.batch, seed=args.seed, device=device,
+                       train_idx=train_idx, val_idx=val_idx, target=target, target_kind="margin",
+                       stats_idx=stats_idx, clip=args.clip, scale=args.scale, optimizer=args.optimizer,
+                       momentum=args.momentum, game=pool["game"], batch_probe=args.batch_probe,
+                       train_eval_rows=args.train_eval_rows, train_eval_games=args.train_eval_games,
+                       shuffle=True, dropout_first=args.dropout_first, dropout_second=args.dropout_second,
+                       init_from=None, train_columns=None, sample_weights=None, cue_twin=None,
+                       cue_preserve=None)
+    params = mask_features(fitted["params"], drop_all)
+    history = fitted["history"]
+    if len(history) != 4:
+        raise SystemExit("residual history must have 4 rows")
+    for row in history:
+        if tuple(row.keys()) != rc.HISTORY_KEYS:
+            raise SystemExit("residual history row keys mismatch: %s" % list(row.keys()))
+    # residual and absolute validation metrics
+    val_obs = pool["obs"][split]
+    pred_res = _predict_raw(params, val_obs, clip=args.clip).astype(np.float64)
+    score_val = score_all[split]
+    target_res_val = target_res_all[split]
+    abs_pred = pred_res + score_val / float(args.margin_scale)
+    y_abs = np.clip(pool["margin"][split].astype(np.float64) / float(args.margin_scale),
+                    -float(TARGET_CLIP), float(TARGET_CLIP))
+    y_val = pool["outcome"][split]
+    val_mse = float(np.mean((abs_pred - y_abs) ** 2))
+    val_var = float(np.var(y_abs))
+    val_r2 = round(1.0 - val_mse / val_var, 4) if val_var > 0 else 0.0
+    res_mse = float(np.mean((pred_res - target_res_val) ** 2))
+    res_var = float(np.var(target_res_val))
+    residual_val_r2 = round(1.0 - res_mse / res_var, 4) if res_var > 0 else 0.0
+    absolute_val_r2 = val_r2
+    if not (np.isfinite(abs_pred).all() and np.isfinite(pred_res).all()):
+        raise SystemExit("non-finite residual predictions")
+    auc_val = auc(abs_pred, y_val)
+    # reference raw rows pre-mask
+    sample = np.unique(np.linspace(0, len(val_obs) - 1, min(8, len(val_obs))).astype(int))
+    sample_pool_pos = val_idx[sample]
+    raw_obs = np.asarray(raw_source._gather_global(raw_source.selection[sample_pool_pos]), dtype=np.float32)
+    raw_score = raw_obs[:, rc.OWN_COL].astype(np.float64) - raw_obs[:, rc.OP_COL].astype(np.float64)
+    if not np.allclose(raw_score, score_all[sample_pool_pos], atol=1e-6, rtol=0):
+        raise SystemExit("residual raw reference score_diff misaligned")
+    if not np.any(raw_score != 0.0):
+        raise SystemExit("residual reference sampled rows have zero score differences")
+    ref_raw = _predict_raw(params, raw_obs, clip=args.clip).astype(np.float64)
+    ref_logits = ref_raw + raw_score / float(args.margin_scale)
+    reference = {"inputs": raw_obs.astype(np.float32).tolist(), "logits": ref_logits.tolist()}
+    meta_extra = {"residual": {"ownColumn": 727, "oppColumn": 728, "marginScale": 20.0}}
+    meta = export_value(args.out, pool["observationHash"], pool["obsSize"], hidden, args.clip, params,
+                        reference, kind=rc.KIND, extra_meta=meta_extra)
+    rc.validate_residual_params(meta, params)
+    rc.validate_reference_absolute(args.out, meta, params)
+    worst = 0.0
+    for row, lg in zip(raw_obs.astype(np.float64), ref_logits):
+        worst = max(worst, abs(float(numpy_forward_absolute(meta, params, args.clip, row)) - float(lg)))
+    if worst > 5e-3:
+        raise SystemExit("residual export forward mismatch %.3g" % worst)
+    # mask / invariance check
+    masked_gain = 0.0
+    probe = raw_obs[0].astype(np.float64)
+    base = float(numpy_forward(params, args.clip, probe))
+    for col in drop_all:
+        one = probe.copy(); one[col] = 1.0
+        masked_gain = max(masked_gain, abs(base - float(numpy_forward(params, args.clip, one))))
+    if masked_gain > 1e-6:
+        raise SystemExit("residual masked_gain %.3g > 1e-6" % masked_gain)
+    if np.any(params["w1"][:, 727] != 0) or np.any(params["w1"][:, 728] != 0) \
+            or params["mean"][727] != 0 or params["mean"][728] != 0 \
+            or params["std"][727] != 1 or params["std"][728] != 1:
+        raise SystemExit("residual exported score column weights/mean/std contract violated")
+    # residual_score statistics
+    def ms(arr):
+        return round(float(np.mean(arr)), 6), round(float(np.std(arr, ddof=0)), 6)
+    td_m, td_s = ms(score_all[train_mask])
+    vd_m, vd_s = ms(score_val)
+    ad_m, ad_s = ms(score_all)
+    tt_m, tt_s = ms(target_res_all[train_mask])
+    vt_m, vt_s = ms(target_res_val)
+    at_m, at_s = ms(target_res_all)
+    sat_res_all = np.abs(R_raw) >= 60.0
+    sat_res_train = sat_res_all[train_mask]
+    sat_res_val = sat_res_all[split]
+    sat_abs_all = np.abs(margin_all) >= 60.0
+    train_count, val_count, all_count = int(train_mask.sum()), int(split.sum()), len(margin_all)
+    residual_obj = {
+        "enabled": True, "mode": "exact_additive_score_difference", "own_column": 727,
+        "opp_column": 728, "own_name": "score:my_winning_points",
+        "opp_name": "score:opponent_winning_points", "score_scale": 1.0, "margin_scale": 20.0,
+        "target_clip": 3.0,
+        "target_policy": "clip((final_margin - (own_points - opp_points))/20, -3, 3)",
+        "inference_policy": "raw_network_logit + (own_points - opp_points) / 20",
+        "score_columns_masked_in_network": True, "hand_prefix_dropped": 268,
+        "residual_score_columns_dropped": 2, "dropped_columns_total": 270,
+        "network_weights_on_score_columns_zero": True,
+        "train_rows": train_count, "val_rows": val_count, "all_rows": all_count,
+        "train_score_diff_mean": td_m, "train_score_diff_sd": td_s,
+        "val_score_diff_mean": vd_m, "val_score_diff_sd": vd_s,
+        "all_score_diff_mean": ad_m, "all_score_diff_sd": ad_s,
+        "train_residual_target_mean": tt_m, "train_residual_target_sd": tt_s,
+        "val_residual_target_mean": vt_m, "val_residual_target_sd": vt_s,
+        "all_residual_target_mean": at_m, "all_residual_target_sd": at_s,
+        "train_residual_saturated_rows": int(sat_res_train.sum()),
+        "train_residual_saturated_fraction": round(float(sat_res_train.mean()), 6),
+        "val_residual_saturated_rows": int(sat_res_val.sum()),
+        "val_residual_saturated_fraction": round(float(sat_res_val.mean()), 6),
+        "all_residual_saturated_rows": int(sat_res_all.sum()),
+        "all_residual_saturated_fraction": round(float(sat_res_all.mean()), 6),
+        "all_abs_margin_saturated_rows": int(sat_abs_all.sum()),
+        "all_abs_margin_saturated_fraction": round(float(sat_abs_all.mean()), 6),
+        "residual_val_r2": residual_val_r2, "absolute_val_r2": absolute_val_r2,
+    }
+    if tuple(residual_obj.keys()) != rc.RESIDUAL_SCORE_KEYS:
+        raise SystemExit("internal residual_score key order mismatch")
+    # calibration from absolute predictions
+    calibration = []
+    val_round = pool["round"][split]
+    val_context = pool["context"][split]
+    for lo, hi in ((1, 4), (5, 8), (9, 12), (13, 16), (17, 99)):
+        grp = (val_round >= lo) & (val_round <= hi)
+        if int(grp.sum()) < 50:
+            continue
+        calibration.append({"rounds": f"{lo}-{hi}", "rows": int(grp.sum()),
+                            "predicted": round(float(abs_pred[grp].mean()), 4),
+                            "observed": round(float(y_val[grp].mean()), 4)})
+    for ctx in sorted(set(val_context.tolist())):
+        grp = val_context == ctx
+        calibration.append({"context": int(ctx), "rows": int(grp.sum()),
+                            "predicted": round(float(abs_pred[grp].mean()), 4),
+                            "observed": round(float(y_val[grp].mean()), 4)})
+    cfg = dict(rc.EXPECTED_CONFIG)
+    cfg["hidden"] = hidden
+    metrics = {
+        "rows_train": train_count, "rows_val": val_count, "target": args.target,
+        "games": int(len(np.unique(pool["game"]))), "label_mean": round(float(target_res_all[train_mask].mean()), 4),
+        "config": {k: cfg[k] for k in rc.CONFIG_KEYS},
+        "constant_val_loss": round(float(np.var(target_res_val)), 4),
+        "best_epoch": int(fitted["best_epoch"]), "best_val_loss": round(float(fitted["best_val_loss"]), 4),
+        "val_r2": val_r2, "auc": round(float(auc_val), 4), "brier": None,
+        "export_check": worst, "calibration": calibration, "rows_per_game_cap": 0,
+        "batch_probe": [], "data": expected["data"], "observation_hash": pool["observationHash"],
+        "dropped_columns": len(drop_all), "masked_gain": masked_gain, "token_twins": 0,
+        "drop_hand_identity": False, "drop_hand_all": False, "weight_by": "off", "weight_stats": None,
+        "device": fitted.get("device", str(device)), "seconds": round(time.time() - started, 1),
+        "weightsSha256": meta["weightsSha256"],
+        "cue_twins": disabled_cue_twins_object(args, train_count, val_count),
+        "residual_score": residual_obj, "residual_val_r2": residual_val_r2,
+        "absolute_val_r2": absolute_val_r2,
+    }
+    if tuple(metrics.keys()) != rc.TOP_LEVEL_METRICS_KEYS:
+        raise SystemExit("internal residual metrics key order mismatch")
+    if fitted["best_epoch"] < 1 or fitted["best_epoch"] > 4:
+        raise SystemExit("residual best_epoch invalid")
+    rc.validate_metrics_doc(metrics, history, meta, expected)
+    torch.save({"model": fitted["state"], "observation_hash": pool["observationHash"],
+                "hidden": hidden, "epoch": fitted["best_epoch"], "target": args.target,
+                "residual_score": True}, os.path.join(args.out, "model.pt"))
+    with open(os.path.join(args.out, "train_metrics.json"), "w", encoding="utf-8") as fh:
+        json.dump(metrics, fh, indent=1)
+    with open(os.path.join(args.out, "history.json"), "w", encoding="utf-8") as fh:
+        json.dump(history, fh, indent=1)
+    peak_mb = 0.0
+    try:
+        if device.type == "cuda" and torch.cuda.is_available():
+            peak_mb = float(torch.cuda.max_memory_allocated()) / (1024.0 * 1024.0)
+    except Exception:
+        pass
+    elapsed = time.time() - started
+    print("[RESIDUAL] rows_train=%d rows_val=%d dropped=%d score_diff_mean=%.6f score_diff_sd=%.6f "
+          "target_mean=%.6f target_sd=%.6f best_epoch=%d residual_val_r2=%.4f absolute_val_r2=%.4f "
+          "seconds=%.1f peak_memory_mb=%.1f"
+          % (train_count, val_count, len(drop_all), ad_m, ad_s, at_m, at_s, int(fitted["best_epoch"]),
+             residual_val_r2, absolute_val_r2, elapsed, peak_mb), flush=True)
+    print("VAL mse %.4f (constant %.4f) R2 %s auc %s epoch %d"
+          % (float(fitted["best_val_loss"]), float(np.var(target_res_val)),
+             val_r2, metrics["auc"], int(fitted["best_epoch"])), flush=True)
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default="", help="comma-separated directories with *.NNNNNN.ares chunks")
@@ -1450,6 +1828,8 @@ def main():
                         help="round 27 frozen-parent A2 cue-Jacobian preservation regularizer (requires --cue-twins)")
     parser.add_argument("--cue-preserve-weight", type=float, default=0.0,
                         help="weight of the A2 cue-Jacobian preservation term (locked 50.0 with --cue-preserve-a2)")
+    parser.add_argument("--residual-score", action="store_true",
+                        help="round 28 from-scratch residual-target value model with exact score-difference addition")
     parser.add_argument("--names", default="", help="feature names of the current encoder (--mode names)")
     parser.add_argument("--types", default="",
                         help="comma-separated decision types to train on (default: every type in the corpus)")
@@ -1495,6 +1875,8 @@ def main():
     parser.add_argument("--margin-scale", type=float, default=20.0,
                         help="margin target is margin/scale; only used with --target margin")
     args = parser.parse_args()
+    if args.residual_score:
+        return run_residual_training(args)
     seat_filter = ([int(part) for part in args.seats.split(",") if part.strip()] if args.seats.strip() else args.seat)
 
     global TARGET_CLIP
