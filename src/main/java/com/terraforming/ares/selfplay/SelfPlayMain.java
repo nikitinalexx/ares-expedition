@@ -205,6 +205,8 @@ public final class SelfPlayMain {
                     return parentstop(context, arguments);
                 case "vstop":
                     return vstop(context, arguments);
+                case "relabelvgap":
+                    return relabelvgap(context, arguments);
                 case "relabelq":
                     return relabelQ(context, arguments);
                 case "agreement":
@@ -408,6 +410,57 @@ public final class SelfPlayMain {
         }
         context.getBean(VStopLabelCollector.class).run(Path.of(out), games, threads, seed);
         return 0;
+    }
+
+    private static int relabelvgap(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        java.util.Set<String> allowed = java.util.Set.of("mode", "out", "type", "forceId", "rate", "positions",
+                "threads", "minTurn", "maxTurn", "seed0", "require");
+        for (String key : a.keySet()) {
+            if (!allowed.contains(key)) {
+                throw new IllegalArgumentException("relabelvgap: unknown argument --" + key);
+            }
+        }
+        for (String key : java.util.List.of("out", "type", "forceId", "rate", "positions", "threads",
+                "minTurn", "maxTurn", "seed0", "require")) {
+            if (!a.containsKey(key)) {
+                throw new IllegalArgumentException("relabelvgap: missing required --" + key);
+            }
+        }
+        if (!"STANDARD_ACTION".equals(a.get("type"))) {
+            throw new IllegalArgumentException("relabelvgap locks --type STANDARD_ACTION");
+        }
+        if (Integer.parseInt(a.get("forceId")) != 0) {
+            throw new IllegalArgumentException("relabelvgap locks --forceId 0");
+        }
+        if (Double.parseDouble(a.get("rate")) != 1.0) {
+            throw new IllegalArgumentException("relabelvgap locks --rate 1.0");
+        }
+        if (!"any".equals(a.get("require"))) {
+            throw new IllegalArgumentException("relabelvgap locks --require any");
+        }
+        int positions = Integer.parseInt(a.get("positions"));
+        int threads = Integer.parseInt(a.get("threads"));
+        int minTurn = Integer.parseInt(a.get("minTurn"));
+        int maxTurn = Integer.parseInt(a.get("maxTurn"));
+        long seed0 = Long.parseLong(a.get("seed0"));
+        String out = a.get("out");
+        if (out == null || out.isBlank()) {
+            throw new IllegalArgumentException("relabelvgap: --out must be non-empty");
+        }
+        Path outPath = Path.of(out);
+        if (Files.exists(outPath)) {
+            throw new IllegalArgumentException("relabelvgap: output exists (refusing overwrite): " + outPath);
+        }
+        if (positions <= 0 || threads <= 0) {
+            throw new IllegalArgumentException("relabelvgap: positions/threads must be positive");
+        }
+        if (minTurn < 0 || maxTurn < 0 || (minTurn == 0) != (maxTurn == 0)
+                || (maxTurn > 0 && maxTurn < minTurn)) {
+            throw new IllegalArgumentException("relabelvgap: invalid minTurn/maxTurn");
+        }
+        RelabelVgapDiagnostic.Counters counters = context.getBean(RelabelVgapDiagnostic.class)
+                .run(outPath, positions, threads, seed0, minTurn, maxTurn);
+        return counters.rowsWritten == 0 ? 1 : 0;
     }
 
     private static int relabelQ(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
