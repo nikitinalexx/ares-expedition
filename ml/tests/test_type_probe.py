@@ -76,16 +76,29 @@ class TypeProbeTest(unittest.TestCase):
         self.assertTrue(np.array_equal(perm, perm2))
 
     def test_yperm_gate_is_null_aware_and_relative(self):
-        ok_metric = {"val_r2": -0.01, "val_auc": 0.502}
-        ok_rel = {"r2_gain": -0.68, "auc_gain": -0.41}
-        self.assertTrue(type_probe.yperm_valid_gate(ok_metric, ok_rel))
-        # absolute AUC above the null-aware tolerance is invalid
-        self.assertFalse(type_probe.yperm_valid_gate({"val_r2": -0.01, "val_auc": 0.514}, ok_rel))
-        # absolute R2 clearly positive is invalid
-        self.assertFalse(type_probe.yperm_valid_gate({"val_r2": 0.006, "val_auc": 0.502}, ok_rel))
+        metric = {"val_r2": -0.01, "val_auc": 0.5149}
+        rel = {"r2_gain": -0.68, "auc_gain": -0.41}
+        # A 0.5149 null AUC with R2 negative and a clustered CI including chance is a valid null run (Review 45:
+        # the raw +0.002 point gate false-VOIDs clean pipelines).
+        ci_ok = {"auc_ci_low": 0.499, "auc_ci_high": 0.531, "r2_ci_low": -0.02, "r2_ci_high": 0.01}
+        self.assertTrue(type_probe.yperm_valid_gate(metric, rel, ci_ok))
+        # a 99.5% clustered CI that excludes chance is invalid (label/pipeline defect)
+        self.assertFalse(type_probe.yperm_valid_gate(metric, rel, dict(ci_ok, auc_ci_low=0.501)))
+        self.assertFalse(type_probe.yperm_valid_gate(metric, rel, dict(ci_ok, r2_ci_low=0.001)))
         # relative gain over G above the bar is invalid
-        self.assertFalse(type_probe.yperm_valid_gate(ok_metric, {"r2_gain": 0.003, "auc_gain": -0.41}))
-        self.assertFalse(type_probe.yperm_valid_gate(ok_metric, {"r2_gain": -0.68, "auc_gain": 0.003}))
+        self.assertFalse(type_probe.yperm_valid_gate(metric, {"r2_gain": 0.003, "auc_gain": -0.41}, ci_ok))
+        self.assertFalse(type_probe.yperm_valid_gate(metric, {"r2_gain": -0.68, "auc_gain": 0.003}, ci_ok))
+
+    def test_absolute_cluster_ci_resamples_games(self):
+        rng = np.random.RandomState(0)
+        val_games = np.repeat(np.arange(40, dtype=np.uint64), 5)
+        y = rng.choice([-1.0, 1.0], size=200).astype(np.float32)
+        pred = y + 0.1 * rng.randn(200).astype(np.float32)
+        ci = type_probe.absolute_cluster_ci(val_games, y, pred, n_boot=40, seed=7)
+        self.assertEqual(ci["n_boot"], 40)
+        self.assertGreater(ci["auc_ci_low"], 0.5)
+        self.assertGreaterEqual(ci["auc_ci_high"], ci["auc_ci_low"])
+        self.assertEqual(ci["ci_level"], type_probe.YPERM_CI_LEVEL)
 
     def test_check_split_overlap_and_locked_counts_and_keys_refuse(self):
         game = np.array([1, 1, 2, 2], dtype=np.uint64)

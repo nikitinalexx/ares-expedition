@@ -13,8 +13,9 @@ Locked design (both seeds 34001, 34002; menus PERFORM_BLUE_ACTION, BUILD_CARD):
   G_matched  equal-total-budget random-mix composition control: fixed random subset of ALL train rows of size N_M,
              512x256, 4 epochs (S has ~9.6x / ~9.2x MORE menu rows than this control - it is NOT a volume control)
   S_yperm    S's rows/arch/seed with y permuted across the menu's TRAIN rows only (val labels untouched) - label-validity
-             control with null-aware gate: relative (S_yperm - G) R2<=+0.002 and AUC<=+0.002, absolute AUC<=0.513
-             (null AUC SD ~0.0033 -> ~4 SD) and absolute R2<=0.005; otherwise VOID (pipeline defect), never GO/NO-GO
+             control with null-aware gate: relative (S_yperm - G) R2<=+0.002 and AUC<=+0.002 AND its 99.5% two-sided
+             game-clustered bootstrap CI does not exclude chance (AUC CI low <= 0.5 and R2 CI low <= 0); otherwise
+             VOID (pipeline defect), never GO/NO-GO (a raw +0.002 point gate false-VOIDs clean null runs - Review 45)
   S_steps    diagnostic only: S's menu rows, 512x256, exactly 2304 optimizer steps (same as G 4 epochs; epochs loop
              with deterministic reshuffling until step 2304) - identifies under-training
   S_ft       diagnostic only: G's final-epoch state (deep copy) warm-started, fresh Adam, 1 epoch on M's train rows with
@@ -54,9 +55,8 @@ EXPECTED = {
     "PERFORM_BLUE_ACTION": {"kept": 271793, "train": 244632, "val": 27161, "val_games": 3600},
     "BUILD_CARD": {"kept": 283311, "train": 255006, "val": 28305, "val_games": 3600},
 }
-YPERM_ABS_AUC_MAX = 0.513
-YPERM_ABS_R2_MAX = 0.005
 YPERM_REL_MAX = 0.002
+YPERM_CI_LEVEL = 0.995  # two-sided game-clustered bootstrap CI; invalid only if it excludes chance (Review 45)
 
 
 def resolve_columns(names):
@@ -126,10 +126,46 @@ def permute_train_labels(y, m_train, m_val, seed):
     return y_perm, perm
 
 
-def yperm_valid_gate(metric, relative):
-    """Null-aware validity gate (Review 45 change 1): relative vs G and absolute chance thresholds."""
-    return bool(relative["r2_gain"] <= YPERM_REL_MAX and relative["auc_gain"] <= YPERM_REL_MAX
-                and metric["val_auc"] <= YPERM_ABS_AUC_MAX and metric["val_r2"] <= YPERM_ABS_R2_MAX)
+def absolute_cluster_ci(val_games, y, pred, n_boot=200, seed=34000):
+    """Game-clustered bootstrap CI of the ABSOLUTE AUC and R2 of one prediction (null check for S_yperm).
+
+    The null AUC sampling SD on these val rows is cluster-dominated (3600 games, both seat perspectives per game),
+    not the independent-row ~0.003 value; a raw +0.002/+0.005 point cutoff false-VOIDs a clean pipeline (Review 45
+    change 1). We therefore VOID only if the 99.5% two-sided game-clustered CI excludes chance (AUC low > 0.5 or
+    R2 low > 0).
+    """
+    rng = np.random.RandomState(seed)
+    unique = np.unique(val_games)
+    game_to_pos = {int(g) & 0xFFFFFFFFFFFFFFFF: i for i, g in enumerate(unique)}
+    row_game = np.asarray([game_to_pos[int(g) & 0xFFFFFFFFFFFFFFFF] for g in val_games], dtype=np.int64)
+    labels = hp.auc_labels(y)
+    aucs, r2s = [], []
+    for _ in range(n_boot):
+        counts = np.bincount(rng.choice(len(unique), size=len(unique), replace=True), minlength=len(unique))
+        w = counts[row_game].astype(np.float64)
+        if w.sum() <= 0:
+            continue
+        a = hp.auc_weighted(pred, labels, w)
+        r = hp.r2_score_weighted(y, pred, w)
+        if np.isfinite(a) and np.isfinite(r):
+            aucs.append(a)
+            r2s.append(r)
+    if not aucs:
+        raise SystemExit("type probe: absolute clustered CI has no finite resamples")
+    lo = 100.0 * (1.0 - YPERM_CI_LEVEL) / 2.0
+    hi = 100.0 - lo
+    return {
+        "n_boot": int(len(aucs)), "ci_level": YPERM_CI_LEVEL, "percentile_low": lo, "percentile_high": hi,
+        "auc_ci_low": float(np.percentile(aucs, lo)), "auc_ci_high": float(np.percentile(aucs, hi)),
+        "r2_ci_low": float(np.percentile(r2s, lo)), "r2_ci_high": float(np.percentile(r2s, hi)),
+    }
+
+
+def yperm_valid_gate(metric, relative, null_ci):
+    """Null-aware validity gate (Review 45 change 1): relative vs G AND 99.5% game-clustered CI does not exclude chance."""
+    rel_ok = bool(relative["r2_gain"] <= YPERM_REL_MAX and relative["auc_gain"] <= YPERM_REL_MAX)
+    significant = bool(null_ci["auc_ci_low"] > 0.5 or null_ci["r2_ci_low"] > 0.0)
+    return bool(rel_ok and not significant)
 
 
 def initial_epoch_permutation(train_idx, seed):
@@ -527,7 +563,8 @@ def main():
                 diag[arm]["clean_gain"] = all(positive_gain(diag[arm]["vs_" + c]) for c in ("G", "G_cap", "G_matched", "G_short"))
             yperm_metric = arm_metrics["S_yperm"]
             yperm_relative = comps["S_yperm_vs_G"]
-            yperm_valid = yperm_valid_gate(yperm_metric, yperm_relative)
+            yperm_null_ci = absolute_cluster_ci(val_games, y_val, preds["S_yperm"], 200, base_seed + 7000)
+            yperm_valid = yperm_valid_gate(yperm_metric, yperm_relative, yperm_null_ci)
             criteria = {
                 "S_vs_G": positive_gain(comps["S_vs_G"], primary=True),
                 "S_vs_G_cap": positive_gain(comps["S_vs_G_cap"]),
@@ -538,8 +575,9 @@ def main():
             go = bool(all(criteria.values()))
             seed_result = {
                 "arms": arm_metrics, "comparisons": comps, "criteria": criteria, "go": go,
-                "yperm_thresholds": {"relative_max": YPERM_REL_MAX, "abs_auc_max": YPERM_ABS_AUC_MAX,
-                                     "abs_r2_max": YPERM_ABS_R2_MAX},
+                "yperm_thresholds": {"relative_max": YPERM_REL_MAX, "ci_level": YPERM_CI_LEVEL,
+                                     "invalid_if": "auc_ci_low > 0.5 or r2_ci_low > 0 (99.5% game-clustered CI)"},
+                "yperm_null_ci": yperm_null_ci,
                 "diagnostics": diag,
                 "steps": {"S": int(steps_s), "G_short": int(steps_sh), "S_steps": int(steps_st), "S_ft": int(steps_ft),
                           "G_4epoch": int(total_steps_G)},
@@ -549,13 +587,15 @@ def main():
             }
             menu_result["seeds"][str(seed)] = seed_result
             print("[TYPE] %s seed %d: G R2 %.5f AUC %.5f | S R2 %.5f AUC %.5f | S-G R2 %+.5f [%+.5f,%+.5f] AUC %+.5f "
-                  "[%+.5f,%+.5f] | S-G_cap R2 %+.5f | S-G_matched R2 %+.5f | S-G_short R2 %+.5f | S_yperm AUC %.5f | GO %s"
+                  "[%+.5f,%+.5f] | S-G_cap R2 %+.5f | S-G_matched R2 %+.5f | S-G_short R2 %+.5f | S_yperm AUC %.5f "
+                  "CI99.5 [%.4f,%.4f] valid %s | GO %s"
                   % (m, seed, arm_metrics["G"]["val_r2"], arm_metrics["G"]["val_auc"],
                      arm_metrics["S"]["val_r2"], arm_metrics["S"]["val_auc"],
                      comps["S_vs_G"]["r2_gain"], comps["S_vs_G"]["r2_ci_low"], comps["S_vs_G"]["r2_ci_high"],
                      comps["S_vs_G"]["auc_gain"], comps["S_vs_G"]["auc_ci_low"], comps["S_vs_G"]["auc_ci_high"],
                      comps["S_vs_G_cap"]["r2_gain"], comps["S_vs_G_matched"]["r2_gain"],
-                     comps["S_vs_G_short"]["r2_gain"], arm_metrics["S_yperm"]["val_auc"], go), flush=True)
+                     comps["S_vs_G_short"]["r2_gain"], arm_metrics["S_yperm"]["val_auc"],
+                     yperm_null_ci["auc_ci_low"], yperm_null_ci["auc_ci_high"], yperm_valid, go), flush=True)
             del model_s, model_m, model_y, model_st, model_ft, model_sh
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
