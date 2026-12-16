@@ -406,6 +406,15 @@ def validate_candidate_metrics(candidate_dir, candidate_meta=None):
         if abs(float(cue[frac_key]) - expected_frac) > 1e-9:
             raise ValidationError("candidate cue_twins %s fraction inconsistent" % frac_key)
     history = metrics.get("history")
+    if history is None:
+        history_path = os.path.join(candidate_dir, "history.json")
+        if not os.path.exists(history_path):
+            raise ValidationError("candidate history.json missing")
+        try:
+            with open(history_path, encoding="utf-8") as handle:
+                history = json.load(handle)
+        except (ValueError, OSError) as error:
+            raise ValidationError("candidate history.json invalid: %s" % error)
     if not isinstance(history, list) or len(history) != 1:
         raise ValidationError("candidate history must have exactly 1 epoch")
     first = history[0]

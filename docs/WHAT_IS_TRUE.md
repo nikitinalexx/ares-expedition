@@ -18,6 +18,7 @@ replaced it.
 | NETWORK is a weak ruler | the honest player is ~a coin flip against it (48.8 % [47.3, 50.4], 4 000) - our past selves are the ruler | L201 |
 | **the new lineage's base** | `2026-12-10_j117_remap` = the champion's six models remapped to 1260 (identity on the 1 256 shared names, 0/0/1 on the four new ones). Its 67.1 % [65.6, 68.6] against NETWORK is the SAME 4 000 games as L627's sample 1 - an exact identity, not an independent sample, and it must never be averaged with 66.58 | L647 |
 | **the new lineage's fresh bundles** | `2026-12-11_L1260` (10 000 games) 22.05 % and `_L1260b` (20 000 games) 30.84 % against the remapped champion: **the transition is free, the BRICKS are not** - and which brick costs the 69 points is being attributed (fresh trio + champion's phase vs champion's trio + fresh phase) | L645/L646/L647 |
+| **zero lineage, round 26** | best unchanged `zero_world` 58.6 % [57.1, 60.1] vs NETWORK 4k and 43.24 % [42.16, 44.33] vs champion bricks 4k/dir; round-26 clip-aware score-twin fine-tune of `value_3` repaired own/opponent VP derivative (0.819/0.769 own vs parent 0.241/0.230) and slightly improved held-out fit, but the locked screen FILTER_REJECTed it on member-level A2 collateral (4 milestone cues flipped sign; no bundle/cell) | L762/L765/L798/L799 |
 
 ## What actually paid (the owner's question, 13/12)
 
