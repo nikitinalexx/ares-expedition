@@ -46,6 +46,10 @@ class SearchConfigLivenessTest extends EngineTestBase {
             "ares.agent.search.corpPlayout", "ares.agent.search.corpPlayoutRounds",
             "ares.agent.search.tree", "ares.agent.search.treeProbe", "ares.agent.search.treatPolicy",
             "ares.agent.search.pairsTop", "ares.agent.search.pairsProbe", "ares.agent.search.seat",
+            "ares.agent.search.bluePairs", "ares.agent.search.bluePairsTop",
+            "ares.agent.search.shuffle", "ares.agent.search.fullTypes", "ares.agent.search.horizon",
+            "ares.agent.search.horizonTypes", "ares.agent.search.determinize",
+            "ares.agent.search.determinizeSamples", "ares.agent.search.batch",
             "ares.agent.models", "ares.agent.models2",
             "ares.agent.search.tree.turn", "ares.agent.search.tree.depth", "ares.agent.search.tree.breadth",
             "ares.agent.search.tree.iterations"};
@@ -55,6 +59,7 @@ class SearchConfigLivenessTest extends EngineTestBase {
     @Autowired BuildInputDecisions buildInputDecisions;
     @Autowired BuildPaymentDecisions buildPaymentDecisions;
     @Autowired BlueInputDecisions blueInputDecisions;
+    @Autowired BlueActionDecisions blueActionDecisions;
     @Autowired HandCardDecisions handCardDecisions;
     @Autowired AiTurnService aiTurnService;
     @Autowired CardService cardService;
@@ -72,7 +77,7 @@ class SearchConfigLivenessTest extends EngineTestBase {
 
     private OnePlySearch make() {
         return new OnePlySearch(observationBuilder, neuralPolicy, buildInputDecisions, buildPaymentDecisions,
-                blueInputDecisions, handCardDecisions, aiTurnService, cardService, stateTransitionService,
+                blueInputDecisions, blueActionDecisions, handCardDecisions, aiTurnService, cardService, stateTransitionService,
                 pickPhaseProcessor, pickCorporationProcessor, corporationDecisions, collectIncomeTurnProcessor,
                 simulation, winPointsService, buildParamsService, actionHelper, cardResourceService, pickPhaseDecisions);
     }
@@ -319,6 +324,86 @@ class SearchConfigLivenessTest extends EngineTestBase {
                     "pairsProbe with pairsTop=2 cannot observe any change");
             assertTrue(e.getMessage().contains("pairsProbe"), "the failure must name the dead flag: " + e.getMessage());
         });
+    }
+
+    @Test
+    void bluePairsRequiresSearchOnSeatGateBlueTypeRankAndDeterminize() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> off = base("PERFORM_BLUE_ACTION");
+        off.put("ares.agent.search", "off");
+        off.put("ares.agent.valueModel", MODEL.toString());
+        off.put("ares.agent.search.bluePairs", "true");
+        withProps(off, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make, "bluePairs with search off");
+            assertTrue(e.getMessage().contains("bluePairs"), "the failure must name the dead flag: " + e.getMessage());
+        });
+        Map<String, String> noGate = base("PERFORM_BLUE_ACTION");
+        noGate.put("ares.agent.search.bluePairs", "true");
+        noGate.put("ares.agent.search.determinize", "true");
+        withProps(noGate, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make, "bluePairs needs a seat gate");
+            assertTrue(e.getMessage().contains("bluePairs"), "the failure must name the dead flag: " + e.getMessage());
+        });
+        Map<String, String> noType = base("BUILD_CARD");
+        noType.put("ares.agent.search.bluePairs", "true");
+        noType.put("ares.agent.search.seat", "AGENT");
+        noType.put("ares.agent.search.determinize", "true");
+        withProps(noType, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make, "bluePairs without blue type");
+            assertTrue(e.getMessage().contains("bluePairs") || e.getMessage().contains("PERFORM_BLUE_ACTION"),
+                    "the failure must name the dead flag: " + e.getMessage());
+        });
+        Map<String, String> noRank = base("PERFORM_BLUE_ACTION");
+        noRank.put("ares.agent.search.bluePairs", "true");
+        noRank.put("ares.agent.search.seat", "AGENT");
+        noRank.put("ares.agent.search.determinize", "true");
+        noRank.put("ares.agent.search.rank", "false");
+        withProps(noRank, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make, "bluePairs with rank=false");
+            assertTrue(e.getMessage().contains("bluePairs"), "the failure must name the dead flag: " + e.getMessage());
+        });
+        Map<String, String> noShuffle = base("PERFORM_BLUE_ACTION");
+        noShuffle.put("ares.agent.search.bluePairs", "true");
+        noShuffle.put("ares.agent.search.seat", "AGENT");
+        noShuffle.put("ares.agent.search.determinize", "true");
+        noShuffle.put("ares.agent.search.shuffle", "true");
+        withProps(noShuffle, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make, "bluePairs with shuffle=true");
+            assertTrue(e.getMessage().contains("bluePairs"), "the failure must name the dead flag: " + e.getMessage());
+        });
+        Map<String, String> noDet = base("PERFORM_BLUE_ACTION");
+        noDet.put("ares.agent.search.bluePairs", "true");
+        noDet.put("ares.agent.search.seat", "AGENT");
+        withProps(noDet, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make, "bluePairs requires determinize=true");
+            assertTrue(e.getMessage().contains("bluePairs"), "the failure must name the dead flag: " + e.getMessage());
+        });
+        Map<String, String> badTop = base("PERFORM_BLUE_ACTION");
+        badTop.put("ares.agent.search.bluePairs", "true");
+        badTop.put("ares.agent.search.seat", "AGENT");
+        badTop.put("ares.agent.search.determinize", "true");
+        badTop.put("ares.agent.search.bluePairsTop", "5");
+        withProps(badTop, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make, "bluePairsTop out of range");
+            assertTrue(e.getMessage().contains("bluePairsTop"), "the failure must name the dead flag: " + e.getMessage());
+        });
+        Map<String, String> orphanTop = base("PERFORM_BLUE_ACTION");
+        orphanTop.put("ares.agent.search.bluePairsTop", "3");
+        withProps(orphanTop, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make, "bluePairsTop without bluePairs");
+            assertTrue(e.getMessage().contains("bluePairsTop"), "the failure must name the dead flag: " + e.getMessage());
+        });
+    }
+
+    @Test
+    void bluePairsValidOneSeatConfigConstructs() {
+        Assumptions.assumeTrue(Files.isDirectory(MODEL), "the local V3' model is needed for this instrument check");
+        Map<String, String> props = base("PERFORM_BLUE_ACTION");
+        props.put("ares.agent.search.bluePairs", "true");
+        props.put("ares.agent.search.bluePairsTop", "2");
+        props.put("ares.agent.search.seat", "AGENT");
+        props.put("ares.agent.search.determinize", "true");
+        withProps(props, () -> assertDoesNotThrow(this::make, "a valid one-seat bluePairs config must construct"));
     }
 
     @Test

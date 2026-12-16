@@ -14,6 +14,7 @@ import com.terraforming.ares.services.SimulationProcessorService;
 import com.terraforming.ares.services.StateTransitionService;
 import com.terraforming.ares.services.WinPointsService;
 import com.terraforming.ares.services.agent.AgentDecisionService;
+import com.terraforming.ares.services.agent.BlueActionDecisions;
 import com.terraforming.ares.services.agent.BlueInputDecisions;
 import com.terraforming.ares.services.agent.BuildInputDecisions;
 import com.terraforming.ares.services.agent.BuildPaymentDecisions;
@@ -72,6 +73,7 @@ public class PhaseGap {
     private final BuildInputDecisions buildInputDecisions;
     private final BuildPaymentDecisions buildPaymentDecisions;
     private final BlueInputDecisions blueInputDecisions;
+    private final BlueActionDecisions blueActionDecisions;
     private final HandCardDecisions handCardDecisions;
     private final AiTurnService aiTurnService;
     private final CardService cardService;
@@ -241,7 +243,7 @@ public class PhaseGap {
 
     private OnePlySearch make() {
         return new OnePlySearch(observationBuilder, neuralPolicy, buildInputDecisions, buildPaymentDecisions,
-                blueInputDecisions, handCardDecisions, aiTurnService, cardService, stateTransitionService,
+                blueInputDecisions, blueActionDecisions, handCardDecisions, aiTurnService, cardService, stateTransitionService,
                 pickPhaseProcessor, pickCorporationProcessor, corporationDecisions, collectIncomeTurnProcessor,
                 simulation, winPointsService, buildParamsService, actionHelper, cardResourceService, pickPhaseDecisions);
     }

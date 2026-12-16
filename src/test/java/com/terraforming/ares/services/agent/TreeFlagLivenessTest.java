@@ -65,6 +65,7 @@ class TreeFlagLivenessTest extends EngineTestBase {
     @Autowired BuildInputDecisions buildInputDecisions;
     @Autowired BuildPaymentDecisions buildPaymentDecisions;
     @Autowired BlueInputDecisions blueInputDecisions;
+    @Autowired BlueActionDecisions blueActionDecisions;
     @Autowired HandCardDecisions handCardDecisions;
     @Autowired AiTurnService aiTurnService;
     @Autowired CardService cardService;
@@ -87,7 +88,7 @@ class TreeFlagLivenessTest extends EngineTestBase {
 
     private OnePlySearch make() {
         return new OnePlySearch(observationBuilder, neuralPolicy, buildInputDecisions, buildPaymentDecisions,
-                blueInputDecisions, handCardDecisions, aiTurnService, cardService, stateTransitionService,
+                blueInputDecisions, blueActionDecisions, handCardDecisions, aiTurnService, cardService, stateTransitionService,
                 pickPhaseProcessor, pickCorporationProcessor, corporationDecisions, collectIncomeTurnProcessor,
                 simulation, winPointsService, buildParamsService, actionHelper, cardResourceService, pickPhaseDecisions);
     }

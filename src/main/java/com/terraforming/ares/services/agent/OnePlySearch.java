@@ -65,6 +65,7 @@ public class OnePlySearch {
     private final BuildInputDecisions buildInputDecisions;
     private final BuildPaymentDecisions buildPaymentDecisions;
     private final BlueInputDecisions blueInputDecisions;
+    private final BlueActionDecisions blueActionDecisions;
     private final AiTurnService aiTurnService;
     private final CardService cardService;
     private final StateTransitionService stateTransitionService;
@@ -327,6 +328,19 @@ public class OnePlySearch {
     private final AtomicLong pairsChanged = new AtomicLong();
     private final AtomicLong pairsProbeMenus = new AtomicLong();
     private final AtomicLong pairsProbeChanged = new AtomicLong();
+    /** Direct blue second-action pair scorer (COPLAN round 13): treated seat only, default OFF. */
+    private final boolean bluePairs;
+    private final int bluePairsTop;
+    private final AtomicLong bluePairTreatedMenus = new AtomicLong();
+    private final AtomicLong bluePairOtherBlueMenus = new AtomicLong();
+    private final AtomicLong bluePairOtherPairMenus = new AtomicLong();
+    private final AtomicLong bluePairOtherCalls = new AtomicLong();
+    private final AtomicLong bluePairPairMenus = new AtomicLong();
+    private final AtomicLong bluePairCalls = new AtomicLong();
+    private final AtomicLong bluePairLegalPairs = new AtomicLong();
+    private final AtomicLong bluePairDrawFallbacks = new AtomicLong();
+    private final AtomicLong bluePairFailFallbacks = new AtomicLong();
+    private final AtomicLong bluePairChanged = new AtomicLong();
     /** Generations to play out before the leaf value is read (0 = score the immediate afterstate, the original search). */
     private final int horizonTurns;
     /** Determinized playouts per candidate at the horizon (1 = one fair sample). */
@@ -592,7 +606,8 @@ public class OnePlySearch {
 
     public OnePlySearch(ObservationBuilder observationBuilder, NeuralPolicy neuralPolicy,
                         BuildInputDecisions buildInputDecisions, BuildPaymentDecisions buildPaymentDecisions,
-                        BlueInputDecisions blueInputDecisions, HandCardDecisions handCardDecisions,
+                        BlueInputDecisions blueInputDecisions, BlueActionDecisions blueActionDecisions,
+                        HandCardDecisions handCardDecisions,
                         AiTurnService aiTurnService, CardService cardService,
                         StateTransitionService stateTransitionService, PickPhaseProcessor pickPhaseProcessor,
                         PickCorporationProcessor pickCorporationProcessor,
@@ -609,6 +624,7 @@ public class OnePlySearch {
         this.buildInputDecisions = buildInputDecisions;
         this.buildPaymentDecisions = buildPaymentDecisions;
         this.blueInputDecisions = blueInputDecisions;
+        this.blueActionDecisions = blueActionDecisions;
         this.handCardDecisions = handCardDecisions;
         this.aiTurnService = aiTurnService;
         this.cardService = cardService;
@@ -687,7 +703,28 @@ public class OnePlySearch {
                         + "a self-pair is a symmetric mirror");
             }
         }
+        boolean configuredBluePairs = Boolean.parseBoolean(System.getProperty("ares.agent.search.bluePairs", "false"));
+        String blueTopRaw = System.getProperty("ares.agent.search.bluePairsTop", "").trim();
+        int configuredBluePairsTop = 2;
+        if (!blueTopRaw.isEmpty()) {
+            if (!configuredBluePairs) {
+                throw new IllegalStateException("ares.agent.search.bluePairsTop is set while bluePairs=false: the property "
+                        + "would silently do nothing");
+            }
+            try {
+                configuredBluePairsTop = Integer.parseInt(blueTopRaw);
+            } catch (NumberFormatException error) {
+                throw new IllegalStateException("ares.agent.search.bluePairsTop is not an integer: " + blueTopRaw, error);
+            }
+            if (configuredBluePairsTop < 2 || configuredBluePairsTop > 4) {
+                throw new IllegalStateException("ares.agent.search.bluePairsTop must be 2..4, got " + configuredBluePairsTop);
+            }
+        }
         if (!mode.equals("oneply")) {
+            if (configuredBluePairs) {
+                throw new IllegalStateException("ares.agent.search.bluePairs=true with ares.agent.search=" + mode
+                        + ": the search is off, the flag would silently do nothing");
+            }
             if (configuredPairsProbe || configuredPairsTop != 2) {
                 throw new IllegalStateException("pairsTop/pairsProbe with ares.agent.search=" + mode
                         + ": the search is off, the flag would silently do nothing");
@@ -744,6 +781,75 @@ public class OnePlySearch {
                 if (!types.contains(DecisionType.PICK_CORPORATION)) {
                     throw new IllegalStateException("ares.agent.search.corpPlayout=true requires PICK_CORPORATION in "
                             + "ares.agent.search.types=" + types + ": the flag would never fire");
+                }
+            }
+            if (configuredBluePairs) {
+                String seatGate = System.getProperty("ares.agent.search.seat", "").trim();
+                if (earlyTreatPolicy.isEmpty() && seatGate.isEmpty()) {
+                    throw new IllegalStateException("ares.agent.search.bluePairs=true requires a seat gate "
+                            + "(ares.agent.search.treatPolicy or ares.agent.search.seat): a global blue-pair flag treats "
+                            + "both seats and a mirror cell is a symmetric no-op");
+                }
+                if (!seatGate.isEmpty()) {
+                    try {
+                        com.terraforming.ares.model.PlayerDifficulty.valueOf(seatGate.toUpperCase(java.util.Locale.ROOT));
+                    } catch (IllegalArgumentException error) {
+                        throw new IllegalStateException("ares.agent.search.seat=" + seatGate
+                                + " is not a PlayerDifficulty: treatedSeat would silently treat no seat");
+                    }
+                }
+                if (!types.contains(DecisionType.PERFORM_BLUE_ACTION)) {
+                    throw new IllegalStateException("ares.agent.search.bluePairs=true requires PERFORM_BLUE_ACTION in "
+                            + "ares.agent.search.types: the flag would never fire");
+                }
+                if (!Boolean.parseBoolean(System.getProperty("ares.agent.search.rank", "true"))) {
+                    throw new IllegalStateException("ares.agent.search.bluePairs=true requires rank=true (the pair block is "
+                            + "inside the rank block)");
+                }
+                if (parseTypes(System.getProperty("ares.agent.search.fullTypes", "")).contains(DecisionType.PERFORM_BLUE_ACTION)) {
+                    throw new IllegalStateException("bluePairs with PERFORM_BLUE_ACTION in fullTypes: the block would be skipped");
+                }
+                if (parseTypes(System.getProperty("ares.agent.search.policyChoice", "")).contains(DecisionType.PERFORM_BLUE_ACTION)) {
+                    throw new IllegalStateException("bluePairs with PERFORM_BLUE_ACTION in policyChoice: the final pick "
+                            + "would revert to the policy");
+                }
+                boolean blueTree = parseTypes(System.getProperty("ares.agent.search.tree", "")).contains(DecisionType.PERFORM_BLUE_ACTION);
+                boolean bluePlayout = parseTypes(System.getProperty("ares.agent.search.playout", "")).contains(DecisionType.PERFORM_BLUE_ACTION)
+                        || parseTypes(System.getProperty("ares.agent.search.playoutExtra", "")).contains(DecisionType.PERFORM_BLUE_ACTION);
+                if (blueTree) {
+                    throw new IllegalStateException("bluePairs with tree=PERFORM_BLUE_ACTION: the tree returns before the pairs block");
+                }
+                if (bluePlayout) {
+                    throw new IllegalStateException("bluePairs with playout/playoutExtra=PERFORM_BLUE_ACTION: the playout score "
+                            + "scale is not the single-ply V afterstate scale");
+                }
+                int earlyHorizon;
+                try {
+                    earlyHorizon = Integer.parseInt(System.getProperty("ares.agent.search.horizon", "0"));
+                } catch (NumberFormatException error) {
+                    throw new IllegalStateException("ares.agent.search.horizon is not an integer", error);
+                }
+                if (earlyHorizon > 0) {
+                    java.util.Set<DecisionType> earlyHorizonTypes =
+                            parseTypes(System.getProperty("ares.agent.search.horizonTypes", ""));
+                    if (earlyHorizonTypes.isEmpty() || earlyHorizonTypes.contains(DecisionType.PERFORM_BLUE_ACTION)) {
+                        throw new IllegalStateException("bluePairs with horizon>0 applying to PERFORM_BLUE_ACTION: the horizon "
+                                + "scale is not the single-ply V afterstate scale");
+                    }
+                }
+                if (Boolean.parseBoolean(System.getProperty("ares.agent.search.shuffle", "false"))) {
+                    throw new IllegalStateException("bluePairs with shuffle=true: random single-ply scores are not V values");
+                }
+                if (!Boolean.parseBoolean(System.getProperty("ares.agent.search.determinize", "false"))) {
+                    throw new IllegalStateException("bluePairs requires determinize=true: the draw-sensitive single-ply path "
+                            + "and the pair path must share determinized draw handling");
+                }
+                if (Integer.parseInt(System.getProperty("ares.agent.search.determinizeSamples", "1")) != 1) {
+                    throw new IllegalStateException("bluePairs requires determinizeSamples=1 (the pair path reruns one "
+                            + "determinized sample on a draw)");
+                }
+                if (Boolean.parseBoolean(System.getProperty("ares.agent.search.batch", "false"))) {
+                    throw new IllegalStateException("bluePairs with batch=true is not supported: use the single-ply path");
                 }
             }
         }
@@ -847,6 +953,8 @@ public class OnePlySearch {
             this.pairs = false;
             this.pairsTop = 2;
             this.pairsProbe = false;
+            this.bluePairs = false;
+            this.bluePairsTop = 2;
             this.horizonTurns = 0;
             this.samples = 1;
             this.phasePlayout = false;
@@ -894,6 +1002,8 @@ public class OnePlySearch {
         this.pairs = configuredPairs;
         this.pairsTop = configuredPairsTop;
         this.pairsProbe = configuredPairsProbe;
+        this.bluePairs = configuredBluePairs;
+        this.bluePairsTop = configuredBluePairsTop;
         this.horizonTurns = Math.max(0, configuredHorizon);
         this.samples = configuredSamples;
         this.phasePlayout = configuredPhasePlayout;
@@ -1072,6 +1182,10 @@ public class OnePlySearch {
         }
         if (pairs && (pairsTop != 2 || pairsProbe)) {
             System.out.println("[SEARCH] pairs top=" + pairsTop + " (treated seat only; other seat K=2)");
+        }
+        if (bluePairs) {
+            System.out.println("[SEARCH] blue pairs top=" + bluePairsTop
+                    + " (treated seat only; other seat single-ply)");
         }
         java.util.Set<DecisionType> effectivePlayout = java.util.EnumSet.noneOf(DecisionType.class);
         effectivePlayout.addAll(playoutTypes);
@@ -2482,6 +2596,19 @@ public class OnePlySearch {
                 }
             }
         }
+        float[] blueSingleScores = null;
+        if (bluePairs && decision.type() == DecisionType.PERFORM_BLUE_ACTION) {
+            if (!treatedSeat(player)) {
+                // The other seat still sees blue menus in self-play (expected > 0); pair work there must be exactly 0.
+                bluePairOtherBlueMenus.incrementAndGet();
+            } else {
+                bluePairTreatedMenus.incrementAndGet();
+                if (rankThis) {
+                    blueSingleScores = scores.clone();
+                    scoreBluePairs(game, player, options, scores, stopId, seed);
+                }
+            }
+        }
         int bestCard = -1;
         float bestCardScore = Float.NEGATIVE_INFINITY;
         for (int i = 0; i < scores.length; i++) {
@@ -2497,6 +2624,17 @@ public class OnePlySearch {
             }
         }
         int policy = neuralPolicy.choose(decision, strongAnswer.get());
+        if (blueSingleScores != null) {
+            // Actual returned-choice liveness: policy-STOP menus cannot be counted as changed (the policy keeps the
+            // action there), so compare through the same rankThis return logic on single-ply vs pair scores.
+            int preIdx = blueReturnedIndex(options, blueSingleScores, bestOfStop, policy, decision, player, stopId);
+            int postIdx = blueReturnedIndex(options, scores, bestOfStop, policy, decision, player, stopId);
+            int preId = preIdx >= 0 && preIdx < options.size() ? options.get(preIdx).id() : Integer.MIN_VALUE;
+            int postId = postIdx >= 0 && postIdx < options.size() ? options.get(postIdx).id() : Integer.MIN_VALUE;
+            if (preId != postId) {
+                bluePairChanged.incrementAndGet();
+            }
+        }
         // Ranking mode: V only re-ranks the cards, the policy keeps the build-or-stop decision. The afterstate of a build
         // is off the distribution V was trained on (a state between two decisions, building inside one action attempt),
         // so V(s) and V(after build) are not on one scale; card against card is a fair comparison.
@@ -3760,6 +3898,171 @@ public class OnePlySearch {
         }
     }
 
+    private static final int BLUE_PAIR_ILLEGAL = 0;
+    private static final int BLUE_PAIR_LEGAL = 1;
+    private static final int BLUE_PAIR_DETERMINIZE = 2;
+    private static final int BLUE_PAIR_FAIL = 3;
+
+    private static final class BluePairEval {
+        final int status;
+        final float value;
+
+        BluePairEval(int status, float value) {
+            this.status = status;
+            this.value = value;
+        }
+    }
+
+    /**
+     * Applies firstId then secondId to fresh copies (never the live game/player), mirroring single-ply score():
+     * refreshMilestonesForValuation after each action, exact terminal margin for a second action that ends the game,
+     * Float.isFinite before rounding, and a determinized rerun when an action draws from the deck (matches the
+     * draw-sensitive single-ply path). Returns ILLEGAL for an unreachable/illegal second action, FAIL for an engine
+     * exception or non-finite value.
+     */
+    private BluePairEval evalBluePair(MarsGame game, Player player, int firstId, int secondId, long seed,
+                                      boolean determinized) {
+        try {
+            MarsGame copy = new MarsGame(game);
+            Player me = copy.getPlayerByUuid(player.getUuid());
+            if (me == null) {
+                return new BluePairEval(BLUE_PAIR_FAIL, Float.NaN);
+            }
+            if (determinized) {
+                Determinizer.shuffle(copy, me.getUuid(), seed + 0x9E3779B97F4A7C15L);
+            }
+            MarsGame.resetDealMark();
+            if (!applyOn(copy, me, firstId, DecisionType.PERFORM_BLUE_ACTION, seed)) {
+                return new BluePairEval(BLUE_PAIR_ILLEGAL, Float.NaN);
+            }
+            boolean drew = MarsGame.dealMark() > 0;
+            if (!determinized && drew) {
+                return new BluePairEval(BLUE_PAIR_DETERMINIZE, Float.NaN);
+            }
+            copy.refreshMilestonesForValuation(marsContext(copy, me));
+            if (copy.gameEndCondition()) {
+                return new BluePairEval(BLUE_PAIR_ILLEGAL, Float.NaN);
+            }
+            if (copy.getStateType() != StateType.PERFORM_BLUE_ACTION
+                    || copy.getCurrentPhase() != game.getCurrentPhase()) {
+                return new BluePairEval(BLUE_PAIR_ILLEGAL, Float.NaN);
+            }
+            boolean secondAvailable = false;
+            for (Card card : blueActionDecisions.available(copy, me)) {
+                if (card.getId() == secondId) {
+                    secondAvailable = true;
+                    break;
+                }
+            }
+            if (!secondAvailable) {
+                return new BluePairEval(BLUE_PAIR_ILLEGAL, Float.NaN);
+            }
+            MarsGame secondCopy = new MarsGame(copy);
+            Player me2 = secondCopy.getPlayerByUuid(player.getUuid());
+            if (me2 == null) {
+                return new BluePairEval(BLUE_PAIR_FAIL, Float.NaN);
+            }
+            MarsGame.resetDealMark();
+            if (!applyOn(secondCopy, me2, secondId, DecisionType.PERFORM_BLUE_ACTION, seed)) {
+                return new BluePairEval(BLUE_PAIR_ILLEGAL, Float.NaN);
+            }
+            if (!determinized && MarsGame.dealMark() > 0) {
+                return new BluePairEval(BLUE_PAIR_DETERMINIZE, Float.NaN);
+            }
+            secondCopy.refreshMilestonesForValuation(marsContext(secondCopy, me2));
+            float value;
+            if (secondCopy.gameEndCondition()) {
+                value = terminalValue(secondCopy, me2);
+            } else {
+                if (secondCopy.getStateType() != StateType.PERFORM_BLUE_ACTION
+                        || secondCopy.getCurrentPhase() != game.getCurrentPhase()) {
+                    return new BluePairEval(BLUE_PAIR_ILLEGAL, Float.NaN);
+                }
+                value = valueAt(secondCopy, me2, observationBuilder.build(secondCopy, me2));
+            }
+            if (!Float.isFinite(value)) {
+                return new BluePairEval(BLUE_PAIR_FAIL, Float.NaN);
+            }
+            return new BluePairEval(BLUE_PAIR_LEGAL, value);
+        } catch (RuntimeException error) {
+            return new BluePairEval(BLUE_PAIR_FAIL, Float.NaN);
+        }
+    }
+
+    /** Direct blue second-action pair scorer on the treated seat only: raises scores[top[a]] by the max second-action V. */
+    private void scoreBluePairs(MarsGame game, Player player, List<Candidate> options, float[] scores, int stopId,
+                                long seed) {
+        int[] top = topPairSlots(options, scores, stopId, bluePairsTop);
+        boolean anyLegal = false;
+        for (int a = 0; a < top.length; a++) {
+            if (top[a] < 0) {
+                continue;
+            }
+            int firstId = options.get(top[a]).id();
+            for (int b = 0; b < top.length; b++) {
+                if (top[b] < 0) {
+                    continue;
+                }
+                int secondId = options.get(top[b]).id();
+                bluePairCalls.incrementAndGet();
+                BluePairEval eval = evalBluePair(game, player, firstId, secondId, seed, false);
+                if (eval.status == BLUE_PAIR_DETERMINIZE) {
+                    bluePairDrawFallbacks.incrementAndGet();
+                    eval = evalBluePair(game, player, firstId, secondId, seed, true);
+                }
+                if (eval.status == BLUE_PAIR_LEGAL) {
+                    float scaled = eval.value * 1000f;
+                    if (!Float.isFinite(scaled)) {
+                        bluePairFailFallbacks.incrementAndGet();
+                        continue;
+                    }
+                    bluePairLegalPairs.incrementAndGet();
+                    anyLegal = true;
+                    int pairScore = Math.round(scaled);
+                    if (pairScore > scores[top[a]]) {
+                        scores[top[a]] = pairScore;
+                    }
+                } else if (eval.status == BLUE_PAIR_FAIL) {
+                    bluePairFailFallbacks.incrementAndGet();
+                }
+            }
+        }
+        if (anyLegal) {
+            bluePairPairMenus.incrementAndGet();
+        }
+    }
+
+    /** The candidate index search() would actually return from a scores[] array through the rankThis policy STOP gate. */
+    private int blueReturnedIndex(List<Candidate> options, float[] scores, float bestOfStop, int policy,
+                                  Decision decision, Player player, int stopId) {
+        int bestCard = -1;
+        float bestCardScore = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < scores.length; i++) {
+            if (options.get(i).id() != stopId && scores[i] > bestCardScore) {
+                bestCardScore = scores[i];
+                bestCard = i;
+            }
+        }
+        if (policy < 0 || options.get(policy).id() == BuildCardDecisions.STOP) {
+            float margin = stopMargins.getOrDefault(decision.type(), stopMargin);
+            boolean marginSaysBuild = margin > 0f && bestCard >= 0 && bestCardScore - bestOfStop > margin;
+            boolean gated = gatesMenu(decision.type(), player) && bestCard >= 0;
+            float menuMargin = junkMargins.getOrDefault(decision.type(), junkMargin);
+            if (JUNK_MARGIN2 != null && player != null && player.getDifficulty() != null
+                    && player.getDifficulty().isStrongAgent()) {
+                menuMargin = JUNK_MARGIN2;
+            }
+            boolean freeRemoval = gated && bestCardScore >= bestOfStop + menuMargin;
+            if ((!mustBuild && !marginSaysBuild && !freeRemoval) || bestCard < 0) {
+                return policy;
+            }
+        }
+        if (bestCard < 0) {
+            return policy;
+        }
+        return policyChoiceTypes.contains(decision.type()) ? policy : bestCard;
+    }
+
     private static int bestNonStopIndex(List<Candidate> options, float[] scores, int stopId) {
         int best = -1;
         float bestScore = Float.NEGATIVE_INFINITY;
@@ -3840,12 +4143,20 @@ public class OnePlySearch {
     }
 
     private void report() {
-        if (!hasCritic() || (decisions.get() == 0 && corpDecisions.get() == 0)) {
+        if (!hasCritic() || (decisions.get() == 0 && corpDecisions.get() == 0 && !bluePairs)) {
             return;
         }
         if (corpDecisions.get() > 0 || corpChoices.get() > 0) {
             System.out.printf(Locale.ROOT, "[CORP-PLAYOUT] decisions=%d choices=%d changed=%d fallbacks=%d%n",
                     corpDecisions.get(), corpChoices.get(), corpChanged.get(), corpFallbacks.get());
+        }
+        if (bluePairs) {
+            System.out.printf(Locale.ROOT, "[BLUE-PAIRS] top=%d treatedMenus=%d otherBlueMenus=%d otherPairMenus=%d "
+                            + "otherCalls=%d pairMenus=%d calls=%d legalPairs=%d drawFallbacks=%d failFallbacks=%d "
+                            + "changed=%d%n", bluePairsTop, bluePairTreatedMenus.get(), bluePairOtherBlueMenus.get(),
+                    bluePairOtherPairMenus.get(), bluePairOtherCalls.get(), bluePairPairMenus.get(), bluePairCalls.get(),
+                    bluePairLegalPairs.get(), bluePairDrawFallbacks.get(), bluePairFailFallbacks.get(),
+                    bluePairChanged.get());
         }
         if (decisions.get() == 0) {
             return;
