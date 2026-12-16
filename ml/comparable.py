@@ -595,11 +595,15 @@ def main():
     parser.add_argument("--common-pack", default="", help="score every member on THIS pack; without it the gate "
                         "falls back to each model's own R2, which is a distribution statement, not quality")
     parser.add_argument("--max-rows", type=int, default=0)
+    parser.add_argument("--extra-mask", action="store_true",
+                        help="DECLARED hand-mask ablation: accept dropped_columns > 268; other gate failures still refuse")
     args = parser.parse_args()
+    if args.extra_mask:
+        print("[GATE] DECLARED extra mask ablation: dropped > 268 accepted for this candidate", flush=True)
 
     rows, failures = check(args.policy, args.value, args.phase, args.mulligan, args.laps, args.guard_l1,
-                           args.champion, args.common_pack, args.max_rows, lineage_cycle=args.lineage_cycle,
-                           volume_waiver=args.volume_waiver)
+                           args.champion, args.common_pack, args.max_rows, allow_extra_mask=args.extra_mask,
+                           lineage_cycle=args.lineage_cycle, volume_waiver=args.volume_waiver)
     print(f"{'brick':12s} {'candidate':>22s} {'bar':>10s}  ok")
     for name, value, bar, ok in rows:
         print(f"{name:12s} {value:>22s} {bar:>10s}  {'yes' if ok else 'NO'}")

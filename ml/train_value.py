@@ -977,6 +977,83 @@ def dropped_columns(names_file, prefix):
     return [i for i, name in enumerate(names) if any(name.startswith(p) for p in prefixes)]
 
 
+def hand_mask_columns(names, include_summary=False):
+    """The TRUE hand-identity mask (Review 46): both copies of the 268 card-presence bits.
+
+    The 2026-12a observation carries the acting seat's hand identity TWICE: the V2 encoder's `hand:<Card>_hand` bits at
+    421..688 and the appended `cards:in_my_hand_<Card>` bits at 729..996. They are the same 268 card classes in a
+    different order. `--drop-prefix cards:in_my_hand_` dropped only the appended copy, leaving the V2 copy alive in every
+    deployed critic. `include_summary=True` (for the diagnostic `--drop-hand-all`) also drops the 20 `hand:` summary
+    columns at 1236..1255 (own-vs-public view parity).
+    """
+    v2 = [i for i, n in enumerate(names) if n.startswith("hand:") and n.endswith("_hand")]
+    app = [i for i, n in enumerate(names) if n.startswith("cards:in_my_hand_")]
+    summary = [i for i, n in enumerate(names) if n.startswith("hand:") and not n.endswith("_hand")]
+    if len(v2) != 268 or v2 != list(range(421, 689)):
+        raise SystemExit("true hand mask: V2 hand identity columns are not the contiguous 268 at 421..688 (got %d)"
+                         % len(v2))
+    if len(app) != 268 or app != list(range(729, 997)):
+        raise SystemExit("true hand mask: appended cards:in_my_hand_ columns are not the contiguous 268 at 729..996 (got %d)"
+                         % len(app))
+    if len(summary) != 20 or summary != list(range(1236, 1256)):
+        raise SystemExit("true hand mask: hand summary columns are not the 20 at 1236..1255 (got %d)" % len(summary))
+    v2_suffix = [names[i][len("hand:"):-len("_hand")] for i in v2]
+    app_suffix = [names[i][len("cards:in_my_hand_"):] for i in app]
+    if len(set(v2_suffix)) != 268 or set(v2_suffix) != set(app_suffix):
+        raise SystemExit("true hand mask: V2 hand:<Card>_hand and appended cards:in_my_hand_<Card> "
+                         "suffix sets differ or are not unique")
+    cols = sorted(v2 + app + (summary if include_summary else []))
+    return cols
+
+
+def assert_hand_identity_rows(a_bits, b_bits, order, where):
+    """Verify two raw bit blocks are the same binary card-presence set after suffix mapping (raises on any mismatch)."""
+    a = np.asarray(a_bits)
+    b = np.asarray(b_bits)
+    if not np.all((a == 0.0) | (a == 1.0)) or not np.all((b == 0.0) | (b == 1.0)):
+        raise SystemExit("true hand mask: hand identity columns are not binary in %s" % where)
+    a_bool = a > 0.5
+    b_bool = b > 0.5
+    if not np.array_equal(a_bool, b_bool[:, order]):
+        raise SystemExit("true hand mask: V2 and appended hand identity sets differ after suffix mapping in %s"
+                         % where)
+    if not np.array_equal(a_bool.sum(axis=1), b_bool.sum(axis=1)):
+        raise SystemExit("true hand mask: hand identity row sums differ in %s" % where)
+    return int(len(a))
+
+
+def verify_hand_identity_duplicates(packed, names, sample_per_type=2000, verbose=True):
+    """Assert on raw packed rows that the two hand-identity blocks are the same presence set in different order.
+
+    Must run BEFORE `load_packed(..., drop_columns=...)` zeroes columns (after zeroing the test is vacuous). Compares by
+    card suffix, not raw column index: raw column equality is only ~0.89-0.94 because the card orders differ.
+    """
+    import ares_data  # local: only the packed path needs the reader
+    v2 = [i for i, n in enumerate(names) if n.startswith("hand:") and n.endswith("_hand")]
+    app = [i for i, n in enumerate(names) if n.startswith("cards:in_my_hand_")]
+    v2_suffix = [names[i][len("hand:"):-len("_hand")] for i in v2]
+    app_suffix = [names[i][len("cards:in_my_hand_"):] for i in app]
+    pos = {suffix: j for j, suffix in enumerate(app_suffix)}
+    order = [pos[suffix] for suffix in v2_suffix]
+    manifest = ares_data.open_pack(packed)
+    checked = 0
+    for t in sorted(manifest["types"].keys()):
+        d = ares_data.open_packed_type(packed, t, manifest)
+        idx = np.flatnonzero(np.asarray(d["keep"], dtype=bool))[:sample_per_type]
+        if len(idx) == 0:
+            continue
+        rows = d["obs"].take(idx)
+        if not np.isfinite(rows).all():
+            raise SystemExit("true hand mask: non-finite observation in %s" % t)
+        checked += assert_hand_identity_rows(rows[:, v2], rows[:, app], order, t)
+    if checked < 268:
+        raise SystemExit("true hand mask: only %d rows checked for identity duplicates" % checked)
+    if verbose:
+        print("  true hand mask: %d raw rows checked; V2 hand:*_hand and appended cards:in_my_hand_ are the same "
+              "268 card-presence set (suffix-mapped equality 100%%)" % checked, flush=True)
+    return checked
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default="", help="comma-separated directories with *.NNNNNN.ares chunks")
@@ -1086,6 +1163,13 @@ def main():
                         help="zero every observation column whose name starts with this prefix (comma-separated for "
                              "several blocks): an A/B of a block of the representation without regenerating the data. "
                              "The exported model provably ignores the dropped columns (mask_features + invariance gate)")
+    parser.add_argument("--drop-hand-identity", action="store_true",
+                        help="TRUE hand mask (Review 46): drop BOTH copies of the 268 hand card-presence bits "
+                             "(V2 hand:*_hand 421..688 AND cards:in_my_hand_* 729..996 = 536 columns), verifying on raw "
+                             "packed rows that they are the same suffix-mapped presence set. Packed path only.")
+    parser.add_argument("--drop-hand-all", action="store_true",
+                        help="--drop-hand-identity plus the 20 hand summary columns 1236..1255 (556 columns): identity "
+                             "and summary; own-vs-public hand parity diagnostic. Packed path only.")
     parser.add_argument("--score-scale", type=float, default=30.0,
                         help="the divisor for --target myscore (a typical final score, so the regression is ~O(1))")
     parser.add_argument("--target", default="outcome", choices=["outcome", "margin", "myscore"],
@@ -1140,6 +1224,13 @@ def main():
         raise SystemExit("--data or --packed is required")
     if args.packed and args.stream:
         raise SystemExit("--packed already streams from the disk; do not combine it with --stream")
+    if args.stream and (args.drop_prefix or args.drop_unprefixed or args.drop_hand_identity or args.drop_hand_all):
+        raise SystemExit("--stream ignores observation drop masks: refusing a silent no-op (use --packed)")
+    if (args.drop_hand_identity or args.drop_hand_all) and (not args.packed or args.stream):
+        raise SystemExit("--drop-hand-identity/--drop-hand-all are implemented for --packed only (not raw "
+                         "--data/--stream): refusing a silent no-op")
+    if (args.drop_hand_identity or args.drop_hand_all) and not args.names:
+        raise SystemExit("--drop-hand-identity/--drop-hand-all need --names to identify the 536/556 columns")
     if getattr(args, "weight_by", "off") != "off" and (not args.packed or args.stream):
         raise SystemExit("--weight-by is implemented for --packed only (not raw --data/--stream): refusing a silent no-op")
     started = time.time()
@@ -1207,6 +1298,12 @@ def main():
         print(json.dumps({k: v for k, v in metrics.items() if k != "history"}, indent=1), flush=True)
         return 0
     drop = dropped_columns(args.names, args.drop_prefix) if (args.names and args.drop_prefix) else []
+    if args.drop_hand_identity or args.drop_hand_all:
+        hand_names = json.load(open(args.names, encoding="utf-8"))
+        hand_drop = hand_mask_columns(hand_names, include_summary=args.drop_hand_all)
+        if args.packed:
+            verify_hand_identity_duplicates(args.packed, hand_names)
+        drop = sorted(set(drop) | set(hand_drop))
     if args.drop_unprefixed:
         if not args.names:
             raise SystemExit("--drop-unprefixed needs --names")
@@ -1409,12 +1506,19 @@ def main():
         raise SystemExit(f"the exported model disagrees with numpy by {worst}: refusing to finish")
     masked_gain = 0.0
     if drop:
-        # Invariance gate: the deployed model must not react to the dropped block AT ALL. The engine feeds the real values
-        # (the training rows had zeros), so a weight left at its random initial value would inject noise in play.
+        # Invariance gate: the deployed model must not react to ANY dropped column AT ALL (per-column, so cancellation
+        # between weights cannot hide a leak). The engine feeds the real values (the training rows had zeros).
         probe = val[sample[0]].astype(np.float64)
+        base = float(numpy_forward(params, args.clip, probe))
         bumped = probe.copy()
         bumped[drop] = 1.0
-        masked_gain = abs(float(numpy_forward(params, args.clip, probe)) - float(numpy_forward(params, args.clip, bumped)))
+        masked_gain = abs(base - float(numpy_forward(params, args.clip, bumped)))
+        per_column_max = 0.0
+        for col in drop:
+            one = probe.copy()
+            one[col] = 1.0
+            per_column_max = max(per_column_max, abs(base - float(numpy_forward(params, args.clip, one))))
+        masked_gain = max(masked_gain, per_column_max)
         if masked_gain > 1e-6:
             raise SystemExit(f"the exported model reacts to the {len(drop)} dropped columns by {masked_gain}: refusing to finish")
 
@@ -1440,6 +1544,8 @@ def main():
                "batch_probe": fitted.get("probe", []),
                "data": args.packed or args.data, "observation_hash": pool["observationHash"],
                "dropped_columns": len(drop), "masked_gain": masked_gain, "token_twins": int((pool or {}).get("twins", 0) or 0),
+               "drop_hand_identity": bool(args.drop_hand_identity or args.drop_hand_all),
+               "drop_hand_all": bool(args.drop_hand_all),
                "weight_by": getattr(args, "weight_by", "off"), "weight_stats": weight_stats,
                "seconds": round(time.time() - started, 1), "weightsSha256": meta["weightsSha256"]}
     # THE INTERVENTION IS PART OF THE ARTEFACT (review 31): without these three fields a 2 000-game minimal fine-tune is

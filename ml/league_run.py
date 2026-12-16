@@ -210,7 +210,8 @@ def gate_member(axis, name, strict=True, champion_models="", port_of=""):
                                                        os.path.join(CHAMPION, "phase"),
                                                        os.path.join(CHAMPION, "mulligan"), GATE_PACK,
                                                        champion=champion_models or brick_gate.comparable.CHAMPION,
-                                                       expect_trio=False)
+                                                       expect_trio=False,
+                                                       allow_extra_mask=GATE.get("extra_mask", False))
     if failures:
         raise SystemExit("[GATE] " + name + " is NOT comparable, the cell is refused:\n  - " + "\n  - ".join(failures))
     return f"[GATE] {name}: comparable on {os.path.basename(pack) if axis == 'bundle' else os.path.basename(GATE_PACK)} "           f"({len(rows)} checks, chain {depth})"
@@ -479,12 +480,18 @@ def main():
     parser.add_argument("--members", default="", help="comma-separated extra bundle members: name=path")
     parser.add_argument("--gate-off", action="store_true",
                         help="skip the brick gate; the cell is then a diagnostic, not evidence")
+    parser.add_argument("--extra-mask", action="store_true",
+                        help="DECLARED hand-mask ablation: accept dropped_columns > 268 (e.g. true 536/556 identity "
+                             "mask); every other gate check still applies; never a substitute for --gate-off")
     parser.add_argument("--seed", type=int, default=0,
                         help="the cell's game seed; it used to be accepted by run_cell and DROPPED by this call site, so "
                              "every league cell ran unseeded while the caller believed it had pinned the deals")
     args = parser.parse_args()
 
     GATE["off"] = bool(args.gate_off)
+    GATE["extra_mask"] = bool(args.extra_mask)
+    if GATE["extra_mask"]:
+        print("[GATE] DECLARED extra mask ablation: dropped > 268 accepted for this candidate", flush=True)
     for item in (args.members or "").split(","):
         if "=" in item:
             name, path = item.split("=", 1)

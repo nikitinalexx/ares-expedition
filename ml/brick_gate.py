@@ -183,12 +183,17 @@ def expected_heads(bundle):
 
 
 def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=comparable.CHAMPION, members=3,  # noqa: C901
-         require_distinct_corpora=True, port_of="", distinct_members_one_corpus=False, lineage_cycle=0):
+         require_distinct_corpora=True, port_of="", distinct_members_one_corpus=False, lineage_cycle=0,
+         allow_extra_mask=False):
     """(rows, failures, laps) for a bundle directory (its RUN.json names the bricks).
 
     `require_distinct_corpora` is ON by default here because a bundle handed to this function is a CANDIDATE being frozen
     or accepted; a past champion used as an OPPONENT is gated with it off (it was built before the rule existed).
+    `allow_extra_mask` is the DECLARED hand-mask ablation (Review 46): only drops > 268 are accepted and every other gate
+    failure still refuses; it is never `--gate-off`.
     """
+    if allow_extra_mask:
+        print("[GATE] DECLARED extra mask ablation: dropped > 268 accepted for this candidate", flush=True)
     found = parts(bundle)
     # KEYWORD arguments: the 7th positional of `gate_pieces` is `allow_extra_mask`, so passing `champion` positionally made every
     # CLI gate (a) judge against the pinned 27/11 ruler instead of the bundle named by --champion, and (b) allow extra masks
@@ -213,7 +218,7 @@ def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=compa
     port_values = parts(port_of)["value"] if port_of else ""
     rows, failures, depth = _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora,
                                   port_values, distinct_members_one_corpus, lineage_cycle, expected_heads(bundle),
-                                  lineage_volume_waiver(bundle))
+                                  lineage_volume_waiver(bundle), allow_extra_mask=allow_extra_mask)
     if port_of:
         # A DECLARED PORT (11/12, L669): a bundle can be the champion's own player PORTED to another observation layout - its
         # policy, phase and mulligan are the champion's bricks remapped (identity on every shared column), and the only NEW brick
@@ -235,12 +240,14 @@ def gate(bundle, common_pack=DEFAULT_COMMON_PACK, max_rows=10000, champion=compa
 
 
 def _gate(found, common_pack, max_rows, champion, members, require_distinct_corpora, port_values="",
-          distinct_members_one_corpus=False, lineage_cycle=0, expected_heads=0, volume_waiver=0):
+          distinct_members_one_corpus=False, lineage_cycle=0, expected_heads=0, volume_waiver=0,
+          allow_extra_mask=False):
     return gate_pieces(found["policy"], found["value"], found["phase"], found["mulligan"], common_pack, max_rows,
                        champion=champion, expect_trio=True, members=members,
                        require_distinct_corpora=require_distinct_corpora, port_values=port_values,
                        distinct_members_one_corpus=distinct_members_one_corpus, lineage_cycle=lineage_cycle,
-                       expected_heads=expected_heads, volume_waiver=volume_waiver)
+                       expected_heads=expected_heads, volume_waiver=volume_waiver,
+                       allow_extra_mask=allow_extra_mask)
 
 
 def main():
@@ -264,13 +271,16 @@ def main():
                         help="LINEAGE MODE (Review 34): the cycle this bundle is, N >= 1. The gate then requires the policy "
                              "chain to be exactly N laps (the ladder IS the chain) and refuses the one-corpus exemption "
                              "beyond cycle 1. Never use it on a deployment path")
+    parser.add_argument("--extra-mask", action="store_true",
+                        help="DECLARED hand-mask ablation: accept dropped_columns > 268 (e.g. the true 536/556 mask); "
+                             "other gate failures still refuse; never a substitute for --gate-off")
     args = parser.parse_args()
 
     rows, failures, depth = gate(args.bundle, args.common_pack, args.max_rows, port_of=args.port_of,
                                  champion=args.champion or comparable.CHAMPION,
                                  require_distinct_corpora=not args.lenient,
                                  distinct_members_one_corpus=args.distinct_members_one_corpus,
-                                 lineage_cycle=args.lineage_cycle)
+                                 lineage_cycle=args.lineage_cycle, allow_extra_mask=args.extra_mask)
     print(f"{'brick':12s} {'candidate':>22s} {'bar':>10s}  ok")
     for name, value, bar, ok in rows:
         print(f"{name:12s} {value:>22s} {bar:>10s}  {'yes' if ok else 'NO'}")
