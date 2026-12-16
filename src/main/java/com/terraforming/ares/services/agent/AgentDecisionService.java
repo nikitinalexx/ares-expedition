@@ -1501,6 +1501,11 @@ public class AgentDecisionService {
         DecisionProbe.Hook probe = DecisionProbe.current();
         int index = probe == null ? -1 : probe.beforeChoice(decision, game, player);
         if (index < 0) {
+            // Generator-only stop/act boundary exploration (plan round 19; off unless -Dares.agent.explore.stop is set):
+            // forced STOP on a configured share of card-offering BUILD_CARD menus, before all other generator hooks/search.
+            index = probe == null ? onePlySearch.stopExploreChoice(decision) : -1;
+        }
+        if (index < 0) {
             // Corpus instrument (see SAVE_ABOVE): decline the build and keep the money, so the generated games enter the
             // stockpile states (and their conversion later) that the player never reaches by itself.
             index = saveProbeIndex(decision, player);

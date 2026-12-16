@@ -24,6 +24,7 @@ import com.terraforming.ares.services.agent.BuildInputDecisions;
 import com.terraforming.ares.services.agent.BuildPaymentDecisions;
 import com.terraforming.ares.services.agent.CorporationDecisions;
 import com.terraforming.ares.services.agent.Decision;
+import com.terraforming.ares.services.agent.DecisionFile;
 import com.terraforming.ares.services.agent.DecisionLogs;
 import com.terraforming.ares.services.agent.DecisionType;
 import com.terraforming.ares.services.agent.HandCardDecisions;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -66,7 +68,8 @@ class RankingCompletenessTest extends EngineTestBase {
             "ares.agent.valueModel.mulligan", "ares.agent.valueModel.mulligan2",
             "ares.agent.search.types", "ares.agent.models", "ares.agent.models2", "ares.agent.model",
             "ares.agent.search.pairs", "ares.agent.search.symmetric", "ares.agent.search.phasePlayout",
-            "ares.agent.search.rank", "ares.agent.search.determinize", "ares.agent.search.junkGate"};
+            "ares.agent.search.rank", "ares.agent.search.determinize", "ares.agent.search.junkGate",
+            "ares.agent.explore.stop"};
 
     @TempDir
     Path dir;
@@ -94,6 +97,7 @@ class RankingCompletenessTest extends EngineTestBase {
     @Autowired AiCardActionHelper actionHelper;
     @Autowired com.terraforming.ares.services.CardResourceService cardResourceService;
     @Autowired PickPhaseDecisions pickPhaseDecisions;
+    @Autowired AgentDecisionService agentDecisionService;
 
     private static final class StopPolicy extends NeuralPolicy {
         private final int stopIndex;
@@ -190,6 +194,72 @@ class RankingCompletenessTest extends EngineTestBase {
             assertEquals(stopIndex, scored.get("chosen").asInt(), "RANKING records the policy-STOP choice");
             assertEquals("BUILD_CARD", scored.get("type").asText());
             assertEquals(decision.candidates().size(), scored.get("scores").size());
+        } finally {
+            for (String name : PROPS) {
+                if (before.get(name) == null) {
+                    System.clearProperty(name);
+                } else {
+                    System.setProperty(name, before.get(name));
+                }
+            }
+        }
+    }
+
+    @Test
+    void stopExploreFlagForcesStopReturnsEmptyAndRecordsBinaryStop() throws Exception {
+        assertTrue(Files.isDirectory(MODEL), "local value model fixture is required, no silent skip: " + MODEL);
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : PROPS) {
+            before.put(name, System.getProperty(name));
+            System.clearProperty(name);
+        }
+        try {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.valueModel", MODEL.toString());
+            System.setProperty("ares.agent.search.types", "BUILD_CARD");
+            System.setProperty("ares.agent.search.rank", "true");
+            System.setProperty("ares.agent.explore.stop", "BUILD_CARD:1.0");
+
+            MarsGame game = phaseOne();
+            Player player = named(game, "A");
+            player.setMc(60);
+            player.setHeat(20);
+            player.setPlants(20);
+            player.getHand().addCards(cardService.dealCards(game, 8));
+
+            // AgentDecisionService is a Spring singleton constructed at startup with the default properties: swap its
+            // OnePlySearch for a fresh instance constructed under the flag (no mocked dependency, real buildCard path).
+            Field searchField = AgentDecisionService.class.getDeclaredField("onePlySearch");
+            searchField.setAccessible(true);
+            Object originalSearch = searchField.get(agentDecisionService);
+            OnePlySearch flagged = searchWith(new StopPolicy(0));
+            searchField.set(agentDecisionService, flagged);
+            decisionLogs.startRecording(dir);
+            boolean empty;
+            try {
+                empty = agentDecisionService.buildCard(game, player).isEmpty();
+                decisionLogs.finish(game);
+            } finally {
+                decisionLogs.stopRecording();
+                searchField.set(agentDecisionService, originalSearch);
+            }
+            assertTrue(empty, "forced STOP must make buildCard return Optional.empty()");
+            Path chunk = null;
+            try (var files = Files.list(dir)) {
+                chunk = files.filter(f -> f.getFileName().toString().matches("BUILD_CARD\\.\\d+\\.ares"))
+                        .sorted().findFirst().orElse(null);
+            }
+            assertNotNull(chunk, "binary BUILD_CARD chunk written");
+            DecisionFile.Content content = DecisionFile.read(chunk);
+            boolean sawStop = false;
+            for (DecisionFile.Row row : content.rows()) {
+                int[] ids = row.candidateIds();
+                assertTrue(row.chosen() >= 0 && row.chosen() < ids.length);
+                if (ids[row.chosen()] == BuildCardDecisions.STOP) {
+                    sawStop = true;
+                }
+            }
+            assertTrue(sawStop, "binary row chosen index must point at STOP (65535)");
         } finally {
             for (String name : PROPS) {
                 if (before.get(name) == null) {

@@ -15,12 +15,19 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -52,7 +59,16 @@ class SearchConfigLivenessTest extends EngineTestBase {
             "ares.agent.search.determinizeSamples", "ares.agent.search.batch",
             "ares.agent.models", "ares.agent.models2",
             "ares.agent.search.tree.turn", "ares.agent.search.tree.depth", "ares.agent.search.tree.breadth",
-            "ares.agent.search.tree.iterations"};
+            "ares.agent.search.tree.iterations",
+            // Plan round 19 generator-only stop-explore flag and every property its parser/conflict checks read.
+            "ares.agent.explore.stop", "ares.agent.explore", "ares.agent.explore.guided",
+            "ares.agent.buildAlways", "ares.agent.preferIncome", "ares.agent.planRandom", "ares.agent.planNudges",
+            "ares.agent.preferCards", "ares.agent.preferCardBit", "ares.agent.preferColor", "ares.agent.preferTag",
+            "ares.agent.preferSet", "ares.agent.buildChoice", "ares.agent.generation.saveAbove",
+            "ares.agent.preferActiveCards2", "ares.agent.preferPhase", "ares.agent.preferPhase2",
+            "ares.agent.preferPhaseRate", "ares.agent.phaseProfile", "ares.agent.phaseProfileRate",
+            "ares.agent.phaseProfileWhen", "ares.agent.phaseProfile2", "ares.agent.phaseProfile2ByRound",
+            "ares.agent.pressBlueActions", "ares.agent.preferCorporation", "ares.agent.preferTagSeat"};
 
     @Autowired ObservationBuilder observationBuilder;
     @Autowired NeuralPolicy neuralPolicy;
@@ -488,5 +504,166 @@ class SearchConfigLivenessTest extends EngineTestBase {
         champion.put("ares.agent.search.tree", "BUILD_CARD,PICK_PHASE");
         withProps(champion, () -> assertDoesNotThrow(this::make,
                 "the flat-PUCT champion (rank=false, no pairs/junk, tree on two menus, playout declared replaced) must construct"));
+    }
+
+    private String makeCapturingStdout(Map<String, String> props) {
+        final String[] captured = {""};
+        withProps(props, () -> {
+            PrintStream old = System.out;
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            try {
+                System.setOut(new PrintStream(buffer, true, StandardCharsets.UTF_8));
+                make();
+            } finally {
+                System.setOut(old);
+            }
+            captured[0] = buffer.toString(StandardCharsets.UTF_8);
+        });
+        return captured[0];
+    }
+
+    @Test
+    void stopExploreValidConfigPrintsStartupLineAndDefaultOffIsSilent() {
+        assertTrue(Files.isDirectory(MODEL), "the local V3' value model is required for this instrument check");
+        Map<String, String> on = base("BUILD_CARD");
+        on.put("ares.agent.explore.stop", "BUILD_CARD:0.15");
+        String out = makeCapturingStdout(on);
+        assertTrue(out.contains("[SEARCH] explore stop BUILD_CARD p=0.150"),
+                "valid generator-only stop exploration must print its exact startup line: " + out);
+        String off = makeCapturingStdout(base("BUILD_CARD"));
+        assertFalse(off.contains("[SEARCH] explore stop BUILD_CARD"),
+                "default absent flag must be bit-identical/silent about stop exploration");
+    }
+
+    @Test
+    void stopExploreBadValuesModesTypesAndConflictsAreRejectedLoudly() {
+        assertTrue(Files.isDirectory(MODEL), "the local V3' value model is required for this instrument check");
+        for (String bad : new String[]{"BUILD_CARD", "BUILD_CARD:", "BUILD_CARD:0", "BUILD_CARD:-0.1",
+                "BUILD_CARD:1.5", "BUILD_CARD:NaN", "BUILD_CARD:Infinity", "PICK_PHASE:0.15",
+                "BUILD_CARD:0.1,PICK_PHASE:0.1", "BUILD_CARD:0.1:0.2", "BUILD_CARD:abc"}) {
+            Map<String, String> props = base("BUILD_CARD");
+            props.put("ares.agent.explore.stop", bad);
+            withProps(props, () -> {
+                IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                        "bad explore.stop must be refused: " + bad);
+                assertTrue(e.getMessage().contains("ares.agent.explore.stop"),
+                        "failure must name the flag: " + e.getMessage());
+            });
+        }
+        Map<String, String> off = base("BUILD_CARD");
+        off.put("ares.agent.search", "off");
+        off.put("ares.agent.explore.stop", "BUILD_CARD:0.15");
+        withProps(off, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "explore.stop with search=off is a dead flag");
+            assertTrue(e.getMessage().contains("ares.agent.explore.stop"), e.getMessage());
+        });
+        Map<String, String> noType = base("PICK_PHASE");
+        noType.put("ares.agent.explore.stop", "BUILD_CARD:0.15");
+        withProps(noType, () -> {
+            IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                    "explore.stop without BUILD_CARD in search.types is a dead flag");
+            assertTrue(e.getMessage().contains("ares.agent.explore.stop"), e.getMessage());
+        });
+        Map<String, String> conflicts = new LinkedHashMap<>();
+        conflicts.put("ares.agent.explore", "BUILD_CARD:0.1");
+        conflicts.put("ares.agent.explore.guided", "BUILD_CARD:0.1");
+        conflicts.put("ares.agent.buildAlways", "true");
+        conflicts.put("ares.agent.preferIncome", "true");
+        conflicts.put("ares.agent.planRandom", "true");
+        conflicts.put("ares.agent.planNudges", "true");
+        conflicts.put("ares.agent.preferCards", "12");
+        conflicts.put("ares.agent.preferCardBit", "3");
+        conflicts.put("ares.agent.preferColor", "green");
+        conflicts.put("ares.agent.preferTag", "science");
+        conflicts.put("ares.agent.preferSet", "draft");
+        conflicts.put("ares.agent.buildChoice", "legacy");
+        conflicts.put("ares.agent.generation.saveAbove", "5");
+        conflicts.put("ares.agent.preferActiveCards2", "true");
+        conflicts.put("ares.agent.preferPhase", "1:0.2");
+        conflicts.put("ares.agent.preferPhase2", "1:0.2");
+        conflicts.put("ares.agent.preferPhaseRate", "0.5");
+        conflicts.put("ares.agent.phaseProfile", "1:0.2");
+        conflicts.put("ares.agent.phaseProfileRate", "0.5");
+        conflicts.put("ares.agent.phaseProfileWhen", "3:0.1");
+        conflicts.put("ares.agent.phaseProfile2", "1:0.2");
+        conflicts.put("ares.agent.phaseProfile2ByRound", "1:0.2");
+        conflicts.put("ares.agent.pressBlueActions", "true");
+        conflicts.put("ares.agent.preferCorporation", "0");
+        conflicts.put("ares.agent.preferTagSeat", "AGENT");
+        for (Map.Entry<String, String> conflict : conflicts.entrySet()) {
+            Map<String, String> props = base("BUILD_CARD");
+            props.put("ares.agent.explore.stop", "BUILD_CARD:0.15");
+            props.put(conflict.getKey(), conflict.getValue());
+            withProps(props, () -> {
+                IllegalStateException e = assertThrows(IllegalStateException.class, this::make,
+                        "explore.stop conflicts with " + conflict.getKey());
+                assertTrue(e.getMessage().contains("ares.agent.explore.stop")
+                                && e.getMessage().contains(conflict.getKey()),
+                        "failure must name explore.stop and " + conflict.getKey() + ": " + e.getMessage());
+            });
+        }
+    }
+
+    @Test
+    void stopExploreHelperSemanticsCountersAndBusyGuard() throws Exception {
+        assertTrue(Files.isDirectory(MODEL), "the local V3' value model is required for this instrument check");
+        Decision cardMenu = new Decision(DecisionType.BUILD_CARD, "p", new float[]{0f}, List.of(
+                new Candidate(10, new float[]{0f}), new Candidate(BuildCardDecisions.STOP, new float[]{0f})));
+        Decision stopOnly = new Decision(DecisionType.BUILD_CARD, "p", new float[]{0f}, List.of(
+                new Candidate(BuildCardDecisions.STOP, new float[]{0f})));
+        Decision noStop = new Decision(DecisionType.BUILD_CARD, "p", new float[]{0f}, List.of(
+                new Candidate(10, new float[]{0f}), new Candidate(11, new float[]{0f})));
+        Decision otherType = new Decision(DecisionType.STANDARD_ACTION, "p", new float[]{0f}, List.of(
+                new Candidate(10, new float[]{0f}), new Candidate(0, new float[]{0f})));
+
+        Map<String, String> props = base("BUILD_CARD");
+        props.put("ares.agent.explore.stop", "BUILD_CARD:0.15");
+        withProps(props, () -> {
+            OnePlySearch search = make();
+            assertEquals(-1, search.stopExploreChoice(cardMenu, 0.5), "roll above p must not fire");
+            assertEquals(1, search.stopExploreOfferedCount());
+            assertEquals(0, search.stopExploreFiredCount());
+            assertEquals(1, search.stopExploreChoice(cardMenu, 0.1), "roll below p must return the STOP index");
+            assertEquals(2, search.stopExploreOfferedCount());
+            assertEquals(1, search.stopExploreFiredCount());
+            assertEquals(-1, search.stopExploreChoice(otherType, 0.0), "non-BUILD_CARD is not counted");
+            assertEquals(-1, search.stopExploreChoice(stopOnly, 0.0), "STOP-only menu is not counted");
+            assertEquals(-1, search.stopExploreChoice(noStop, 0.0), "menu without STOP is not counted");
+            assertEquals(2, search.stopExploreOfferedCount());
+            assertEquals(1, search.stopExploreFiredCount());
+            try {
+                Field field = OnePlySearch.class.getDeclaredField("busy");
+                field.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                ThreadLocal<Boolean> busy = (ThreadLocal<Boolean>) field.get(search);
+                busy.set(Boolean.TRUE);
+                try {
+                    assertEquals(-1, search.stopExploreChoice(cardMenu, 0.0), "busy hypothetical rollout must skip");
+                } finally {
+                    busy.set(Boolean.FALSE);
+                }
+            } catch (ReflectiveOperationException error) {
+                throw new AssertionError(error);
+            }
+            assertEquals(2, search.stopExploreOfferedCount());
+            assertEquals(1, search.stopExploreFiredCount());
+        });
+
+        Map<String, String> certain = base("BUILD_CARD");
+        certain.put("ares.agent.explore.stop", "BUILD_CARD:1.0");
+        withProps(certain, () -> {
+            OnePlySearch search = make();
+            assertEquals(1, search.stopExploreChoice(cardMenu), "p=1 must return STOP via the exact helper");
+            assertEquals(1, search.stopExploreOfferedCount());
+            assertEquals(1, search.stopExploreFiredCount());
+        });
+
+        withProps(base("BUILD_CARD"), () -> {
+            OnePlySearch search = make();
+            assertEquals(-1, search.stopExploreChoice(cardMenu, 0.0), "default off must always return -1");
+            assertEquals(0, search.stopExploreOfferedCount());
+            assertEquals(0, search.stopExploreFiredCount());
+        });
     }
 }

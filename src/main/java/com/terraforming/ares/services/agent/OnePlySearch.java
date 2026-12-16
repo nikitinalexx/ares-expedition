@@ -291,6 +291,137 @@ public class OnePlySearch {
         }
     }
 
+    private static boolean propTruthy(String key) {
+        return Boolean.parseBoolean(System.getProperty(key, "false").trim());
+    }
+
+    private static boolean propNonEmpty(String key) {
+        return !System.getProperty(key, "").trim().isEmpty();
+    }
+
+    private static void stopExploreConflict(String key, String detail) {
+        throw new IllegalStateException("ares.agent.explore.stop conflicts with " + key + detail
+                + ": refusing a silent generator perturbation");
+    }
+
+    /**
+     * Parses the generator-only stop/act boundary exploration flag
+     * {@code -Dares.agent.explore.stop=BUILD_CARD:<p>} (Round plan 19; default absent = off, bit-identical deployed
+     * config). Loudly refuses bad formats and other generator-only perturbations that would confound the corpus.
+     */
+    private static double parseStopExplore(String mode, Set<DecisionType> types) {
+        final String flag = "ares.agent.explore.stop";
+        String raw = System.getProperty(flag, "").trim();
+        if (raw.isEmpty()) {
+            return 0.0;
+        }
+        String[] parts = raw.split(":", -1);
+        if (parts.length != 2 || !"BUILD_CARD".equals(parts[0])) {
+            throw new IllegalStateException(flag + " must have the exact form BUILD_CARD:<p>, got: " + raw);
+        }
+        double p;
+        try {
+            p = Double.parseDouble(parts[1].trim());
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException(flag + " probability is not a number: " + parts[1], error);
+        }
+        if (!Double.isFinite(p) || p <= 0.0 || p > 1.0) {
+            throw new IllegalStateException(flag + " probability must be finite and in (0,1], got: " + parts[1]);
+        }
+        if (!"oneply".equals(mode)) {
+            throw new IllegalStateException(flag + " requires ares.agent.search=oneply (got " + mode
+                    + "): the exploration hook would silently do nothing");
+        }
+        if (!types.contains(DecisionType.BUILD_CARD)) {
+            throw new IllegalStateException(flag + " requires BUILD_CARD in ares.agent.search.types=" + types
+                    + ": the hook would silently do nothing");
+        }
+        if (System.getProperty("ares.agent.explore", "").toUpperCase(Locale.ROOT).contains("BUILD_CARD")) {
+            stopExploreConflict("ares.agent.explore", " (contains BUILD_CARD)");
+        }
+        if (System.getProperty("ares.agent.explore.guided", "").toUpperCase(Locale.ROOT).contains("BUILD_CARD")) {
+            stopExploreConflict("ares.agent.explore.guided", " (contains BUILD_CARD)");
+        }
+        for (String key : new String[]{"ares.agent.buildAlways", "ares.agent.preferIncome",
+                "ares.agent.planRandom", "ares.agent.planNudges", "ares.agent.preferActiveCards2",
+                "ares.agent.pressBlueActions"}) {
+            if (propTruthy(key)) {
+                stopExploreConflict(key, "=true");
+            }
+        }
+        for (String key : new String[]{"ares.agent.preferCards", "ares.agent.preferColor", "ares.agent.preferTag",
+                "ares.agent.preferSet", "ares.agent.preferPhase", "ares.agent.preferPhase2",
+                "ares.agent.phaseProfile", "ares.agent.phaseProfileWhen", "ares.agent.phaseProfile2",
+                "ares.agent.phaseProfile2ByRound", "ares.agent.preferTagSeat"}) {
+            if (propNonEmpty(key)) {
+                stopExploreConflict(key, " (non-empty)");
+            }
+        }
+        String buildChoice = System.getProperty("ares.agent.buildChoice", "").trim();
+        if (!buildChoice.isEmpty() && !"value".equalsIgnoreCase(buildChoice)) {
+            stopExploreConflict("ares.agent.buildChoice", "=" + buildChoice);
+        }
+        String cardBit = System.getProperty("ares.agent.preferCardBit", "").trim();
+        if (!cardBit.isEmpty()) {
+            try {
+                if (Integer.parseInt(cardBit) != 0) {
+                    stopExploreConflict("ares.agent.preferCardBit", "=" + cardBit);
+                }
+            } catch (NumberFormatException error) {
+                throw new IllegalStateException("ares.agent.preferCardBit is not an integer: " + cardBit, error);
+            }
+        }
+        String saveAbove = System.getProperty("ares.agent.generation.saveAbove", "").trim();
+        if (!saveAbove.isEmpty()) {
+            int value;
+            try {
+                value = Integer.parseInt(saveAbove);
+            } catch (NumberFormatException error) {
+                throw new IllegalStateException("ares.agent.generation.saveAbove is not an integer: " + saveAbove, error);
+            }
+            if (value >= 0) {
+                stopExploreConflict("ares.agent.generation.saveAbove", "=" + value);
+            }
+        }
+        String phaseRate = System.getProperty("ares.agent.phaseProfileRate", "").trim();
+        if (!phaseRate.isEmpty()) {
+            double value;
+            try {
+                value = Double.parseDouble(phaseRate);
+            } catch (NumberFormatException error) {
+                throw new IllegalStateException("ares.agent.phaseProfileRate is not a number: " + phaseRate, error);
+            }
+            if (value != 1.0) {
+                stopExploreConflict("ares.agent.phaseProfileRate", "=" + phaseRate);
+            }
+        }
+        String preferPhaseRate = System.getProperty("ares.agent.preferPhaseRate", "").trim();
+        if (!preferPhaseRate.isEmpty()) {
+            double value;
+            try {
+                value = Double.parseDouble(preferPhaseRate);
+            } catch (NumberFormatException error) {
+                throw new IllegalStateException("ares.agent.preferPhaseRate is not a number: " + preferPhaseRate, error);
+            }
+            if (value != 1.0) {
+                stopExploreConflict("ares.agent.preferPhaseRate", "=" + preferPhaseRate);
+            }
+        }
+        String preferCorp = System.getProperty("ares.agent.preferCorporation", "").trim();
+        if (!preferCorp.isEmpty()) {
+            int value;
+            try {
+                value = Integer.parseInt(preferCorp);
+            } catch (NumberFormatException error) {
+                throw new IllegalStateException("ares.agent.preferCorporation is not an integer: " + preferCorp, error);
+            }
+            if (value >= 0) {
+                stopExploreConflict("ares.agent.preferCorporation", "=" + value);
+            }
+        }
+        return p;
+    }
+
     /** {@code -Dares.agent.search.mulliganCorp=false}: the A/B switch for the corporation branch of the mulligan afterstate. */
     private static final boolean MULLIGAN_CORP =
             Boolean.parseBoolean(System.getProperty("ares.agent.search.mulliganCorp", "true"));
@@ -341,6 +472,11 @@ public class OnePlySearch {
     private final AtomicLong bluePairDrawFallbacks = new AtomicLong();
     private final AtomicLong bluePairFailFallbacks = new AtomicLong();
     private final AtomicLong bluePairChanged = new AtomicLong();
+    /** Generator-only exploration (plan round 19): force STOP on the configured share of card-offering BUILD_CARD menus. */
+    private final boolean stopExplore;
+    private final double stopExploreP;
+    private final AtomicLong stopExploreOffered = new AtomicLong();
+    private final AtomicLong stopExploreFired = new AtomicLong();
     /** Generations to play out before the leaf value is read (0 = score the immediate afterstate, the original search). */
     private final int horizonTurns;
     /** Determinized playouts per candidate at the horizon (1 = one fair sample). */
@@ -720,6 +856,8 @@ public class OnePlySearch {
                 throw new IllegalStateException("ares.agent.search.bluePairsTop must be 2..4, got " + configuredBluePairsTop);
             }
         }
+        double configuredStopExploreP = parseStopExplore(mode, types);
+        boolean configuredStopExplore = configuredStopExploreP > 0.0;
         if (!mode.equals("oneply")) {
             if (configuredBluePairs) {
                 throw new IllegalStateException("ares.agent.search.bluePairs=true with ares.agent.search=" + mode
@@ -947,6 +1085,8 @@ public class OnePlySearch {
             this.treeProbe = false;
         this.treeTurnRound = false;
             this.junkMargin = JUNK_EPSILON;
+            this.stopExplore = false;
+            this.stopExploreP = 0.0;
             this.opponentWeight = 1f;
             this.phaseBias = java.util.Map.of();
             this.planProbe = false;
@@ -1004,6 +1144,8 @@ public class OnePlySearch {
         this.pairsProbe = configuredPairsProbe;
         this.bluePairs = configuredBluePairs;
         this.bluePairsTop = configuredBluePairsTop;
+        this.stopExplore = configuredStopExplore;
+        this.stopExploreP = configuredStopExploreP;
         this.horizonTurns = Math.max(0, configuredHorizon);
         this.samples = configuredSamples;
         this.phasePlayout = configuredPhasePlayout;
@@ -1211,6 +1353,11 @@ public class OnePlySearch {
                 + ", rank=" + rankOnly + ", symmetric=" + symmetric + ", mustBuild=" + mustBuild + ", pairs=" + pairs
                 + ", horizon=" + horizonTurns + " gen, samples=" + samples
                 + (phasePlayout ? ", phase pick by a round playout" : "") + ")");
+        if (stopExplore) {
+            System.out.println(String.format(Locale.ROOT,
+                    "[SEARCH] explore stop BUILD_CARD p=%.3f (generator-only; counts STOP on card-offering menus)",
+                    stopExploreP));
+        }
         warnOnHashMismatch();
         Runtime.getRuntime().addShutdownHook(new Thread(this::report, "one-ply-report"));
     }
@@ -1938,6 +2085,68 @@ public class OnePlySearch {
             }
         }
         return best;
+    }
+
+    /**
+     * Generator-only STOP/ACT boundary exploration (plan round 19): returns the STOP candidate index on a
+     * card-offering BUILD_CARD menu with probability {@code stopExploreP}, otherwise -1. Counts only card-offering
+     * menus (STOP present, at least one non-STOP candidate, count>=2); busy/hypothetical and probe paths are skipped.
+     */
+    int stopExploreChoice(Decision decision) {
+        int stopIndex = stopExploreStopIndex(decision);
+        if (stopIndex < 0) {
+            return -1;
+        }
+        stopExploreOffered.incrementAndGet();
+        return stopExploreFires(stopIndex, ScopedRandom.nextDouble());
+    }
+
+    /** Deterministic-roll overload for unit tests (same eligibility/counting semantics, no RNG draw). */
+    int stopExploreChoice(Decision decision, double roll) {
+        int stopIndex = stopExploreStopIndex(decision);
+        if (stopIndex < 0) {
+            return -1;
+        }
+        stopExploreOffered.incrementAndGet();
+        return stopExploreFires(stopIndex, roll);
+    }
+
+    private int stopExploreStopIndex(Decision decision) {
+        if (!stopExplore || decision == null || decision.type() != DecisionType.BUILD_CARD || busy.get()) {
+            return -1;
+        }
+        List<Candidate> options = decision.candidates();
+        int stopIndex = -1;
+        int nonStop = 0;
+        for (int i = 0; i < options.size(); i++) {
+            if (options.get(i).id() == BuildCardDecisions.STOP) {
+                if (stopIndex < 0) {
+                    stopIndex = i;
+                }
+            } else {
+                nonStop++;
+            }
+        }
+        if (stopIndex < 0 || nonStop == 0 || options.size() < 2) {
+            return -1;
+        }
+        return stopIndex;
+    }
+
+    private int stopExploreFires(int stopIndex, double roll) {
+        if (roll < stopExploreP) {
+            stopExploreFired.incrementAndGet();
+            return stopIndex;
+        }
+        return -1;
+    }
+
+    long stopExploreOfferedCount() {
+        return stopExploreOffered.get();
+    }
+
+    long stopExploreFiredCount() {
+        return stopExploreFired.get();
     }
 
     public boolean isBusy() {
@@ -4141,6 +4350,10 @@ public class OnePlySearch {
     }
 
     private void report() {
+        if (stopExplore) {
+            System.out.printf(Locale.ROOT, "[STOP-EXPLORE] offered=%d fired=%d p=%.3f%n",
+                    stopExploreOffered.get(), stopExploreFired.get(), stopExploreP);
+        }
         if (!hasCritic() || (decisions.get() == 0 && corpDecisions.get() == 0 && !bluePairs)) {
             return;
         }
