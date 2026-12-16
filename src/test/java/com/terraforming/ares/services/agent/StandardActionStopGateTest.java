@@ -72,6 +72,7 @@ class StandardActionStopGateTest extends EngineTestBase {
     @Autowired CardResourceService cardResourceService;
     @Autowired PickPhaseDecisions pickPhaseDecisions;
     @Autowired StandardActionDecisions standardActionDecisions;
+    @Autowired AgentDecisionService agentDecisionService;
 
     private static final class FixedPolicy extends NeuralPolicy {
         private final int index;
@@ -212,6 +213,44 @@ class StandardActionStopGateTest extends EngineTestBase {
                     List.of(new Candidate(StandardActionDecisions.STOP, new float[20])));
             int chosen = searchWith(new FixedPolicy(0)).choose(decision, game, player);
             assertEquals(0, chosen, "a count==1 STOP-only STANDARD_ACTION menu stays STOP");
+        });
+    }
+
+    @Test
+    void agentDecisionServiceStandardActionReturnsEmptyForPolicyStopAndSpendsForNonStop() throws Exception {
+        assertTrue(Files.isDirectory(MODEL), "local value model fixture is required, no silent skip: " + MODEL);
+        withProps(() -> {
+            MarsGame game = phaseThree();
+            Player player = named(game, "A");
+            player.setMc(40);
+            player.setHeat(20);
+            player.setPlants(20);
+            List<TurnType> possible = gameService.getPossibleTurns(game, player.getUuid());
+            Decision decision = standardActionDecisions.decision(game, player,
+                    standardActionDecisions.options(game, player, possible));
+            int stopIndex = -1;
+            int nonStopIndex = -1;
+            for (int i = 0; i < decision.candidates().size(); i++) {
+                if (decision.candidates().get(i).id() == StandardActionDecisions.STOP) {
+                    stopIndex = i;
+                } else if (nonStopIndex < 0) {
+                    nonStopIndex = i;
+                }
+            }
+            assertTrue(stopIndex >= 0 && nonStopIndex >= 0);
+            java.lang.reflect.Field searchField = AgentDecisionService.class.getDeclaredField("onePlySearch");
+            searchField.setAccessible(true);
+            Object original = searchField.get(agentDecisionService);
+            try {
+                searchField.set(agentDecisionService, searchWith(new FixedPolicy(stopIndex)));
+                assertTrue(agentDecisionService.standardAction(game, player, possible).isEmpty(),
+                        "policy-STOP on STANDARD_ACTION must reach the consumer as Optional.empty()");
+                searchField.set(agentDecisionService, searchWith(new FixedPolicy(nonStopIndex)));
+                assertTrue(agentDecisionService.standardAction(game, player, possible).isPresent(),
+                        "non-STOP policy must yield an actual standard action");
+            } finally {
+                searchField.set(agentDecisionService, original);
+            }
         });
     }
 }

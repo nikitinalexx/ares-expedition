@@ -2117,7 +2117,7 @@ public class OnePlySearch {
         int stopIndex = -1;
         int nonStop = 0;
         for (int i = 0; i < options.size(); i++) {
-            if (options.get(i).id() == BuildCardDecisions.STOP) {
+            if (isStopId(DecisionType.BUILD_CARD, options.get(i).id())) {
                 if (stopIndex < 0) {
                     stopIndex = i;
                 }
