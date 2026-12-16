@@ -38,6 +38,102 @@ from train_phase import CLIP, is_validation_game, list_chunks  # noqa: E402
 KIND = "value_mlp"
 FORMAT_VERSION = 1
 BLOCK_ROWS = 200_000
+LOCKED_PRESERVE_RUN_DIR = "C:/ares/runs/coplan27/v_cue_preserve"
+
+
+def validate_a2_cue_specs(cues, drop_columns=None):
+    """Loud startup validation of the exact 30 A2 preservation cues (ids/indices/scales/eligibility)."""
+    if not isinstance(cues, (list, tuple)) or len(cues) != 30:
+        raise SystemExit("cue-preserve: expected exactly 30 A2 cues")
+    resources = [
+        ("mc_own", 87, 393.0, 1), ("mc_op", 265, 393.0, -1),
+        ("plants_own", 88, 83.0, 1), ("plants_op", 266, 83.0, -1),
+        ("heat_own", 89, 200.0, 1), ("heat_op", 267, 200.0, -1),
+        ("mc_income_plus_tr_own", 81, 121.0, 1), ("mc_income_plus_tr_op", 259, 121.0, -1),
+    ]
+    seen_ids = set()
+    seen_idx = set()
+    for i, (cid, idx, scale, sign) in enumerate(resources):
+        c = cues[i]
+        if not isinstance(c, dict) or c.get("id") != cid or int(c.get("idx", -1)) != idx \
+                or abs(float(c.get("delta_obs", -1)) - 1.0 / scale) > 1e-12 \
+                or int(c.get("expected_sign", 0)) != sign or c.get("eligible") is not None:
+            raise SystemExit("cue-preserve: resource cue table mismatch at %d" % i)
+        if cid in seen_ids or idx in seen_idx:
+            raise SystemExit("cue-preserve: duplicate resource cue")
+        seen_ids.add(cid)
+        seen_idx.add(idx)
+    for j in range(22):
+        c = cues[8 + j]
+        idx = 1260 + j
+        sign = 1 if j % 2 == 0 else -1
+        if not isinstance(c, dict) or int(c.get("idx", -1)) != idx \
+                or abs(float(c.get("delta_obs", -1)) - 1.0) > 1e-12 \
+                or int(c.get("expected_sign", 0)) != sign \
+                or c.get("eligible") != "base_lt_0.5" \
+                or not str(c.get("id", "")).startswith("milestone_"):
+            raise SystemExit("cue-preserve: milestone cue table mismatch at %d" % j)
+        if c["id"] in seen_ids or idx in seen_idx:
+            raise SystemExit("cue-preserve: duplicate milestone cue")
+        seen_ids.add(c["id"])
+        seen_idx.add(idx)
+    all_idx = sorted(seen_idx)
+    if len(all_idx) != 30 or any(i < 0 or i >= 1282 for i in all_idx) \
+            or 727 in seen_idx or 728 in seen_idx:
+        raise SystemExit("cue-preserve: A2 cue indices invalid/overlap score columns")
+    if drop_columns is not None:
+        overlap = set(int(x) for x in drop_columns) & seen_idx
+        if overlap:
+            raise SystemExit("cue-preserve: dropped columns overlap A2 cues: %s" % sorted(overlap))
+    return True
+
+
+def preserve_timing_line(batches, active_cues_nonzero, active_cue_terms, active_cue_rows,
+                          elapsed_s, peak_memory_mb):
+    return ("[CUE-PRESERVE] batches=%d active_cues_nonzero=%d active_cue_terms=%d "
+            "active_cue_rows=%d elapsed_s=%.3f peak_memory_mb=%.1f"
+            % (int(batches), int(active_cues_nonzero), int(active_cue_terms), int(active_cue_rows),
+               float(elapsed_s), float(peak_memory_mb)))
+
+
+def verify_parent_copy(parent, source, source_meta, model=None, expected_clip=None):
+    """Assert the frozen parent copy is bit-identical to loaded init_from source (and candidate pre-step)."""
+    pairs = [
+        ("w1", parent.w1.weight, source["w1"]),
+        ("b1", parent.w1.bias, source["b1"]),
+        ("w2", parent.w2.weight, source["w2"]),
+        ("b2", parent.w2.bias, source["b2"]),
+        ("w3", parent.w3.weight, np.asarray(source["w3"]).reshape(1, -1)),
+        ("b3", parent.w3.bias, np.asarray(source["b3"]).reshape(1)),
+        ("mean", parent.mean, source["mean"]),
+        ("std", parent.std, source["std"]),
+    ]
+    for name, tensor, arr in pairs:
+        want = np.asarray(arr, dtype=np.float32)
+        got = tensor.detach().cpu().numpy().astype(np.float32)
+        if got.shape != want.shape or not np.array_equal(got, want):
+            diff = float(np.max(np.abs(got - want))) if got.shape == want.shape else float("inf")
+            raise SystemExit("cue-preserve: frozen parent copy differs from init_from at %s (max %.9g)"
+                             % (name, diff))
+    clip_want = float(source_meta.get("clip", parent.clip))
+    if expected_clip is not None and abs(float(expected_clip) - clip_want) > 1e-12:
+        raise SystemExit("cue-preserve: parent clip differs from expected")
+    if abs(float(parent.clip) - clip_want) > 1e-12:
+        raise SystemExit("cue-preserve: parent copy clip mismatch")
+    if model is not None:
+        for name, pm, mm in (("w1", parent.w1.weight, model.w1.weight),
+                             ("b1", parent.w1.bias, model.w1.bias),
+                             ("w2", parent.w2.weight, model.w2.weight),
+                             ("b2", parent.w2.bias, model.w2.bias),
+                             ("w3", parent.w3.weight, model.w3.weight),
+                             ("b3", parent.w3.bias, model.w3.bias),
+                             ("mean", parent.mean, model.mean),
+                             ("std", parent.std, model.std)):
+            if not torch.equal(pm.detach().cpu(), mm.detach().cpu()):
+                raise SystemExit("cue-preserve: parent copy differs from candidate pre-step %s" % name)
+        if abs(float(parent.clip) - float(model.clip)) > 1e-12:
+            raise SystemExit("cue-preserve: parent copy clip differs from candidate pre-step")
+    return True
 
 # `--types` narrows the corpus to the decision types named on the command line. A phase critic (PICK_PHASE) and a
 # mulligan critic (MULLIGAN) must not be trained on the other types' rows: their targets live on a different scale
@@ -327,7 +423,7 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
               clip=40.0, scale="mean", optimizer="adam", momentum=0.9, game=None, batch_probe=0,
               shuffle=True, train_eval_rows=0, train_eval_games=200,
               dropout_first=0.0, dropout_second=0.0, fixed_scale=None, fixed_clip=1e6, init_from=None,
-              train_columns=None, sample_weights=None, cue_twin=None):
+              train_columns=None, sample_weights=None, cue_twin=None, cue_preserve=None):
     """Trains V on (obs f16/f32 [n, obsSize], outcome f32 [n]). Returns the best epoch as numpy parameters.
 
     The split is by game (`train_idx` / `val_idx` from the caller, or a hash of the row's game id), so the same game
@@ -387,6 +483,9 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
         mean = source["mean"]
         std = source["std"]
         clip = float(source_meta.get("clip", clip))
+    else:
+        source = None
+        source_meta = None
     model = ValueNet(obs.shape[1], list(hidden), mean, std, clip=clip,
                      dropout_first=dropout_first, dropout_second=dropout_second).to(device)
     if init_from:
@@ -399,6 +498,40 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
             model.w3.bias.copy_(torch.as_tensor(source["b3"]).reshape(1))
         if verbose:
             print("  warm start from %s (mean/std and all weights loaded; clip %.1f)" % (init_from, clip), flush=True)
+    preserve_parent = None
+    preserve_state = None
+    if cue_preserve is not None:
+        if init_from is None or source is None or source_meta is None:
+            raise SystemExit("cue-preserve needs --init-from and the exact frozen parent source")
+        if train_columns is not None:
+            raise SystemExit("cue-preserve cannot be combined with --train-columns")
+        cues = list(cue_preserve.get("cues", []))
+        validate_a2_cue_specs(cues)
+        preserve_weight = float(cue_preserve.get("weight", 50.0))
+        if not np.isfinite(preserve_weight) or abs(preserve_weight - 50.0) > 1e-12:
+            raise SystemExit("cue-preserve locks weight 50.0")
+        preserve_parent = ValueNet(obs.shape[1], list(hidden), source["mean"], source["std"],
+                                   clip=float(source_meta.get("clip", clip))).to(device)
+        with torch.no_grad():
+            preserve_parent.w1.weight.copy_(torch.as_tensor(source["w1"]))
+            preserve_parent.w1.bias.copy_(torch.as_tensor(source["b1"]))
+            preserve_parent.w2.weight.copy_(torch.as_tensor(source["w2"]))
+            preserve_parent.w2.bias.copy_(torch.as_tensor(source["b2"]))
+            preserve_parent.w3.weight.copy_(torch.as_tensor(source["w3"]).reshape(1, -1))
+            preserve_parent.w3.bias.copy_(torch.as_tensor(source["b3"]).reshape(1))
+        preserve_parent.eval()
+        for p in preserve_parent.parameters():
+            p.requires_grad_(False)
+        verify_parent_copy(preserve_parent, source, source_meta, model=model)
+        preserve_state = {
+            "cues": cues, "weight": preserve_weight,
+            "rows_per_batch": int(cue_preserve.get("rows_per_batch", 256)),
+            "require_full_batch": bool(cue_preserve.get("require_full_batch", False)),
+            "batches": 0, "active_cue_terms": 0, "active_cue_rows": 0,
+            "per_cue_active_rows": {c["id"]: 0 for c in cues},
+        }
+        if not np.isfinite(float(preserve_weight)):
+            raise SystemExit("cue-preserve weight non-finite")
     frozen = None
     if train_columns is not None:
         # THE MINIMAL INTERVENTION (11/12, after L677): a warm start that trains every weight drifts away from the function that
@@ -441,9 +574,11 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
 
     history, best = [], {"val_loss": float("inf"), "epoch": 0, "state": None}
     probe = []
+    if preserve_state is not None and device.type == "cuda":
+        torch.cuda.reset_peak_memory_stats()
     for epoch in range(1, epochs + 1):
         model.train()
-        running, running_twin, seen, batches = 0.0, 0.0, 0, 0
+        running, running_twin, running_preserve, seen, batches = 0.0, 0.0, 0.0, 0, 0
         permutation = rng.permutation(train_idx) if shuffle else np.asarray(train_idx)
         for b in range(steps):
             slice_ = permutation[b * batch:(b + 1) * batch]
@@ -479,6 +614,60 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
                     raise SystemExit("the cue-twin loss is non-finite in epoch %d" % epoch)
                 twin_value = float(twin.detach())
                 loss = loss + float(cue_twin["weight"]) * twin
+            preserve_value = 0.0
+            if preserve_state is not None:
+                if preserve_state["require_full_batch"] and len(slice_) < preserve_state["rows_per_batch"]:
+                    raise SystemExit("cue-preserve: batch has %d rows < locked %d"
+                                     % (len(slice_), preserve_state["rows_per_batch"]))
+                n_sub = min(preserve_state["rows_per_batch"], len(slice_))
+                xb_sub = xb[:n_sub]
+                cand_base = logits[:n_sub]
+                with torch.no_grad():
+                    parent_base = preserve_parent(xb_sub)
+                active = []
+                for cue in preserve_state["cues"]:
+                    idx_c = int(cue["idx"])
+                    if idx_c < 0 or idx_c >= xb_sub.shape[1]:
+                        raise SystemExit("cue-preserve: cue index out of range %d" % idx_c)
+                    if cue.get("eligible") == "base_lt_0.5":
+                        mask_c = xb_sub[:, idx_c] < 0.5
+                    elif cue.get("eligible") is None:
+                        mask_c = torch.ones(n_sub, dtype=torch.bool, device=device)
+                    else:
+                        raise SystemExit("cue-preserve: unknown eligibility %r" % cue.get("eligible"))
+                    n_elig = int(mask_c.sum().item())
+                    if n_elig > 0:
+                        active.append((cue, mask_c, n_elig))
+                if not active:
+                    raise SystemExit("cue-preserve: zero active cues in batch %d" % b)
+                blocks = []
+                for cue, _mask_c, _n_elig in active:
+                    block = xb_sub.clone()
+                    delta_t = torch.tensor(float(cue["delta_obs"]), dtype=torch.float32, device=device)
+                    block[:, int(cue["idx"])] = block[:, int(cue["idx"])] + delta_t
+                    blocks.append(block)
+                x_pert = torch.cat(blocks, dim=0)
+                cand_pert = model(x_pert).reshape(len(active), n_sub)
+                with torch.no_grad():
+                    parent_pert = preserve_parent(x_pert).reshape(len(active), n_sub)
+                terms = []
+                for j, (cue, mask_c, n_elig) in enumerate(active):
+                    cand_delta = cand_pert[j] - cand_base
+                    parent_delta = parent_pert[j] - parent_base
+                    diff = cand_delta - parent_delta
+                    term = (diff[mask_c] ** 2).mean()
+                    if not torch.isfinite(term):
+                        raise SystemExit("cue-preserve: non-finite cue term at %s" % cue["id"])
+                    terms.append(term)
+                    preserve_state["per_cue_active_rows"][cue["id"]] += n_elig
+                    preserve_state["active_cue_rows"] += n_elig
+                preserve_state["active_cue_terms"] += len(active)
+                preserve_state["batches"] += 1
+                preserve_loss = torch.stack(terms).mean()
+                if not torch.isfinite(preserve_loss):
+                    raise SystemExit("cue-preserve: non-finite preserve loss")
+                preserve_value = float(preserve_loss.detach())
+                loss = loss + preserve_state["weight"] * preserve_loss
             if not torch.isfinite(loss):
                 raise SystemExit(f"the value loss is {float(loss)} in epoch {epoch}: the training diverged")
             if batch_probe and epoch == 1 and len(probe) < batch_probe:
@@ -509,6 +698,7 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
                     model.w3.bias.copy_(frozen["w3b"])
             running += float(loss) * len(slice_)
             running_twin += twin_value * len(slice_)
+            running_preserve += preserve_value * len(slice_)
             seen += len(slice_)
         val_logits = evaluate(val_idx)
         if regression:
@@ -524,6 +714,9 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
         if cue_twin is not None:
             row["twin_loss"] = running_twin / max(seen, 1)
             row["twin_weight"] = float(cue_twin["weight"])
+        if preserve_state is not None:
+            row["preserve_loss"] = running_preserve / max(seen, 1)
+            row["preserve_weight"] = float(preserve_state["weight"])
         if seen_idx is not None:
             seen_logits = evaluate(seen_idx)
             if regression:
@@ -547,9 +740,18 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
               "w1": state["w1.weight"].numpy(), "b1": state["w1.bias"].numpy(),
               "w2": state["w2.weight"].numpy(), "b2": state["w2.bias"].numpy(),
               "w3": state["w3.weight"].numpy().reshape(-1), "b3": state["w3.bias"].numpy()}
-    return {"params": params, "state": state, "hidden": list(hidden), "mean": mean, "std": std,
-            "history": history, "best_epoch": best["epoch"], "best_val_loss": best["val_loss"],
-            "label_mean": label_mean, "constant_loss": constant, "device": str(device), "probe": probe}
+    result = {"params": params, "state": state, "hidden": list(hidden), "mean": mean, "std": std,
+              "history": history, "best_epoch": best["epoch"], "best_val_loss": best["val_loss"],
+              "label_mean": label_mean, "constant_loss": constant, "device": str(device), "probe": probe}
+    if preserve_state is not None:
+        result["preserve"] = {
+            "batches": int(preserve_state["batches"]),
+            "active_cue_terms": int(preserve_state["active_cue_terms"]),
+            "active_cue_rows": int(preserve_state["active_cue_rows"]),
+            "per_cue_active_rows": dict(preserve_state["per_cue_active_rows"]),
+            "active_cues_nonzero": int(sum(1 for v in preserve_state["per_cue_active_rows"].values() if v > 0)),
+        }
+    return result
 
 
 def fit_stream(data_dirs, rows_per_game, hidden, epochs, lr, weight_decay, batch, seed, device,
@@ -1244,6 +1446,10 @@ def main():
                         help="round 26 paired score-twin consistency regularizer (requires the locked cue-twin flags)")
     parser.add_argument("--cue-twin-weight", type=float, default=0.0,
                         help="weight of the clip-aware score-twin consistency term (locked 50.0 with --cue-twins)")
+    parser.add_argument("--cue-preserve-a2", action="store_true",
+                        help="round 27 frozen-parent A2 cue-Jacobian preservation regularizer (requires --cue-twins)")
+    parser.add_argument("--cue-preserve-weight", type=float, default=0.0,
+                        help="weight of the A2 cue-Jacobian preservation term (locked 50.0 with --cue-preserve-a2)")
     parser.add_argument("--names", default="", help="feature names of the current encoder (--mode names)")
     parser.add_argument("--types", default="",
                         help="comma-separated decision types to train on (default: every type in the corpus)")
@@ -1323,8 +1529,13 @@ def main():
         raise SystemExit("--weight-by is implemented for --packed only (not raw --data/--stream): refusing a silent no-op")
     if not args.cue_twins and args.cue_twin_weight != 0.0:
         raise SystemExit("--cue-twin-weight requires --cue-twins")
+    if not args.cue_preserve_a2 and args.cue_preserve_weight != 0.0:
+        raise SystemExit("--cue-preserve-weight requires --cue-preserve-a2")
+    if args.cue_preserve_a2 and not args.cue_twins:
+        raise SystemExit("--cue-preserve-a2 requires --cue-twins")
     cue_drop = None
     cue_twin_columns = None
+    a2_cues_for_train = None
     if args.cue_twins:
         if not np.isfinite(args.cue_twin_weight) or args.cue_twin_weight <= 0 \
                 or abs(float(args.cue_twin_weight) - 50.0) > 1e-12:
@@ -1375,6 +1586,17 @@ def main():
         if os.path.exists(out_norm):
             raise SystemExit("--cue-twins refuses existing --out (no stale reuse): %s" % out_norm)
         cue_twin_columns = (727, 728)
+        if args.cue_preserve_a2:
+            if not np.isfinite(args.cue_preserve_weight) or args.cue_preserve_weight <= 0 \
+                    or abs(float(args.cue_preserve_weight) - 50.0) > 1e-12:
+                raise SystemExit("--cue-preserve-a2 locks --cue-preserve-weight 50.0")
+            locked_out = os.path.normpath(LOCKED_PRESERVE_RUN_DIR).replace("\\", "/")
+            if out_norm.lower() != locked_out.lower():
+                raise SystemExit("--cue-preserve-a2 locks --out %s, got %s"
+                                 % (LOCKED_PRESERVE_RUN_DIR, out_norm))
+            import cue_preserve_common as cpc
+            a2_cues_for_train = [dict(c) for c in cpc.A2_CUES]
+            validate_a2_cue_specs(a2_cues_for_train, drop_columns=cue_drop)
     started = time.time()
     os.makedirs(args.out, exist_ok=True)
     rng = np.random.default_rng(args.seed)
@@ -1623,6 +1845,10 @@ def main():
             "saturated_train_rows": 0, "saturated_train_fraction": 0.0,
             "nonlinear_target_train_rows": 0, "nonlinear_target_train_fraction": 0.0,
         }
+    cue_preserve_arg = None
+    if args.cue_preserve_a2:
+        cue_preserve_arg = {"cues": a2_cues_for_train, "weight": float(args.cue_preserve_weight),
+                            "rows_per_batch": 256, "require_full_batch": True}
     train_idx = np.flatnonzero(train_mask)
     stats_idx = None
     if args.stats == "random":
@@ -1644,8 +1870,39 @@ def main():
                        dropout_first=args.dropout_first, dropout_second=args.dropout_second,
                        init_from=(args.init_from or None),
                        train_columns=column_indices(args.names, args.train_columns),
-                       sample_weights=sample_weights, cue_twin=cue_twin_arg)
+                       sample_weights=sample_weights, cue_twin=cue_twin_arg, cue_preserve=cue_preserve_arg)
     params, history = fitted["params"], fitted["history"]
+    cue_preserve_metrics = None
+    if cue_preserve_arg is not None:
+        ps = fitted.get("preserve")
+        if not isinstance(ps, dict):
+            raise SystemExit("cue-preserve: missing counters from fit_value")
+        if int(ps["batches"]) != 867 or int(ps["active_cues_nonzero"]) != 30 \
+                or any(int(ps["per_cue_active_rows"].get(c["id"], 0)) <= 0 for c in a2_cues_for_train):
+            raise SystemExit("cue-preserve: locked batch/cue activity check failed: %r" % ps)
+        cue_preserve_metrics = {
+            "enabled": True,
+            "mode": "parent_a2_cue_jacobian_preservation",
+            "target_policy": "frozen_parent_per_row_a2_cue_derivative",
+            "cue_count": 30,
+            "resource_income_cues": 8,
+            "milestone_cues": 22,
+            "rows_per_batch": 256,
+            "row_selection": "first_min_256_rows_of_seeded_batch",
+            "delta_policy": "cue_table_real_unit_step_before_model_normalization",
+            "eligibility": "resources_all_rows; milestones_base_lt_0.5",
+            "weight": float(args.cue_preserve_weight),
+            "parent_path": "C:/ares/bundles/zero_world/models/value_3",
+            "parent_weights_sha256": LOCKED_INIT_SHA,
+            "train_rows": int(train_count),
+            "val_rows": int(val_count),
+            "batches": int(ps["batches"]),
+            "active_cue_terms": int(ps["active_cue_terms"]),
+            "active_cue_rows": int(ps["active_cue_rows"]),
+            "active_cues_nonzero": int(ps["active_cues_nonzero"]),
+            "per_cue_active_rows": {c["id"]: int(ps["per_cue_active_rows"][c["id"]])
+                                    for c in a2_cues_for_train},
+        }
     if drop:
         # The A/B may drop a block; then the DEPLOYED model must ignore it, not just the training rows.
         params = mask_features(params, drop)
@@ -1744,7 +2001,12 @@ def main():
                "weight_by": getattr(args, "weight_by", "off"), "weight_stats": weight_stats,
                "device": fitted.get("device", str(device)),
                "seconds": round(time.time() - started, 1), "weightsSha256": meta["weightsSha256"]}
+    if args.cue_preserve_a2:
+        metrics["config"]["cue_preserve_a2"] = True
+        metrics["config"]["cue_preserve_weight"] = float(args.cue_preserve_weight)
     metrics["cue_twins"] = cue_twin_metrics
+    if args.cue_preserve_a2:
+        metrics["cue_preserve"] = cue_preserve_metrics
     # THE INTERVENTION IS PART OF THE ARTEFACT (review 31): without these three fields a 2 000-game minimal fine-tune is
     # indistinguishable from a from-scratch 2 000-game member, and the gate refused the served player's own value_1 for
     # being "2 000 games". `frozen_delta_max` is measured, not claimed: it is the max |delta| over every tensor the
@@ -1778,6 +2040,25 @@ def main():
               f"cv {float(np.std(losses) / max(np.mean(losses), 1e-9)):.3f}", flush=True)
     print(f"VAL mse {metrics['best_val_loss']:.4f} (constant {metrics['constant_val_loss']:.4f}) "
           f"R2 {metrics['val_r2']} auc {metrics['auc']} epoch {metrics['best_epoch']}", flush=True)
+    if args.cue_preserve_a2:
+        elapsed_s = time.time() - started
+        peak_mb = 0.0
+        try:
+            if device.type == "cuda" and torch.cuda.is_available():
+                peak_mb = float(torch.cuda.max_memory_allocated()) / (1024.0 * 1024.0)
+            else:
+                try:
+                    import psutil
+                    peak_mb = float(psutil.Process().memory_info().rss) / (1024.0 * 1024.0)
+                except Exception:
+                    peak_mb = 0.0
+        except Exception:
+            peak_mb = 0.0
+        print(preserve_timing_line(cue_preserve_metrics["batches"],
+                                   cue_preserve_metrics["active_cues_nonzero"],
+                                   cue_preserve_metrics["active_cue_terms"],
+                                   cue_preserve_metrics["active_cue_rows"],
+                                   elapsed_s, peak_mb), flush=True)
     return 0
 
 
