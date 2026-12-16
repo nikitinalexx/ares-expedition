@@ -29,7 +29,6 @@ sys.path.insert(0, HERE)
 import ares_data  # noqa: E402
 import history_probe as hp  # noqa: E402
 import train_phase  # noqa: E402
-import train_value as tv  # noqa: E402
 
 STOP_ID = 65535
 FEATURE_NAMES = {87: "mc", 1236: "hand:cards/10", 1255: "hand:affordable_cards/10", 997: "extra:round/40"}
@@ -165,7 +164,7 @@ def pack_meta(pack_dir):
     """Labels/metadata of all kept rows of every type (no observations loaded)."""
     manifest = ares_data.open_pack(pack_dir)
     types = sorted(manifest["types"])
-    games, outcomes, margins, type_idx, local_idx = [], [], [], [], []
+    games, outcomes, margins, seats, type_idx, local_idx = [], [], [], [], [], []
     for ti, typ in enumerate(types):
         d = ares_data.open_packed_type(pack_dir, typ, manifest)
         keep = np.asarray(d["keep"], dtype=bool)
@@ -175,6 +174,7 @@ def pack_meta(pack_dir):
         games.append(np.asarray(d["game"], dtype=np.uint64)[idx])
         outcomes.append(np.asarray(d["outcome"], dtype=np.float32)[idx])
         margins.append(np.asarray(d["margin"], dtype=np.float32)[idx])
+        seats.append(np.asarray(d["seat"], dtype=np.int64)[idx])
         type_idx.append(np.full(len(idx), ti, dtype=np.int16))
         local_idx.append(idx.astype(np.int32))
     if not games:
@@ -182,8 +182,8 @@ def pack_meta(pack_dir):
     return {
         "dir": pack_dir, "manifest": manifest, "types": types,
         "games": np.concatenate(games), "outcomes": np.concatenate(outcomes),
-        "margins": np.concatenate(margins), "type_idx": np.concatenate(type_idx),
-        "local_idx": np.concatenate(local_idx),
+        "margins": np.concatenate(margins), "seat": np.concatenate(seats),
+        "type_idx": np.concatenate(type_idx), "local_idx": np.concatenate(local_idx),
     }
 
 
@@ -256,6 +256,7 @@ def _torch_device(device_arg):
 def train_arm(obs, y, mean, std, epochs, seed, device_arg):
     import torch
     from torch import nn
+    import train_value as tv
     device = _torch_device(device_arg)
     torch.manual_seed(seed)
     if torch.cuda.is_available():
@@ -302,6 +303,7 @@ def predict_model(model, obs, device, batch=8192):
 
 def run_pre_screen(pilot_pack, cycle8_pack, names, args, pilot_counts, cycle8_counts):
     import torch
+    import train_value as tv
     started = time.time()
     pilot_meta = pack_meta(pilot_pack)
     cycle8_meta = pack_meta(cycle8_pack)
