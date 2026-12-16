@@ -3956,6 +3956,20 @@ public class OnePlySearch {
         return valueAt(copy, leaf, observationBuilder.build(copy, leaf));
     }
 
+    /**
+     * Round 23 diagnostic-only matched stop score: the same symmetric aggregation valueAt uses for candidates, applied
+     * to the unchanged STOP state (raw logit fallback when symmetric is off or the opponent is missing). Never called by
+     * the live search path.
+     */
+    public float diagnosticMatchedStopScore(MarsGame game, Player me, float[] stopObs) {
+        if (!symmetric) {
+            return logit(stopObs);
+        }
+        Player other = otherPlayer(game, me);
+        return other == null ? logit(stopObs)
+                : symmetricScore(stopObs, observationBuilder.buildPublic(game, other));
+    }
+
     private float valueAt(MarsGame copy, Player me, float[] observation) {
         if (!symmetric) {
             return logit(observation);

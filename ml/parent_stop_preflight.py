@@ -26,17 +26,19 @@ GENERATOR_KEY_MARKERS = (
     "opponent", "noswap", "pressblueactions", "policychoice", "fulltypes", "stopmargin", "mustbuild",
 )
 ALLOWED_OUTPUT_PREFIX = "c:/ares/tmp/coplan22/"
+ALLOWED_OUTPUT_PREFIXES = ("c:/ares/tmp/coplan22/", "c:/ares/tmp/coplan23/")
 BY_TYPE_RE = re.compile(r"([A-Z_]+)\{menus=(\d+),countGe2=(\d+),parentStop=(\d+),deployedStop=(\d+)\}")
 
 
 def check_output_paths(out_path, script="parent_stop_preflight"):
     if not isinstance(out_path, str) or not os.path.isabs(out_path):
         raise SystemExit("%s: --out must be an absolute C: path under %s, got %r"
-                         % (script, ALLOWED_OUTPUT_PREFIX, out_path))
+                         % (script, "/".join(ALLOWED_OUTPUT_PREFIXES), out_path))
     norm = os.path.normpath(out_path).replace("\\", "/")
-    if not norm.lower().startswith(ALLOWED_OUTPUT_PREFIX) or "/../" in ("/" + norm.lower() + "/"):
+    if not any(norm.lower().startswith(prefix) for prefix in ALLOWED_OUTPUT_PREFIXES) \
+            or "/../" in ("/" + norm.lower() + "/"):
         raise SystemExit("%s: --out must be canonical under %s, got %s"
-                         % (script, ALLOWED_OUTPUT_PREFIX, norm))
+                         % (script, "/".join(ALLOWED_OUTPUT_PREFIXES), norm))
     log_path = norm + ".log"
     return norm, log_path, log_path + ".meta.json"
 

@@ -100,6 +100,11 @@ class ParentStopPreflightTest(unittest.TestCase):
         for bad in ("relative.json", "D:/ares/tmp/x.json", "C:/ares/tmp/other/x.json"):
             with self.assertRaises(SystemExit):
                 pre.check_output_paths(bad)
+        for prefix in ("C:/ares/tmp/coplan22/", "C:/ares/tmp/coplan23/"):
+            norm, log, meta = pre.check_output_paths(prefix + "check_path.json")
+            self.assertTrue(norm.endswith("check_path.json"))
+            self.assertTrue(log.endswith(".log"))
+            self.assertTrue(meta.endswith(".log.meta.json"))
         for suffix in ("", ".log", ".log.meta.json"):
             path = out + suffix
             with open(path, "w", encoding="utf-8") as handle:

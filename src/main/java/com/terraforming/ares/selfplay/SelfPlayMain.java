@@ -203,6 +203,8 @@ public final class SelfPlayMain {
                     return relabel(context, arguments);
                 case "parentstop":
                     return parentstop(context, arguments);
+                case "vstop":
+                    return vstop(context, arguments);
                 case "relabelq":
                     return relabelQ(context, arguments);
                 case "agreement":
@@ -379,6 +381,32 @@ public final class SelfPlayMain {
         int threads = Integer.parseInt(a.getOrDefault("threads", "14"));
         long seed = Long.parseLong(a.getOrDefault("seed", "42000"));
         context.getBean(ParentStopPrevalence.class).run(Path.of(required(a, "out")), games, threads, seed);
+        return 0;
+    }
+
+    private static int vstop(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        java.util.Set<String> allowed = java.util.Set.of("mode", "out", "games", "threads", "seed");
+        for (String key : a.keySet()) {
+            if (!allowed.contains(key)) {
+                throw new IllegalArgumentException("vstop: unknown argument --" + key);
+            }
+        }
+        for (String key : java.util.List.of("out", "games", "threads", "seed")) {
+            if (!a.containsKey(key)) {
+                throw new IllegalArgumentException("vstop: missing required --" + key);
+            }
+        }
+        String out = a.get("out");
+        if (out == null || out.isBlank()) {
+            throw new IllegalArgumentException("vstop: --out must be non-empty");
+        }
+        int games = Integer.parseInt(a.get("games"));
+        int threads = Integer.parseInt(a.get("threads"));
+        long seed = Long.parseLong(a.get("seed"));
+        if (games <= 0 || threads <= 0) {
+            throw new IllegalArgumentException("vstop: games/threads must be positive, got " + games + "/" + threads);
+        }
+        context.getBean(VStopLabelCollector.class).run(Path.of(out), games, threads, seed);
         return 0;
     }
 
