@@ -264,7 +264,7 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
               clip=40.0, scale="mean", optimizer="adam", momentum=0.9, game=None, batch_probe=0,
               shuffle=True, train_eval_rows=0, train_eval_games=200,
               dropout_first=0.0, dropout_second=0.0, fixed_scale=None, fixed_clip=1e6, init_from=None,
-              train_columns=None):
+              train_columns=None, sample_weights=None):
     """Trains V on (obs f16/f32 [n, obsSize], outcome f32 [n]). Returns the best epoch as numpy parameters.
 
     The split is by game (`train_idx` / `val_idx` from the caller, or a hash of the row's game id), so the same game
@@ -388,7 +388,17 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
                 break
             batches += 1
             logits = model(tensor(obs, slice_))
-            loss = loss_fn(logits, tensor(target, slice_))
+            if sample_weights is None:
+                loss = loss_fn(logits, tensor(target, slice_))
+            else:
+                yb = tensor(target, slice_)
+                if regression:
+                    per_example = nn.functional.mse_loss(logits, yb, reduction="none")
+                else:
+                    per_example = nn.functional.binary_cross_entropy_with_logits(logits, yb, reduction="none")
+                wb = torch.from_numpy(np.asarray(sample_weights, dtype=np.float32)[slice_]).to(device)
+                wb = wb / wb.mean().clamp_min(1e-12)
+                loss = (per_example * wb).mean()
             if not torch.isfinite(loss):
                 raise SystemExit(f"the value loss is {float(loss)} in epoch {epoch}: the training diverged")
             if batch_probe and epoch == 1 and len(probe) < batch_probe:
@@ -907,6 +917,42 @@ def load_packed(directory, rows_per_game, rng, val_fraction, drop_columns=None, 
             "observationHash": first_manifest["observationHash"], "totalRows": total}
 
 
+def row_weights_for(game, seat, round_, train_mask, mode):
+    """Per-row loss weights from TRAINING rows only (mean 1 over train; validation weights unused).
+
+    `game` = 1/rows_in_game; `round` = 1/rows_in_(game,round); `round_seat` = 1/rows_in_(game,seat,round).
+    Denominators are computed on the training rows only, never on validation rows.
+    """
+    if mode not in ("game", "round", "round_seat"):
+        raise SystemExit("row_weights_for: unknown mode %r" % (mode,))
+    idx = np.flatnonzero(train_mask)
+    if len(idx) == 0:
+        raise SystemExit("row_weights_for: no training rows")
+    if mode == "game":
+        _, inverse = np.unique(np.asarray(game[idx], dtype=np.uint64), return_inverse=True)
+    elif mode == "round":
+        keys = np.empty(len(idx), dtype=[("g", np.uint64), ("r", np.int32)])
+        keys["g"] = np.asarray(game[idx], dtype=np.uint64)
+        keys["r"] = np.asarray(round_[idx], dtype=np.int32)
+        _, inverse = np.unique(keys, return_inverse=True)
+    else:
+        keys = np.empty(len(idx), dtype=[("g", np.uint64), ("s", np.int16), ("r", np.int32)])
+        keys["g"] = np.asarray(game[idx], dtype=np.uint64)
+        keys["s"] = np.asarray(seat[idx], dtype=np.int16)
+        keys["r"] = np.asarray(round_[idx], dtype=np.int32)
+        _, inverse = np.unique(keys, return_inverse=True)
+    counts = np.bincount(inverse)
+    per_row = 1.0 / counts[inverse].astype(np.float64)
+    per_row = per_row * (len(per_row) / per_row.sum())
+    weights = np.ones(len(game), dtype=np.float32)
+    weights[idx] = per_row.astype(np.float32)
+    train_weights = weights[idx]
+    stats = {"mode": mode, "train_rows": int(len(idx)), "groups": int(len(counts)),
+             "mean": float(train_weights.mean()), "min": float(train_weights.min()),
+             "max": float(train_weights.max())}
+    return weights, stats
+
+
 def nested_games_subset(game_ids, limit):
     """The first `limit` game ids in ascending order, or None for no limit.
 
@@ -1019,6 +1065,10 @@ def main():
                              "The game's score is visible at every state, so this is TD on an exact intermediate reward - "
                              "the standard answer to a single terminal label (TD-Gammon), and it makes the target far less "
                              "noisy than regressing a state onto the distant final outcome")
+    parser.add_argument("--weight-by", choices=("off", "game", "round", "round_seat"), default="off",
+                        help="per-example loss weights from TRAINING rows only: `game` = 1/rows_in_game, `round` = "
+                             "1/rows_in_(game,round), `round_seat` = 1/rows_in_(game,seat,round), each normalised to mean 1 "
+                             "over the training rows; validation stays unweighted; packed path only")
     parser.add_argument("--drop-unprefixed", action="store_true",
                         help="zero every observation column without a 'name:' prefix - the 417 legacy V2 table values. "
                              "A/B of the block the network inherited from the old encoder against the newer named blocks")
@@ -1090,6 +1140,8 @@ def main():
         raise SystemExit("--data or --packed is required")
     if args.packed and args.stream:
         raise SystemExit("--packed already streams from the disk; do not combine it with --stream")
+    if getattr(args, "weight_by", "off") != "off" and (not args.packed or args.stream):
+        raise SystemExit("--weight-by is implemented for --packed only (not raw --data/--stream): refusing a silent no-op")
     started = time.time()
     os.makedirs(args.out, exist_ok=True)
     rng = np.random.default_rng(args.seed)
@@ -1278,6 +1330,13 @@ def main():
         has_next = nxt >= 0
         print(f"  TD targets from {args.td_bootstrap}: {int(has_next.sum())} rows with a next state, "
               f"{int((~has_next).sum())} terminal; mean {target.mean():.3f}, sd {target.std():.3f}", flush=True)
+    sample_weights = None
+    weight_stats = None
+    if getattr(args, "weight_by", "off") != "off":
+        sample_weights, weight_stats = row_weights_for(pool["game"], pool["seat"], pool["round"], train_mask,
+                                                        args.weight_by)
+        print(f"  weight-by {args.weight_by}: train-row weights mean {weight_stats['mean']:.4f} "
+              f"min {weight_stats['min']:.4f} max {weight_stats['max']:.4f} groups {weight_stats['groups']}", flush=True)
     train_idx = np.flatnonzero(train_mask)
     stats_idx = None
     if args.stats == "random":
@@ -1298,7 +1357,8 @@ def main():
                        game=pool["game"], batch_probe=args.batch_probe, shuffle=not args.no_shuffle,
                        dropout_first=args.dropout_first, dropout_second=args.dropout_second,
                        init_from=(args.init_from or None),
-                       train_columns=column_indices(args.names, args.train_columns))
+                       train_columns=column_indices(args.names, args.train_columns),
+                       sample_weights=sample_weights)
     params, history = fitted["params"], fitted["history"]
     if drop:
         # The A/B may drop a block; then the DEPLOYED model must ignore it, not just the training rows.
@@ -1380,6 +1440,7 @@ def main():
                "batch_probe": fitted.get("probe", []),
                "data": args.packed or args.data, "observation_hash": pool["observationHash"],
                "dropped_columns": len(drop), "masked_gain": masked_gain, "token_twins": int((pool or {}).get("twins", 0) or 0),
+               "weight_by": getattr(args, "weight_by", "off"), "weight_stats": weight_stats,
                "seconds": round(time.time() - started, 1), "weightsSha256": meta["weightsSha256"]}
     # THE INTERVENTION IS PART OF THE ARTEFACT (review 31): without these three fields a 2 000-game minimal fine-tune is
     # indistinguishable from a from-scratch 2 000-game member, and the gate refused the served player's own value_1 for
