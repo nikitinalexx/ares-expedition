@@ -14,6 +14,7 @@ import com.terraforming.ares.services.ScopedRandom;
 import com.terraforming.ares.services.SimulationProcessorService;
 import com.terraforming.ares.services.WinPointsService;
 import com.terraforming.ares.services.agent.BlueActionDecisions;
+import com.terraforming.ares.services.agent.Candidate;
 import com.terraforming.ares.services.agent.Decision;
 import com.terraforming.ares.services.agent.DecisionProbe;
 import com.terraforming.ares.services.agent.DecisionType;
@@ -43,7 +44,10 @@ import java.util.Random;
 @RequiredArgsConstructor
 public class RelabelGreedy {
 
-    public record Row(int position, String type, int chosen, int forcedBuild, boolean forcedBuiltGreen,
+    public record Row(long positionKey, int turn, int seat, int count, int[] menuIds, float[][] menuFeatures,
+                      int deployedChosenIndex, int deployedChosenId, int stopIndex,
+                      double[] stopWorlds, double[] actWorlds, long[] worldSeeds,
+                      int position, String type, int chosen, int forcedBuild, boolean forcedBuiltGreen,
                       float[] observation, double originalMargin, double greedyMargin) {
     }
 
@@ -73,6 +77,8 @@ public class RelabelGreedy {
         final double rate;
         final Random random;
         final int targetTurn;
+        final int minTurn;
+        final int maxTurn;
         final java.util.function.BooleanSupplier inSearch;
         final int forceId;
         final Eligibility eligibility;
@@ -81,15 +87,47 @@ public class RelabelGreedy {
         String playerUuid;
         int chosenId = -1;
         boolean fired;
+        int turn = -1;
+        int seat = -1;
+        int[] menuIds;
+        float[][] menuFeatures;
+        int stopIndex = -1;
+        int deployedChosenIndex = -1;
+        int deployedChosenId = -1;
+        boolean afterSeen;
 
         ExploreCapture(DecisionType type, double rate, long seed, java.util.function.BooleanSupplier inSearch,
                        int forceId, Eligibility eligibility) {
-            this(type, rate, seed, inSearch, forceId, eligibility, 1 + new Random(seed).nextInt(20));
+            this(type, rate, seed, inSearch, forceId, eligibility, 1 + new Random(seed).nextInt(20), 0, 0);
         }
 
         /** The explicit-turn variant: tests pin the turn so the eligibility and the force can be exercised. */
         ExploreCapture(DecisionType type, double rate, long seed, java.util.function.BooleanSupplier inSearch,
                        int forceId, Eligibility eligibility, int targetTurn) {
+            this(type, rate, seed, inSearch, forceId, eligibility, targetTurn, 0, 0);
+        }
+
+        /** Explicit [minTurn, maxTurn] range: target turn drawn deterministically from the same seeded RNG. */
+        ExploreCapture(DecisionType type, double rate, long seed, java.util.function.BooleanSupplier inSearch,
+                       int forceId, Eligibility eligibility, int minTurn, int maxTurn, boolean explicitRange) {
+            this(type, rate, seed, inSearch, forceId, eligibility,
+                    drawTargetTurn(seed, minTurn, maxTurn), minTurn, maxTurn);
+        }
+
+        static int drawTargetTurn(long seed, int minTurn, int maxTurn) {
+            Random rng = new Random(seed);
+            if (minTurn == 0 && maxTurn == 0) {
+                return 1 + rng.nextInt(20);
+            }
+            if (minTurn <= 0 || maxTurn < minTurn) {
+                throw new IllegalArgumentException("minTurn/maxTurn must both be 0 or 0 < minTurn <= maxTurn, got "
+                        + minTurn + "/" + maxTurn);
+            }
+            return minTurn + rng.nextInt(maxTurn - minTurn + 1);
+        }
+
+        private ExploreCapture(DecisionType type, double rate, long seed, java.util.function.BooleanSupplier inSearch,
+                               int forceId, Eligibility eligibility, int targetTurn, int minTurn, int maxTurn) {
             this.type = type;
             this.rate = rate;
             this.random = new Random(seed);
@@ -99,6 +137,8 @@ public class RelabelGreedy {
             // Spread the captured states across the game: the first decision of a type is always the opening, and a
             // corpus of openings cannot teach the mid-game. Each game captures at or after a random turn.
             this.targetTurn = targetTurn;
+            this.minTurn = minTurn;
+            this.maxTurn = maxTurn;
         }
 
         @Override
@@ -108,9 +148,15 @@ public class RelabelGreedy {
             if (inSearch.getAsBoolean()) {
                 return -1;
             }
-            if (fired || decision.type() != type || game.getTurns() < targetTurn
+            int currentTurn = game.getTurns();
+            if (fired || decision.type() != type || currentTurn < targetTurn
+                    || (maxTurn > 0 && currentTurn > maxTurn)
                     || decision.candidates().size() < 2) {
                 return -1;
+            }
+            if (type == DecisionType.BUILD_CARD
+                    && decision.candidates().stream().noneMatch(c -> c.id() == 65535)) {
+                throw new IllegalStateException("captured BUILD_CARD card-offering menu has no STOP 65535");
             }
             if (!eligibility.eligible(decision, game, player)) {
                 return -1;   // not a state this fork is about; a later one may be
@@ -119,30 +165,116 @@ public class RelabelGreedy {
             if (random.nextDouble() >= rate) {
                 return -1;   // no capture at this game
             }
+            boolean buildCard = type == DecisionType.BUILD_CARD;
+            int count = decision.candidates().size();
+            int[] ids = new int[count];
+            float[][] features = new float[count][];
+            int stopIdx = -1;
+            for (int i = 0; i < count; i++) {
+                Candidate candidate = decision.candidates().get(i);
+                ids[i] = candidate.id();
+                float[] f = candidate.features();
+                if (f == null) {
+                    throw new IllegalStateException("captured candidate " + candidate.id() + " has null features");
+                }
+                features[i] = f.clone();
+                if (buildCard) {
+                    if (features[i].length != 269) {
+                        throw new IllegalStateException("BUILD_CARD candidate features width " + features[i].length
+                                + " != 269 at turn " + currentTurn);
+                    }
+                    for (float x : features[i]) {
+                        if (!Float.isFinite(x)) {
+                            throw new IllegalStateException("non-finite BUILD_CARD candidate feature at turn "
+                                    + currentTurn);
+                        }
+                    }
+                }
+                if (candidate.id() == 65535) {
+                    if (stopIdx >= 0) {
+                        throw new IllegalStateException("BUILD_CARD menu has duplicate STOP 65535 at turn " + currentTurn);
+                    }
+                    stopIdx = i;
+                }
+            }
+            if (buildCard && stopIdx < 0) {
+                throw new IllegalStateException("BUILD_CARD card-offering menu has no STOP 65535 at turn " + currentTurn);
+            }
+            if (buildCard && forceId > 0 && java.util.Arrays.stream(ids).noneMatch(id -> id == forceId)) {
+                throw new IllegalStateException("forced id " + forceId + " is not in the captured BUILD_CARD menu");
+            }
+            int playerSeat = seatOf(player);
+            if (buildCard && playerSeat < 0) {
+                throw new IllegalStateException("captured BUILD_CARD player name is neither A nor B: " + player.getName());
+            }
             this.snapshot = new MarsGame(game);
             this.decision = decision;
             this.playerUuid = player.getUuid();
-            this.chosenId = forceId > 0
-                    ? forceId
-                    : decision.candidates().get(random.nextInt(decision.candidates().size())).id();
+            this.turn = currentTurn;
+            this.seat = buildCard ? playerSeat : Math.max(0, playerSeat);
+            this.menuIds = ids;
+            this.menuFeatures = features;
+            this.stopIndex = stopIdx;
+            this.chosenId = forceId > 0 ? forceId : ids[random.nextInt(count)];
             return -1;   // the candidate is forced by id in the fork, not by an index here
         }
 
         @Override
         public void afterChoice(Decision decision, MarsGame game, Player player, int index) {
+            if (!fired || afterSeen || decision != this.decision || !player.getUuid().equals(playerUuid)) {
+                return;
+            }
+            if (index < 0 || index >= decision.candidates().size()) {
+                throw new IllegalStateException("captured decision afterChoice index out of range: " + index);
+            }
+            afterSeen = true;
+            deployedChosenIndex = index;
+            deployedChosenId = decision.candidates().get(index).id();
         }
+    }
+
+    static int seatOf(Player player) {
+        String name = player == null ? null : player.getName();
+        if ("A".equals(name)) {
+            return 0;
+        }
+        if ("B".equals(name)) {
+            return 1;
+        }
+        return -1;
     }
 
     public Report run(Path out, int positions, DecisionType type, double rate, int worlds, int threads,
                       int forceId, String require) throws Exception {
-        int k = Math.max(1, worlds);
-        int n = Math.max(1, threads);
+        return run(out, positions, type, rate, worlds, threads, forceId, require, 0L, 0, 0);
+    }
+
+    public Report run(Path out, int positions, DecisionType type, double rate, int worlds, int threads,
+                      int forceId, String require, long seed0, int minTurn, int maxTurn) throws Exception {
+        if (positions <= 0 || worlds <= 0 || threads <= 0) {
+            throw new IllegalArgumentException("positions/worlds/threads must be positive, got " + positions + "/"
+                    + worlds + "/" + threads);
+        }
+        if (!Double.isFinite(rate) || rate <= 0.0 || rate > 1.0) {
+            throw new IllegalArgumentException("rate must be finite in (0,1], got " + rate);
+        }
+        if (minTurn < 0 || maxTurn < 0 || (minTurn == 0) != (maxTurn == 0)
+                || (minTurn > 0 && maxTurn < minTurn)) {
+            throw new IllegalArgumentException("minTurn/maxTurn must both be 0 or 0 < minTurn <= maxTurn, got "
+                    + minTurn + "/" + maxTurn);
+        }
+        if (type == DecisionType.BUILD_CARD && forceId != 65535) {
+            throw new IllegalArgumentException("BUILD_CARD stop-label pilot requires forceId=65535, got " + forceId);
+        }
+        int k = worlds;
+        int n = threads;
         Eligibility eligibility = eligibility(forceId, require);
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(n);
         List<java.util.concurrent.Future<List<Row>>> futures = new ArrayList<>();
         for (int i = 0; i < positions; i++) {
-            long seed = i + 1L;
-            futures.add(pool.submit(() -> captureWithRetry(type, rate, k, seed, forceId, eligibility)));
+            long seed = seed0 + i + 1L;
+            futures.add(pool.submit(() -> captureWithRetry(type, rate, k, seed, forceId, eligibility,
+                    minTurn, maxTurn)));
         }
         List<Row> rows = new ArrayList<>();
         for (java.util.concurrent.Future<List<Row>> future : futures) {
@@ -167,13 +299,14 @@ public class RelabelGreedy {
     }
 
     private List<Row> captureWithRetry(DecisionType type, double rate, int worlds, long seed, int forceId,
-                                       Eligibility eligibility) {
+                                       Eligibility eligibility, int minTurn, int maxTurn) {
+        boolean buildCard = type == DecisionType.BUILD_CARD;
         for (int attempt = 0; attempt < 10; attempt++) {
             // The captured game is seeded too: otherwise the 300 positions are not reproducible (METHOD 20) and the
             // same command yields a different dossier.
             java.util.Random captureRng = ScopedRandom.push(new java.util.Random(seed * 1_000_003L + attempt));
             ExploreCapture hook = new ExploreCapture(type, rate, seed * 31 + attempt, search::isBusy,
-                    forceId, eligibility);
+                    forceId, eligibility, minTurn, maxTurn, true);
             MarsGame game;
             try {
                 game = newGame();
@@ -189,6 +322,15 @@ public class RelabelGreedy {
             if (hook.snapshot == null) {
                 continue;
             }
+            if (buildCard) {
+                if (!hook.afterSeen || hook.deployedChosenIndex < 0 || hook.deployedChosenId <= 0) {
+                    continue;   // captured decision was never finalized; retry
+                }
+                if (hook.deployedChosenId == 65535) {
+                    System.out.println("[STOP-LABEL] positionKey=" + seed + " deployed STOP on count>=2: ineligible, retry");
+                    continue;
+                }
+            }
             // COMMON RANDOM NUMBERS: both arms are replayed in the SAME k determinized worlds, and the arms are averaged.
             // One fork per state is a single sample of the deck; with a deck that shifts after every draw, that sample is
             // dominated by the luck of the order, not by the action. Pairing the seeds removes the world-to-world luck;
@@ -197,14 +339,38 @@ public class RelabelGreedy {
             double originalSum = 0;
             double greedySum = 0;
             int forcedBuild = -1;
+            double[] stopWorlds = new double[worlds];
+            double[] actWorlds = new double[worlds];
+            long[] worldSeeds = new long[worlds];
             for (int world = 0; world < worlds; world++) {
                 long worldSeed = baseSeed + world;
-                Force force = new Force(type, hook.chosenId, hook.playerUuid, search::isBusy);
-                originalSum += playOut(new MarsGame(hook.snapshot), hook.playerUuid, force, worldSeed, true);
-                if (world == 0) {
-                    forcedBuild = force.firstBuildId;
+                worldSeeds[world] = worldSeed;
+                if (buildCard) {
+                    Force stopForce = new Force(type, 65535, hook.playerUuid, search::isBusy);
+                    double stopMargin = playOut(new MarsGame(hook.snapshot), hook.playerUuid, stopForce, worldSeed, true);
+                    requireForceUse(stopForce, "STOP", seed, world);
+                    Force actForce = new Force(type, hook.deployedChosenId, hook.playerUuid, search::isBusy);
+                    double actMargin = playOut(new MarsGame(hook.snapshot), hook.playerUuid, actForce, worldSeed, true);
+                    requireForceUse(actForce, "ACT", seed, world);
+                    stopWorlds[world] = stopMargin;
+                    actWorlds[world] = actMargin;
+                    originalSum += stopMargin;
+                    greedySum += actMargin;
+                    if (world == 0) {
+                        forcedBuild = stopForce.firstBuildId;
+                    }
+                } else {
+                    Force force = new Force(type, hook.chosenId, hook.playerUuid, search::isBusy);
+                    double original = playOut(new MarsGame(hook.snapshot), hook.playerUuid, force, worldSeed, true);
+                    if (world == 0) {
+                        forcedBuild = force.firstBuildId;
+                    }
+                    double greedy = playOut(new MarsGame(hook.snapshot), hook.playerUuid, null, worldSeed, true);
+                    originalSum += original;
+                    greedySum += greedy;
+                    stopWorlds[world] = original;
+                    actWorlds[world] = greedy;
                 }
-                greedySum += playOut(new MarsGame(hook.snapshot), hook.playerUuid, null, worldSeed, true);
             }
             // The conversion: did the forced phase-1 pick actually build a green? Without it "the pick is bad" and "the
             // continuation wasted it" are indistinguishable (29/11 review).
@@ -213,7 +379,10 @@ public class RelabelGreedy {
                 Card forcedCard = cardService.getCard(forcedBuild);
                 builtGreen = forcedCard != null && forcedCard.getColor() == CardColor.GREEN;
             }
-            return List.of(new Row((int) seed, type.name(), hook.chosenId, forcedBuild, builtGreen,
+            return List.of(new Row(seed, hook.turn, hook.seat, hook.menuIds == null ? 0 : hook.menuIds.length,
+                    hook.menuIds, hook.menuFeatures, hook.deployedChosenIndex, hook.deployedChosenId,
+                    hook.stopIndex, stopWorlds, actWorlds, worldSeeds,
+                    (int) seed, type.name(), hook.chosenId, forcedBuild, builtGreen,
                     hook.decision.observation(), originalSum / worlds, greedySum / worlds));
         }
         return List.of();
@@ -246,6 +415,13 @@ public class RelabelGreedy {
         return winPointsService.countWinPoints(me, sim) - winPointsService.countWinPoints(other, sim);
     }
 
+    static void requireForceUse(Force force, String arm, long positionKey, int world) {
+        if (force == null || force.uses != 1) {
+            throw new IllegalStateException(arm + " arm Force.uses=" + (force == null ? -1 : force.uses)
+                    + " (must be 1) at positionKey=" + positionKey + " world=" + world);
+        }
+    }
+
     /** The playout namespace; a fixed salt keeps the two arms on the same stream. */
     private static final long PLAYOUT_SALT = 0x5EEDF00DC0FFEEL;
 
@@ -256,6 +432,7 @@ public class RelabelGreedy {
         final String playerUuid;
         final java.util.function.BooleanSupplier inSearch;
         boolean used;
+        int uses;
         /** The first BUILD_CARD the continuation takes after the forced decision: the conversion check. */
         int firstBuildId = -1;
         boolean buildSeen;
@@ -279,6 +456,7 @@ public class RelabelGreedy {
             for (int i = 0; i < decision.candidates().size(); i++) {
                 if (decision.candidates().get(i).id() == id) {
                     used = true;
+                    uses++;
                     return i;
                 }
             }

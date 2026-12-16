@@ -53,8 +53,10 @@ class RelabelHarnessTest {
         assertEquals(2, force.beforeChoice(decision(7, 9, 11), null, player("p")),
                 "the id 11 sits at index 2 here; a force by index would pick 9 after a menu reorder");
         assertTrue(force.used);
+        assertEquals(1, force.uses, "a fired force is used exactly once");
         assertEquals(-1, force.beforeChoice(decision(7, 9, 11), null, player("p")),
                 "the force is one shot: every later decision must be the deployed player's");
+        assertEquals(1, force.uses, "a later decision cannot consume the one-shot force again");
     }
 
     @Test

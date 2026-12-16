@@ -329,6 +329,16 @@ public final class SelfPlayMain {
     }
 
     private static int relabel(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        int forceId = Integer.parseInt(a.getOrDefault("forceId", "0"));
+        int forcePhase = Integer.parseInt(a.getOrDefault("forcePhase", "0"));
+        if (forceId > 0 && forcePhase > 0 && forceId != forcePhase) {
+            throw new IllegalArgumentException("--forceId=" + forceId + " and legacy --forcePhase=" + forcePhase
+                    + " disagree; pass one forced id");
+        }
+        int effectiveForce = forceId > 0 ? forceId : forcePhase;
+        long seed0 = Long.parseLong(a.getOrDefault("seed0", "0"));
+        int minTurn = Integer.parseInt(a.getOrDefault("minTurn", "0"));
+        int maxTurn = Integer.parseInt(a.getOrDefault("maxTurn", "0"));
         RelabelGreedy.Report report = context.getBean(RelabelGreedy.class).run(
                 Path.of(required(a, "out")),
                 Integer.parseInt(a.getOrDefault("positions", "2000")),
@@ -336,8 +346,9 @@ public final class SelfPlayMain {
                 Double.parseDouble(a.getOrDefault("rate", "1.0")),
                 Integer.parseInt(a.getOrDefault("worlds", "2")),
                 Integer.parseInt(a.getOrDefault("threads", "8")),
-                Integer.parseInt(a.getOrDefault("forcePhase", "0")),
-                a.getOrDefault("require", "any"));
+                effectiveForce,
+                a.getOrDefault("require", "any"),
+                seed0, minTurn, maxTurn);
         return report.positions() == 0 ? 1 : 0;
     }
 

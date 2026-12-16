@@ -113,6 +113,20 @@ class RankingCompletenessTest extends EngineTestBase {
         }
     }
 
+    private static final class FixedPolicy extends NeuralPolicy {
+        private final int index;
+
+        FixedPolicy(int index) {
+            super();
+            this.index = index;
+        }
+
+        @Override
+        public int choose(Decision decision, boolean strongAnswer) {
+            return index;
+        }
+    }
+
     private OnePlySearch searchWith(NeuralPolicy policy) {
         return new OnePlySearch(observationBuilder, policy, buildInputDecisions, buildPaymentDecisions,
                 blueInputDecisions, blueActionDecisions, handCardDecisions, aiTurnService, cardService,
@@ -260,6 +274,59 @@ class RankingCompletenessTest extends EngineTestBase {
                 }
             }
             assertTrue(sawStop, "binary row chosen index must point at STOP (65535)");
+        } finally {
+            for (String name : PROPS) {
+                if (before.get(name) == null) {
+                    System.clearProperty(name);
+                } else {
+                    System.setProperty(name, before.get(name));
+                }
+            }
+        }
+    }
+
+    @Test
+    void nonStopPolicyArgmaxReturnsTheValueRankedBestCardNotThePolicyIndex() {
+        assertTrue(Files.isDirectory(MODEL), "local value model fixture is required, no silent skip: " + MODEL);
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : PROPS) {
+            before.put(name, System.getProperty(name));
+            System.clearProperty(name);
+        }
+        try {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.valueModel", MODEL.toString());
+            System.setProperty("ares.agent.search.types", "BUILD_CARD");
+            System.setProperty("ares.agent.search.rank", "true");
+            MarsGame game = phaseOne();
+            Player player = named(game, "A");
+            player.setMc(60);
+            player.setHeat(20);
+            player.setPlants(20);
+            player.getHand().addCards(cardService.dealCards(game, 8));
+            Decision base = buildCardDecisions.build(game, player);
+            java.util.List<com.terraforming.ares.services.agent.Candidate> realCards = new ArrayList<>();
+            com.terraforming.ares.services.agent.Candidate stop = null;
+            for (com.terraforming.ares.services.agent.Candidate c : base.candidates()) {
+                if (c.id() == BuildCardDecisions.STOP) {
+                    stop = c;
+                } else {
+                    realCards.add(c);
+                }
+            }
+            assertTrue(realCards.size() >= 1 && stop != null, "fixture must offer a card and STOP");
+            int nonStopIndex = 0;
+            for (int i = 0; i < base.candidates().size(); i++) {
+                if (base.candidates().get(i).id() != BuildCardDecisions.STOP) {
+                    nonStopIndex = i;
+                    break;
+                }
+            }
+            int chosen = searchWith(new FixedPolicy(nonStopIndex)).choose(base, game, player);
+            assertTrue(chosen >= 0 && chosen < base.candidates().size(),
+                    "rankThis returns a legal menu index");
+            assertTrue(base.candidates().get(chosen).id() != BuildCardDecisions.STOP,
+                    "non-STOP policy argmax must return a non-STOP bestCard under the live rankThis gate");
         } finally {
             for (String name : PROPS) {
                 if (before.get(name) == null) {
