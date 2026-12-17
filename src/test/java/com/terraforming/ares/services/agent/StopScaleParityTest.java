@@ -1,0 +1,313 @@
+package com.terraforming.ares.services.agent;
+
+import com.terraforming.ares.EngineTestBase;
+import com.terraforming.ares.mars.MarsGame;
+import com.terraforming.ares.model.Card;
+import com.terraforming.ares.model.Expansion;
+import com.terraforming.ares.model.GameParameters;
+import com.terraforming.ares.model.Player;
+import com.terraforming.ares.model.PlayerDifficulty;
+import com.terraforming.ares.services.CardResourceService;
+import com.terraforming.ares.services.CardService;
+import com.terraforming.ares.services.GameService;
+import com.terraforming.ares.services.ScopedRandom;
+import com.terraforming.ares.services.SimulationProcessorService;
+import com.terraforming.ares.services.StateTransitionService;
+import com.terraforming.ares.services.WinPointsService;
+import com.terraforming.ares.services.ai.helpers.AiCardActionHelper;
+import com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService;
+import com.terraforming.ares.services.ai.turnProcessors.AiTurnService;
+import com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor;
+import com.terraforming.ares.processors.turn.PickCorporationProcessor;
+import com.terraforming.ares.processors.turn.PickPhaseProcessor;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Random;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Round 29 C.2/C.7 + L802: milli parity, rawStopScore==matchedStopScore per decision, blue STOP value gate, free-blue seam. */
+class StopScaleParityTest extends EngineTestBase {
+    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_new_s1");
+    private static final String[] PROPS = {
+            "ares.agent.search", "ares.agent.valueModel", "ares.agent.valueModel2",
+            "ares.agent.valueModel.phase", "ares.agent.valueModel.phase2",
+            "ares.agent.valueModel.mulligan", "ares.agent.valueModel.mulligan2",
+            "ares.agent.search.types", "ares.agent.models", "ares.agent.models2", "ares.agent.model",
+            "ares.agent.search.pairs", "ares.agent.search.symmetric", "ares.agent.search.phasePlayout",
+            "ares.agent.search.rank", "ares.agent.search.determinize", "ares.agent.search.junkGate",
+            "ares.agent.search.mustBuild", "ares.agent.search.stopMargin", "ares.agent.search.policyChoice",
+            "ares.agent.search.fullTypes"
+    };
+
+    @Autowired GameService gameService;
+    @Autowired SimulationProcessorService simulation;
+    @Autowired WinPointsService winPointsService;
+    @Autowired CardService cardService;
+    @Autowired ObservationBuilder observationBuilder;
+    @Autowired BuildInputDecisions buildInputDecisions;
+    @Autowired BuildPaymentDecisions buildPaymentDecisions;
+    @Autowired BlueInputDecisions blueInputDecisions;
+    @Autowired BlueActionDecisions blueActionDecisions;
+    @Autowired HandCardDecisions handCardDecisions;
+    @Autowired AiTurnService aiTurnService;
+    @Autowired StateTransitionService stateTransitionService;
+    @Autowired PickPhaseProcessor pickPhaseProcessor;
+    @Autowired PickCorporationProcessor pickCorporationProcessor;
+    @Autowired CorporationDecisions corporationDecisions;
+    @Autowired CollectIncomeTurnProcessor collectIncomeTurnProcessor;
+    @Autowired AiCardBuildParamsService buildParamsService;
+    @Autowired AiCardActionHelper actionHelper;
+    @Autowired CardResourceService cardResourceService;
+    @Autowired PickPhaseDecisions pickPhaseDecisions;
+    @Autowired AgentDecisionService agentDecisionService;
+
+    private static final class FixedPolicy extends NeuralPolicy {
+        private final int index;
+
+        FixedPolicy(int index) {
+            super();
+            this.index = index;
+        }
+
+        @Override
+        public int choose(Decision decision, boolean strongAnswer) {
+            return index;
+        }
+    }
+
+    private OnePlySearch searchWith(NeuralPolicy policy) {
+        return new OnePlySearch(observationBuilder, policy, buildInputDecisions, buildPaymentDecisions,
+                blueInputDecisions, blueActionDecisions, handCardDecisions, aiTurnService, cardService,
+                stateTransitionService, pickPhaseProcessor, pickCorporationProcessor, corporationDecisions,
+                collectIncomeTurnProcessor, simulation, winPointsService, buildParamsService, actionHelper,
+                cardResourceService, pickPhaseDecisions);
+    }
+
+    private MarsGame game() {
+        return gameService.createNewSimulation(GameParameters.builder()
+                .playerNames(new ArrayList<>(List.of("A", "B")))
+                .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT))
+                .mulligan(true)
+                .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY).expansion(Expansion.BUFFED_CORPORATION)
+                .dummyHand(true).build());
+    }
+
+    private static Player named(MarsGame game, String name) {
+        return game.getPlayerUuidToPlayer().values().stream()
+                .filter(p -> p.getName().equals(name)).findFirst().orElseThrow();
+    }
+
+    private Decision blueMenu(MarsGame game, Player player, int... ids) {
+        List<Candidate> candidates = new ArrayList<>();
+        for (int id : ids) {
+            float[] f = new float[BlueActionDecisions.CANDIDATE_FEATURES];
+            f[0] = id;
+            candidates.add(new Candidate(id, f));
+        }
+        return new Decision(DecisionType.PERFORM_BLUE_ACTION, player.getUuid(),
+                new float[ObservationBuilder.size()], candidates);
+    }
+
+    private interface Body {
+        void run(OnePlySearch search) throws Exception;
+    }
+
+    private void withProps(NeuralPolicy policy, Body body) throws Exception {
+        assertTrue(Files.isDirectory(MODEL), "local value model fixture required: " + MODEL);
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : PROPS) {
+            before.put(name, System.getProperty(name));
+            System.clearProperty(name);
+        }
+        try {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.valueModel", MODEL.toString());
+            System.setProperty("ares.agent.search.types", "PERFORM_BLUE_ACTION,STANDARD_ACTION");
+            System.setProperty("ares.agent.search.rank", "true");
+            System.setProperty("ares.agent.search.symmetric", "true");
+            System.setProperty("ares.agent.search.junkGate", "MULLIGAN");
+            body.run(searchWith(policy));
+        } finally {
+            for (String name : PROPS) {
+                if (before.get(name) == null) {
+                    System.clearProperty(name);
+                } else {
+                    System.setProperty(name, before.get(name));
+                }
+            }
+        }
+    }
+
+    @Test
+    void diagnosticMatchedStopScoreIsMilliSymmetricAndRawFallback() throws Exception {
+        withProps(new FixedPolicy(0), search -> {
+            MarsGame game = game();
+            Player player = named(game, "A");
+            float[] obs = new float[ObservationBuilder.size()];
+            Method symmetric = OnePlySearch.class.getDeclaredMethod("symmetricScore", float[].class, float[].class);
+            symmetric.setAccessible(true);
+            Player other = game.getPlayerUuidToPlayer().values().stream()
+                    .filter(p -> !p.getUuid().equals(player.getUuid())).findFirst().orElseThrow();
+            float expectedSym = (Float) symmetric.invoke(search, obs, observationBuilder.buildPublic(game, other));
+            float got = search.diagnosticMatchedStopScore(game, player, obs);
+            assertTrue(Float.isFinite(got));
+            assertEquals((float) Math.round(expectedSym * 1000f), got, 0.0f);
+            assertTrue(Math.abs(got) > 10f, "matched stop score must be on the milli scale, not raw V");
+        });
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : PROPS) {
+            before.put(name, System.getProperty(name));
+            System.clearProperty(name);
+        }
+        try {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.valueModel", MODEL.toString());
+            System.setProperty("ares.agent.search.types", "PERFORM_BLUE_ACTION");
+            System.setProperty("ares.agent.search.symmetric", "false");
+            OnePlySearch raw = searchWith(new FixedPolicy(0));
+            MarsGame game = game();
+            Player player = named(game, "A");
+            float[] obs = new float[ObservationBuilder.size()];
+            Method logit = OnePlySearch.class.getDeclaredMethod("logit", float[].class);
+            logit.setAccessible(true);
+            float expectedRaw = (Float) logit.invoke(raw, obs);
+            assertEquals((float) Math.round(expectedRaw * 1000f),
+                    raw.diagnosticMatchedStopScore(game, player, obs), 0.0f);
+        } finally {
+            for (String name : PROPS) {
+                if (before.get(name) == null) {
+                    System.clearProperty(name);
+                } else {
+                    System.setProperty(name, before.get(name));
+                }
+            }
+        }
+    }
+
+    @Test
+    void blueStopValueOverrideAndPublishedScoreIdentity() throws Exception {
+        withProps(new FixedPolicy(0), search -> {
+            MarsGame game = game();
+            Player player = named(game, "A");
+            int stopId = BlueActionDecisions.STOP;
+            // Synthetic blue menu with an illegal/failing action: candidate score -Inf, matched STOP finite -> STOP wins
+            // even though the policy argmax is the non-stop candidate (strict bestOfStop > bestCardScore = -Inf).
+            Decision fake = blueMenu(game, player, 999999, stopId);
+            int chosen = search.choose(fake, game, player);
+            assertEquals(1, chosen, "blue STOP must override a non-STOP policy when matched STOP > best card score");
+            float[] scores = SearchScores.peek(fake);
+            assertNotNull(scores, "scores published before the blue STOP early return");
+            assertEquals(2, scores.length);
+            float matched = search.diagnosticMatchedStopScore(game, player, fake.observation());
+            assertEquals(matched, scores[1], 0.0f, "published scores[stopIndex] == diagnosticMatchedStopScore (C.2)");
+            assertEquals(Float.NEGATIVE_INFINITY, scores[0], 0.0f);
+        });
+    }
+
+    @Test
+    void standardStopGateUnchangedPolicyNonStopReturnsValueCandidate() throws Exception {
+        withProps(new FixedPolicy(0), search -> {
+            MarsGame game = game();
+            Player player = named(game, "A");
+            Decision fake = new Decision(DecisionType.STANDARD_ACTION, player.getUuid(), new float[ObservationBuilder.size()],
+                    List.of(new Candidate(999999, new float[20]),
+                            new Candidate(StandardActionDecisions.STOP, new float[20])));
+            int chosen = search.choose(fake, game, player);
+            assertEquals(0, chosen, "STANDARD_ACTION non-STOP policy does not get the blue value-STOP override");
+            float[] scores = SearchScores.peek(fake);
+            assertNotNull(scores);
+            float matched = search.diagnosticMatchedStopScore(game, player, fake.observation());
+            assertEquals(matched, scores[1], 0.0f);
+        });
+    }
+
+    @Test
+    void freeBlueActionBypassesProbeHookAndConsumesNoScopedRng() throws Exception {
+        withProps(new FixedPolicy(0), search -> {
+            MarsGame game = game();
+            Player player = named(game, "A");
+            int activeId = -1;
+            Decision menu = null;
+            for (int id = 1; id < 800 && activeId < 0; id++) {
+                Card card = cardService.getCard(id);
+                if (card == null || !card.isActiveCard()) {
+                    continue;
+                }
+                player.getPlayed().addCard(id);
+                Decision built = blueActionDecisions.build(game, player);
+                player.getPlayed().removeCard(id);
+                if (built.candidates().size() >= 2) {
+                    activeId = id;
+                    menu = built;
+                }
+            }
+            assertTrue(activeId > 0 && menu != null, "needs one activatable blue card in fixture");
+            final int freeId = activeId;
+            GuaranteedActions fakeGuaranteed = new GuaranteedActions(blueActionDecisions, blueInputDecisions,
+                    aiTurnService, cardService) {
+                @Override
+                public Optional<Integer> freeBlueAction(MarsGame g, Player p) {
+                    return Optional.of(freeId);
+                }
+            };
+            Field guaranteedField = AgentDecisionService.class.getDeclaredField("guaranteedActions");
+            guaranteedField.setAccessible(true);
+            Object originalGuaranteed = guaranteedField.get(agentDecisionService);
+            Field searchField = AgentDecisionService.class.getDeclaredField("onePlySearch");
+            searchField.setAccessible(true);
+            Object originalSearch = searchField.get(agentDecisionService);
+            AtomicInteger probeCalls = new AtomicInteger();
+            DecisionProbe.Hook counting = new DecisionProbe.Hook() {
+                @Override
+                public int beforeChoice(Decision decision, MarsGame g, Player p) {
+                    probeCalls.incrementAndGet();
+                    return -1;
+                }
+
+                @Override
+                public void afterChoice(Decision decision, MarsGame g, Player p, int index) {
+                    probeCalls.incrementAndGet();
+                }
+            };
+            try {
+                player.getPlayed().addCard(activeId);
+                guaranteedField.set(agentDecisionService, fakeGuaranteed);
+                searchField.set(agentDecisionService, search);
+                DecisionProbe.Hook previous = DecisionProbe.set(counting);
+                Random rng = new Random(99L);
+                ScopedRandom.push(rng);
+                try {
+                    Optional<Integer> returned = agentDecisionService.blueAction(game, player);
+                    assertEquals(Optional.of(activeId), returned);
+                    int after = rng.nextInt();
+                    assertEquals(0, probeCalls.get(), "free blue action bypasses choose/hook (vacuous freeBlueActionRows)");
+                    // Compare against a fresh RNG that was never touched: the free branch consumed no ScopedRandom.
+                    Random ref = new Random(99L);
+                    assertEquals(ref.nextInt(), after);
+                } finally {
+                    DecisionProbe.set(previous);
+                    ScopedRandom.pop(rng);
+                    player.getPlayed().removeCard(activeId);
+                }
+            } finally {
+                guaranteedField.set(agentDecisionService, originalGuaranteed);
+                searchField.set(agentDecisionService, originalSearch);
+            }
+        });
+    }
+}

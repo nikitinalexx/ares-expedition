@@ -161,6 +161,15 @@ public final class SelfPlayMain {
         if (mode.equals("decprofile")) {
             validateDecprofileArgs(arguments);
         }
+        if (mode.equals("bluestopprevalence")) {
+            validateBlueStopPrevalenceArgs(arguments);
+        }
+        if (mode.equals("bluestop")) {
+            validateBlueStopCollectArgs(arguments);
+        }
+        if (mode.equals("bluestopoutcome")) {
+            validateBlueStopOutcomeArgs(arguments);
+        }
         // the agent model is read by NeuralPolicy when the context starts
         if (arguments.containsKey("models")) {
             System.setProperty("ares.agent.models", arguments.get("models"));
@@ -212,6 +221,12 @@ public final class SelfPlayMain {
                     return relabelvgap(context, arguments);
                 case "decprofile":
                     return decprofile(context, arguments);
+                case "bluestopprevalence":
+                    return blueStopPrevalence(context, arguments);
+                case "bluestop":
+                    return blueStopCollect(context, arguments);
+                case "bluestopoutcome":
+                    return blueStopOutcome(context, arguments);
                 case "relabelq":
                     return relabelQ(context, arguments);
                 case "agreement":
@@ -500,6 +515,100 @@ public final class SelfPlayMain {
         validateDecprofileArgs(a);
         context.getBean(DecisionProfileDiagnostic.class).run(Path.of(a.get("out")),
                 Integer.parseInt(a.get("games")), Integer.parseInt(a.get("threads")), Long.parseLong(a.get("seed")));
+        return 0;
+    }
+
+    private static void requireNewModeArgs(String name, Map<String, String> a, List<String> required) {
+        java.util.Set<String> allowed = java.util.Set.copyOf(required);
+        for (String key : a.keySet()) {
+            if (!allowed.contains(key)) {
+                throw new IllegalArgumentException(name + ": unknown argument --" + key);
+            }
+        }
+        for (String key : required) {
+            if (!a.containsKey(key)) {
+                throw new IllegalArgumentException(name + ": missing required --" + key);
+            }
+        }
+        String out = a.get("out");
+        if (out == null || out.isBlank()) {
+            throw new IllegalArgumentException(name + ": --out must be non-empty");
+        }
+        Path outPath = Path.of(out);
+        if (Files.exists(outPath)) {
+            throw new IllegalArgumentException(name + ": output exists (refusing overwrite): " + outPath);
+        }
+    }
+
+    private static void validateBlueStopPrevalenceArgs(Map<String, String> a) {
+        requireNewModeArgs("bluestopprevalence", a, List.of("mode", "out", "games", "threads", "seed"));
+        int games = Integer.parseInt(a.get("games"));
+        int threads = Integer.parseInt(a.get("threads"));
+        long seed = Long.parseLong(a.get("seed"));
+        if (games <= 0 || threads <= 0) {
+            throw new IllegalArgumentException("bluestopprevalence: games/threads must be positive");
+        }
+        if (seed <= 0) {
+            throw new IllegalArgumentException("bluestopprevalence: seed must be positive");
+        }
+    }
+
+    private static void validateBlueStopCollectArgs(Map<String, String> a) {
+        requireNewModeArgs("bluestop", a, List.of("mode", "out", "games", "threads", "seed"));
+        int games = Integer.parseInt(a.get("games"));
+        int threads = Integer.parseInt(a.get("threads"));
+        long seed = Long.parseLong(a.get("seed"));
+        if (games <= 0 || threads <= 0) {
+            throw new IllegalArgumentException("bluestop: games/threads must be positive");
+        }
+        if (seed <= 0) {
+            throw new IllegalArgumentException("bluestop: seed must be positive");
+        }
+    }
+
+    private static void validateBlueStopOutcomeArgs(Map<String, String> a) {
+        requireNewModeArgs("bluestopoutcome", a, List.of("mode", "out", "positions", "worlds", "seed0",
+                "minTurn", "maxTurn", "threads"));
+        int positions = Integer.parseInt(a.get("positions"));
+        int worlds = Integer.parseInt(a.get("worlds"));
+        long seed0 = Long.parseLong(a.get("seed0"));
+        int minTurn = Integer.parseInt(a.get("minTurn"));
+        int maxTurn = Integer.parseInt(a.get("maxTurn"));
+        int threads = Integer.parseInt(a.get("threads"));
+        if (positions <= 0 || worlds <= 0 || threads <= 0) {
+            throw new IllegalArgumentException("bluestopoutcome: positions/worlds/threads must be positive");
+        }
+        if (seed0 <= 0) {
+            throw new IllegalArgumentException("bluestopoutcome: seed0 must be positive");
+        }
+        if (minTurn < 0 || maxTurn < 0 || (maxTurn > 0 && maxTurn < minTurn)) {
+            throw new IllegalArgumentException("bluestopoutcome: invalid minTurn/maxTurn");
+        }
+    }
+
+    private static int blueStopPrevalence(ConfigurableApplicationContext context, Map<String, String> a)
+            throws Exception {
+        validateBlueStopPrevalenceArgs(a);
+        context.getBean(BlueStopPrevalence.class).run(Path.of(a.get("out")), Integer.parseInt(a.get("games")),
+                Integer.parseInt(a.get("threads")), Long.parseLong(a.get("seed")));
+        return 0;
+    }
+
+    private static int blueStopCollect(ConfigurableApplicationContext context, Map<String, String> a)
+            throws Exception {
+        validateBlueStopCollectArgs(a);
+        context.getBean(BlueStopLabelCollector.class).run(Path.of(a.get("out")), Integer.parseInt(a.get("games")),
+                Integer.parseInt(a.get("threads")), Long.parseLong(a.get("seed")));
+        return 0;
+    }
+
+    private static int blueStopOutcome(ConfigurableApplicationContext context, Map<String, String> a)
+            throws Exception {
+        validateBlueStopOutcomeArgs(a);
+        context.getBean(BlueStopOutcomeDiagnostic.class).run(Path.of(a.get("out")),
+                Integer.parseInt(a.get("positions")), Integer.parseInt(a.get("worlds")),
+                Long.parseLong(a.get("seed0")), Integer.parseInt(a.get("minTurn")),
+                Integer.parseInt(a.get("maxTurn")), Integer.parseInt(a.get("threads")));
         return 0;
     }
 
