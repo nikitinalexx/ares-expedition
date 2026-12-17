@@ -170,6 +170,9 @@ public final class SelfPlayMain {
         if (mode.equals("bluestopoutcome")) {
             validateBlueStopOutcomeArgs(arguments);
         }
+        if (mode.equals("bluestopoutcome2")) {
+            validateBlueStopStratifiedOutcomeArgs(arguments);
+        }
         // the agent model is read by NeuralPolicy when the context starts
         if (arguments.containsKey("models")) {
             System.setProperty("ares.agent.models", arguments.get("models"));
@@ -227,6 +230,8 @@ public final class SelfPlayMain {
                     return blueStopCollect(context, arguments);
                 case "bluestopoutcome":
                     return blueStopOutcome(context, arguments);
+                case "bluestopoutcome2":
+                    return blueStopStratifiedOutcome(context, arguments);
                 case "relabelq":
                     return relabelQ(context, arguments);
                 case "agreement":
@@ -602,6 +607,54 @@ public final class SelfPlayMain {
         return 0;
     }
 
+    private static void validateBlueStopStratifiedOutcomeArgs(Map<String, String> a) {
+        List<String> required = List.of("mode", "out", "stopPositions", "actPositions", "worlds", "seed0",
+                "minTurn", "maxTurn", "threads");
+        requireNewModeArgs("bluestopoutcome2", a, required);
+        for (String key : required) {
+            String value = a.get(key);
+            if (value == null || value.trim().isEmpty()) {
+                throw new IllegalArgumentException("bluestopoutcome2: empty argument --" + key);
+            }
+        }
+        int stopPositions = Integer.parseInt(a.get("stopPositions"));
+        int actPositions = Integer.parseInt(a.get("actPositions"));
+        int worlds = Integer.parseInt(a.get("worlds"));
+        long seed0 = Long.parseLong(a.get("seed0"));
+        int minTurn = Integer.parseInt(a.get("minTurn"));
+        int maxTurn = Integer.parseInt(a.get("maxTurn"));
+        int threads = Integer.parseInt(a.get("threads"));
+        if (stopPositions <= 0 || actPositions <= 0 || worlds <= 0 || threads <= 0) {
+            throw new IllegalArgumentException("bluestopoutcome2: sizes/worlds/threads must be positive");
+        }
+        if (seed0 <= 0) {
+            throw new IllegalArgumentException("bluestopoutcome2: seed0 must be positive");
+        }
+        if (minTurn != 1 || maxTurn != 20) {
+            throw new IllegalArgumentException("bluestopoutcome2: locked minTurn=1 maxTurn=20, got "
+                    + minTurn + "/" + maxTurn);
+        }
+        Path out = Path.of(a.get("out"));
+        Path tmp = out.resolveSibling(out.getFileName() + ".tmp");
+        if (Files.exists(out)) {
+            throw new IllegalArgumentException("bluestopoutcome2: output exists (refusing overwrite): " + out);
+        }
+        if (Files.exists(tmp)) {
+            throw new IllegalArgumentException("bluestopoutcome2: tmp output exists (refusing overwrite): " + tmp);
+        }
+    }
+
+    private static int blueStopStratifiedOutcome(ConfigurableApplicationContext context, Map<String, String> a)
+            throws Exception {
+        validateBlueStopStratifiedOutcomeArgs(a);
+        context.getBean(BlueStopStratifiedOutcome.class).run(Path.of(a.get("out")),
+                Integer.parseInt(a.get("stopPositions")), Integer.parseInt(a.get("actPositions")),
+                Integer.parseInt(a.get("worlds")), Long.parseLong(a.get("seed0")),
+                Integer.parseInt(a.get("minTurn")), Integer.parseInt(a.get("maxTurn")),
+                Integer.parseInt(a.get("threads")));
+        return 0;
+    }
+
     private static int blueStopOutcome(ConfigurableApplicationContext context, Map<String, String> a)
             throws Exception {
         validateBlueStopOutcomeArgs(a);
@@ -807,7 +860,14 @@ public final class SelfPlayMain {
             if (!args[i].startsWith("--") || i + 1 >= args.length) {
                 throw new IllegalArgumentException("expected --name value pairs, got '" + args[i] + "'");
             }
-            result.put(args[i].substring(2), args[++i]);
+            String key = args[i].substring(2);
+            if (key.isEmpty()) {
+                throw new IllegalArgumentException("empty argument name '--'");
+            }
+            if (result.containsKey(key)) {
+                throw new IllegalArgumentException("duplicate argument --" + key);
+            }
+            result.put(key, args[++i]);
         }
         return result;
     }
