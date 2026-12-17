@@ -176,6 +176,9 @@ public final class SelfPlayMain {
         if (mode.equals("bluestopcomparator")) {
             validateBlueStopComparatorArgs(arguments);
         }
+        if (mode.equals("selllast")) {
+            validateSellLastArgs(arguments);
+        }
         // the agent model is read by NeuralPolicy when the context starts
         if (arguments.containsKey("models")) {
             System.setProperty("ares.agent.models", arguments.get("models"));
@@ -237,6 +240,8 @@ public final class SelfPlayMain {
                     return blueStopStratifiedOutcome(context, arguments);
                 case "bluestopcomparator":
                     return blueStopComparator(context, arguments);
+                case "selllast":
+                    return sellLast(context, arguments);
                 case "relabelq":
                     return relabelQ(context, arguments);
                 case "agreement":
@@ -705,6 +710,50 @@ public final class SelfPlayMain {
                 Integer.parseInt(a.get("worlds")), Long.parseLong(a.get("seed0")),
                 Integer.parseInt(a.get("minTurn")), Integer.parseInt(a.get("maxTurn")),
                 Integer.parseInt(a.get("threads")));
+        return 0;
+    }
+
+    private static void validateSellLastArgs(Map<String, String> a) {
+        List<String> required = List.of("mode", "out", "positions", "worlds", "seed0", "minTurn", "maxTurn",
+                "threads");
+        requireNewModeArgs("selllast", a, required);
+        for (String key : required) {
+            String value = a.get(key);
+            if (value == null || value.trim().isEmpty()) {
+                throw new IllegalArgumentException("selllast: empty argument --" + key);
+            }
+        }
+        int positions = Integer.parseInt(a.get("positions"));
+        int worlds = Integer.parseInt(a.get("worlds"));
+        long seed0 = Long.parseLong(a.get("seed0"));
+        int minTurn = Integer.parseInt(a.get("minTurn"));
+        int maxTurn = Integer.parseInt(a.get("maxTurn"));
+        int threads = Integer.parseInt(a.get("threads"));
+        if (positions <= 0 || worlds <= 0 || threads <= 0) {
+            throw new IllegalArgumentException("selllast: positions/worlds/threads must be positive");
+        }
+        if (seed0 <= 0) {
+            throw new IllegalArgumentException("selllast: seed0 must be positive");
+        }
+        if (minTurn < 0 || maxTurn < minTurn) {
+            throw new IllegalArgumentException("selllast: invalid minTurn/maxTurn " + minTurn + "/" + maxTurn);
+        }
+        Path out = Path.of(a.get("out"));
+        Path tmp = out.resolveSibling(out.getFileName() + ".tmp");
+        if (Files.exists(out)) {
+            throw new IllegalArgumentException("selllast: output exists (refusing overwrite): " + out);
+        }
+        if (Files.exists(tmp)) {
+            throw new IllegalArgumentException("selllast: tmp output exists (refusing overwrite): " + tmp);
+        }
+    }
+
+    private static int sellLast(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        validateSellLastArgs(a);
+        context.getBean(SellLastRoundDiagnostic.class).run(Path.of(a.get("out")),
+                Integer.parseInt(a.get("positions")), Integer.parseInt(a.get("worlds")),
+                Long.parseLong(a.get("seed0")), Integer.parseInt(a.get("minTurn")),
+                Integer.parseInt(a.get("maxTurn")), Integer.parseInt(a.get("threads")));
         return 0;
     }
 
