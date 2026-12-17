@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicLong;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -386,6 +387,23 @@ class BlueStopValueGateTest extends EngineTestBase {
             assertEquals(1, chosen, "blue gate must not touch STANDARD_ACTION STOP_ID=0 path");
             assertEquals(0L, counter(search, "blueStopGateOnMenus"));
             assertEquals(0L, counter(search, "blueStopGateOffMenus"));
+        });
+    }
+
+    @Test
+    void refreshAlignedStopScoreIsFiniteDeterministicAndReadOnly() throws Exception {
+        withFixed(0, Map.of(), search -> {
+            MarsGame game = phaseThree();
+            Player player = named(game, "A");
+            Decision decision = legalBlueMenu(game, player);
+            assertTrue(decision.candidates().size() >= 3, "fixture blue menu");
+            float[] before = observationBuilder.build(game, player);
+            float first = search.diagnosticRefreshAlignedStopScore(game, player);
+            float second = search.diagnosticRefreshAlignedStopScore(game, player);
+            assertTrue(Float.isFinite(first), "refresh-aligned STOP score must be finite");
+            assertEquals(first, second, 0.0f, "refresh-aligned STOP score must be deterministic");
+            assertArrayEquals(before, observationBuilder.build(game, player), 0.0f,
+                    "diagnostic refresh-aligned STOP score must not mutate the input game");
         });
     }
 

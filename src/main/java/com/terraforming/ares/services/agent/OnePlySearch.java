@@ -4079,6 +4079,37 @@ public class OnePlySearch {
         return Math.round(matched * 1000f);
     }
 
+    /**
+     * Read-only comparator diagnostic: on a fresh copy apply the exact milestone refresh used by candidate afterstates
+     * ({@code refreshMilestonesForValuation}) and evaluate the same symmetric own/public observation path as
+     * {@code valueAt}, returning the matched STOP baseline on the candidate (milli) scale. Never mutates the input game.
+     */
+    public float diagnosticRefreshAlignedStopScore(MarsGame game, Player me) {
+        try {
+            if (game == null || me == null) {
+                return Float.NaN;
+            }
+            MarsGame copy = new MarsGame(game);
+            Player copyMe = copy.getPlayerByUuid(me.getUuid());
+            if (copyMe == null) {
+                return Float.NaN;
+            }
+            copy.refreshMilestonesForValuation(marsContext(copy, copyMe));
+            float[] obs = observationBuilder.build(copy, copyMe);
+            float matched;
+            if (!symmetric) {
+                matched = logit(obs);
+            } else {
+                Player other = otherPlayer(copy, copyMe);
+                matched = other == null ? logit(obs)
+                        : symmetricScore(obs, observationBuilder.buildPublic(copy, other));
+            }
+            return Math.round(matched * 1000f);
+        } catch (RuntimeException error) {
+            return Float.NaN;
+        }
+    }
+
     private float valueAt(MarsGame copy, Player me, float[] observation) {
         if (!symmetric) {
             return logit(observation);

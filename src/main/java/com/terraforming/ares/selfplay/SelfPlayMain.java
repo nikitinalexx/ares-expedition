@@ -173,6 +173,9 @@ public final class SelfPlayMain {
         if (mode.equals("bluestopoutcome2")) {
             validateBlueStopStratifiedOutcomeArgs(arguments);
         }
+        if (mode.equals("bluestopcomparator")) {
+            validateBlueStopComparatorArgs(arguments);
+        }
         // the agent model is read by NeuralPolicy when the context starts
         if (arguments.containsKey("models")) {
             System.setProperty("ares.agent.models", arguments.get("models"));
@@ -232,6 +235,8 @@ public final class SelfPlayMain {
                     return blueStopOutcome(context, arguments);
                 case "bluestopoutcome2":
                     return blueStopStratifiedOutcome(context, arguments);
+                case "bluestopcomparator":
+                    return blueStopComparator(context, arguments);
                 case "relabelq":
                     return relabelQ(context, arguments);
                 case "agreement":
@@ -648,6 +653,54 @@ public final class SelfPlayMain {
             throws Exception {
         validateBlueStopStratifiedOutcomeArgs(a);
         context.getBean(BlueStopStratifiedOutcome.class).run(Path.of(a.get("out")),
+                Integer.parseInt(a.get("stopPositions")), Integer.parseInt(a.get("actPositions")),
+                Integer.parseInt(a.get("worlds")), Long.parseLong(a.get("seed0")),
+                Integer.parseInt(a.get("minTurn")), Integer.parseInt(a.get("maxTurn")),
+                Integer.parseInt(a.get("threads")));
+        return 0;
+    }
+
+    private static void validateBlueStopComparatorArgs(Map<String, String> a) {
+        List<String> required = List.of("mode", "out", "stopPositions", "actPositions", "worlds", "seed0",
+                "minTurn", "maxTurn", "threads");
+        requireNewModeArgs("bluestopcomparator", a, required);
+        for (String key : required) {
+            String value = a.get(key);
+            if (value == null || value.trim().isEmpty()) {
+                throw new IllegalArgumentException("bluestopcomparator: empty argument --" + key);
+            }
+        }
+        int stopPositions = Integer.parseInt(a.get("stopPositions"));
+        int actPositions = Integer.parseInt(a.get("actPositions"));
+        int worlds = Integer.parseInt(a.get("worlds"));
+        long seed0 = Long.parseLong(a.get("seed0"));
+        int minTurn = Integer.parseInt(a.get("minTurn"));
+        int maxTurn = Integer.parseInt(a.get("maxTurn"));
+        int threads = Integer.parseInt(a.get("threads"));
+        if (stopPositions <= 0 || actPositions <= 0 || worlds <= 0 || threads <= 0) {
+            throw new IllegalArgumentException("bluestopcomparator: sizes/worlds/threads must be positive");
+        }
+        if (seed0 <= 0) {
+            throw new IllegalArgumentException("bluestopcomparator: seed0 must be positive");
+        }
+        if (minTurn != 1 || maxTurn != 20) {
+            throw new IllegalArgumentException("bluestopcomparator: locked minTurn=1 maxTurn=20, got "
+                    + minTurn + "/" + maxTurn);
+        }
+        Path out = Path.of(a.get("out"));
+        Path tmp = out.resolveSibling(out.getFileName() + ".tmp");
+        if (Files.exists(out)) {
+            throw new IllegalArgumentException("bluestopcomparator: output exists (refusing overwrite): " + out);
+        }
+        if (Files.exists(tmp)) {
+            throw new IllegalArgumentException("bluestopcomparator: tmp output exists (refusing overwrite): " + tmp);
+        }
+    }
+
+    private static int blueStopComparator(ConfigurableApplicationContext context, Map<String, String> a)
+            throws Exception {
+        validateBlueStopComparatorArgs(a);
+        context.getBean(BlueStopComparatorDiagnostic.class).run(Path.of(a.get("out")),
                 Integer.parseInt(a.get("stopPositions")), Integer.parseInt(a.get("actPositions")),
                 Integer.parseInt(a.get("worlds")), Long.parseLong(a.get("seed0")),
                 Integer.parseInt(a.get("minTurn")), Integer.parseInt(a.get("maxTurn")),
