@@ -466,6 +466,12 @@ public class OnePlySearch {
     private final AtomicLong bluePairOtherBlueMenus = new AtomicLong();
     private final AtomicLong bluePairOtherPairMenus = new AtomicLong();
     private final AtomicLong bluePairOtherCalls = new AtomicLong();
+    /** Round 31: fail-loud gate for the unvalidated live blue value-STOP override (default false = rollback). */
+    private final boolean blueStopValueGate;
+    private final AtomicLong blueStopGateOnMenus = new AtomicLong();
+    private final AtomicLong blueStopGateOnStops = new AtomicLong();
+    private final AtomicLong blueStopGateOffMenus = new AtomicLong();
+    private final AtomicLong blueStopGateOffWouldStops = new AtomicLong();
     private final AtomicLong bluePairPairMenus = new AtomicLong();
     private final AtomicLong bluePairCalls = new AtomicLong();
     private final AtomicLong bluePairLegalPairs = new AtomicLong();
@@ -585,14 +591,14 @@ public class OnePlySearch {
      * game: our seat plays with the treatment, the opponent does not - and the opponent can be the one whose engine the
      * treatment is supposed to price.
      */
-    private static final String TREAT_SEAT = System.getProperty("ares.agent.search.seat", "").trim();
+    private final String treatSeat;
     /**
      * {@code -Dares.agent.search.treatPolicy=DIR}: apply the treatments to the seat whose POLICY lives under that path,
      * whichever seat it is. Why this exists on top of {@code search.seat}: a seat-keyed treatment cannot be swapped (in the
      * second direction the treated bundle sits on the other seat), so a head-to-head A/B of a treatment is impossible with
      * it. Keyed on the policy, the same bundle is treated in BOTH directions and the swap cancels the seat effect.
      */
-    private static final String TREAT_POLICY = System.getProperty("ares.agent.search.treatPolicy", "").trim();
+    private final String treatPolicy;
     /**
      * {@code -Dares.agent.search.playoutExtra=TYPE,...}: types whose candidates are played out on the TREATED SEAT ONLY.
      * <p>
@@ -632,6 +638,21 @@ public class OnePlySearch {
      * nowhere to put it - sweeping it would move the mulligan's tuned 117 as well.
      */
     private final java.util.Map<DecisionType, Float> junkMargins;
+
+    /** Strict parser for ares.agent.search.blueStopValueGate: absent/null -> false; exact lowercase false/true; else loud. */
+    static boolean parseBlueStopValueGate(String raw) {
+        if (raw == null) {
+            return false;
+        }
+        String value = raw.trim();
+        if (value.equals("false")) {
+            return false;
+        }
+        if (value.equals("true")) {
+            return true;
+        }
+        throw new IllegalStateException("ares.agent.search.blueStopValueGate must be absent/false/true, got '" + raw + "'");
+    }
 
     /** The models path this seat plays with: the first set for AGENT, the second for AGENT_V2. */
     private static String policyOf(Player player) {
@@ -780,6 +801,56 @@ public class OnePlySearch {
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
         String spec2 = System.getProperty("ares.agent.valueModel2", "").trim();
         this.types = parseTypes(System.getProperty("ares.agent.search.types", "BUILD_CARD"));
+        this.treatSeat = System.getProperty("ares.agent.search.seat", "").trim();
+        this.treatPolicy = System.getProperty("ares.agent.search.treatPolicy", "").trim();
+        boolean configuredBlueStopValueGate =
+                parseBlueStopValueGate(System.getProperty("ares.agent.search.blueStopValueGate"));
+        this.blueStopValueGate = configuredBlueStopValueGate;
+        if (configuredBlueStopValueGate) {
+            java.util.List<String> gateDead = new java.util.ArrayList<>();
+            if (!mode.equals("oneply")) {
+                gateDead.add("ares.agent.search.blueStopValueGate=true requires ares.agent.search=oneply (got " + mode + ")");
+            }
+            if (!types.contains(DecisionType.PERFORM_BLUE_ACTION)) {
+                gateDead.add("ares.agent.search.blueStopValueGate=true requires PERFORM_BLUE_ACTION in ares.agent.search.types");
+            }
+            if (!Boolean.parseBoolean(System.getProperty("ares.agent.search.rank", "true"))) {
+                gateDead.add("ares.agent.search.blueStopValueGate=true requires ares.agent.search.rank=true");
+            }
+            if (parseTypes(System.getProperty("ares.agent.search.fullTypes", "")).contains(DecisionType.PERFORM_BLUE_ACTION)) {
+                gateDead.add("ares.agent.search.blueStopValueGate=true requires PERFORM_BLUE_ACTION not in ares.agent.search.fullTypes");
+            }
+            if (parseTypes(System.getProperty("ares.agent.search.tree", "")).contains(DecisionType.PERFORM_BLUE_ACTION)) {
+                gateDead.add("ares.agent.search.blueStopValueGate=true requires PERFORM_BLUE_ACTION not in ares.agent.search.tree");
+            }
+            if (parseTypes(System.getProperty("ares.agent.search.policyChoice", "")).contains(DecisionType.PERFORM_BLUE_ACTION)) {
+                gateDead.add("ares.agent.search.blueStopValueGate=true requires PERFORM_BLUE_ACTION not in ares.agent.search.policyChoice (policyChoice keeps the policy pick and defeats VALUE ranking under rollback)");
+            }
+            if (spec.isEmpty() && spec2.isEmpty()) {
+                gateDead.add("ares.agent.search.blueStopValueGate=true requires a value critic (ares.agent.valueModel or valueModel2)");
+            }
+            if (!treatSeat.isEmpty()) {
+                try {
+                    com.terraforming.ares.model.PlayerDifficulty.valueOf(treatSeat.toUpperCase(java.util.Locale.ROOT));
+                } catch (IllegalArgumentException error) {
+                    gateDead.add("ares.agent.search.blueStopValueGate=true with ares.agent.search.seat=" + treatSeat
+                            + " which is not a PlayerDifficulty");
+                }
+            }
+            if (!treatPolicy.isEmpty()) {
+                String p1 = System.getProperty("ares.agent.models", "").trim().replace('\\', '/');
+                String p2 = System.getProperty("ares.agent.models2", "").trim().replace('\\', '/');
+                String tp = treatPolicy.replace('\\', '/');
+                if (!p1.startsWith(tp) && !p2.startsWith(tp)) {
+                    gateDead.add("ares.agent.search.blueStopValueGate=true with ares.agent.search.treatPolicy=" + treatPolicy
+                            + " matching neither ares.agent.models=" + p1 + " nor ares.agent.models2=" + p2);
+                }
+            }
+            if (!gateDead.isEmpty()) {
+                throw new IllegalStateException("silent no-op configuration (blueStopValueGate): "
+                        + String.join("; ", gateDead));
+            }
+        }
         // Early validation of the new leaf flags BEFORE the search=off early return (Review 40): a flag that can never
         // fire must fail at startup, not be measured on the wrong path.
         boolean configuredCorpPlayout = Boolean.parseBoolean(System.getProperty("ares.agent.search.corpPlayout", "false"));
@@ -1299,11 +1370,11 @@ public class OnePlySearch {
         }
         log.info("one-ply search: value model {}, types {}, observation hash {}",
                 spec, types, (models.isEmpty() ? models2 : models).get(0).observationHash());
-        if (!TREAT_SEAT.isEmpty()) {
-            System.out.println("[SEARCH] treatments apply to seat " + TREAT_SEAT + " only");
+        if (!treatSeat.isEmpty()) {
+            System.out.println("[SEARCH] treatments apply to seat " + treatSeat + " only");
         }
-        if (!TREAT_POLICY.isEmpty()) {
-            System.out.println("[SEARCH] treatments apply to the policy under " + TREAT_POLICY + " only");
+        if (!treatPolicy.isEmpty()) {
+            System.out.println("[SEARCH] treatments apply to the policy under " + treatPolicy + " only");
         }
         if (!PLAYOUT_OPPONENT.isEmpty()) {
             // Review 22: the property names a PlayerDifficulty whose bricks come from the SECOND model set. With an empty
@@ -2863,19 +2934,36 @@ public class OnePlySearch {
         // is off the distribution V was trained on (a state between two decisions, building inside one action attempt),
         // so V(s) and V(after build) are not on one scale; card against card is a fair comparison.
         if (rankThis) {
-            // Phase-3 blue STOP: the policy head has zero STOP supervision on count>=2 blue menus (never stops), so
-            // the act/stop decision must not be forced to ACT when the value critic prefers STOP on the matched
-            // scale. This is the existing value comparison the search already computes; it only returns STOP when
-            // STOP strictly beats every blue action. The action ranking remains search-owned.
-            if (decision.type() == DecisionType.PERFORM_BLUE_ACTION) {
+            // Round 31 fail-loud gate: the unvalidated live blue V-STOP override from c6884482 is default OFF
+            // (rollback to policy-decides/pre-hotfix blue STOP decision behavior; matched-milli unit fix and VALUE
+            // action ranking remain). With ares.agent.search.blueStopValueGate=true it preserves the historical
+            // strict bestOfStop > bestCardScore override, scoped to treatedSeat(player). Counters are liveness only
+            // and do not alter scores, RNG, policy or return values except the explicit ON branch.
+            if (decision.type() == DecisionType.PERFORM_BLUE_ACTION && options.size() >= 2) {
+                int stopIdx = -1;
                 for (int i = 0; i < options.size(); i++) {
-                    if (options.get(i).id() == stopId && bestOfStop > bestCardScore) {
-                        decisions.incrementAndGet();
-                        candidates.addAndGet(scored);
-                        if (options.size() > 1) {
+                    if (options.get(i).id() == stopId) {
+                        stopIdx = i;
+                        break;
+                    }
+                }
+                if (stopIdx >= 0) {
+                    boolean wouldStop = bestOfStop > bestCardScore;
+                    boolean gateActive = blueStopValueGate && treatedSeat(player);
+                    if (gateActive) {
+                        blueStopGateOnMenus.incrementAndGet();
+                        if (wouldStop) {
+                            blueStopGateOnStops.incrementAndGet();
+                            decisions.incrementAndGet();
+                            candidates.addAndGet(scored);
                             stops.incrementAndGet();
+                            return stopIdx;
                         }
-                        return i;
+                    } else {
+                        blueStopGateOffMenus.incrementAndGet();
+                        if (wouldStop) {
+                            blueStopGateOffWouldStops.incrementAndGet();
+                        }
                     }
                 }
             }
@@ -3908,15 +3996,15 @@ public class OnePlySearch {
     }
 
     /** Is this seat one the treatments apply to? Empty {@code search.seat} means every seat, as before. */
-    private static boolean treatedSeat(Player player) {
-        if (!TREAT_POLICY.isEmpty()) {
-            return policyOf(player).replace('\\', '/').startsWith(TREAT_POLICY.replace('\\', '/'));
+    private boolean treatedSeat(Player player) {
+        if (!treatPolicy.isEmpty()) {
+            return policyOf(player).replace('\\', '/').startsWith(treatPolicy.replace('\\', '/'));
         }
-        if (TREAT_SEAT.isEmpty()) {
+        if (treatSeat.isEmpty()) {
             return true;
         }
         return player != null && player.getDifficulty() != null
-                && TREAT_SEAT.equalsIgnoreCase(player.getDifficulty().name());
+                && treatSeat.equalsIgnoreCase(player.getDifficulty().name());
     }
 
     /** Does the free-removal gate govern this menu for this seat? The global set is the champion's; the extra is one-seated. */
@@ -4391,6 +4479,11 @@ public class OnePlySearch {
     }
 
     private void report() {
+        if (blueStopGateOnMenus.get() > 0 || blueStopGateOffMenus.get() > 0) {
+            System.out.printf(Locale.ROOT, "[BLUE-STOP-GATE] onMenus=%d onStops=%d offMenus=%d offWouldStops=%d%n",
+                    blueStopGateOnMenus.get(), blueStopGateOnStops.get(), blueStopGateOffMenus.get(),
+                    blueStopGateOffWouldStops.get());
+        }
         if (stopExplore) {
             System.out.printf(Locale.ROOT, "[STOP-EXPLORE] offered=%d fired=%d p=%.3f%n",
                     stopExploreOffered.get(), stopExploreFired.get(), stopExploreP);

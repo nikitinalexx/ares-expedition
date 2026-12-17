@@ -51,7 +51,7 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.pairs", "ares.agent.search.symmetric", "ares.agent.search.phasePlayout",
             "ares.agent.search.rank", "ares.agent.search.determinize", "ares.agent.search.junkGate",
             "ares.agent.search.mustBuild", "ares.agent.search.stopMargin", "ares.agent.search.policyChoice",
-            "ares.agent.search.fullTypes"
+            "ares.agent.search.fullTypes", "ares.agent.search.blueStopValueGate"
     };
 
     @Autowired GameService gameService;
@@ -128,6 +128,10 @@ class StopScaleParityTest extends EngineTestBase {
     }
 
     private void withProps(NeuralPolicy policy, Body body) throws Exception {
+        withProps(policy, Map.of(), body);
+    }
+
+    private void withProps(NeuralPolicy policy, Map<String, String> extra, Body body) throws Exception {
         assertTrue(Files.isDirectory(MODEL), "local value model fixture required: " + MODEL);
         Map<String, String> before = new LinkedHashMap<>();
         for (String name : PROPS) {
@@ -141,6 +145,7 @@ class StopScaleParityTest extends EngineTestBase {
             System.setProperty("ares.agent.search.rank", "true");
             System.setProperty("ares.agent.search.symmetric", "true");
             System.setProperty("ares.agent.search.junkGate", "MULLIGAN");
+            extra.forEach(System::setProperty);
             body.run(searchWith(policy));
         } finally {
             for (String name : PROPS) {
@@ -201,12 +206,13 @@ class StopScaleParityTest extends EngineTestBase {
 
     @Test
     void blueStopValueOverrideAndPublishedScoreIdentity() throws Exception {
-        withProps(new FixedPolicy(0), search -> {
+        withProps(new FixedPolicy(0), Map.of("ares.agent.search.blueStopValueGate", "true"), search -> {
             MarsGame game = game();
             Player player = named(game, "A");
             int stopId = BlueActionDecisions.STOP;
             // Synthetic blue menu with an illegal/failing action: candidate score -Inf, matched STOP finite -> STOP wins
             // even though the policy argmax is the non-stop candidate (strict bestOfStop > bestCardScore = -Inf).
+            // Round 31: historical gate must be requested explicitly.
             Decision fake = blueMenu(game, player, 999999, stopId);
             int chosen = search.choose(fake, game, player);
             assertEquals(1, chosen, "blue STOP must override a non-STOP policy when matched STOP > best card score");
@@ -215,6 +221,24 @@ class StopScaleParityTest extends EngineTestBase {
             assertEquals(2, scores.length);
             float matched = search.diagnosticMatchedStopScore(game, player, fake.observation());
             assertEquals(matched, scores[1], 0.0f, "published scores[stopIndex] == diagnosticMatchedStopScore (C.2)");
+            assertEquals(Float.NEGATIVE_INFINITY, scores[0], 0.0f);
+        });
+    }
+
+    @Test
+    void blueStopValueGateDefaultOffSkipsOverrideAndKeepsMatchedMilli() throws Exception {
+        withProps(new FixedPolicy(0), search -> {
+            MarsGame game = game();
+            Player player = named(game, "A");
+            int stopId = BlueActionDecisions.STOP;
+            Decision fake = blueMenu(game, player, 999999, stopId);
+            int chosen = search.choose(fake, game, player);
+            assertEquals(0, chosen, "default OFF must not return STOP via the blue value override");
+            float[] scores = SearchScores.peek(fake);
+            assertNotNull(scores);
+            assertEquals(2, scores.length);
+            float matched = search.diagnosticMatchedStopScore(game, player, fake.observation());
+            assertEquals(matched, scores[1], 0.0f, "matched-milli STOP score still published under rollback");
             assertEquals(Float.NEGATIVE_INFINITY, scores[0], 0.0f);
         });
     }

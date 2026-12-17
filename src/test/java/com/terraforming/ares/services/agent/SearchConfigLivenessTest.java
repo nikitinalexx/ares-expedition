@@ -54,6 +54,7 @@ class SearchConfigLivenessTest extends EngineTestBase {
             "ares.agent.search.tree", "ares.agent.search.treeProbe", "ares.agent.search.treatPolicy",
             "ares.agent.search.pairsTop", "ares.agent.search.pairsProbe", "ares.agent.search.seat",
             "ares.agent.search.bluePairs", "ares.agent.search.bluePairsTop",
+            "ares.agent.search.blueStopValueGate",
             "ares.agent.search.shuffle", "ares.agent.search.fullTypes", "ares.agent.search.horizon",
             "ares.agent.search.horizonTypes", "ares.agent.search.determinize",
             "ares.agent.search.determinizeSamples", "ares.agent.search.batch",
