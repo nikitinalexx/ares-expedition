@@ -2668,7 +2668,9 @@ public class OnePlySearch {
         // The stop's value must be on the SAME scale as the candidates (`score()` returns round(V*1000)); the plain branch used
         // raw V units while the horizon branch converted, so the comparison was "candidate vs ~0" - harmless only while the
         // critic's level is near zero, which is true for a margin critic and false for any other target (review 16, 08/12).
-        float bestOfStop = Math.round(logit(stopObs) * 1000f);
+        // Same symmetric aggregation and milli-scale as the candidate scores: a raw own logit against symmetric
+        // candidates was a mixed-unit baseline (the known caveat in L605/L791) and could not decide STOP correctly.
+        float bestOfStop = diagnosticMatchedStopScore(game, player, stopObs);
         boolean horizonHere = horizonTurns > 0 && treatedSeat(player)
                 && (horizonTypes.isEmpty() || horizonTypes.contains(decision.type()));
         if (horizonHere && horizonStop) {
@@ -2861,6 +2863,22 @@ public class OnePlySearch {
         // is off the distribution V was trained on (a state between two decisions, building inside one action attempt),
         // so V(s) and V(after build) are not on one scale; card against card is a fair comparison.
         if (rankThis) {
+            // Phase-3 blue STOP: the policy head has zero STOP supervision on count>=2 blue menus (never stops), so
+            // the act/stop decision must not be forced to ACT when the value critic prefers STOP on the matched
+            // scale. This is the existing value comparison the search already computes; it only returns STOP when
+            // STOP strictly beats every blue action. The action ranking remains search-owned.
+            if (decision.type() == DecisionType.PERFORM_BLUE_ACTION) {
+                for (int i = 0; i < options.size(); i++) {
+                    if (options.get(i).id() == stopId && bestOfStop > bestCardScore) {
+                        decisions.incrementAndGet();
+                        candidates.addAndGet(scored);
+                        if (options.size() > 1) {
+                            stops.incrementAndGet();
+                        }
+                        return i;
+                    }
+                }
+            }
             if (bestCard >= 0) {
                 menuDecisions.incrementAndGet();
             }
@@ -3957,17 +3975,20 @@ public class OnePlySearch {
     }
 
     /**
-     * Round 23 diagnostic-only matched stop score: the same symmetric aggregation valueAt uses for candidates, applied
-     * to the unchanged STOP state (raw logit fallback when symmetric is off or the opponent is missing). Never called by
-     * the live search path.
+     * Matched stop score in the SAME milli-units as candidate SearchScores: the symmetric aggregation \alueAt\ uses
+     * for candidates (raw logit fallback when symmetric is off or the opponent is missing), applied to the unchanged
+     * STOP state and rounded x1000. Used by the live search's stop baseline and by read-only STOP diagnostics/labels.
      */
     public float diagnosticMatchedStopScore(MarsGame game, Player me, float[] stopObs) {
+        float matched;
         if (!symmetric) {
-            return logit(stopObs);
+            matched = logit(stopObs);
+        } else {
+            Player other = otherPlayer(game, me);
+            matched = other == null ? logit(stopObs)
+                    : symmetricScore(stopObs, observationBuilder.buildPublic(game, other));
         }
-        Player other = otherPlayer(game, me);
-        return other == null ? logit(stopObs)
-                : symmetricScore(stopObs, observationBuilder.buildPublic(game, other));
+        return Math.round(matched * 1000f);
     }
 
     private float valueAt(MarsGame copy, Player me, float[] observation) {

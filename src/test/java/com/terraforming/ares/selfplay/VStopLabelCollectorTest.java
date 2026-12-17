@@ -179,7 +179,7 @@ class VStopLabelCollectorTest extends EngineTestBase {
                     .filter(p -> !p.getUuid().equals(player.getUuid())).findFirst().orElseThrow();
             float[] oppObs = observationBuilder.buildPublic(game, other);
             float expected = (Float) symmetric.invoke(search, obs, oppObs);
-            assertEquals(expected, matched, 1e-5f);
+            assertEquals((float) Math.round(expected * 1000f), matched, 1e-5f);
         });
         withSearch(new FixedPolicy(0), false, search -> {
             MarsGame game = game();
@@ -188,7 +188,7 @@ class VStopLabelCollectorTest extends EngineTestBase {
             Method logit = OnePlySearch.class.getDeclaredMethod("logit", float[].class);
             logit.setAccessible(true);
             float expected = (Float) logit.invoke(search, obs);
-            assertEquals(expected, search.diagnosticMatchedStopScore(game, player, obs), 1e-6f);
+            assertEquals((float) Math.round(expected * 1000f), search.diagnosticMatchedStopScore(game, player, obs), 1e-6f);
         });
     }
 
