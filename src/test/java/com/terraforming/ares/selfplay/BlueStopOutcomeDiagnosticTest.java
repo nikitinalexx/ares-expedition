@@ -256,6 +256,20 @@ class BlueStopOutcomeDiagnosticTest extends EngineTestBase {
                 BlueActionDecisions.STOP, uuid, turn, seat, ids, () -> true);
         assertEquals(-1, busy.beforeChoice(good, game, player));
         assertEquals(0, busy.uses);
+
+        // Earlier decisions in the same turn attempt are replayed as no-ops so the captured blue menu is reached.
+        BlueStopOutcomeDiagnostic.Force earlier = new BlueStopOutcomeDiagnostic.Force(
+                BlueActionDecisions.STOP, uuid, turn, seat, ids, () -> false);
+        Decision standard = new Decision(DecisionType.STANDARD_ACTION, uuid,
+                new float[ObservationBuilder.size()],
+                List.of(new Candidate(10, new float[20]), new Candidate(0, new float[20])));
+        assertEquals(1, earlier.beforeChoice(standard, game, player));
+        Decision sell = new Decision(DecisionType.SELL_CARDS, uuid, new float[ObservationBuilder.size()],
+                List.of(new Candidate(5, new float[20]), new Candidate(65535, new float[20])));
+        assertEquals(1, earlier.beforeChoice(sell, game, player));
+        assertEquals(0, earlier.uses);
+        assertEquals(1, earlier.beforeChoice(good, game, player));
+        assertEquals(1, earlier.uses);
     }
 
     @Test

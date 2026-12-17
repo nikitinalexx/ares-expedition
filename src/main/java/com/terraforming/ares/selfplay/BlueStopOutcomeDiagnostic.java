@@ -15,6 +15,7 @@ import com.terraforming.ares.services.agent.Decision;
 import com.terraforming.ares.services.agent.DecisionProbe;
 import com.terraforming.ares.services.agent.DecisionType;
 import com.terraforming.ares.services.agent.Determinizer;
+import com.terraforming.ares.services.agent.GuaranteedActions;
 import com.terraforming.ares.services.agent.NeuralPolicy;
 import com.terraforming.ares.services.agent.ObservationBuilder;
 import com.terraforming.ares.services.agent.OnePlySearch;
@@ -435,10 +436,33 @@ public class BlueStopOutcomeDiagnostic {
             this.inSearch = inSearch;
         }
 
+        private static int indexOf(Decision decision, int wanted) {
+            for (int i = 0; i < decision.candidates().size(); i++) {
+                if (decision.candidates().get(i).id() == wanted) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
         @Override
         public int beforeChoice(Decision decision, MarsGame game, Player player) {
-            if (used || inSearch.getAsBoolean() || decision.type() != DecisionType.PERFORM_BLUE_ACTION
-                    || !player.getUuid().equals(uuid)) {
+            if (used || inSearch.getAsBoolean() || !player.getUuid().equals(uuid)) {
+                return -1;
+            }
+            // Earlier decisions inside the same turn attempt are re-decided when processSimulation restarts from
+            // the captured pre-blue snapshot. They must be replayed as no-ops (the original capture reached the blue
+            // menu after stopping them), otherwise they could change the state/menu before the forced arm.
+            if (decision.type() == DecisionType.STANDARD_ACTION) {
+                int idx = indexOf(decision, 0);
+                return idx;
+            }
+            if (decision.type() == DecisionType.SELL_CARDS
+                    || decision.type() == DecisionType.UNMI_RT) {
+                int idx = indexOf(decision, 65535);
+                return idx;
+            }
+            if (decision.type() != DecisionType.PERFORM_BLUE_ACTION) {
                 return -1;
             }
             int seatNow = RelabelGreedy.seatOf(player);
@@ -479,6 +503,7 @@ public class BlueStopOutcomeDiagnostic {
     private final OnePlySearch search;
     private final NeuralPolicy neuralPolicy;
     private final WinPointsService winPointsService;
+    private final GuaranteedActions guaranteedActions;
 
     public Map<String, Object> run(Path out, int positions, int worlds, long seed0, int minTurn, int maxTurn,
                                    int threads) throws Exception {
@@ -606,6 +631,14 @@ public class BlueStopOutcomeDiagnostic {
                 continue;
             }
             Capture c = hook.capture;
+            String capturedUuid = hook.capturedUuid();
+            if (!freeBlueActionSafe(hook.snapshot, capturedUuid, seed, attempt, worlds)) {
+                // The determinized hidden deck makes guaranteedActions.freeBlueAction fire before choose, which
+                // would intercept this snapshot and force a later menu (C.5). Reject this capture attempt before
+                // replay; Force still asserts the exact captured menu identity on accepted attempts.
+                result.captureAttemptsFailed++;
+                continue;
+            }
             c.positionKey = positionKey;
             c.gameKey = seed * 1_000_003L + attempt;
             double[] stopWorlds = new double[worlds];
@@ -614,7 +647,7 @@ public class BlueStopOutcomeDiagnostic {
             for (int w = 0; w < worlds; w++) {
                 long worldSeed = 7919L * seed + attempt + w;
                 worldSeeds[w] = worldSeed;
-                String uuid = hook.capturedUuid();
+                String uuid = capturedUuid;
                 Force stopForce = new Force(STOP_ID, uuid, c.turn, c.seat, c.menuIds, search::isBusy);
                 double stopMargin = playOut(new MarsGame(hook.snapshot), uuid, stopForce, worldSeed, true);
                 verifyForce(stopForce, "stop", positionKey, w, result);
@@ -637,6 +670,26 @@ public class BlueStopOutcomeDiagnostic {
         result.positionsWithoutCapture = 1;
         result.rowsWritten = 0;
         return result;
+    }
+
+    private boolean freeBlueActionSafe(MarsGame snapshot, String uuid, long seed, int attempt, int worlds) {
+        for (int w = 0; w < worlds; w++) {
+            long worldSeed = 7919L * seed + attempt + w;
+            try {
+                MarsGame check = new MarsGame(snapshot);
+                Determinizer.shuffle(check, uuid, worldSeed);
+                Player player = check.getPlayerByUuid(uuid);
+                if (player == null) {
+                    return false;
+                }
+                if (guaranteedActions.freeBlueAction(check, player).isPresent()) {
+                    return false;
+                }
+            } catch (RuntimeException error) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private double playOut(MarsGame sim, String uuid, Force force, long seed, boolean shuffle) {
