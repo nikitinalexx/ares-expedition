@@ -265,6 +265,50 @@ class BlueStopStratifiedOutcomeTest extends EngineTestBase {
     }
 
     @Test
+    void roundLabelModeArgsValidatedBeforeSpringAndNoOverwrite() throws Exception {
+        Path dir = Path.of("C:/ares/tmp/coplan45/tests");
+        Files.createDirectories(dir);
+        Path fresh = dir.resolve("fresh_roundlabel.json");
+        Path existing = dir.resolve("existing_roundlabel.json");
+        Path tmp = dir.resolve("fresh_roundlabel.json.tmp");
+        Files.writeString(existing, "precious");
+        try {
+            for (Path p : new Path[]{fresh, tmp}) {
+                Files.deleteIfExists(p);
+            }
+            assertThrows(IllegalArgumentException.class, () -> SelfPlayMain.run(new String[]{
+                    "--mode", "bluestoproundlabel", "--out", existing.toString(), "--stopPositions", "1",
+                    "--actPositions", "1", "--worlds", "1", "--seed0", "1", "--minTurn", "1", "--maxTurn", "20",
+                    "--threads", "1"}));
+            assertEquals("precious", Files.readString(existing));
+            assertThrows(IllegalArgumentException.class, () -> SelfPlayMain.run(new String[]{
+                    "--mode", "bluestoproundlabel", "--out", fresh.toString(), "--stopPositions", "1",
+                    "--actPositions", "1", "--worlds", "1", "--seed0", "1", "--minTurn", "1", "--maxTurn", "19",
+                    "--threads", "1"}));
+            assertThrows(IllegalArgumentException.class, () -> SelfPlayMain.run(new String[]{
+                    "--mode", "bluestoproundlabel", "--out", fresh.toString(), "--stopPositions", "1",
+                    "--actPositions", "1", "--worlds", "1", "--seed0", "1", "--minTurn", "1", "--maxTurn", "20",
+                    "--threads", "1", "--bogus", "1"}));
+            Files.writeString(tmp, "tmp");
+            assertThrows(IllegalArgumentException.class, () -> SelfPlayMain.run(new String[]{
+                    "--mode", "bluestoproundlabel", "--out", fresh.toString(), "--stopPositions", "1",
+                    "--actPositions", "1", "--worlds", "1", "--seed0", "1", "--minTurn", "1", "--maxTurn", "20",
+                    "--threads", "1"}));
+            assertFalse(Files.exists(fresh));
+        } finally {
+            Files.deleteIfExists(existing);
+            Files.deleteIfExists(tmp);
+            Files.deleteIfExists(fresh);
+            try {
+                if (Files.isDirectory(dir) && Files.list(dir).findAny().isEmpty()) {
+                    Files.deleteIfExists(dir);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    @Test
     void hookTimingCountersReservoirAndDeployedStop() throws Exception {
         withSearch(new FixedPolicy(0), search -> {
             MarsGame game = game();
