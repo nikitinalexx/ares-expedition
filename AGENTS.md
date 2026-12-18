@@ -5,8 +5,9 @@ players of different strength. Production is Heroku (auto-deploy from `main`).
 
 **Where to go first**: `docs/WHAT_IS_TRUE.md` (current state, every claim with its ledger row) ->
 `docs/LEDGER.md` (append-only evidence, one row per question). Everything else was removed from `docs/` to keep the
-live documentation tiny; `docs/INDEX.md` is only a recovery pointer for the archived history (never list or read it
-unless a specific historical file is actually needed; backup zip and git-restore instructions are there).
+live documentation tiny (only `docs/WHAT_IS_TRUE.md` and `docs/LEDGER.md`). Removed historical docs are in
+`C:/ares/tmp/docs_removed_5a69381c.zip` and git commit `5a69381c`; recover one only if its exact path is needed, never
+browse them.
 
 ## Build and run
 
