@@ -64,7 +64,7 @@ Do not reopen archived lines without a fresh measurement; do not read archived d
 
 - **Mulligan follow-up (after L824 NULL):** treatment fires (30 % games) but pooled effect zero; inspect which mulligan decisions changed (16 discards in 40-game candidate pack vs 0 baseline), their counterfactual margins/outcomes, and whether one-card swaps are too rare/low-impact. Check whether stronger/less conservative gating or a better mulligan value target can matter before spending another full cell; if no measurable counterfactual gain, pivot.
 - **Next directions portfolio:** (A) targeted game-mechanic weaknesses from real trajectories (economy/resource cards = 33.4 % variance; sell/income/phase-3 decisions; starting-hand/mulligan value); (B) genuinely new state distributions, mechanisms, or representations instead of retraining the same converged own-play or micro-brick swaps.
-- **Active automation:** watchdog `aut_285e18713001hrl9NDCW0g1eDy` every 30 min (verify `nextDueAt` in future via automation list) and daily self-audit `aut_288f3e9a8001Ji8jee6PIDe2IX`.
+- **Active automation:** continuous auto-continuation `aut_289089fa4001RQvln51ZLp16Vg` every 5 min (never wait for owner; check background, process result, launch next), watchdog `aut_285e18713001hrl9NDCW0g1eDy` every 30 min (verify `nextDueAt` in future via automation list), daily self-audit `aut_288f3e9a8001Ji8jee6PIDe2IX`.
 
 ## 4. Pipeline quick reference
 

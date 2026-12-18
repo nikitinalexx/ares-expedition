@@ -96,6 +96,14 @@ The audit is a control loop over the research process, not a substitute for expe
 experiment/symptom, record the conclusion briefly (ledger row or current reply), fix what is broken, and
 continue the search. It never ends in "closed" or "no idea left".
 
+## Continuous work loop (owner, 18/12)
+
+A turn never ends on a status summary alone. Every reply either (a) leaves a background stage running while doing
+useful non-overlapping work, or (b) immediately launches the next concrete analysis, implementation, candidate, or
+cell. Never wait for the owner's confirmation for ordinary research. Auto-continuation `aut_289089fa4001RQvln51ZLp16Vg`
+checks every 5 minutes and restarts work; the 30-minute watchdog `aut_285e18713001hrl9NDCW0g1eDy` still handles reminder
+recharge, and the 24-hour self-audit `aut_288f3e9a8001Ji8jee6PIDe2IX` handles the mandatory meta-review.
+
 ## The instruments (what to run)
 
 | need | command |
