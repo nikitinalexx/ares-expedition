@@ -105,7 +105,7 @@ the dependants next to the pack, pins the rulers (`curr7net` and `champ1282sp` a
 
 ## Research self-audit loop (mandatory, from the owner's research mandate)
 
-At least every 2 hours of work, after two consecutive null/negative results, and at every major pivot, pause and
+Once per 24 hours of work, after two consecutive null/negative results, and at every major pivot, pause and
 answer in writing (compact, evidence-based, no new doc):
 1. **Why am I not getting results right now?** Diagnose the actual cause from recent evidence: wrong strategic
    question; wrong proxy/metric; treatment not live (bug/no-op); underpowered/confounded test; ruler mismatch;
