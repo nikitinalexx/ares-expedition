@@ -55,7 +55,7 @@ What this means for every reply that contains a closure:
    record. If the critic refuses a plan, the reply names the smallest thing it WOULD sign, or the constraint that would make
    a plan signable - never "closed, therefore done".
 2. **A refutation must name what would make it pass.** "Measured null" is a statement about this design, not about the goal.
-3. **The stop rules of a plan stop a LINE, not the search.** Pre-declared stop conditions (plan v3/v4) exist so a line is not
+3. **The stop rules of a plan stop a LINE, not the search.** Pre-declared stop conditions exist so a line is not
    run forever; they hand the search to the next line, they do not end it.
 4. **If every lever inside the constraints is closed, the next move is to name and change a constraint** (a data source, a
    ruler, an architecture, a compute budget) - explicitly, as a proposal, with its cost, not as a verdict of impossibility.
@@ -64,12 +64,12 @@ What this means for every reply that contains a closure:
 
 ## The rules that cost nights (old full `METHOD.md` is in the archived docs backup)
 
-1. **A treatment that changes BEHAVIOUR without changing the TRAINING DATA is a statement about the current player**
-   (METHOD 1). A plan is tested by training a player in a world that plays it, not by nudging the current one (L418).
-2. **Every change of plan gets an independent, adversarial critic; a direction closes only by its verdict** (METHOD 27/28).
+1. **A treatment that changes BEHAVIOUR without changing the TRAINING DATA is a statement about the current player.**
+   A plan is tested by training a player in a world that plays it, not by nudging the current one (L418).
+2. **Every change of plan gets an independent, adversarial critic; a direction closes only by its verdict.**
    Dossiers: old `CRITIQUES.md` is in the archived docs backup.
 3. **A correction carries its own uncertainty; prefer the design that cancels a bias to the one that estimates it**
-   (METHOD 29: the A/B swap, not a borrowed mirror).
+   (e.g. the A/B swap, not a borrowed mirror).
 4. **A lesson that is not an executable check will be repeated.** Silent no-ops cost three nights (L410, L412, L416):
    every flag that can do nothing must fail, every cell runner deletes its stale output and fails on a non-zero exit, and
    `ml/comparable.py` refuses a comparison until the candidate's bricks are its own and at the champion's level.
@@ -88,12 +88,12 @@ answer in writing (compact, evidence-based, no new doc):
 2. **What exactly should change in my global research plan?** Name 1-3 concrete changes to questions, portfolio
    allocation, constraints, experiment design, or continuation/stop rules.
 3. **What exactly should change in my research prompt / operating rules?** If the defect is systemic, persist the
-   change in this file or the active mandate so later cycles inherit it; do not only patch the current plan.
+   change in this file so later cycles inherit it; do not only patch the current plan.
 4. **What am I avoiding or assuming without evidence?** What observation would falsify it?
 5. **What is the single most informative next action?**
 
 The audit is a control loop over the research process, not a substitute for experiments. Cite the actual recent
-experiment/symptom, record the conclusion briefly (ledger row or current cycle report), fix what is broken, and
+experiment/symptom, record the conclusion briefly (ledger row or current reply), fix what is broken, and
 continue the search. It never ends in "closed" or "no idea left".
 
 ## The instruments (what to run)
