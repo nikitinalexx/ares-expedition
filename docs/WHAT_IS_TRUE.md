@@ -62,9 +62,9 @@ Do not reopen archived lines without a fresh measurement; do not read archived d
 
 ## 3. Current open lead and next work
 
-- **Mulligan follow-up (after L824 NULL):** treatment fires (30 % games) but pooled effect zero; inspect which mulligan decisions changed (16 discards in 40-game candidate pack vs 0 baseline), their counterfactual margins/outcomes, and whether one-card swaps are too rare/low-impact. Check whether stronger/less conservative gating or a better mulligan value target can matter before spending another full cell; if no measurable counterfactual gain, pivot.
+- **Mulligan follow-up (after L824 NULL) — L825:** 300-game self-play diagnostic (600 seats) candidate discards 26.7 % games; discarding seats win 48.24 %/margin -2.365 (n=85) vs stopping 49.32 %/+0.390 (n=515), diff win -1.09 pts CI [-12.45,+10.07]. No benefit signal; stop spending cells on mulligan unless a counterfactual shows gain. Descriptive economy facts on `zero_ownplay_r1`: builds-margin corr +.200; blue cards on our table corr +.254; sales 0 (sell=false). Next: fresh 200-game `zero_world` vs `champion_nosell_l5` trace corpus to diagnose economy/decision differences before next candidate.
 - **Next directions portfolio:** (A) targeted game-mechanic weaknesses from real trajectories (economy/resource cards = 33.4 % variance; sell/income/phase-3 decisions; starting-hand/mulligan value); (B) genuinely new state distributions, mechanisms, or representations instead of retraining the same converged own-play or micro-brick swaps.
-- **Active automation:** continuous auto-continuation `aut_289089fa4001RQvln51ZLp16Vg` every 5 min (never wait for owner; check background, process result, launch next), watchdog `aut_285e18713001hrl9NDCW0g1eDy` every 30 min (verify `nextDueAt` in future via automation list), daily self-audit `aut_288f3e9a8001Ji8jee6PIDe2IX`.
+- **Active automation:** gated continuous auto-continuation `aut_289089fa4001RQvln51ZLp16Vg` every 5 min via `C:/ares/tmp/auto_continue.ps1` (skips prompt if any java/python/py research command is running or lock active; otherwise continues research), watchdog `aut_285e18713001hrl9NDCW0g1eDy` every 30 min (verify `nextDueAt` in future via automation list), daily self-audit `aut_288f3e9a8001Ji8jee6PIDe2IX`.
 
 ## 4. Pipeline quick reference
 

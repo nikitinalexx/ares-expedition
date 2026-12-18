@@ -101,8 +101,7 @@ continue the search. It never ends in "closed" or "no idea left".
 A turn never ends on a status summary alone. Every reply either (a) leaves a background stage running while doing
 useful non-overlapping work, or (b) immediately launches the next concrete analysis, implementation, candidate, or
 cell. Never wait for the owner's confirmation for ordinary research. Auto-continuation `aut_289089fa4001RQvln51ZLp16Vg`
-checks every 5 minutes and restarts work; the 30-minute watchdog `aut_285e18713001hrl9NDCW0g1eDy` still handles reminder
-recharge, and the 24-hour self-audit `aut_288f3e9a8001Ji8jee6PIDe2IX` handles the mandatory meta-review.
+runs every 5 minutes through `C:/ares/tmp/auto_continue.ps1`, which checks for active non-watchdog `java`/`python`/`py` processes and an overlap lock and **skips the prompt entirely** while any research command is already running; otherwise it sends the continuation prompt. The 30-minute watchdog `aut_285e18713001hrl9NDCW0g1eDy` still handles reminder recharge, and the 24-hour self-audit `aut_288f3e9a8001Ji8jee6PIDe2IX` handles the mandatory meta-review.
 
 ## The instruments (what to run)
 
