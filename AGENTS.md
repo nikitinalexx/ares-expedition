@@ -3,10 +3,10 @@
 Online port of *Terraforming Mars: Expedition Ares* (Spring Boot 3 + PostgreSQL, Angular in `frontend/`), with computer
 players of different strength. Production is Heroku (auto-deploy from `main`).
 
-**Where to go first**: `docs/WHAT_IS_TRUE.md` (the ledger on one page - the state, every line with its row) ->
-`docs/KNOWLEDGE.md` (what is known and closed) -> `docs/NOW.md` (the live line and the queue) ->
-`docs/LEDGER.md` (the evidence, one row per question - 625 rows, append-only; a claim is retracted where it lived). Laws: `docs/METHOD.md`. Design: `docs/DESIGN.md`. Reviews:
-`docs/CRITIQUES.md`. Playing today's player in the browser: `docs/PLAY.md`. Everything else is history in `docs/archive/`.
+**Where to go first**: `docs/WHAT_IS_TRUE.md` (current state, every claim with its ledger row) ->
+`docs/LEDGER.md` (append-only evidence, one row per question). Everything else was removed from `docs/` to keep the
+live documentation tiny; `docs/INDEX.md` is a title-only index of the removed files (never read them unless a title is
+actually needed; backup zip and git-restore instructions are in that index).
 
 ## Build and run
 
@@ -14,7 +14,7 @@ players of different strength. Production is Heroku (auto-deploy from `main`).
 - If `~/.m2/settings.xml` points at a private repo: `mvn -s .mvn/settings.xml compile`.
 - DB: PostgreSQL (see `README.md`), Spring profile `local`; prod uses `application-prod.properties` (out of scope).
 - Frontend: `cd frontend && ng serve`. Heroku Java version: `system.properties` (21).
-- `mvn test` - engine tests without a DB. Known issues: `docs/BUGS.md`, `GameInvariantsTest.KNOWN_ISSUES`.
+- `mvn test` - engine tests without a DB. Known issues: `GameInvariantsTest.KNOWN_ISSUES` (old `docs/BUGS.md` is only in `docs/INDEX.md`).
 
 ## Code map (`src/main/java/com/terraforming/ares`)
 
@@ -68,12 +68,12 @@ What this means for every reply that contains a closure:
 5. **Never present "closed" to the owner as an endpoint.** He does not accept it and he is right: the record's closures are
    facts about designs, not about the possibility of a stronger player.
 
-## The rules that cost nights (read `docs/METHOD.md` for the full list)
+## The rules that cost nights (old full `METHOD.md` is archived in `docs/INDEX.md`)
 
 1. **A treatment that changes BEHAVIOUR without changing the TRAINING DATA is a statement about the current player**
    (METHOD 1). A plan is tested by training a player in a world that plays it, not by nudging the current one (L418).
 2. **Every change of plan gets an independent, adversarial critic; a direction closes only by its verdict** (METHOD 27/28).
-   Dossiers: `docs/CRITIQUES.md`.
+   Dossiers: archived `CRITIQUES.md` in `docs/INDEX.md`.
 3. **A correction carries its own uncertainty; prefer the design that cancels a bias to the one that estimates it**
    (METHOD 29: the A/B swap, not a borrowed mirror).
 4. **A lesson that is not an executable check will be repeated.** Silent no-ops cost three nights (L410, L412, L416):
