@@ -716,12 +716,25 @@ public final class SelfPlayMain {
     private static void validateSellLastArgs(Map<String, String> a) {
         List<String> required = List.of("mode", "out", "positions", "worlds", "seed0", "minTurn", "maxTurn",
                 "threads");
-        requireNewModeArgs("selllast", a, required);
+        java.util.Set<String> allowed = new java.util.HashSet<>(required);
+        allowed.add("altChoice");
+        for (String key : a.keySet()) {
+            if (!allowed.contains(key)) {
+                throw new IllegalArgumentException("selllast: unknown argument --" + key);
+            }
+        }
         for (String key : required) {
+            if (!a.containsKey(key)) {
+                throw new IllegalArgumentException("selllast: missing required --" + key);
+            }
             String value = a.get(key);
             if (value == null || value.trim().isEmpty()) {
                 throw new IllegalArgumentException("selllast: empty argument --" + key);
             }
+        }
+        String altChoice = a.getOrDefault("altChoice", "second");
+        if (!"second".equals(altChoice) && !"worst".equals(altChoice)) {
+            throw new IllegalArgumentException("selllast: --altChoice must be second or worst, got " + altChoice);
         }
         int positions = Integer.parseInt(a.get("positions"));
         int worlds = Integer.parseInt(a.get("worlds"));
@@ -753,7 +766,8 @@ public final class SelfPlayMain {
         context.getBean(SellLastRoundDiagnostic.class).run(Path.of(a.get("out")),
                 Integer.parseInt(a.get("positions")), Integer.parseInt(a.get("worlds")),
                 Long.parseLong(a.get("seed0")), Integer.parseInt(a.get("minTurn")),
-                Integer.parseInt(a.get("maxTurn")), Integer.parseInt(a.get("threads")));
+                Integer.parseInt(a.get("maxTurn")), Integer.parseInt(a.get("threads")),
+                a.getOrDefault("altChoice", "second"));
         return 0;
     }
 

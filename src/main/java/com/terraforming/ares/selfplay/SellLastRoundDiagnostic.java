@@ -182,6 +182,7 @@ public class SellLastRoundDiagnostic {
         final int attempt;
         final int minTurn;
         final int maxTurn;
+        final String altChoice;
         final Random reservoirRng;
         final Stats stats = new Stats();
         Decision pending;
@@ -197,7 +198,7 @@ public class SellLastRoundDiagnostic {
         Capture bestCapture;
 
         Hook(NeuralPolicy policy, OnePlySearch search, java.util.function.BooleanSupplier inSearch,
-             long seed, int attempt, int minTurn, int maxTurn) {
+             long seed, int attempt, int minTurn, int maxTurn, String altChoice) {
             this.policy = policy;
             this.search = search;
             this.inSearch = inSearch;
@@ -205,6 +206,7 @@ public class SellLastRoundDiagnostic {
             this.attempt = attempt;
             this.minTurn = minTurn;
             this.maxTurn = maxTurn;
+            this.altChoice = altChoice;
             this.reservoirRng = new Random(seed * 1_000_003L + attempt * 31L + 17L);
         }
 
@@ -355,12 +357,13 @@ public class SellLastRoundDiagnostic {
                     throw new IllegalStateException("selllast: non-finite deployed score");
                 }
                 int altIndex = -1;
-                double altScore = Double.NEGATIVE_INFINITY;
+                boolean chooseWorst = "worst".equals(altChoice);
+                double altScore = chooseWorst ? Double.POSITIVE_INFINITY : Double.NEGATIVE_INFINITY;
                 for (int i = 0; i < count; i++) {
                     if (i == index || pendingIds[i] == deployedId || !Double.isFinite(candidateScores[i])) {
                         continue;
                     }
-                    if (candidateScores[i] > altScore) {
+                    if (chooseWorst ? candidateScores[i] < altScore : candidateScores[i] > altScore) {
                         altScore = candidateScores[i];
                         altIndex = i;
                     }
@@ -561,7 +564,10 @@ public class SellLastRoundDiagnostic {
     }
 
     public Map<String, Object> run(Path out, int positions, int worlds, long seed0, int minTurn, int maxTurn,
-                                   int threads) throws Exception {
+                                   int threads, String altChoice) throws Exception {
+        if (!"second".equals(altChoice) && !"worst".equals(altChoice)) {
+            throw new IllegalArgumentException("selllast: altChoice must be second or worst, got " + altChoice);
+        }
         if (positions <= 0 || worlds <= 0 || threads <= 0 || seed0 <= 0) {
             throw new IllegalArgumentException("selllast: positions/worlds/threads/seed0 must be positive");
         }
@@ -583,7 +589,7 @@ public class SellLastRoundDiagnostic {
             List<Future<PositionResult>> futures = new ArrayList<>();
             for (int i = 0; i < positions; i++) {
                 final long seed = seed0 + i + 1L;
-                futures.add(pool.submit(() -> capturePosition(seed, worlds, minTurn, maxTurn)));
+                futures.add(pool.submit(() -> capturePosition(seed, worlds, minTurn, maxTurn, altChoice)));
             }
             Stats global = new Stats();
             List<Row> rows = new ArrayList<>();
@@ -638,6 +644,7 @@ public class SellLastRoundDiagnostic {
             doc.put("minTurn", minTurn);
             doc.put("maxTurn", maxTurn);
             doc.put("threads", threads);
+            doc.put("altChoice", altChoice);
             doc.put("estimand", ESTIMAND);
             doc.put("counters", counters);
             doc.put("rows", rows);
@@ -652,7 +659,7 @@ public class SellLastRoundDiagnostic {
             }
             System.out.println("[SELLLAST-DIAG] mode=selllast positions=" + positions + " worlds=" + worlds
                     + " seed0=" + seed0 + " minTurn=" + minTurn + " maxTurn=" + maxTurn + " threads=" + threads
-                    + " rowsWritten=" + global.rowsWritten + " attemptsTotal=" + global.attemptsTotal
+                    + " altChoice=" + altChoice + " rowsWritten=" + global.rowsWritten + " attemptsTotal=" + global.attemptsTotal
                     + " captureAttemptsNoMatch=" + global.captureAttemptsNoMatch
                     + " captureAttemptsFailed=" + global.captureAttemptsFailed
                     + " positionsWithoutCapture=" + global.positionsWithoutCapture
@@ -691,13 +698,13 @@ public class SellLastRoundDiagnostic {
         };
     }
 
-    private PositionResult capturePosition(long seed, int worlds, int minTurn, int maxTurn) throws Exception {
+    private PositionResult capturePosition(long seed, int worlds, int minTurn, int maxTurn, String altChoice) throws Exception {
         PositionResult result = new PositionResult();
         result.stats.positionsRequested = 1;
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             result.stats.attemptsTotal++;
             java.util.Random captureRng = ScopedRandom.push(new java.util.Random(seed * 1_000_003L + attempt));
-            Hook hook = new Hook(neuralPolicy, search, search::isBusy, seed, attempt, minTurn, maxTurn);
+            Hook hook = new Hook(neuralPolicy, search, search::isBusy, seed, attempt, minTurn, maxTurn, altChoice);
             DecisionProbe.Hook previous = DecisionProbe.set(hook);
             try {
                 MarsGame game = newGame();

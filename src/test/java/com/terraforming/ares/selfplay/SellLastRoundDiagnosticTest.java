@@ -144,7 +144,7 @@ class SellLastRoundDiagnosticTest extends EngineTestBase {
         setTurns(game, 5);
         Player player = named(game, "A");
         SellLastRoundDiagnostic.Hook hook = new SellLastRoundDiagnostic.Hook(
-                null, null, () -> false, 5000001L, 0, 1, 20);
+                null, null, () -> false, 5000001L, 0, 1, 20, "second");
         Decision stopMenu = saleMenu(player, 10, 11, 65535);
         assertEquals(-1, hook.beforeChoice(stopMenu, game, player));
         assertEquals(1, hook.stats.stopPresentMenus);
@@ -153,11 +153,11 @@ class SellLastRoundDiagnosticTest extends EngineTestBase {
         assertEquals(-1, hook.beforeChoice(single, game, player));
         assertEquals(1, hook.stats.singleCandidateMenus);
         SellLastRoundDiagnostic.Hook window = new SellLastRoundDiagnostic.Hook(
-                null, null, () -> false, 5000001L, 0, 6, 20);
+                null, null, () -> false, 5000001L, 0, 6, 20, "second");
         assertEquals(-1, window.beforeChoice(saleMenu(player, 10, 11), game, player));
         assertEquals(1, window.stats.outOfWindowMenusSeen);
         SellLastRoundDiagnostic.Hook busy = new SellLastRoundDiagnostic.Hook(
-                null, null, () -> true, 5000001L, 0, 1, 20);
+                null, null, () -> true, 5000001L, 0, 1, 20, "second");
         assertEquals(-1, busy.beforeChoice(saleMenu(player, 10, 11), game, player));
         assertEquals(0, busy.stats.saleMenusSeen);
     }
