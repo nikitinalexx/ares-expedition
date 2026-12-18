@@ -139,6 +139,21 @@ class SellLastRoundDiagnosticTest extends EngineTestBase {
     }
 
     @Test
+    void selectAltIndexModesAndMedianTieBreak() {
+        double[] scores = {10.0, 5.0, 5.0, 1.0, 20.0, 20.0};
+        int[] ids = {100, 101, 102, 103, 104, 100};
+        // deployed index 0 (id 100 score 10): distinct eligible indices 1..4 (5,5,1,20); 5 is duplicate id 100
+        assertEquals(4, SellLastRoundDiagnostic.selectAltIndex(scores, ids, 0, "second"));
+        assertEquals(3, SellLastRoundDiagnostic.selectAltIndex(scores, ids, 0, "worst"));
+        // sorted eligible: 3(1), 1(5), 2(5), 4(20); lower median position 1 -> index 1
+        assertEquals(1, SellLastRoundDiagnostic.selectAltIndex(scores, ids, 0, "median"));
+        assertEquals(-1, SellLastRoundDiagnostic.selectAltIndex(
+                new double[]{Double.NaN, 1.0}, new int[]{7, 7}, 0, "median"));
+        assertThrows(IllegalArgumentException.class,
+                () -> SellLastRoundDiagnostic.selectAltIndex(scores, ids, 0, "bogus"));
+    }
+
+    @Test
     void hookExcludesStopPresentSingleAndOutOfWindowMenusWithoutChangingChoice() throws Exception {
         MarsGame game = game();
         setTurns(game, 5);

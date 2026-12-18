@@ -39,9 +39,10 @@ import java.util.concurrent.Future;
 
 /**
  * Read-only live mandatory-sale diagnostic for SELL_CARDS_LAST_ROUND (STOP absent, count>=2). Captures one live
- * non-search menu per game position by reservoir over turns [minTurn,maxTurn], records the live deployed card and the
- * search second-ranked distinct alternative, then plays K paired determinized worlds forcing each card and asserting
- * exact menu identity/Force.uses==1. Never changes live choices, logs, models or bundles.
+ * non-search menu per game position by reservoir over turns [minTurn,maxTurn], records the live deployed card and a
+ * selected distinct alternative (search second-ranked by default, or worst/median by score), then plays K paired
+ * determinized worlds forcing each card and asserting exact menu identity/Force.uses==1. Never changes live choices,
+ * logs, models or bundles.
  */
 @Component
 @RequiredArgsConstructor
@@ -58,6 +59,52 @@ public class SellLastRoundDiagnostic {
 
     static long worldSeed(long positionKey, int attempt, int world) {
         return 7919L * positionKey + attempt + world;
+    }
+
+    /**
+     * Picks the distinct alternative for the selected mode. "second" and "worst" preserve the historical first-index
+     * tie-break (strict max/min); "median" sorts eligible distinct alternatives by (score, index) and takes the lower
+     * median at position (m-1)/2. Returns -1 if no finite distinct alternative exists.
+     */
+    static int selectAltIndex(double[] candidateScores, int[] menuIds, int deployedIndex, String altChoice) {
+        List<Integer> eligible = new ArrayList<>();
+        for (int i = 0; i < candidateScores.length; i++) {
+            if (i == deployedIndex || menuIds[i] == menuIds[deployedIndex]
+                    || !Double.isFinite(candidateScores[i])) {
+                continue;
+            }
+            eligible.add(i);
+        }
+        if (eligible.isEmpty()) {
+            return -1;
+        }
+        switch (altChoice) {
+            case "second": {
+                int best = eligible.get(0);
+                for (int i : eligible) {
+                    if (candidateScores[i] > candidateScores[best]) {
+                        best = i;
+                    }
+                }
+                return best;
+            }
+            case "worst": {
+                int worst = eligible.get(0);
+                for (int i : eligible) {
+                    if (candidateScores[i] < candidateScores[worst]) {
+                        worst = i;
+                    }
+                }
+                return worst;
+            }
+            case "median": {
+                eligible.sort(Comparator.comparingDouble((Integer i) -> candidateScores[i])
+                        .thenComparingInt(i -> i));
+                return eligible.get((eligible.size() - 1) / 2);
+            }
+            default:
+                throw new IllegalArgumentException("selllast: unknown altChoice " + altChoice);
+        }
     }
 
     static final List<String> COUNTER_KEYS = List.of(
@@ -356,22 +403,12 @@ public class SellLastRoundDiagnostic {
                     stats.invalidRows++;
                     throw new IllegalStateException("selllast: non-finite deployed score");
                 }
-                int altIndex = -1;
-                boolean chooseWorst = "worst".equals(altChoice);
-                double altScore = chooseWorst ? Double.POSITIVE_INFINITY : Double.NEGATIVE_INFINITY;
-                for (int i = 0; i < count; i++) {
-                    if (i == index || pendingIds[i] == deployedId || !Double.isFinite(candidateScores[i])) {
-                        continue;
-                    }
-                    if (chooseWorst ? candidateScores[i] < altScore : candidateScores[i] > altScore) {
-                        altScore = candidateScores[i];
-                        altIndex = i;
-                    }
-                }
+                int altIndex = selectAltIndex(candidateScores, pendingIds, index, altChoice);
                 if (altIndex < 0) {
                     stats.noAlternativeMenus++;
                     return;
                 }
+                double altScore = candidateScores[altIndex];
                 double maxScore = Double.NEGATIVE_INFINITY;
                 for (double s : candidateScores) {
                     if (Double.isFinite(s) && s > maxScore) {
@@ -565,8 +602,9 @@ public class SellLastRoundDiagnostic {
 
     public Map<String, Object> run(Path out, int positions, int worlds, long seed0, int minTurn, int maxTurn,
                                    int threads, String altChoice) throws Exception {
-        if (!"second".equals(altChoice) && !"worst".equals(altChoice)) {
-            throw new IllegalArgumentException("selllast: altChoice must be second or worst, got " + altChoice);
+        if (!"second".equals(altChoice) && !"worst".equals(altChoice) && !"median".equals(altChoice)) {
+            throw new IllegalArgumentException(
+                    "selllast: altChoice must be second, worst or median, got " + altChoice);
         }
         if (positions <= 0 || worlds <= 0 || threads <= 0 || seed0 <= 0) {
             throw new IllegalArgumentException("selllast: positions/worlds/threads/seed0 must be positive");

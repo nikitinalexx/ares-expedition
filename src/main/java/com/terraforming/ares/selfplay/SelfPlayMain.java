@@ -733,8 +733,9 @@ public final class SelfPlayMain {
             }
         }
         String altChoice = a.getOrDefault("altChoice", "second");
-        if (!"second".equals(altChoice) && !"worst".equals(altChoice)) {
-            throw new IllegalArgumentException("selllast: --altChoice must be second or worst, got " + altChoice);
+        if (!"second".equals(altChoice) && !"worst".equals(altChoice) && !"median".equals(altChoice)) {
+            throw new IllegalArgumentException(
+                    "selllast: --altChoice must be second, worst or median, got " + altChoice);
         }
         int positions = Integer.parseInt(a.get("positions"));
         int worlds = Integer.parseInt(a.get("worlds"));
