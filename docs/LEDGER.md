@@ -1,7 +1,7 @@
 # LEDGER (compacted 2026-12-18)
 
 **Owner requested drastic shortening.** The full L1-L823 evidence (823 rows, hashes, scripts, raw tables) is archived at
-`C:/ares/tmp/LEDGER_full_97199609.md` and in git commit `97199609:docs/LEDGER.md`; all old row numbers cited in
+`C:/ares/tmp/LEDGER_full_97199609.md` and `git show 97199609:docs/LEDGER.md`; all old row numbers cited in
 `WHAT_IS_TRUE.md` refer to that archive. New evidence appends below from **L824** onward. One row per finding: exact
 numbers, cause/interpretation, next attempt; never "closed" without a named continuation.
 
@@ -21,19 +21,18 @@ numbers, cause/interpretation, next attempt; never "closed" without a named cont
 - **Earlier zero-lineage/phase/policy/search lines**: value cue/residual repairs null/REJECT (L799-L801); phase-Q/horizon/sequence/set/action-token offline probes NO-GO (L771-L782); history delta no gain; bluePairs null 49.79 % (L784); hand-mask/value donor no gain (L787-L790); policy lap cell null 49.81 % (L763); contested-economy corpus first link null 50.49 % (L764); donor decomposition value 47.89 %, policy 50.65 %, phase 51.68 % vs whole champion gap 6.76 pts — omitted mulligan was never swapped, now the active lead.
 - **Instrument lessons (must keep executable):** matched-milli unit bug corrected (L802); sign inversion caught in world ladder (L761); `--drop-prefix` silently dropped 0 columns without `--names` (caught via `dropped_columns=0`, retrained); every flag that can no-op must fail loud; verify intermediate effect/liveness before spending a cell.
 
-## Recent row index (full detail in archive)
+## Recent row index
 
-- **L806** blue STOP gate rollback, 4k HARM_CONFIRMED.
+- **L806** blue STOP gate rollback, 4k swap HARM_CONFIRMED.
 - **L807-L814** blue STOP comparator rounds 32-39; final n=3600 REPAIR_FAIL.
 - **L815-L818** sell-last-round rounds 40-43; extreme worst TEACHER_GO, median CONTRAST_NULL; tail-only.
 - **L819** round-44 K=32 STOP outcome-label reliability/positive-filter LABEL_FAIL.
-- **L820** first real own-play candidate `zero_world_ow1` (value_1 `v_ow1m`): 4k NULL 50.76 %.
-- **L821** combined `zero_world_ow1_full` (+phase+policy): 4k NULL 49.56 %; phase foreign regression found.
+- **L820** first own-play candidate `zero_world_ow1` (value_1 `v_ow1m`): 4k NULL 50.76 %.
+- **L821** combined `zero_world_ow1_full` (+phase+policy): 4k NULL 49.56 %; new phase foreign regression found.
 - **L822** isolation `zero_world_ow1_vp` (new value+policy, old phase): 4k 50.90 % directional lead.
 - **L823** independent 8k confirm NOT CONFIRMED 50.06 %; 12k pooled 50.34 %; own-play null; mulligan lead opened.
+- **L824** mulligan candidate `zero_world_ow1_mullum` (unmasked own-play `mulligan_um`, full sha256 `b88643783a9c1ce9f8f36e93130513d22957829f569199399582b55da30e110a`; foreign AUC .5652 vs old .4491, live 30 % games discard vs baseline 0 %) 4k swap seed 52008: forward 1034W/944L/22D = 52.25 % CI [50.06,54.43]; reverse candidate 945W/1034L/21D = 47.775 %; pooled **1979W/1978L/43D = 50.0125 % CI [48.46,51.56]**, direction gap 4.5 pts, 0 failed -> **pre-registered NULL**. AGENT seat won 1034 in both directions; candidate effect ~+1 net win. Treatment live, so null is not a no-op: next inspect changed mulligan decisions and their counterfactual margins/outcomes; no promotion/live/served change. Artifacts: `C:/ares/tmp/zero_ownplay_r1/cell_mullum_4k.log` (4662 B sha `3f18f18f...`), pre-reg `cell_mullum_pre_registration.json` (1879 B sha `e32ce598...`; full hashes in artifact files).
 
 ## Active frontier (no row yet)
 
-- `zero_world_ow1_mullum` vs `zero_world` 4k swap (seed 52008) running/finishing; new unmasked mulligan trained on `zero_ownplay_r1` (MULLIGAN rows, 4 epochs; weightsSha256 `b88643...`), candidate gate passed, live discard rate 30 % vs baseline 0 %. Next if positive: confirm on fresh seed and check mulligan decision counterfactuals; if null: inspect which mulligan decisions changed and their margins/outcomes, do not close.
-
-- **L824** — `zero_world_ow1_mullum` (only mulligan changed to unmasked own-play model `mulligan_um`, weights `b88643…`; foreign AUC .5652 vs old .4491, live 30 % games discard vs baseline 0 %) vs `zero_world`, 4k swap seed 52008: forward 1034W/944L/22D = **52.25 % CI [50.06,54.43]**, reverse candidate 945W/1034L/21D = **47.775 %**, pooled **1979W/1978L/43D = 50.0125 % CI [48.46,51.56]**, direction gap **4.5 pts**, 0 failed -> **pre-registered NULL**. The AGENT seat won 1034 games in both directions; candidate's true effect ≈ +1 net win (~0.01 %). Treatment is live (discards 30 % games vs baseline 0 %), so null is not a no-op: next diagnose which mulligan decisions changed and their counterfactual margins/outcomes before concluding; no promotion/live/served change. Artifacts: `C:/ares/tmp/zero_ownplay_r1/cell_mullum_4k.log` (4662 B sha `3f18f18f…`), pre-reg `cell_mullum_pre_registration.json` (1879 B sha `e32ce598…`).
+- Diagnose L824 mulligan null: compare candidate vs baseline mulligan decisions (16 discards / 40-game candidate pack vs 0 baseline), check whether discard choices predict/cause better margins in paired counterfactuals, and whether gate aggressiveness or training target is the issue. If no measurable counterfactual gain, pivot to game-trace economy/decision weaknesses instead of another mulligan cell.
