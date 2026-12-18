@@ -4,8 +4,9 @@ Online port of *Terraforming Mars: Expedition Ares* (Spring Boot 3 + PostgreSQL,
 players of different strength. Production is Heroku (auto-deploy from `main`).
 
 **Where to go first**: `docs/WHAT_IS_TRUE.md` (current state, every claim with its ledger row) ->
-`docs/LEDGER.md` (append-only evidence, one row per question). Everything else was removed from `docs/` to keep the
-live documentation tiny (only `docs/WHAT_IS_TRUE.md` and `docs/LEDGER.md`). Removed historical docs are in
+`docs/LEDGER.md` (compact evidence; new rows from L824; full pre-compaction L1-L823 at
+`C:/ares/tmp/LEDGER_full_97199609.md` and git `97199609:docs/LEDGER.md`). Everything else was removed from `docs/` to
+keep the live documentation tiny (only `docs/WHAT_IS_TRUE.md` and `docs/LEDGER.md`). Removed historical docs are in
 `C:/ares/tmp/docs_removed_5a69381c.zip` and git commit `5a69381c`; recover one only if its exact path is needed, never
 browse them.
 
