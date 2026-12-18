@@ -103,6 +103,24 @@ the dependants next to the pack, pins the rulers (`curr7net` and `champ1282sp` a
 `--apply --delete-packs` deletes the class with verification (12/12: 63.2 GiB, C: 42.4 -> 105.6 GiB).
 8. **Measure before you build**: one 2 000-game cell carries +-2.5; four identical trios span 42.2-50.9 (L173, L204).
 
+## Research self-audit loop (mandatory, from the owner's research mandate)
+
+At least every 2 hours of work, after two consecutive null/negative results, and at every major pivot, pause and
+answer in writing (compact, evidence-based, no new doc):
+1. **Why am I not getting results right now?** Diagnose the actual cause from recent evidence: wrong strategic
+   question; wrong proxy/metric; treatment not live (bug/no-op); underpowered/confounded test; ruler mismatch;
+   premature closure after one variant; noise-chasing; or drifting/bloated process.
+2. **What exactly should change in my global research plan?** Name 1-3 concrete changes to questions, portfolio
+   allocation, constraints, experiment design, or continuation/stop rules.
+3. **What exactly should change in my research prompt / operating rules?** If the defect is systemic, persist the
+   change in this file or the active mandate so later cycles inherit it; do not only patch the current plan.
+4. **What am I avoiding or assuming without evidence?** What observation would falsify it?
+5. **What is the single most informative next action?**
+
+The audit is a control loop over the research process, not a substitute for experiments. Cite the actual recent
+experiment/symptom, record the conclusion briefly (ledger row or current cycle report), fix what is broken, and
+continue the search. It never ends in "closed" or "no idea left".
+
 ## The instruments (what to run)
 
 | need | command |
