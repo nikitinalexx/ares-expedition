@@ -37,6 +37,22 @@ public class GameService {
 
     public MarsGame createNewSimulation(GameParameters gameParameters) {
         MarsGame game = gameFactory.createMarsGame(gameParameters);
+        // Generator-only handicap for a self-play world with a genuinely stronger opponent seat (19/12, L872 next):
+        // seat 1 (the second created player, uuid suffix "1") starts with extra MC income; absent property keeps every
+        // existing corpus and the served game bit-identical. Applied only to simulations, never startNewGame.
+        // Note: a starting-MC bonus was tried and dropped: corporations set MC absolutely on pick (e.g.
+        // CredicorCorporation.buildProject -> player.setMc(48)), so adding MC before PickCorporationProcessor was
+        // overwritten and the mc10/mc20 arms were identical no-ops; the income bonus persists and measurably strengthens.
+        int bonusMcIncome = genBonus("ares.gen.seat1BonusMcIncome");
+        if (bonusMcIncome > 0) {
+            Player seat1 = game.getPlayerUuidToPlayer().values().stream()
+                    .filter(p -> p != null && p.getUuid() != null && p.getUuid().endsWith("1"))
+                    .findFirst().orElse(null);
+            if (seat1 == null) {
+                throw new IllegalStateException("seat1 handicap requested but no seat-1 player (uuid suffix 1) exists");
+            }
+            seat1.setMcIncome(seat1.getMcIncome() + bonusMcIncome);
+        }
         // Data generation with latent plans: every computer seat gets a random code, which switches its exploration
         // profile and is visible to its own policy (private). Off by default; a deployed game keeps code 0.
         if (com.terraforming.ares.services.agent.PlanCodes.randomGeneration()) {
@@ -65,6 +81,24 @@ public class GameService {
             }
         }
         return game;
+    }
+
+    /** Strict non-negative integer generator property (absent/blank = 0; bad values fail loud, never a silent no-op). */
+    static int genBonus(String key) {
+        String raw = System.getProperty(key, "").trim();
+        if (raw.isEmpty()) {
+            return 0;
+        }
+        int value;
+        try {
+            value = Integer.parseInt(raw);
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException(key + " is not an integer: '" + raw + "'", error);
+        }
+        if (value < 0) {
+            throw new IllegalStateException(key + " must be >= 0, got " + value);
+        }
+        return value;
     }
 
     public MarsGame getGame(String playerUuid) {
