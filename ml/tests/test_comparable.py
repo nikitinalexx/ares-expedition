@@ -131,5 +131,16 @@ class BrickGateTest(unittest.TestCase):
             self.assertTrue(any("dropped columns" in failure for failure in failures), failures)
 
 
+    def test_mixed_critic_targets_are_refused(self):
+        with tempfile.TemporaryDirectory() as root:
+            policy, values, phase, mulligan = make(root)
+            path = os.path.join(values.split(",")[1], "train_metrics.json")
+            blob = json.load(open(path))
+            blob["target"] = "outcome"
+            json.dump(blob, open(path, "w"))
+            _, failures = comparable.check(policy, values, phase, mulligan, laps=3, guard_l1=0.20)
+            self.assertTrue(any("mixed critic targets" in failure for failure in failures), failures)
+
+
 if __name__ == "__main__":
     unittest.main()

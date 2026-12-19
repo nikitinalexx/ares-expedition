@@ -303,6 +303,24 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
     value_dirs = [part.strip() for part in values.split(",") if part.strip()]
     port_dirs = [part.strip() for part in port_values.split(",") if part.strip()]
 
+    def trained_target(directory):
+        """The training target recorded by the critic (`margin` default for old metadata)."""
+        path = os.path.join(directory, "train_metrics.json")
+        try:
+            with open(path, encoding="utf-8-sig") as handle:
+                return json.load(handle).get("target", "margin")
+        except (OSError, ValueError):
+            return "margin"
+
+    # ENSEMBLE UNIT HOMOGENEITY (owner audit 19/12, L903): OnePlySearch averages the raw member logits
+    # (`symmetricScore`/`aggregate`). Margin critics output clipped margin/20 (sd ~1.4), outcome critics output
+    # log-odds of winning (sd ~3.8-4.2); mixing them is neither a valid expected margin nor a probability and the
+    # old gate silently switched every slot to AUC, which cannot see the unit corruption. Refuse mixed targets.
+    value_targets = [trained_target(directory) for directory in value_dirs]
+    if len(set(value_targets)) > 1:
+        failures.append("value: mixed critic targets %s in one ensemble - raw logits are averaged by search, "
+                        "so all members must share one target/unit scale" % value_targets)
+
     def port_of(index):
         return port_dirs[index] if index < len(port_dirs) else ""
 
@@ -410,15 +428,8 @@ def check(policy, values, phase, mulligan, laps, guard_l1=None, champion=CHAMPIO
         # A candidate trained on a DIFFERENT label (e.g. `--target myscore`) cannot be scored on the margin's R2: it predicts
         # another quantity. AUC is scale-free and asks the only question the search cares about - does it rank a winning state
         # above a losing one - so a target-swapped candidate is gated on AUC with a tighter tolerance (AUC gaps are smaller).
-        def trained_target(directory):
-            path = os.path.join(directory, "train_metrics.json")
-            try:
-                with open(path, encoding="utf-8-sig") as handle:
-                    return json.load(handle).get("target", "margin")
-            except (OSError, ValueError):
-                return "margin"
-
-        metric = "auc" if any(trained_target(directory) != "margin" for directory in value_dirs) else "r2"
+        # Per-member target is checked for heterogeneity above (`value_targets`); this selects the shared metric.
+        metric = "auc" if any(target != "margin" for target in value_targets) else "r2"
         tolerance = AUC_SLOT_TOLERANCE if metric == "auc" else SLOT_TOLERANCE
         label = "dAUC" if metric == "auc" else "dR2"
         # THE YARDSTICK'S LAYOUT (11/12, L669): the pinned champion is 1256 wide; scoring it on a 1260 pack broadcast a 1256 vector
