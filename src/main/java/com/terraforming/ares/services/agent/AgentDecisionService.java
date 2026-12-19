@@ -28,6 +28,10 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 public class AgentDecisionService {
+    private static final java.util.concurrent.atomic.AtomicLong COLLECT_INCOME_VALUE_HITS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong COLLECT_INCOME_VALUE_DIFFS =
+            new java.util.concurrent.atomic.AtomicLong();
     private final PickPhaseDecisions pickPhaseDecisions;
     private final CorporationDecisions corporationDecisions;
     private final MulliganDecisions mulliganDecisions;
@@ -1406,8 +1410,10 @@ public class AgentDecisionService {
         }
         Decision decision = collectIncomeDecisions.build(game, player);
         // A double production with the upgrade bought is a guaranteed gain: take it, never stop (see GuaranteedActions).
+        // The search treatment can replace the heuristic's fixed payment order with the value critics on the treated seat.
         Optional<Integer> guaranteed = guaranteedActions.doubleIncome(game, player);
-        if (guaranteed.isPresent()) {
+        boolean byValue = onePlySearch.collectIncomeUsesValue(player);
+        if (guaranteed.isPresent() && !byValue) {
             for (int i = 0; i < decision.candidates().size(); i++) {
                 if (decision.candidates().get(i).id() == guaranteed.get()) {
                     record(game, player, decision, i);
@@ -1415,7 +1421,23 @@ public class AgentDecisionService {
                 }
             }
         }
-        int id = decision.candidates().get(choose(game, player, decision)).id();
+        int index = choose(game, player, decision);
+        if (byValue && SearchScores.peek(decision) == null) {
+            throw new IllegalStateException("collectIncome=value did not reach the one-ply search for "
+                    + decision.candidates().size() + " candidates");
+        }
+        int id = decision.candidates().get(index).id();
+        if (byValue) {
+            long hits = COLLECT_INCOME_VALUE_HITS.incrementAndGet();
+            boolean differs = guaranteed.isEmpty() || guaranteed.get() != id;
+            if (differs) {
+                COLLECT_INCOME_VALUE_DIFFS.incrementAndGet();
+            }
+            if (hits <= 5 || hits % 500 == 0) {
+                System.out.println("[COLLECT-INCOME] value hits=" + hits + " chosen=" + id + " greedy="
+                        + guaranteed.orElse(-1) + " differs=" + COLLECT_INCOME_VALUE_DIFFS.get());
+            }
+        }
         if (id == CollectIncomeDecisions.STOP) {
             return Optional.empty();
         }

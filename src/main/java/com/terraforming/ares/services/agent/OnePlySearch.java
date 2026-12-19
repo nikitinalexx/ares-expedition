@@ -612,6 +612,12 @@ public class OnePlySearch {
      * rankers historically used plain logit while outer scores were symmetric.
      */
     private final boolean innerParity;
+    /**
+     * {@code -Dares.agent.search.collectIncome=value}: phase-4 double-produce menu (COLLECT_INCOME) is ranked by the
+     * value search on the treated seat instead of the hand-written {@link GuaranteedActions} payment-order heuristic.
+     * Default absent/`greedy` keeps the incumbent heuristic unchanged.
+     */
+    private final boolean collectIncomeValue;
     private final java.util.concurrent.atomic.AtomicLong innerParityCalls = new java.util.concurrent.atomic.AtomicLong();
     /**
      * {@code -Dares.agent.search.playoutExtra=TYPE,...}: types whose candidates are played out on the TREATED SEAT ONLY.
@@ -817,6 +823,17 @@ public class OnePlySearch {
                     + outcomeUtilityMode + "'");
         }
         this.outcomeLogitUtility = "logit".equals(outcomeUtilityMode);
+        String collectIncomeRaw = System.getProperty("ares.agent.search.collectIncome", "greedy")
+                .trim().toLowerCase(java.util.Locale.ROOT);
+        if (!"greedy".equals(collectIncomeRaw) && !"value".equals(collectIncomeRaw)) {
+            throw new IllegalStateException("ares.agent.search.collectIncome must be 'greedy' or 'value', got '"
+                    + collectIncomeRaw + "'");
+        }
+        this.collectIncomeValue = "value".equals(collectIncomeRaw);
+        if (collectIncomeValue && !"oneply".equalsIgnoreCase(mode)) {
+            throw new IllegalStateException("ares.agent.search.collectIncome=value requires ares.agent.search=oneply (got "
+                    + mode + "): the value search would never run");
+        }
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
@@ -1406,6 +1423,9 @@ public class OnePlySearch {
         if (innerParity) {
             System.out.println("[SEARCH] innerParity=true: inner menus use valueAt (symmetric when configured) on treated seat");
         }
+        if (collectIncomeValue) {
+            System.out.println("[SEARCH] collectIncome=value: phase-4 double-produce menu uses value search on treated seat");
+        }
         if (!PLAYOUT_OPPONENT.isEmpty()) {
             // Review 22: the property names a PlayerDifficulty whose bricks come from the SECOND model set. With an empty
             // `models2` the "frozen self" would play as a fallback engine and every cell reading it would be a lie.
@@ -1627,6 +1647,9 @@ public class OnePlySearch {
 
     /** Decision types this seat's search handles (per-seat config change support, L920). */
     private boolean handlesType(Player player, DecisionType type) {
+        if (type == DecisionType.COLLECT_INCOME) {
+            return collectIncomeValue && treatedSeat(player);
+        }
         return (strongSeat(player) ? strongTypes : types).contains(type);
     }
 
@@ -2898,7 +2921,8 @@ public class OnePlySearch {
         List<Candidate> options = decision.candidates();
         // STANDARD_ACTION codes its stop as kind 0, the card decisions use the shared STOP id.
         int stopId = stopIdOf(decision.type());
-        boolean rankThis = rankOnly && !fullTypes.contains(decision.type());
+        boolean rankThis = rankOnly && !fullTypes.contains(decision.type())
+                && !(decision.type() == DecisionType.COLLECT_INCOME && collectIncomeUsesValue(player));
         boolean debugThis = debug > 0 && decisions.get() < debug;
         // The stop candidate changes nothing: its afterstate is the current state, whose observation the decision
         // already carries. Everything else is built on a copy and scored by V(afterstate).
@@ -4370,6 +4394,11 @@ public class OnePlySearch {
     /** Package-private liveness counter for tests/diagnostics. */
     long innerParityCalls() {
         return innerParityCalls.get();
+    }
+
+    /** Whether this seat's phase-4 double-produce choice is decided by value search instead of the greedy guarantee. */
+    public boolean collectIncomeUsesValue(Player player) {
+        return collectIncomeValue && treatedSeat(player);
     }
 
     /**
