@@ -253,6 +253,8 @@ public final class SelfPlayMain {
                     return agreement(context, arguments);
                 case "phasegap":
                     return phaseGap(context, arguments);
+                case "phasematrix":
+                    return phaseMatrix(context, arguments);
                 case "spread":
                     return spread(context, arguments);
                 case "valueprobe":
@@ -893,6 +895,16 @@ public final class SelfPlayMain {
                 Integer.parseInt(a.getOrDefault("games", "200")),
                 Integer.parseInt(a.getOrDefault("perGame", "5")));
         System.out.println("[PHASEGAP] " + new ObjectMapper().writeValueAsString(report));
+        return report.states() == 0 ? 1 : 0;
+    }
+
+    private static int phaseMatrix(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        PhaseMatrixProbe.Report report = context.getBean(PhaseMatrixProbe.class).run(
+                Path.of(required(a, "out")),
+                Integer.parseInt(a.getOrDefault("states", "20")),
+                Integer.parseInt(a.getOrDefault("games", "40")),
+                Integer.parseInt(a.getOrDefault("perGame", "2")));
+        System.out.println("[PHASEMATRIX] " + new ObjectMapper().writeValueAsString(report));
         return report.states() == 0 ? 1 : 0;
     }
 
