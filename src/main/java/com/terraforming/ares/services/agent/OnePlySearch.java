@@ -2127,6 +2127,17 @@ public class OnePlySearch {
                 .build();
     }
 
+    /**
+     * Playout terminal margin scale. The critics are trained on margin / 20; {@link #leafValue(MarsGame, String)}
+     * divided a terminal playout margin by 10 (double scale) in the phase/round/horizon playout leaves. The property is
+     * applied to the TREATED seat only when a treatment cell names one, so a one-seat swap isolates the correction; default
+     * 10 keeps the incumbent unchanged until measured.
+     */
+    private static final float PLAYOUT_TERMINAL_SCALE = Float.parseFloat(
+            System.getProperty("ares.agent.search.playoutTerminalScale", "10"));
+    private static final java.util.concurrent.atomic.AtomicLong PLAYOUT_TERMINAL_HITS =
+            new java.util.concurrent.atomic.AtomicLong();
+
     /** The end-of-game margin in the critics' scale (margin / 20), the quantity the margin critics are trained on. */
     private float terminalValue(MarsGame copy, Player me) {
         int minePoints = winPointsService.countWinPoints(me, copy);
@@ -3969,7 +3980,14 @@ public class OnePlySearch {
         if (sim.getStateType() == StateType.GAME_END && other != null) {
             int margin = winPointsService.countWinPoints(mine, sim) - winPointsService.countWinPoints(other, sim);
             // 10 points of margin is a comfortable game; the scale is only used to rank candidates of one decision.
-            return Math.max(-6f, Math.min(6f, margin / 10f));
+            float scale = treatedSeat(mine) ? PLAYOUT_TERMINAL_SCALE : 10f;
+            if (scale != 10f) {
+                long hit = PLAYOUT_TERMINAL_HITS.incrementAndGet();
+                if (hit == 1) {
+                    System.out.println("[PLAYOUT-TERM] scale=" + scale + " first terminal margin=" + margin);
+                }
+            }
+            return Math.max(-6f, Math.min(6f, margin / scale));
         }
         float[] observation = observationBuilder.build(sim, mine);
         if (!leafModels.isEmpty() && other != null && treatedSeat(mine)) {
