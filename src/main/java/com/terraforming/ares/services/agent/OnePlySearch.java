@@ -1446,8 +1446,52 @@ public class OnePlySearch {
                     "[SEARCH] explore stop BUILD_CARD p=%.3f (generator-only; counts STOP on card-offering menus)",
                     stopExploreP));
         }
+        validateCriticTargets();
         warnOnHashMismatch();
         Runtime.getRuntime().addShutdownHook(new Thread(this::report, "one-ply-report"));
+    }
+
+    /**
+     * Refuses a critic configuration whose units are undefined or mixed inside one ensemble (audit L903/L904): every
+     * loaded ensemble must carry one target, search supports `margin` and `outcome` only, `outcome` needs symmetric
+     * probability units, and a shared leaf critic must match the target of every ensemble it replaces at a leaf.
+     */
+    private void validateCriticTargets() {
+        java.util.Map<String, String> targets = new java.util.LinkedHashMap<>();
+        collectTarget(targets, "value", models);
+        collectTarget(targets, "value2", models2);
+        collectTarget(targets, "phase", phaseModels);
+        collectTarget(targets, "phase2", phaseModels2);
+        collectTarget(targets, "mulligan", mulliganModels);
+        collectTarget(targets, "mulligan2", mulliganModels2);
+        for (java.util.Map.Entry<DecisionType, List<MlpValueModel>> entry : typeModels.entrySet()) {
+            collectTarget(targets, "type:" + entry.getKey(), entry.getValue());
+        }
+        if (!leafModels.isEmpty()) {
+            String leafTarget = criticTarget(leafModels);
+            for (java.util.Map.Entry<String, String> entry : targets.entrySet()) {
+                if (!leafTarget.equals(entry.getValue())) {
+                    throw new IllegalStateException("leaf critic target '" + leafTarget + "' differs from " + entry.getKey()
+                            + " target '" + entry.getValue() + "': playout leaves would mix units");
+                }
+            }
+            targets.put("leaf", leafTarget);
+        }
+        if (targets.containsValue("outcome") && !symmetric) {
+            throw new IllegalStateException("an outcome-target critic requires ares.agent.search.symmetric=true: raw "
+                    + "logit units have no finite terminal utility");
+        }
+        if (!targets.isEmpty()) {
+            System.out.println("[SEARCH] critic targets: " + targets);
+        }
+    }
+
+    private static void collectTarget(java.util.Map<String, String> targets, String label,
+                                      List<MlpValueModel> nets) {
+        if (nets == null || nets.isEmpty()) {
+            return;
+        }
+        targets.put(label, criticTarget(nets));
     }
 
     /**
@@ -1629,19 +1673,84 @@ public class OnePlySearch {
 
 
     /**
-     * Mean over the ensemble of {@code (logit(me) - logit(opponent)) / 2}: the same quantity as the win probability of
-     * the position with the part of the error that belongs to the position rather than to the player cancelled.
+     * Mean over the ensemble of the symmetric advantage {@code (V(me) - w*V(opponent)) / 2}: the same quantity as the win
+     * probability of the position with the part of the error that belongs to the position rather than to the player
+     * cancelled. Margin critics produce {@code (logit(me) - w*logit(opponent)) / 2} on the margin/20 scale; outcome
+     * critics produce the bounded probability advantage {@code (sigmoid(logit(me)) - w*sigmoid(logit(opponent))) / 2}
+     * in [-0.5, 0.5].
      */
     private float symmetricScore(float[] mine, float[] opponent) {
-        List<MlpValueModel> nets = nets();
+        return symmetricScore(nets(), mine, opponent, opponentWeight);
+    }
+
+    private static float symmetricScore(List<MlpValueModel> nets, float[] mine, float[] opponent,
+                                        float opponentWeight) {
+        boolean outcome = "outcome".equals(criticTarget(nets));
         if (nets.size() == 1) {
-            return (nets.get(0).logit(mine) - opponentWeight * nets.get(0).logit(opponent)) * 0.5f;
+            MlpValueModel net = nets.get(0);
+            if (outcome) {
+                return outcomePairScore(net, mine, opponent, opponentWeight) * 0.5f;
+            }
+            return (net.logit(mine) - opponentWeight * net.logit(opponent)) * 0.5f;
         }
         float[] readings = new float[nets.size()];
         for (int i = 0; i < nets.size(); i++) {
-            readings[i] = (nets.get(i).logit(mine) - opponentWeight * nets.get(i).logit(opponent)) * 0.5f;
+            MlpValueModel net = nets.get(i);
+            if (outcome) {
+                readings[i] = outcomePairScore(net, mine, opponent, opponentWeight) * 0.5f;
+            } else {
+                readings[i] = (net.logit(mine) - opponentWeight * net.logit(opponent)) * 0.5f;
+            }
         }
         return aggregate(readings);
+    }
+
+    /** Target shared by one critic ensemble; rejects mixed targets and targets with no defined search utility. */
+    private static String criticTarget(List<MlpValueModel> nets) {
+        if (nets == null || nets.isEmpty()) {
+            return "margin";
+        }
+        String target = null;
+        for (MlpValueModel model : nets) {
+            String t = model == null ? "margin" : model.target();
+            if (target == null) {
+                target = t;
+            } else if (!target.equals(t)) {
+                throw new IllegalStateException("mixed critic targets in search ensemble: " + target + " vs " + t);
+            }
+        }
+        if ("outcome".equals(target) || "margin".equals(target)) {
+            return target;
+        }
+        throw new IllegalStateException("unsupported search critic target '" + target
+                + "': search utility is defined for margin and outcome only");
+    }
+
+    /** True when the current critic set predicts the outcome label (log-odds of winning) on the symmetric probability scale. */
+    private boolean outcomeUtility() {
+        boolean outcome = "outcome".equals(criticTarget(nets()));
+        if (outcome && !symmetric) {
+            throw new IllegalStateException("an outcome-target critic requires symmetric=true: raw logit units have no "
+                    + "finite terminal utility");
+        }
+        return outcome;
+    }
+
+    /** Probability difference predicted by one outcome critic: sigmoid(mine) - opponentWeight*sigmoid(opponent). */
+    private static float outcomePairScore(MlpValueModel net, float[] mine, float[] opponent, float opponentWeight) {
+        float own = (float) sigmoid(net.logit(mine));
+        float other = (float) sigmoid(net.logit(opponent));
+        return own - opponentWeight * other;
+    }
+
+    /** Terminal utility in the current critic's units: margin/20 or the bounded outcome probability advantage. */
+    private float terminalUtility(float margin) {
+        if (outcomeUtility()) {
+            float p = margin > 0f ? 1f : (margin < 0f ? 0f : 0.5f);
+            float q = 1f - p;
+            return (p - opponentWeight * q) * 0.5f;
+        }
+        return margin / 20f;
     }
 
     /**
@@ -1798,6 +1907,11 @@ public class OnePlySearch {
                 sum += model.logit(observation);
             }
             float logit = sum / nets.size();
+            if (displayModels.isEmpty() && "outcome".equals(criticTarget(nets))) {
+                // An outcome critic is trained with BCE, so its raw output is already the log-odds of winning: no
+                // margin-to-probability calibration applies (audit L903).
+                return calibratedProbability(logit, 1.0, 0.0);
+            }
             return displayModels.isEmpty() ? defaultWinProbability(logit) : displayProbability(logit);
         } catch (RuntimeException e) {
             return Float.NaN;
@@ -2155,13 +2269,13 @@ public class OnePlySearch {
     private static final java.util.concurrent.atomic.AtomicLong PLAYOUT_TERMINAL_HITS =
             new java.util.concurrent.atomic.AtomicLong();
 
-    /** The end-of-game margin in the critics' scale (margin / 20), the quantity the margin critics are trained on. */
+    /** The end-of-game utility in the current critics' units: margin/20 or the bounded outcome probability advantage. */
     private float terminalValue(MarsGame copy, Player me) {
         int minePoints = winPointsService.countWinPoints(me, copy);
         int theirPoints = copy.getPlayerUuidToPlayer().values().stream()
                 .filter(p -> !p.getUuid().equals(me.getUuid()))
                 .mapToInt(p -> winPointsService.countWinPoints(p, copy)).max().orElse(0);
-        return (minePoints - theirPoints) / 20f;
+        return terminalUtility(minePoints - theirPoints);
     }
 
     /** PUCT: exploit the running mean, explore by the policy's prior and the visit count. */
@@ -3146,9 +3260,12 @@ public class OnePlySearch {
      * {@link MlpValueModel#batchLogits}). Returns null when the menu cannot be batched (a path that needs playouts).
      */
     private boolean batchable(DecisionType type) {
+        // Outcome critics must go through the single-candidate path: it maps terminal afterstates to the bounded outcome
+        // utility, while the batch path only evaluates the critic on the observation (audit L903).
         return BATCH
                 && horizonTurns == 0 && !phasePlayout && !projectBuilds && !shuffle
-                && type != DecisionType.PICK_PHASE;
+                && type != DecisionType.PICK_PHASE
+                && !"outcome".equals(criticTarget(nets()));
     }
 
     /** The afterstate observations of one candidate: {mine, opponent's public view or null}. */
@@ -3335,16 +3452,17 @@ public class OnePlySearch {
             // milestones only at a state change, so a mid-phase afterstate otherwise scores the card as if the +3 did not exist.
             copy.refreshMilestonesForValuation(marsContext(copy, me));
             if (copy.gameEndCondition()) {
-                // The action ends the game, so its value is the FINAL score difference, not V(a hypothetical continuation):
+                // The action ends the game, so its value is the FINAL result, not V(a hypothetical continuation):
                 // a margin critic cannot know the next state is terminal, and it was measured preferring NOT to end
                 // (V(before) 0.9229 against V(after the last ocean) 0.9208: the ocean costs 3 MC and pays one point).
-                // The critics are trained on margin/20, the same scale logit() reads. Checked before the projection branch:
-                // ending the game is terminal, so there is nothing to project forward.
+                // Use the current critics' units: margin/20 for margin critics, the bounded outcome advantage for
+                // outcome critics (audit L903). Checked before the projection branch: ending the game is terminal, so
+                // there is nothing to project forward.
                 int minePoints = winPointsService.countWinPoints(me, copy);
                 int theirPoints = copy.getPlayerUuidToPlayer().values().stream()
                         .filter(p -> !p.getUuid().equals(me.getUuid()))
                         .mapToInt(p -> winPointsService.countWinPoints(p, copy)).max().orElse(0);
-                return Math.round((minePoints - theirPoints) / 20f * 1000f);
+                return Math.round(terminalUtility(minePoints - theirPoints) * 1000f);
             }
             if (terminalWindow > 0f && treatedSeat(me)
                     && (type == DecisionType.PICK_PHASE || type == DecisionType.STANDARD_ACTION
@@ -3354,12 +3472,13 @@ public class OnePlySearch {
                 if (Float.isFinite(maxLeft) && maxLeft <= terminalWindow) {
                     terminalSeen.incrementAndGet();
                     long started = System.nanoTime();
+                    boolean outcomeWindow = outcomeUtility();
                     float sum = 0f;
                     int ok = 0;
                     for (int k = 0; k < terminalWorlds; k++) {
                         float margin = endMargin(copy, me.getUuid(), seed + k);
                         if (!Float.isNaN(margin)) {
-                            sum += margin;
+                            sum += outcomeWindow ? terminalUtility(margin) : margin;
                             ok++;
                         }
                     }
@@ -3370,7 +3489,7 @@ public class OnePlySearch {
                             System.out.println("[TERMINAL] window=" + terminalWindow + " seen=" + terminalSeen.get()
                                     + " fired=" + fired + " ms=" + (terminalNanos.get() / 1_000_000L));
                         }
-                        float mineTerminal = sum / ok / 20f;
+                        float mineTerminal = outcomeWindow ? sum / ok : sum / ok / 20f;
                         if (type == DecisionType.PICK_PHASE) {
                             mineTerminal += phaseBias.getOrDefault(cardId, 0f);
                         }
@@ -3996,6 +4115,9 @@ public class OnePlySearch {
         Player other = otherPlayer(sim, mine);
         if (sim.getStateType() == StateType.GAME_END && other != null) {
             int margin = winPointsService.countWinPoints(mine, sim) - winPointsService.countWinPoints(other, sim);
+            if (outcomeUtility()) {
+                return terminalUtility(margin);
+            }
             // 10 points of margin is a comfortable game; the scale is only used to rank candidates of one decision.
             float scale = treatedSeat(mine) ? PLAYOUT_TERMINAL_SCALE : 10f;
             if (scale != 10f) {
@@ -4013,7 +4135,10 @@ public class OnePlySearch {
             // seen by a critic that was trained with the hand bits kept.
             float mineValue = meanLogit(leafModels, observation);
             float otherValue = meanLogit(leafModels, observationBuilder.build(sim, other));
-            return mineValue - otherValue;
+            if ("outcome".equals(criticTarget(leafModels))) {
+                return ((float) sigmoid(mineValue) - opponentWeight * (float) sigmoid(otherValue)) * 0.5f;
+            }
+            return (mineValue - opponentWeight * otherValue) * 0.5f;
         }
         if (!symmetric || other == null) {
             return logit(observation);
