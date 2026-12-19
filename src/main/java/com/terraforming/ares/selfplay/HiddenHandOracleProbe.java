@@ -21,10 +21,8 @@ import org.springframework.stereotype.Component;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Random;
 import java.util.Set;
 
 /**
@@ -178,7 +176,15 @@ public class HiddenHandOracleProbe {
         return new Report(n, games, capturedGames, disagree, uTop, oTop, mean, se, pos, out.toString());
     }
 
-    private static void oracleRestoreTrueHand(MarsGame original, MarsGame prepared, String oppUuid, long seed) {
+    /**
+     * Restores the true opponent hand while preserving the uniform world's shared random priority order for every
+     * remaining unseen card: the oracle deck is the uniform pool (hand + deck in shuffled order) with the true hand
+     * removed, never re-shuffled. That couples uniform and oracle on the same permutation P so the comparison isolates
+     * hidden-hand information instead of independent deck draws. Package-private for regression testing.
+     */
+    static void oracleRestoreTrueHand(MarsGame original, MarsGame prepared, String oppUuid, long seed) {
+        // The seed is kept in the signature for the regression harness; the coupling uses the uniform pool order P
+        // itself and must not draw another shuffle.
         Player origOpp = original.getPlayerByUuid(oppUuid);
         Player prepOpp = prepared.getPlayerByUuid(oppUuid);
         List<Integer> trueHand = new ArrayList<>(origOpp.getHand().getCards());
@@ -189,7 +195,6 @@ public class HiddenHandOracleProbe {
                 throw new IllegalStateException("true hand card " + id + " missing from determinized unseen pool");
             }
         }
-        Collections.shuffle(pool, new Random(seed ^ 0x0A11CE5EEDL));
         prepOpp.getHand().getCards().clear();
         prepOpp.getHand().getCards().addAll(trueHand);
         prepared.getProjectsDeck().getCards().clear();
