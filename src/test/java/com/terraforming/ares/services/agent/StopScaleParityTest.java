@@ -2,11 +2,15 @@ package com.terraforming.ares.services.agent;
 
 import com.terraforming.ares.EngineTestBase;
 import com.terraforming.ares.mars.MarsGame;
+import com.terraforming.ares.model.BuildDto;
+import com.terraforming.ares.model.BuildType;
 import com.terraforming.ares.model.Card;
 import com.terraforming.ares.model.Expansion;
 import com.terraforming.ares.model.GameParameters;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.PlayerDifficulty;
+import com.terraforming.ares.model.StateType;
+import com.terraforming.ares.services.MarsContextProvider;
 import com.terraforming.ares.services.CardResourceService;
 import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.GameService;
@@ -80,6 +84,7 @@ class StopScaleParityTest extends EngineTestBase {
     @Autowired PickPhaseDecisions pickPhaseDecisions;
     @Autowired AgentDecisionService agentDecisionService;
     @Autowired GuaranteedActions guaranteedActions;
+    @Autowired MarsContextProvider marsContextProvider;
 
     private static final class FixedPolicy extends NeuralPolicy {
         private final int index;
@@ -573,6 +578,60 @@ class StopScaleParityTest extends EngineTestBase {
             assertTrue(guaranteedActions.freeUnactivatedBlueActions(game, player).stream().noneMatch(id -> id == 20),
                     "Decomposing Fungus must be absent from the free-unactivated list too");
             player.getPlayed().removeCard(20);
+        });
+    }
+
+    @Test
+    void playBuildCardCallsPaymentSearchOnceAndExecutesThatPayment() throws Exception {
+        withProps(new FixedPolicy(0), search -> {
+            MarsGame game = game();
+            game.setStateType(StateType.PERFORM_BLUE_ACTION, marsContextProvider.provide(game));
+            for (Player p : game.getPlayerUuidToPlayer().values()) {
+                while (p.getNextTurn() != null) {
+                    p.removeNextTurn();
+                }
+                p.getBuilds().clear();
+            }
+            Player player = named(game, "A");
+            player.setSelectedCorporationCard(10000);
+            player.getPlayed().addCard(10000);
+            player.getBuilds().add(new BuildDto(BuildType.GREEN));
+            player.setMc(14);
+            player.setHeat(30);
+            Card card = cardService.getCard(189);
+            assertNotNull(card, "Space Station fixture card 189 must exist");
+            player.getHand().getCards().clear();
+            player.getHand().addCard(189);
+
+            java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+            OnePlySearch counting = new OnePlySearch(observationBuilder, new FixedPolicy(0),
+                    buildInputDecisions, buildPaymentDecisions, blueInputDecisions, blueActionDecisions,
+                    handCardDecisions, aiTurnService, cardService, stateTransitionService, pickPhaseProcessor,
+                    pickCorporationProcessor, corporationDecisions, collectIncomeTurnProcessor, simulation,
+                    winPointsService, buildParamsService, actionHelper, cardResourceService, pickPhaseDecisions) {
+                @Override
+                public int choosePayment(MarsGame g, Player p, int cardId,
+                                         Map<Integer, List<Integer>> input,
+                                         List<BuildPaymentChoice> plans) {
+                    int call = calls.incrementAndGet();
+                    return call == 1 ? 0 : 1;
+                }
+            };
+            assertTrue(buildPaymentDecisions.options(game, player, card, Map.of()).size() > 1,
+                    "Helion fixture must offer multiple payment splits");
+            Field searchField = AgentDecisionService.class.getDeclaredField("onePlySearch");
+            searchField.setAccessible(true);
+            Object originalSearch = searchField.get(agentDecisionService);
+            try {
+                searchField.set(agentDecisionService, counting);
+                agentDecisionService.playBuildCard(game, player, 189);
+            } finally {
+                searchField.set(agentDecisionService, originalSearch);
+            }
+            assertEquals(1, calls.get(), "payment search must be called once per build, not twice");
+            assertEquals(0, player.getMc(), "executed plan must be the first (pure MC) search result");
+            assertEquals(30, player.getHeat(), "executed plan must not spend heat from a second search call");
+            assertFalse(player.getHand().getCards().contains(189), "card must actually be built");
         });
     }
 }

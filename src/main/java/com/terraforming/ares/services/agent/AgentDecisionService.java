@@ -1334,12 +1334,6 @@ public class AgentDecisionService {
         // guess: the search applies each plan to a copy (OnePlySearch.choosePayment) and the row records that plan.
         int searched = onePlySearch.choosePayment(game, player, cardId, input, payments);
         int index = choose(game, player, buildPaymentDecisions.decision(game, player, card, payments), searched);
-        // A discount plan changes what the same card costs, so it is worth a real counterfactual rather than the policy's
-        // guess: the search applies each plan to a copy and keeps the best afterstate (see OnePlySearch.choosePayment).
-        int ranked = onePlySearch.choosePayment(game, player, cardId, input, payments);
-        if (ranked >= 0) {
-            index = ranked;
-        }
         aiTurnService.buildProject(game, player, cardId, payments.get(index).payments(), input);
     }
 
