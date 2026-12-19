@@ -5,6 +5,7 @@ import com.terraforming.ares.model.Expansion;
 import com.terraforming.ares.model.GameParameters;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.PlayerDifficulty;
+import com.terraforming.ares.model.turn.DiscardCardsTurn;
 import com.terraforming.ares.services.GameService;
 import com.terraforming.ares.services.SimulationProcessorService;
 import com.terraforming.ares.services.agent.Determinizer;
@@ -133,5 +134,37 @@ class DeckBlindnessTest extends EngineTestBase {
         assertTrue(!new ArrayList<>(copy.getProjectsDeck().getCards()).equals(new ArrayList<>(game.getProjectsDeck().getCards()))
                         || !new ArrayList<>(copyOther.getHand().getCards()).equals(other.getHand().getCards()),
                 "the determinizer did not change any order - the search would read the real next card");
+    }
+
+    @Test
+    void determinizerPreservingPendingDiscardKeepsDraftedCardsInHand() {
+        MarsGame game = gameAtSomeStep(25, PlayerDifficulty.SMART);
+        List<Player> players = new ArrayList<>(game.getPlayerUuidToPlayer().values());
+        Player me = players.get(0);
+        Player other = players.get(1);
+        List<Integer> hand = new ArrayList<>(other.getHand().getCards());
+        while (hand.size() < 2) {
+            List<Integer> deck = game.getProjectsDeck().getCards();
+            assertTrue(deck.size() >= 2, "fixture needs cards in the projects deck");
+            int id = deck.remove(deck.size() - 1);
+            other.getHand().addCards(List.of(id));
+            hand.add(id);
+        }
+        List<Integer> drafted = new ArrayList<>(hand.subList(0, 2));
+        other.addNextTurn(new DiscardCardsTurn(other.getUuid(), new ArrayList<>(drafted), drafted.size(),
+                true, true, List.of()));
+        List<Integer> beforeHidden = new ArrayList<>(game.getProjectsDeck().getCards());
+        beforeHidden.addAll(hand);
+        Collections.sort(beforeHidden);
+
+        MarsGame copy = new MarsGame(game);
+        Determinizer.shufflePreservingPendingDiscard(copy, me.getUuid(), 12345L);
+        Player copyOther = copy.getPlayerByUuid(other.getUuid());
+        assertTrue(copyOther.getHand().getCards().containsAll(drafted),
+                "pending draft cards must stay in hand for DiscardCardsTurn validation");
+        List<Integer> afterHidden = new ArrayList<>(copy.getProjectsDeck().getCards());
+        afterHidden.addAll(copyOther.getHand().getCards());
+        Collections.sort(afterHidden);
+        assertEquals(beforeHidden, afterHidden, "the hidden card multiset must be unchanged");
     }
 }

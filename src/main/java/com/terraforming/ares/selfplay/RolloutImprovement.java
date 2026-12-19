@@ -183,7 +183,7 @@ public class RolloutImprovement {
     }
 
     private double playOut(MarsGame sim, String uuid, DecisionProbe.Hook hook, long seed) {
-        com.terraforming.ares.services.agent.Determinizer.shuffle(sim, uuid, seed);
+        com.terraforming.ares.services.agent.Determinizer.shufflePreservingPendingDiscard(sim, uuid, seed);
         DecisionProbe.Hook previous = DecisionProbe.set(hook);
         try {
             simulation.processSimulation(sim);

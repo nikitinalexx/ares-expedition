@@ -3,6 +3,7 @@ package com.terraforming.ares.services.agent;
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.parameters.Ocean;
+import com.terraforming.ares.model.turn.DiscardCardsTurn;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,6 +26,21 @@ public final class Determinizer {
     }
 
     public static void shuffle(MarsGame game, String myUuid, long seed) {
+        shuffle(game, myUuid, seed, false);
+    }
+
+    /**
+     * Determinization for game continuations (rollout audits): keep the cards referenced by a pending draft/discard
+     * turn of the opponent in their hand, because {@code TurnService.discardCards} verifies that the revealed draft
+     * cards are still in hand; shuffling them into the projects deck produced an illegal replay state
+     * ("Can't discard cards that you don't have", RolloutImprovement DRAFT_CARDS crash 19/12). All other hidden
+     * project cards are still shuffled, and for positions without a pending reveal this is identical to {@link #shuffle}.
+     */
+    public static void shufflePreservingPendingDiscard(MarsGame game, String myUuid, long seed) {
+        shuffle(game, myUuid, seed, true);
+    }
+
+    private static void shuffle(MarsGame game, String myUuid, long seed, boolean preservePendingDiscard) {
         Player me = game.getPlayerByUuid(myUuid);
         if (me == null) {
             return;
@@ -47,12 +63,24 @@ public final class Determinizer {
         List<List<Integer>> projects = new ArrayList<>();
         projects.add(other.getHand().getCards());
         projects.add(game.getProjectsDeck().getCards());
+        List<Integer> protectedCards = new ArrayList<>();
+        if (preservePendingDiscard && other.getNextTurn() instanceof DiscardCardsTurn pending
+                && pending.isOnlyFromSelectedCards() && pending.getCards() != null) {
+            for (Integer id : pending.getCards()) {
+                if (id != null && other.getHand().getCards().remove(Integer.valueOf(id))) {
+                    protectedCards.add(id);
+                }
+            }
+        }
         List<List<Integer>> corporations = new ArrayList<>();
         corporations.add(other.getCorporations().getCards());
         if (game.getCorporationsDeck() != null) {
             corporations.add(game.getCorporationsDeck().getCards());
         }
         shuffleWithinKind(projects, seed);
+        if (!protectedCards.isEmpty()) {
+            other.getHand().addCards(protectedCards);
+        }
         shuffleWithinKind(corporations, seed + 1);
         shuffleOceans(game, seed + 2);
     }
