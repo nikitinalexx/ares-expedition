@@ -319,6 +319,9 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
     # `junkMargin=50` while both bundles declared 117 - the difference between the two seats stays fair, the absolute number is
     # not a deployment number and cannot be put beside the champion's 66.58. The model paths stay per seat and are appended after.
     deployment = {}
+    peer = {}
+    per_seat_types = False
+    types_a = types_b = ""
     if axis == "bundle":
         # BUNDLE_MEMBERS holds the MODELS root (`<bundle>/models`); the recipe sits one level up, at the bundle root
         recipe = os.path.join(os.path.dirname(os.path.abspath(BUNDLE_MEMBERS[a])), "RUN.json")
@@ -337,15 +340,35 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
             mine = {k: v for k, v in deployment.items() if k not in MODEL_KEYS}
             theirs = {k: v for k, v in peer.items() if k not in MODEL_KEYS}
             differing = sorted(k for k in set(mine) | set(theirs) if mine.get(k) != theirs.get(k))
-            if differing:
+            declared = design.get("config_change") if isinstance(design, dict) else None
+            if isinstance(declared, str):
+                allowed_config = {declared}
+            elif isinstance(declared, (list, tuple, set)):
+                allowed_config = {str(item) for item in declared}
+            else:
+                allowed_config = set()
+            if differing and (set(differing) - allowed_config or not allowed_config):
                 raise SystemExit("[LEAGUE] the two bundles disagree about the SEARCH CONFIG " + ", ".join(differing)
-                                 + " - the cell would measure the config as well as the bricks; align the RUN.json flags first")
+                                 + " - declare config_change for these keys in the cell design or align the RUN.json flags")
+            if differing:
+                if differing != ["ares.agent.search.types"]:
+                    raise SystemExit("[LEAGUE] per-seat config_change currently supports only ares.agent.search.types, got "
+                                     + ", ".join(differing))
+                types_a = deployment.get("ares.agent.search.types", "")
+                types_b = peer.get("ares.agent.search.types", "")
+                if not types_a or not types_b:
+                    raise SystemExit("[LEAGUE] declared search.types config change needs both bundles' types")
+                per_seat_types = True
+                print("[LEAGUE] declared config_change search.types: AGENT=" + types_a + " | AGENT_V2=" + types_b, flush=True)
     if not deployment:
         print("[LEAGUE] WARNING: no RUN.json flags for the candidate seat - the cell runs the module defaults", flush=True)
     inherited = [f"-D{key}={value}" for key, value in deployment.items()
                  if key not in ("ares.agent.models", "ares.agent.models2", "ares.agent.valueModel",
                                 "ares.agent.valueModel2", "ares.agent.valueModel.phase", "ares.agent.valueModel.phase2",
-                                "ares.agent.valueModel.mulligan", "ares.agent.valueModel.mulligan2")]
+                                "ares.agent.valueModel.mulligan", "ares.agent.valueModel.mulligan2")
+                 and not (per_seat_types and key == "ares.agent.search.types")]
+    if per_seat_types:
+        inherited += [f"-Dares.agent.search.types={types_a}", f"-Dares.agent.search.types2={types_b}"]
     command = ["java", "-Xmx12g"] + PROPERTIES + inherited + [
         f"-Dares.agent.models={models_a}",
         f"-Dares.agent.models2={models_b}",

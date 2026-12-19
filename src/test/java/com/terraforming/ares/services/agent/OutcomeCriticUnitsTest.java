@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -54,7 +55,7 @@ class OutcomeCriticUnitsTest extends EngineTestBase {
             "ares.agent.valueModel.mulligan", "ares.agent.valueModel.mulligan2",
             "ares.agent.valueModel.types", "ares.agent.valueModel.display",
             "ares.agent.search.types", "ares.agent.search.symmetric", "ares.agent.search.rank",
-            "ares.agent.search.junkGate", "ares.agent.search.batch"
+            "ares.agent.search.junkGate", "ares.agent.search.batch", "ares.agent.search.types2"
     };
 
     @Autowired GameService gameService;
@@ -258,6 +259,47 @@ class OutcomeCriticUnitsTest extends EngineTestBase {
             float expected = (legacy.logit(mine) - legacy.logit(opponent)) * 0.5f;
             assertEquals(expected, actual, 1e-5f);
         });
+    }
+
+    @Test
+    void perSeatTypesOverrideStrongSeatOnly(@TempDir Path temp) throws Exception {
+        Path marginDir = writeModel(temp.resolve("margin"), "margin", 52L);
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : PROPS) {
+            before.put(name, System.getProperty(name));
+            System.clearProperty(name);
+        }
+        try {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.valueModel", marginDir.toString());
+            System.setProperty("ares.agent.search.types", "BUILD_CARD");
+            System.setProperty("ares.agent.search.types2", "PICK_PHASE");
+            System.setProperty("ares.agent.search.rank", "true");
+            System.setProperty("ares.agent.search.symmetric", "true");
+            OnePlySearch search = search();
+            MarsGame mixed = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY).expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            Player weak = mixed.getPlayerUuidToPlayer().values().stream()
+                    .filter(p -> p.getDifficulty() == PlayerDifficulty.AGENT).findFirst().orElseThrow();
+            Player strong = mixed.getPlayerUuidToPlayer().values().stream()
+                    .filter(p -> p.getDifficulty() == PlayerDifficulty.AGENT_V2).findFirst().orElseThrow();
+            assertTrue(search.typesForSeat(weak).contains(DecisionType.BUILD_CARD));
+            assertFalse(search.typesForSeat(weak).contains(DecisionType.PICK_PHASE));
+            assertTrue(search.typesForSeat(strong).contains(DecisionType.PICK_PHASE));
+            assertFalse(search.typesForSeat(strong).contains(DecisionType.BUILD_CARD));
+        } finally {
+            for (String name : PROPS) {
+                if (before.get(name) == null) {
+                    System.clearProperty(name);
+                } else {
+                    System.setProperty(name, before.get(name));
+                }
+            }
+        }
     }
 
     @Test

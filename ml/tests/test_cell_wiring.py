@@ -103,5 +103,49 @@ class CellWiringTest(unittest.TestCase):
         self.assertEqual(asked, [("cand", True), ("opp", False)])
 
 
+    def test_config_change_search_types_is_per_seat_and_declared(self):
+        import tempfile
+        leagues = tempfile.mkdtemp(prefix="wiring3_")
+        root = tempfile.mkdtemp(prefix="wiring_cfg_")
+        cand_root = os.path.join(root, "bundles", "cand")
+        opp_root = os.path.join(root, "bundles", "opp")
+        os.makedirs(os.path.join(cand_root, "models"))
+        os.makedirs(os.path.join(opp_root, "models"))
+        with open(os.path.join(cand_root, "RUN.json"), "w", encoding="utf-8") as handle:
+            json.dump({"flags": {"ares.agent.search.types": "BUILD_CARD,PICK_PHASE", "ares.agent.search.symmetric": "true"}}, handle)
+        with open(os.path.join(opp_root, "RUN.json"), "w", encoding="utf-8") as handle:
+            json.dump({"flags": {"ares.agent.search.types": "BUILD_CARD", "ares.agent.search.symmetric": "true"}}, handle)
+        league_run.BUNDLE_MEMBERS["cand"] = os.path.join(cand_root, "models")
+        league_run.BUNDLE_MEMBERS["opp"] = os.path.join(opp_root, "models")
+        with open(os.path.join(leagues, "cand-vs-opp.json"), "w", encoding="utf-8") as handle:
+            json.dump({"games": 10, "aWins": 5, "bWins": 5, "draws": 0, "aScore": 0.5}, handle)
+        fake = subprocess.CompletedProcess(args=["java"], returncode=0, stdout="(3 net(s)", stderr="")
+        seen = []
+        def models_for(axis, name):
+            root = cand_root if name == "cand" else opp_root
+            return os.path.join(root, "models", "policy"), "a,b,c"
+
+        def run_and_write(cmd, *args, **kwargs):
+            seen.append(list(cmd))
+            with open(os.path.join(leagues, "cand-vs-opp.json"), "w", encoding="utf-8") as handle:
+                json.dump({"games": 10, "aWins": 5, "bWins": 5, "draws": 0, "aScore": 0.5}, handle)
+            return fake
+        with mock.patch.object(league_run, "member_models", side_effect=models_for), \
+             mock.patch.object(league_run, "gate_member", return_value="[GATE] ok"), \
+             mock.patch.object(league_run, "shared_critics", return_value=("p", "p", "m", "m")), \
+             mock.patch.object(league_run, "classpath", return_value="cp"), \
+             mock.patch.object(subprocess, "run", side_effect=run_and_write):
+            with self.assertRaises(SystemExit):
+                league_run.run_cell("bundle", "cand", "opp", leagues, 10, 1, force=True)
+            league_run.run_cell("bundle", "cand", "opp", leagues, 10, 1, force=True,
+                                design={"question": "config change", "kind": "mirror", "candidate": "cand",
+                                        "opponent": "opp", "opponent_behaviour": "none", "rule": ">50",
+                                        "config_change": "ares.agent.search.types"})
+        self.assertTrue(seen, "declared config cell must launch")
+        cmd = " ".join(seen[-1])
+        self.assertIn("-Dares.agent.search.types=BUILD_CARD,PICK_PHASE", cmd)
+        self.assertIn("-Dares.agent.search.types2=BUILD_CARD", cmd)
+
+
 if __name__ == "__main__":
     unittest.main()

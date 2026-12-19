@@ -31,7 +31,7 @@ GLOBAL_TREATMENT_FLAGS = (
     "ares.agent.search.junkMargin", "ares.agent.search.stopMargin", "ares.agent.search.stopMargins",
     "ares.agent.search.mustBuild", "ares.agent.search.phasePlayout", "ares.agent.search.horizon",
     "ares.agent.search.horizonTypes", "ares.agent.search.phaseBias", "ares.agent.search.determinize",
-    "ares.agent.search.determinizeSamples",
+    "ares.agent.search.determinizeSamples", "ares.agent.search.types",
 )
 
 
@@ -166,6 +166,13 @@ def validate(design, a, b, extra=None, bundles=None):
     theirs = [flag for flag in extra if _targets_seat_b(flag)]
     if ours and theirs:
         failures.append(f"the cell clamps BOTH seats ({ours[0]} and {theirs[0]}): neither is the control it claims to be")
+    if design.get("config_change"):
+        declared_config = design.get("config_change")
+        declared_keys = ({declared_config} if isinstance(declared_config, str)
+                         else set(declared_config) if isinstance(declared_config, (list, tuple, set)) else set())
+        if declared_keys - {"ares.agent.search.types"}:
+            failures.append("config_change declares unsupported key(s) %s; only ares.agent.search.types is "
+                            "implemented per seat" % sorted(declared_keys - {"ares.agent.search.types"}))
     if design.get("treatment"):
         global_flags = [flag for flag in extra
                         if flag.split("=", 1)[0].strip() in GLOBAL_TREATMENT_FLAGS]

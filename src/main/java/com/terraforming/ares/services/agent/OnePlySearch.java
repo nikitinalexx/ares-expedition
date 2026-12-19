@@ -150,6 +150,8 @@ public class OnePlySearch {
     /** The nets of the decision currently being scored; empty = the ordinary {@link #models} (see {@link #nets()}). */
     private final ThreadLocal<List<MlpValueModel>> currentNets = new ThreadLocal<>();
     private final Set<DecisionType> types;
+    /** Optional per-strong-seat type set (`ares.agent.search.types2`); empty/absent means the same as `types`. */
+    private final Set<DecisionType> strongTypes;
     private final Set<DecisionType> policyChoiceTypes;
     /** Decision types where the search also decides "act or stop" (full comparison), not only the order of the menu. */
     private final Set<DecisionType> fullTypes;
@@ -820,6 +822,8 @@ public class OnePlySearch {
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
         String spec2 = System.getProperty("ares.agent.valueModel2", "").trim();
         this.types = parseTypes(System.getProperty("ares.agent.search.types", "BUILD_CARD"));
+        String strongTypesSpec = System.getProperty("ares.agent.search.types2", "").trim();
+        this.strongTypes = strongTypesSpec.isEmpty() ? this.types : parseTypes(strongTypesSpec);
         this.treatSeat = System.getProperty("ares.agent.search.seat", "").trim();
         this.treatPolicy = System.getProperty("ares.agent.search.treatPolicy", "").trim();
         this.innerParity = Boolean.parseBoolean(System.getProperty("ares.agent.search.innerParity", "false"));
@@ -1440,7 +1444,9 @@ public class OnePlySearch {
         System.out.println("[SEARCH] critics: value2=" + (models2.isEmpty() ? "-" : spec2)
                 + " phase2=" + (phaseModels2.isEmpty() ? "-" : System.getProperty("ares.agent.valueModel.phase2", "").trim())
                 + " mulligan2=" + (mulliganModels2.isEmpty() ? "-" : System.getProperty("ares.agent.valueModel.mulligan2", "").trim()));
-        System.out.println("[SEARCH] one-ply on " + types + ", value model " + spec
+        System.out.println("[SEARCH] one-ply on " + types
+                + (types.equals(strongTypes) ? "" : " (strong seat types " + strongTypes + ")")
+                + ", value model " + spec
                 + (phaseModels.isEmpty() ? "" : " (phase pick: "
                    + System.getProperty("ares.agent.valueModel.phase", "").trim() + ")")
                 + (typeModels.isEmpty() ? "" : " (dedicated: " + typeModels.keySet() + ")")
@@ -1617,6 +1623,16 @@ public class OnePlySearch {
 
     private static boolean strongSeat(Player player) {
         return player != null && player.getDifficulty() != null && player.getDifficulty().isStrongAgent();
+    }
+
+    /** Decision types this seat's search handles (per-seat config change support, L920). */
+    private boolean handlesType(Player player, DecisionType type) {
+        return (strongSeat(player) ? strongTypes : types).contains(type);
+    }
+
+    /** Package-private diagnostic for the per-seat type config. */
+    java.util.Set<DecisionType> typesForSeat(Player player) {
+        return strongSeat(player) ? strongTypes : types;
     }
 
     private boolean treeAllowed(Player player) {
@@ -2422,7 +2438,7 @@ public class OnePlySearch {
     }
 
     public int choose(Decision decision, MarsGame game, Player player) {
-        if ((models.isEmpty() && models2.isEmpty()) || !types.contains(decision.type()) || busy.get()) {
+        if ((models.isEmpty() && models2.isEmpty()) || !handlesType(player, decision.type()) || busy.get()) {
             return -1;
         }
         busy.set(Boolean.TRUE);
@@ -2476,7 +2492,7 @@ public class OnePlySearch {
      */
     public int choosePayment(MarsGame game, Player player, int cardId, Map<Integer, List<Integer>> input,
                              List<BuildPaymentChoice> plans) {
-        if (!ranksPayments() || busy.get() || plans.size() < 2) {
+        if (!hasCritic() || !handlesType(player, DecisionType.BUILD_PAYMENT) || busy.get() || plans.size() < 2) {
             return -1;
         }
         busy.set(Boolean.TRUE);
@@ -2598,7 +2614,7 @@ public class OnePlySearch {
      */
     public Map<Integer, List<Integer>> blueInputs(MarsGame game, Player player, Card card,
                                                   BlueInputDecisions.SlotChooser chooser) {
-        if (!hasCritic() || !types.contains(DecisionType.BLUE_INPUT)) {
+        if (!hasCritic() || !handlesType(player, DecisionType.BLUE_INPUT)) {
             return null;
         }
         return blueInputDecisions.fillRanked(game, player, card, chooser);
@@ -2610,7 +2626,7 @@ public class OnePlySearch {
      */
     public Map<Integer, List<Integer>> buildInputs(MarsGame game, Player player, Card card,
                                                    BuildInputDecisions.SlotChooser chooser) {
-        if (!hasCritic() || !types.contains(DecisionType.BUILD_INPUT)) {
+        if (!hasCritic() || !handlesType(player, DecisionType.BUILD_INPUT)) {
             return null;
         }
         return buildInputDecisions.fillRanked(game, player, card, chooser);
@@ -2628,7 +2644,7 @@ public class OnePlySearch {
      */
     public int rankBuildSlot(MarsGame game, Player player, Card card, List<BuildInputChoice> choices,
                              Map<Integer, List<Integer>> partial) {
-        if (!hasCritic() || !types.contains(DecisionType.BUILD_INPUT) || busy.get() || choices.size() < 2) {
+        if (!hasCritic() || !handlesType(player, DecisionType.BUILD_INPUT) || busy.get() || choices.size() < 2) {
             return -1;
         }
         busy.set(Boolean.TRUE);
@@ -2698,7 +2714,7 @@ public class OnePlySearch {
      */
     public int rankBlueSlot(MarsGame game, Player player, Card card, List<BlueInputChoice> choices,
                             Map<Integer, List<Integer>> partial) {
-        if (!hasCritic() || !types.contains(DecisionType.BLUE_INPUT) || busy.get() || choices.size() < 2) {
+        if (!hasCritic() || !handlesType(player, DecisionType.BLUE_INPUT) || busy.get() || choices.size() < 2) {
             return -1;
         }
         busy.set(Boolean.TRUE);
@@ -2766,7 +2782,7 @@ public class OnePlySearch {
                 }
             }
         }
-        if (!hasCritic() || !types.contains(DecisionType.PICK_CORPORATION) || busy.get() || choices.size() < 2) {
+        if (!hasCritic() || !handlesType(player, DecisionType.PICK_CORPORATION) || busy.get() || choices.size() < 2) {
             return -1;
         }
         busy.set(Boolean.TRUE);
