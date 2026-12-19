@@ -19,18 +19,63 @@ import json
 import math
 import os
 import subprocess
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-FLAGS = [
-    "-Dares.agent.search=oneply", "-Dares.agent.search.symmetric=true", "-Dares.agent.search.pairs=true",
-    "-Dares.agent.search.phasePlayout=true", "-Dares.agent.search.playout=MULLIGAN",
-    "-Dares.agent.search.junkGate=MULLIGAN", "-Dares.agent.search.junkMargin=50",
-    "-Dares.agent.search.determinize=true", "-Dares.agent.search.determinizeSamples=1",
-    "-Dares.agent.search.types=BUILD_CARD,DRAFT_CARDS,PICK_PHASE,STANDARD_ACTION,PERFORM_BLUE_ACTION,"
-    "DISCARD_CARDS,SELL_CARDS,SELL_CARDS_LAST_ROUND,BUILD_PAYMENT,PICK_CORPORATION,BLUE_INPUT,BUILD_INPUT,MULLIGAN",
-]
+MODEL_KEYS = ("ares.agent.models", "ares.agent.models2", "ares.agent.valueModel", "ares.agent.valueModel2",
+              "ares.agent.valueModel.phase", "ares.agent.valueModel.phase2",
+              "ares.agent.valueModel.mulligan", "ares.agent.valueModel.mulligan2")
+
+
+def nearest_run_json(path):
+    """The nearest bundle RUN.json above a model directory (or the file itself if it is a recipe)."""
+    current = os.path.abspath(path)
+    if os.path.isfile(current):
+        current = os.path.dirname(current)
+    for _ in range(4):
+        recipe = os.path.join(current, "RUN.json")
+        if os.path.isfile(recipe):
+            return recipe
+        parent = os.path.dirname(current)
+        if parent == current:
+            break
+        current = parent
+    return ""
+
+
+def deployment_flags(policy_a, policy_b):
+    """Search config inherited from the bundles' RUN.json, never a hardcoded module default (audit L903)."""
+    recipe_a, recipe_b = nearest_run_json(policy_a), nearest_run_json(policy_b)
+    if not recipe_a or not recipe_b:
+        raise SystemExit("[ACCEPT] cannot find RUN.json for candidate/incumbent; refusing to run hardcoded search "
+                         "flags (pass real bundle model paths)")
+    with open(recipe_a, encoding="utf-8-sig") as handle:
+        flags_a = json.load(handle).get("flags") or {}
+    with open(recipe_b, encoding="utf-8-sig") as handle:
+        flags_b = json.load(handle).get("flags") or {}
+    filtered_a = {k: v for k, v in flags_a.items() if k not in MODEL_KEYS}
+    filtered_b = {k: v for k, v in flags_b.items() if k not in MODEL_KEYS}
+    if filtered_a != filtered_b:
+        differing = sorted(k for k in set(filtered_a) | set(filtered_b) if filtered_a.get(k) != filtered_b.get(k))
+        raise SystemExit("[ACCEPT] candidate and incumbent disagree about search config %s; align RUN.json first"
+                         % ", ".join(differing))
+    return ["-D%s=%s" % (key, value) for key, value in sorted(filtered_a.items())]
+
+
+def default_critic(policy_dir, flag_key, leaf):
+    """A missing --phase/--mulligan resolves from the bundle, not from a stale D: path."""
+    recipe = nearest_run_json(policy_dir)
+    if recipe:
+        with open(recipe, encoding="utf-8-sig") as handle:
+            recorded = (json.load(handle).get("flags") or {}).get(flag_key, "")
+        if recorded and os.path.isdir(recorded):
+            return recorded
+    guess = os.path.join(os.path.dirname(os.path.abspath(policy_dir)), leaf)
+    if os.path.isdir(guess):
+        return guess
+    raise SystemExit("[ACCEPT] cannot resolve --%s for %s; pass it explicitly (no stale D: default)" % (leaf, policy_dir))
 
 
 def classpath():
@@ -93,8 +138,13 @@ def pooled(pairs):
             "games": games, "wins": wins, "losses": losses, "draws": draws}
 
 
-def cell(policy_a, policy_b, value, out, games, concurrency, phase, mulligan):
-    command = ["java", "-Xmx12g"] + FLAGS + [
+def cell(policy_a, policy_b, value, out, games, concurrency, phase, mulligan, deployment=None):
+    if games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
+    if not deployment:
+        raise SystemExit("[ACCEPT] cell needs deployment flags read from the bundles' RUN.json (audit L903)")
+    command = ["java", "-Xmx12g"] + list(deployment) + [
         f"-Dares.agent.models={policy_a}", f"-Dares.agent.valueModel={value}",
         f"-Dares.agent.models2={policy_b}", f"-Dares.agent.valueModel2={value}",
         f"-Dares.agent.valueModel.phase={phase}", f"-Dares.agent.valueModel.mulligan={mulligan}",
@@ -131,9 +181,13 @@ def main():
                              "verdict - that is what the swap is for")
     parser.add_argument("--concurrency", type=int, default=14)
     parser.add_argument("--out", default="C:/ares/tmp/bundle_accept")
-    parser.add_argument("--phase", default="D:/ares/bundles/2026-11-27_five_it1/models/phase")
-    parser.add_argument("--mulligan", default="D:/ares/bundles/2026-11-27_five_it1/models/mulligan")
+    parser.add_argument("--phase", default="", help="phase critic; default from the candidate bundle's RUN.json/models")
+    parser.add_argument("--mulligan", default="", help="mulligan critic; default from the candidate bundle's RUN.json/models")
     args = parser.parse_args()
+
+    if args.games > 200 or args.mirror_games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
 
     # Phase and mulligan are GLOBAL properties in the JVM (one -D each), so this runner CANNOT give each seat its own: it
     # plays one phase critic and one mulligan critic for both seats, and one VALUE trio for both (`--value ... used by BOTH
@@ -141,25 +195,27 @@ def main():
     # trio per seat and refuses a pair whose phase/mulligan weights differ (L454).
     print("[ACCEPT] note: ONE value/model set for both seats here; use league_run --axis bundle for per-side critics",
           flush=True)
-    if "five_it1" in args.phase or "five_it1" in args.mulligan:
-        print("[ACCEPT] note: phase/mulligan default to the 27/11 champion; pass the candidate's own to be honest about "
-              "whose plan judged the games", flush=True)
-
     for name, path in (("candidate", args.candidate), ("incumbent", args.incumbent)):
         if not os.path.isdir(path):
             raise SystemExit(f"{name} {path} is not a directory: an acceptance run with a missing bundle measures "
                              f"nothing (the JVM dies inside NeuralPolicy.loadInto and the cell returns no result)")
+    deployment = deployment_flags(args.candidate, args.incumbent)
+    phase = args.phase or default_critic(args.candidate, "ares.agent.valueModel.phase", "phase")
+    mulligan = args.mulligan or default_critic(args.candidate, "ares.agent.valueModel.mulligan", "mulligan")
+    for name, path in (("phase", phase), ("mulligan", mulligan)):
+        if not os.path.isdir(path):
+            raise SystemExit(f"--{name} {path} is not a directory")
     os.makedirs(args.out, exist_ok=True)
 
     forward = cell(args.candidate, args.incumbent, args.value, os.path.join(args.out, "forward.json"),
-                   args.games, args.concurrency, args.phase, args.mulligan)
+                   args.games, args.concurrency, phase, mulligan, deployment=deployment)
     backward = cell(args.incumbent, args.candidate, args.value, os.path.join(args.out, "backward.json"),
-                    args.games, args.concurrency, args.phase, args.mulligan)
+                    args.games, args.concurrency, phase, mulligan, deployment=deployment)
     reading = swapped(forward, backward)
     mirror = None
     if args.mirror_games:
         mirror = cell(args.candidate, args.candidate, args.value, os.path.join(args.out, "mirror.json"),
-                      args.mirror_games, args.concurrency, args.phase, args.mulligan)
+                      args.mirror_games, args.concurrency, phase, mulligan, deployment=deployment)
         print(f"mirror (diagnostic): candidate {mirror['aScore'] * 100:.1f}% -> seat bias "
               f"{(mirror['aScore'] - 0.5) * 100:+.1f}", flush=True)
 
