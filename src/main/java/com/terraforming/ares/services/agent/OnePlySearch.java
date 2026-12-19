@@ -732,6 +732,7 @@ public class OnePlySearch {
      */
     private final boolean determinizeAfterstate;
     private final java.util.concurrent.atomic.AtomicLong determinizationSkips = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong innerDeterminizeHits = new java.util.concurrent.atomic.AtomicLong();
     /**
      * {@code -Dares.agent.search.fullOpponentObs=true}: value the opponent in symmetricScore on its determinized full
      * observation (hand summary included) instead of buildPublic (which zeros private hand features). Legal PIMC: only
@@ -1752,6 +1753,26 @@ public class OnePlySearch {
                 : decisionSeed(SEARCH_SEED, SEED_SALT_SEARCH, game, player, decision);
     }
 
+    /** One hidden-world sample per live inner ranking menu, shared across all candidates of that menu. */
+    private long innerMenuSeed(MarsGame game, Player player, DecisionType type, int extra) {
+        if (SEARCH_SEED == 0) {
+            return ScopedRandom.nextLong();
+        }
+        long h = SEARCH_SEED ^ SEED_SALT_SEARCH;
+        h = h * 31 + (game == null ? 0 : game.getTurns());
+        h = h * 31 + (player == null || player.getUuid() == null ? 0 : player.getUuid().hashCode());
+        h = h * 31 + (type == null ? 0 : type.ordinal());
+        h = h * 31 + extra;
+        return h == 0L ? 1L : h;
+    }
+
+    private void recordInnerDeterminize(String label) {
+        long n = innerDeterminizeHits.incrementAndGet();
+        if (n <= 5 || n % 20000 == 0) {
+            System.out.println("[INNER-DET] hits=" + n + " label=" + label);
+        }
+    }
+
     /** Mean logit of every net of the ensemble: the score of one observation on its own. */
     private List<MlpValueModel> nets() {
         List<MlpValueModel> nets = currentNets.get();
@@ -2657,7 +2678,9 @@ public class OnePlySearch {
         currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
-            return choosePaymentCore(game, player, cardId, input, plans);
+            long seed = determinizeAfterstate
+                    ? innerMenuSeed(game, player, DecisionType.BUILD_PAYMENT, cardId) : 0L;
+            return choosePaymentCore(game, player, cardId, input, plans, seed);
         } finally {
             strongAnswer.set(Boolean.FALSE);
             busy.set(Boolean.FALSE);
@@ -2670,7 +2693,7 @@ public class OnePlySearch {
 
     /** The payment-plan ranking of {@link #choosePayment} without the search setup, for in-search continuation parity. */
     private int choosePaymentCore(MarsGame game, Player player, int cardId, Map<Integer, List<Integer>> input,
-                                  List<BuildPaymentChoice> plans) {
+                                  List<BuildPaymentChoice> plans, long seed) {
         Card card = cardService.getCard(cardId);
         int best = -1;
         float bestScore = Float.NEGATIVE_INFINITY;
@@ -2678,6 +2701,10 @@ public class OnePlySearch {
             try {
                 MarsGame copy = new MarsGame(game);
                 Player me = copy.getPlayerByUuid(player.getUuid());
+                if (seed != 0L) {
+                    Determinizer.shuffle(copy, me.getUuid(), seed);
+                    recordInnerDeterminize("payment");
+                }
                 if (card.getColor() == com.terraforming.ares.model.CardColor.GREEN) {
                     aiTurnService.buildGreenProjectSync(copy, me, cardId, plans.get(i).payments(), input);
                 } else {
@@ -2829,7 +2856,9 @@ public class OnePlySearch {
         currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
-            return rankBuildSlotCore(game, player, card, choices, partial);
+            long seed = determinizeAfterstate
+                    ? innerMenuSeed(game, player, DecisionType.BUILD_INPUT, card.getId()) : 0L;
+            return rankBuildSlotCore(game, player, card, choices, partial, seed);
         } finally {
             strongAnswer.set(Boolean.FALSE);
             busy.set(Boolean.FALSE);
@@ -2842,13 +2871,13 @@ public class OnePlySearch {
 
     /** The build-slot ranking of {@link #rankBuildSlot} without the search setup, for in-search continuation parity. */
     private int rankBuildSlotCore(MarsGame game, Player player, Card card, List<BuildInputChoice> choices,
-                                  Map<Integer, List<Integer>> partial) {
+                                  Map<Integer, List<Integer>> partial, long seed) {
         int best = -1;
         float bestScore = Float.NEGATIVE_INFINITY;
         for (int i = 0; i < choices.size(); i++) {
-            Float score = scoreBuildWith(game, player, card, partial, choices.get(i), true);
+            Float score = scoreBuildWith(game, player, card, partial, choices.get(i), true, seed);
             if (score == null) {
-                score = scoreBuildWith(game, player, card, partial, choices.get(i), false);
+                score = scoreBuildWith(game, player, card, partial, choices.get(i), false, seed);
             }
             if (score != null && score > bestScore) {
                 bestScore = score;
@@ -2864,10 +2893,14 @@ public class OnePlySearch {
      *                         not legal for this candidate.
      */
     private Float scoreBuildWith(MarsGame game, Player player, Card card, Map<Integer, List<Integer>> partial,
-                                 BuildInputChoice choice, boolean policyCompletion) {
+                                 BuildInputChoice choice, boolean policyCompletion, long seed) {
         try {
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(player.getUuid());
+            if (seed != 0L) {
+                Determinizer.shuffle(copy, me.getUuid(), seed);
+                recordInnerDeterminize("buildInput");
+            }
             Map<Integer, List<Integer>> input = new HashMap<>(partial);
             buildInputDecisions.apply(input, choice, card);
             BuildInputDecisions.SlotChooser chooser = policyCompletion
@@ -2905,7 +2938,9 @@ public class OnePlySearch {
         currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
-            return rankBlueSlotCore(game, player, card, choices, partial);
+            long seed = determinizeAfterstate
+                    ? innerMenuSeed(game, player, DecisionType.BLUE_INPUT, card.getId()) : 0L;
+            return rankBlueSlotCore(game, player, card, choices, partial, seed);
         } finally {
             strongAnswer.set(Boolean.FALSE);
             busy.set(Boolean.FALSE);
@@ -2918,13 +2953,17 @@ public class OnePlySearch {
 
     /** The blue-slot ranking of {@link #rankBlueSlot} without the search setup, for in-search continuation parity. */
     private int rankBlueSlotCore(MarsGame game, Player player, Card card, List<BlueInputChoice> choices,
-                                 Map<Integer, List<Integer>> partial) {
+                                 Map<Integer, List<Integer>> partial, long seed) {
         int best = -1;
         float bestScore = Float.NEGATIVE_INFINITY;
         for (int i = 0; i < choices.size(); i++) {
             try {
                 MarsGame copy = new MarsGame(game);
                 Player me = copy.getPlayerByUuid(player.getUuid());
+                if (seed != 0L) {
+                    Determinizer.shuffle(copy, me.getUuid(), seed);
+                    recordInnerDeterminize("blueInput");
+                }
                 Map<Integer, List<Integer>> input = new HashMap<>(partial);
                 blueInputDecisions.apply(input, choices.get(i), card, me);
                 Map<Integer, List<Integer>> full = blueInputDecisions.fillRanked(copy, me, card, input,
@@ -2981,7 +3020,7 @@ public class OnePlySearch {
         try {
             boolean treatment = corpPlayout && treatedSeat(player);
             long menuSeed = 0L;
-            if (treatment) {
+            if (determinizeAfterstate || treatment) {
                 // ONE decision seed for the whole menu (common random numbers): every candidate is judged in the same
                 // determinized worlds, never seed-per-candidate noise (Review 40).
                 if (SEARCH_SEED == 0) {
@@ -2999,7 +3038,12 @@ public class OnePlySearch {
                     }
                     menuSeed = h;
                 }
-                corpDecisions.incrementAndGet();
+                if (menuSeed == 0L) {
+                    menuSeed = 1L;
+                }
+                if (treatment) {
+                    corpDecisions.incrementAndGet();
+                }
             }
             int best = -1;
             int bestBaseline = -1;
@@ -3010,6 +3054,10 @@ public class OnePlySearch {
                 try {
                     MarsGame copy = new MarsGame(game);
                     Player me = copy.getPlayerByUuid(player.getUuid());
+                    if (determinizeAfterstate) {
+                        Determinizer.shuffle(copy, me.getUuid(), menuSeed);
+                        recordInnerDeterminize("corporation");
+                    }
                     CorporationChoice choice = choices.get(i);
                     pickCorporationProcessor.processTurn(new com.terraforming.ares.model.turn.CorporationChoiceTurn(
                             player.getUuid(), choice.corporationId(), choice.input()), copy);
@@ -3106,7 +3154,7 @@ public class OnePlySearch {
             // corporations are founded exactly as every discard candidate's afterstate does. This must run also when
             // the queue is empty (first decision) or the stop baseline lacks the corporation's whole starting bonus
             // (audit L903/L912).
-            float[] shifted = mulliganStopObservation(game, player);
+            float[] shifted = mulliganStopObservation(game, player, seed);
             if (shifted != null) {
                 stopObs = shifted;
             }
@@ -3139,7 +3187,7 @@ public class OnePlySearch {
             MarsGame stopGame = new MarsGame(game);
             if (decision.type() == DecisionType.MULLIGAN) {
                 try {
-                    stopGame = mulliganStopGame(game, player);
+                    stopGame = mulliganStopGame(game, player, seed);
                 } catch (RuntimeException rejected) {
                     stopGame = new MarsGame(game);
                 }
@@ -3615,7 +3663,7 @@ public class OnePlySearch {
                                     return innerChoice(decision);
                                 }
                                 liveCompletionBlueSlots.incrementAndGet();
-                                int ranked = rankBlueSlotCore(copy, me, slotCard, choices, partial);
+                                int ranked = rankBlueSlotCore(copy, me, slotCard, choices, partial, 0L);
                                 return ranked >= 0 ? ranked : innerChoice(decision);
                             });
                 } else {
@@ -3839,9 +3887,9 @@ public class OnePlySearch {
      * The mulligan's "stop" baseline: the hand with the queued cards already replaced (the engine does this when the player
      * says stop), so the gate compares two hands of the same size and content shape.
      */
-    private float[] mulliganStopObservation(MarsGame game, Player player) {
+    private float[] mulliganStopObservation(MarsGame game, Player player, long seed) {
         try {
-            MarsGame copy = mulliganStopGame(game, player);
+            MarsGame copy = mulliganStopGame(game, player, seed);
             Player me = copy.getPlayerByUuid(player.getUuid());
             return observationBuilder.build(copy, me);
         } catch (RuntimeException e) {
@@ -3855,8 +3903,17 @@ public class OnePlySearch {
      * baseline so both compare the same state as the discard afterstates (audit L903/L912).
      */
     private MarsGame mulliganStopGame(MarsGame game, Player player) {
+        long seed = determinizeAfterstate ? innerMenuSeed(game, player, DecisionType.MULLIGAN, 0) : 0L;
+        return mulliganStopGame(game, player, seed);
+    }
+
+    private MarsGame mulliganStopGame(MarsGame game, Player player, long seed) {
         MarsGame copy = new MarsGame(game);
         Player me = copy.getPlayerByUuid(player.getUuid());
+        if (determinizeAfterstate) {
+            Determinizer.shuffle(copy, me.getUuid(), seed);
+            recordInnerDeterminize("mulliganStop");
+        }
         List<Integer> queued = mulliganQueued.get();
         for (int id : queued) {
             if (me.getHand().getCards().contains(id)) {
@@ -4830,6 +4887,10 @@ public class OnePlySearch {
         return determinizationSkips.get();
     }
 
+    long innerDeterminizeHits() {
+        return innerDeterminizeHits.get();
+    }
+
     boolean fullOpponentObsApplies(Player player) {
         return fullOpponentObs && symmetric && treatedSeat(player);
     }
@@ -4904,7 +4965,7 @@ public class OnePlySearch {
                             return innerChoice(decision);
                         }
                         liveCompletionBuildSlots.incrementAndGet();
-                        int ranked = rankBuildSlotCore(copy, me, slotCard, slotChoices, slotInput);
+                        int ranked = rankBuildSlotCore(copy, me, slotCard, slotChoices, slotInput, 0L);
                         return ranked >= 0 ? ranked : innerChoice(decision);
                     });
         } else {
@@ -4918,7 +4979,7 @@ public class OnePlySearch {
         int payment;
         if (liveHere && handlesType(me, DecisionType.BUILD_PAYMENT) && payments.size() >= 2) {
             liveCompletionPayments.incrementAndGet();
-            payment = choosePaymentCore(copy, me, cardId, input, payments);
+            payment = choosePaymentCore(copy, me, cardId, input, payments, 0L);
             if (payment < 0) {
                 payment = Math.max(0, innerChoice(buildPaymentDecisions.decision(copy, me, card, payments)));
             }

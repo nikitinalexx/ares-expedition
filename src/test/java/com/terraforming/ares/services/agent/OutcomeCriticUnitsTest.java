@@ -112,6 +112,14 @@ class OutcomeCriticUnitsTest extends EngineTestBase {
                 .filter(p -> p.getName().equals(name)).findFirst().orElseThrow();
     }
 
+    /** Offered Helion/Credicor do not draw cards on founding, so the empty-queue hand-size assertion is deterministic. */
+    private static void fixNonDrawingCorporations(MarsGame game) {
+        for (Player p : game.getPlayerUuidToPlayer().values()) {
+            p.getCorporations().getCards().clear();
+            p.getCorporations().addCards(List.of(10000, 10007));
+        }
+    }
+
     /** Writes a value_mlp in the trainer's export format; target null writes a legacy model without target metadata. */
     private static Path writeModel(Path directory, String target, long seed) throws IOException {
         int obs = ObservationBuilder.size();
@@ -368,6 +376,7 @@ class OutcomeCriticUnitsTest extends EngineTestBase {
 
             // First decision: empty queue still founds the offered corporations for the stop baseline.
             MarsGame first = game();
+            fixNonDrawingCorporations(first);
             Player firstMe = named(first, "A");
             int firstSize = firstMe.getHand().getCards().size();
             search.mulliganContext(List.of());
@@ -385,6 +394,7 @@ class OutcomeCriticUnitsTest extends EngineTestBase {
 
             // After queued discards: stop removes the queued card, adds the sampled replacement, and founds a corporation.
             MarsGame game = game();
+            fixNonDrawingCorporations(game);
             Player me = named(game, "A");
             List<Integer> hand = new ArrayList<>(me.getHand().getCards());
             int queuedCard = hand.get(0);

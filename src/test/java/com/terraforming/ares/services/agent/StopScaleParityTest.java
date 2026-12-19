@@ -718,6 +718,92 @@ class StopScaleParityTest extends EngineTestBase {
     }
 
     @Test
+    void liveInnerRankersDeterminizeHiddenDeckWhenDeterminizeEnabled() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.determinize", "true",
+                "ares.agent.search.types",
+                "BUILD_PAYMENT,PERFORM_BLUE_ACTION,BLUE_INPUT,BUILD_CARD,BUILD_INPUT,PICK_CORPORATION,MULLIGAN"),
+                search -> {
+            // Payment menu: Helion Space Station with multiple heat/MC plans.
+            MarsGame game = game();
+            game.setStateType(StateType.PERFORM_BLUE_ACTION, marsContextProvider.provide(game));
+            for (Player p : game.getPlayerUuidToPlayer().values()) {
+                while (p.getNextTurn() != null) {
+                    p.removeNextTurn();
+                }
+                p.getBuilds().clear();
+            }
+            Player player = named(game, "A");
+            player.setSelectedCorporationCard(10000);
+            player.getPlayed().addCard(10000);
+            player.getBuilds().add(new BuildDto(BuildType.GREEN));
+            player.setMc(14);
+            player.setHeat(30);
+            Card card = cardService.getCard(189);
+            player.getHand().getCards().clear();
+            player.getHand().addCard(189);
+            List<BuildPaymentChoice> plans = buildPaymentDecisions.options(game, player, card, Map.of());
+            assertTrue(plans.size() > 1, "Helion fixture must offer multiple payment plans");
+            int payment = search.choosePayment(game, player, 189, Map.of(), plans);
+            assertTrue(payment >= 0, "payment ranking must return a legal plan");
+            assertTrue(search.innerDeterminizeHits() > 0, "live payment ranking must determinize copies");
+            long afterPayment = search.innerDeterminizeHits();
+
+            // Blue input menu: Power Infrastructure heat choice.
+            MarsGame blueGame = game();
+            blueGame.setStateType(StateType.PERFORM_BLUE_ACTION, marsContextProvider.provide(blueGame));
+            for (Player p : blueGame.getPlayerUuidToPlayer().values()) {
+                while (p.getNextTurn() != null) {
+                    p.removeNextTurn();
+                }
+                p.getBuilds().clear();
+            }
+            Player bluePlayer = named(blueGame, "A");
+            bluePlayer.setHeat(7);
+            Card power = null;
+            for (int id = 1; id < 600; id++) {
+                Card c = cardService.getCard(id);
+                if (c != null && c.getCardMetadata() != null
+                        && c.getCardMetadata().getCardAction() == CardAction.POWER_INFRASTRUCTURE) {
+                    power = c;
+                    break;
+                }
+            }
+            assertNotNull(power);
+            bluePlayer.getPlayed().addCard(power.getId());
+            var slot = blueInputDecisions.nextSlot(blueGame, bluePlayer, power, new java.util.HashMap<>());
+            assertTrue(slot.isPresent() && slot.get().choices().size() > 1);
+            int blueIndex = search.rankBlueSlot(blueGame, bluePlayer, power, slot.get().choices(),
+                    new java.util.HashMap<>());
+            assertTrue(blueIndex >= 0, "blue slot ranking must return a legal choice");
+            assertTrue(search.innerDeterminizeHits() > afterPayment, "live blue-input ranking must determinize copies");
+            long afterBlue = search.innerDeterminizeHits();
+
+            // Mulligan stop baseline: offered corporations are founded on a determinized copy.
+            MarsGame mulliganGame = game();
+            Player mulliganPlayer = named(mulliganGame, "A");
+            search.mulliganContext(List.of());
+            java.lang.reflect.Method stopObs = OnePlySearch.class.getDeclaredMethod(
+                    "mulliganStopObservation", MarsGame.class, Player.class, long.class);
+            stopObs.setAccessible(true);
+            stopObs.invoke(search, mulliganGame, mulliganPlayer, 123L);
+            assertTrue(search.innerDeterminizeHits() > afterBlue,
+                    "mulligan STOP baseline must determinize the hidden deck before founding corporations");
+            long afterMulligan = search.innerDeterminizeHits();
+
+            // Corporation menu: choosing a draw-effect corporation must found it on a sampled deck.
+            MarsGame corpGame = game();
+            Player corpPlayer = named(corpGame, "A");
+            List<CorporationChoice> corpChoices = corporationDecisions.options(corpGame, corpPlayer);
+            assertTrue(corpChoices.size() >= 2, "opening fixture must offer at least two corporations");
+            int corpIndex = search.chooseCorporation(corpGame, corpPlayer, corpChoices);
+            assertTrue(corpIndex >= 0, "corporation ranking must return a legal corporation");
+            assertTrue(search.innerDeterminizeHits() > afterMulligan,
+                    "live corporation ranking must determinize the hidden deck before founding");
+        });
+    }
+
+    @Test
     void phaseMatrixRequiresValidConfigAndIsSeatGatedAndLive() throws Exception {
         Map<String, String> before = new LinkedHashMap<>();
         for (String name : PROPS) {
