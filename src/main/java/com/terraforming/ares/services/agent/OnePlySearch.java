@@ -622,7 +622,10 @@ public class OnePlySearch {
     private final boolean freeBlueValue;
     /** {@code ares.agent.search.freeBlue=all}: auto-press every free unactivated blue card (owner rule correction). */
     private final boolean freeBlueAll;
+    /** {@code ares.agent.search.phaseMatrix=true}: choose PICK_PHASE by the max-min row of an own x opponent phase matrix. */
+    private final boolean phaseMatrix;
     private final java.util.concurrent.atomic.AtomicLong innerParityCalls = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong phaseMatrixHits = new java.util.concurrent.atomic.AtomicLong();
     /**
      * {@code -Dares.agent.search.playoutExtra=TYPE,...}: types whose candidates are played out on the TREATED SEAT ONLY.
      * <p>
@@ -854,11 +857,23 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.freeBlue=all requires ares.agent.search=oneply (got "
                     + mode + "): the corrected blue rule needs the search/player loop");
         }
+        String phaseMatrixRaw = System.getProperty("ares.agent.search.phaseMatrix", "false").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!phaseMatrixRaw.equals("true") && !phaseMatrixRaw.equals("false")) {
+            throw new IllegalStateException("ares.agent.search.phaseMatrix must be true or false, got '" + phaseMatrixRaw + "'");
+        }
+        boolean configuredPhaseMatrix = phaseMatrixRaw.equals("true");
+        if (configuredPhaseMatrix && !"oneply".equalsIgnoreCase(mode)) {
+            throw new IllegalStateException("ares.agent.search.phaseMatrix=true requires ares.agent.search=oneply (got " + mode + ")");
+        }
+        this.phaseMatrix = configuredPhaseMatrix;
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
         String spec2 = System.getProperty("ares.agent.valueModel2", "").trim();
         this.types = parseTypes(System.getProperty("ares.agent.search.types", "BUILD_CARD"));
+        if (configuredPhaseMatrix && !types.contains(DecisionType.PICK_PHASE)) {
+            throw new IllegalStateException("ares.agent.search.phaseMatrix=true requires PICK_PHASE in ares.agent.search.types");
+        }
         String strongTypesSpec = System.getProperty("ares.agent.search.types2", "").trim();
         this.strongTypes = strongTypesSpec.isEmpty() ? this.types : parseTypes(strongTypesSpec);
         this.treatSeat = System.getProperty("ares.agent.search.seat", "").trim();
@@ -1428,6 +1443,12 @@ public class OnePlySearch {
             dead.add("tree=PICK_PHASE with phasePlayout=true: the tree returns before the rank block where the playout lives, "
                     + "so the phase playout would be silently dropped - declare phasePlayout=false as the treatment");
         }
+        if (configuredPhaseMatrix && treeTypes.contains(DecisionType.PICK_PHASE)) {
+            dead.add("phaseMatrix=true with tree=PICK_PHASE: the tree returns before the phase-matrix branch");
+        }
+        if (configuredPhaseMatrix && policyChoiceTypes.contains(DecisionType.PICK_PHASE)) {
+            dead.add("phaseMatrix=true with PICK_PHASE in policyChoice: the treatment would be reverted to the policy");
+        }
         if (!dead.isEmpty()) {
             throw new IllegalStateException("silent no-op configuration: " + String.join("; ", dead)
                     + ". Remove the flag or make the mechanism reachable; do not run it and credit it with a result.");
@@ -1451,6 +1472,9 @@ public class OnePlySearch {
         }
         if (freeBlueAll) {
             System.out.println("[SEARCH] freeBlue=all: every free unactivated blue card is auto-pressed on treated seat");
+        }
+        if (phaseMatrix) {
+            System.out.println("[SEARCH] phaseMatrix=true: PICK_PHASE uses max-min payoff over legal own x opponent phases on treated seat");
         }
         if (!PLAYOUT_OPPONENT.isEmpty()) {
             // Review 22: the property names a PlayerDifficulty whose bricks come from the SECOND model set. With an empty
@@ -2928,6 +2952,12 @@ public class OnePlySearch {
     }
 
     private int search(Decision decision, MarsGame game, Player player) {
+        if (phaseMatrix && decision.type() == DecisionType.PICK_PHASE && treatedSeat(player)) {
+            int matrixPick = phaseMatrixChoice(decision, game, player);
+            if (matrixPick >= 0) {
+                return matrixPick;
+            }
+        }
         if (treeTypes.contains(decision.type()) && treeAllowed(player)) {
             (treatedSeat(player) ? treeMenusTreated : treeMenusOther).incrementAndGet();
             // `tree.turn=true` is the LINE tree over several of our decisions; without it the FLAT PUCT (`treeChoice`) is the
@@ -4459,6 +4489,97 @@ public class OnePlySearch {
             }
         }
         stateTransitionService.performStateTransferFromPhase(copy, 0);
+    }
+
+    /**
+     * Small matrix-game selector: for each legal own phase row, apply every legal opponent phase pick through the
+     * engine on a copy, score the setup state by the ordinary search value, and choose the row with the best worst
+     * case (tie-break by its mean). This treats the simultaneous pick as an interaction rather than an exogenous
+     * opponent draw. Default-off, one-seat via {@code treatedSeat}; diagnostic/candidate only.
+     */
+    private int phaseMatrixChoice(Decision decision, MarsGame game, Player player) {
+        List<Candidate> options = decision.candidates();
+        if (options.size() < 2 || busy.get() == false) {
+            return -1;
+        }
+        Player other = otherPlayer(game, player);
+        if (other == null) {
+            return -1;
+        }
+        List<Integer> opp = PickPhaseDecisions.legalPhases(other);
+        if (opp.isEmpty()) {
+            return -1;
+        }
+        int ownN = options.size();
+        int oppN = opp.size();
+        double[] worst = new double[ownN];
+        double[] mean = new double[ownN];
+        for (int i = 0; i < ownN; i++) {
+            worst[i] = Double.POSITIVE_INFINITY;
+            double sum = 0;
+            int ok = 0;
+            for (int j = 0; j < oppN; j++) {
+                try {
+                    MarsGame copy = new MarsGame(game);
+                    Player me = copy.getPlayerByUuid(player.getUuid());
+                    Player them = copy.getPlayerByUuid(other.getUuid());
+                    long seed = 0x50484153454D4154L ^ (game.getTurns() * 0x9E3779B97F4A7C15L)
+                            ^ (player.getUuid().hashCode() * 31L) ^ (options.get(i).id() * 17L) ^ j;
+                    java.util.Random rng = new java.util.Random(seed);
+                    com.terraforming.ares.services.ScopedRandom.push(rng);
+                    try {
+                        pickPhaseProcessor.processTurn(
+                                new PhaseChoiceTurn(me.getUuid(), options.get(i).id()), copy);
+                        pickPhaseProcessor.processTurn(
+                                new PhaseChoiceTurn(them.getUuid(), opp.get(j)), copy);
+                        stateTransitionService.performStateTransferFromPhase(copy, 0);
+                    } finally {
+                        com.terraforming.ares.services.ScopedRandom.pop(rng);
+                    }
+                    Player meAfter = copy.getPlayerByUuid(player.getUuid());
+                    float[] observation = observationBuilder.build(copy, meAfter);
+                    float payoff = valueAt(copy, meAfter, observation);
+                    if (!Float.isFinite(payoff)) {
+                        continue;
+                    }
+                    worst[i] = Math.min(worst[i], payoff);
+                    sum += payoff;
+                    ok++;
+                } catch (RuntimeException ignored) {
+                    // the engine rejects this pair on a copy: skip it
+                }
+            }
+            mean[i] = ok == 0 ? Double.NEGATIVE_INFINITY : sum / ok;
+        }
+        int best = -1;
+        for (int i = 0; i < ownN; i++) {
+            if (mean[i] == Double.NEGATIVE_INFINITY) {
+                continue;
+            }
+            if (best < 0 || worst[i] > worst[best]
+                    || (worst[i] == worst[best] && mean[i] > mean[best])) {
+                best = i;
+            }
+        }
+        if (best < 0) {
+            return -1;
+        }
+        long hits = phaseMatrixHits.incrementAndGet();
+        if (hits <= 5 || hits % 25 == 0) {
+            System.out.println("[PHASE-MATRIX] hits=" + hits + " chosen=" + options.get(best).id()
+                    + " worst=" + String.format(java.util.Locale.ROOT, "%.4f", worst[best])
+                    + " mean=" + String.format(java.util.Locale.ROOT, "%.4f", mean[best]));
+        }
+        return best;
+    }
+
+    /** Package-private liveness/unit-test hooks. */
+    long phaseMatrixHits() {
+        return phaseMatrixHits.get();
+    }
+
+    boolean phaseMatrixApplies(Player player) {
+        return phaseMatrix && treatedSeat(player);
     }
 
     /**

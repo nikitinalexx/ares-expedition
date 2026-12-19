@@ -59,7 +59,7 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.fullTypes", "ares.agent.search.blueStopValueGate",
             "ares.agent.search.innerParity", "ares.agent.search.treatPolicy",
             "ares.agent.search.collectIncome", "ares.agent.search.freeBlue", "ares.agent.search.fullTypes",
-            "ares.agent.models", "ares.agent.models2"
+            "ares.agent.search.phaseMatrix", "ares.agent.models", "ares.agent.models2"
     };
 
     @Autowired GameService gameService;
@@ -632,6 +632,58 @@ class StopScaleParityTest extends EngineTestBase {
             assertEquals(0, player.getMc(), "executed plan must be the first (pure MC) search result");
             assertEquals(30, player.getHeat(), "executed plan must not spend heat from a second search call");
             assertFalse(player.getHand().getCards().contains(189), "card must actually be built");
+        });
+    }
+
+    @Test
+    void phaseMatrixRequiresValidConfigAndIsSeatGatedAndLive() throws Exception {
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : PROPS) {
+            before.put(name, System.getProperty(name));
+            System.clearProperty(name);
+        }
+        try {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.valueModel", MODEL.toString());
+            System.setProperty("ares.agent.search.types", "PICK_PHASE");
+            System.setProperty("ares.agent.search.phaseMatrix", "bogus");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "malformed phaseMatrix must fail loudly");
+            System.setProperty("ares.agent.search.phaseMatrix", "true");
+            System.setProperty("ares.agent.search", "off");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "phaseMatrix=true with search off must fail loudly");
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.search.types", "STANDARD_ACTION");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "phaseMatrix=true without PICK_PHASE in search.types must fail loudly");
+        } finally {
+            for (String name : PROPS) {
+                if (before.get(name) == null) System.clearProperty(name);
+                else System.setProperty(name, before.get(name));
+            }
+        }
+        withProps(new FixedPolicy(0), Map.of("ares.agent.search.phaseMatrix", "true",
+                "ares.agent.search.seat", "AGENT", "ares.agent.search.types", "PICK_PHASE"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY).expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            game.setStateType(StateType.PICK_PHASE, marsContextProvider.provide(game));
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            assertTrue(search.phaseMatrixApplies(a), "treated AGENT seat must use phase matrix");
+            assertFalse(search.phaseMatrixApplies(b), "control AGENT_V2 seat must not use phase matrix");
+            Decision da = pickPhaseDecisions.build(game, a);
+            int ia = search.choose(da, game, a);
+            assertTrue(ia >= 0 && ia < da.candidates().size(), "phase matrix must return a legal choice");
+            assertEquals(1, search.phaseMatrixHits(), "treated PICK_PHASE must run matrix once");
+            Decision db = pickPhaseDecisions.build(game, b);
+            int ib = search.choose(db, game, b);
+            assertTrue(ib >= 0 && ib < db.candidates().size(), "control seat must still choose a legal phase");
+            assertEquals(1, search.phaseMatrixHits(), "control seat must not run the phase matrix");
         });
     }
 }
