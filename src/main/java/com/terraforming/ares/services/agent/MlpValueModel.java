@@ -55,6 +55,8 @@ public final class MlpValueModel {
     private final int residualOwnColumn;
     private final int residualOppColumn;
     private final float residualMarginScale;
+    /** Training target recorded by the exporter (`margin` default for legacy models, or `outcome`/`myscore`). */
+    private final String target;
 
     private MlpValueModel(JsonNode meta, ByteBuffer weights) {
         this.observationHash = meta.get("observationHash").asText();
@@ -66,6 +68,11 @@ public final class MlpValueModel {
         if (!"value_mlp".equals(kind) && !"value_mlp_residual".equals(kind)) {
             throw new IllegalArgumentException("Unsupported value model kind: " + kind);
         }
+        String recordedTarget = meta.path("target").asText("margin");
+        if (!java.util.Set.of("margin", "outcome", "myscore").contains(recordedTarget)) {
+            throw new IllegalArgumentException("Unsupported value model target: " + recordedTarget);
+        }
+        this.target = recordedTarget;
         this.residual = "value_mlp_residual".equals(kind);
         if (this.residual) {
             JsonNode residualNode = meta.path("residual");
@@ -243,6 +250,10 @@ public final class MlpValueModel {
 
     public String observationHash() {
         return observationHash;
+    }
+
+    public String target() {
+        return target;
     }
 
     public int obsSize() {

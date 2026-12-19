@@ -2022,7 +2022,7 @@ def main():
         logits = reference_scores.astype(float)
         reference = {"inputs": reference_rows.astype(np.float32).tolist(), "logits": logits.tolist()}
         meta = export_value(args.out, observation_hash, fitted["params"]["mean"].shape[0], hidden, CLIP,
-                            fitted["params"], reference)
+                            fitted["params"], reference, extra_meta={"target": args.target})
         worst = max(abs(float(numpy_forward(fitted["params"], CLIP, o.astype(np.float64))) - float(l))
                     for o, l in zip(reference_rows.astype(np.float64), logits))
         # The reference logits come from the torch model (float32 activations) while numpy_forward runs the exported
@@ -2329,7 +2329,8 @@ def main():
     logits = (predicted[sample] if args.target in ("margin", "myscore")
               else predict(params, val[sample], squash=False, clip=args.clip))
     reference = {"inputs": val[sample].astype(np.float32).tolist(), "logits": logits.astype(float).tolist()}
-    meta = export_value(args.out, pool["observationHash"], pool["obsSize"], hidden, args.clip, params, reference)
+    meta = export_value(args.out, pool["observationHash"], pool["obsSize"], hidden, args.clip, params, reference,
+                        extra_meta={"target": args.target})
     worst = max(abs(float(numpy_forward(params, args.clip, o.astype(np.float64))) - float(l))
                 for o, l in zip(val[sample].astype(np.float64), logits))
     if worst > 5e-3:

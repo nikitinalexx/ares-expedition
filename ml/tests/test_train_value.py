@@ -190,6 +190,17 @@ class WarmStart(unittest.TestCase):
         for name in ("mean", "std", "w1", "b1", "w2", "b2", "w3", "b3"):
             np.testing.assert_allclose(loaded[name], params[name], rtol=0, atol=1e-7, err_msg=name)
 
+    def test_export_target_metadata_recorded(self):
+        import tempfile
+        params = random_params(obs_size=24, hidden=(8, 6))
+        params["mean"] = np.zeros(24, dtype=np.float32)
+        params["std"] = np.ones(24, dtype=np.float32)
+        directory = tempfile.mkdtemp(prefix="targetmeta_")
+        train_value.export_value(directory, "hash", 24, (8, 6), 40.0, params, {"reference": 1},
+                                 extra_meta={"target": "outcome"})
+        _, meta = train_value.load_exported_value(directory)
+        self.assertEqual(meta.get("target"), "outcome")
+
     def test_a_warm_start_keeps_the_source_transform(self):
         # the transform belongs to the weights: a warm start that recomputed mean/std would rotate the function it preserves
         import tempfile
