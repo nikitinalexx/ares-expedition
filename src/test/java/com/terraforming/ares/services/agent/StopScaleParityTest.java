@@ -804,6 +804,49 @@ class StopScaleParityTest extends EngineTestBase {
     }
 
     @Test
+    void mulliganReplacementCardsLeaveProjectsDeck() throws Exception {
+        withProps(new FixedPolicy(0), Map.of("ares.agent.search.determinize", "true",
+                "ares.agent.search.types", "MULLIGAN"), search -> {
+            MarsGame game = game();
+            Player player = named(game, "A");
+            // No offered corporations, so applyOfferedCorporations cannot draw extra cards and the deck comparison is exact.
+            for (Player seat : game.getPlayerUuidToPlayer().values()) {
+                seat.getCorporations().getCards().clear();
+            }
+            int queuedCard = player.getHand().getCards().get(0);
+            long seed = 12345L;
+            Method drawMethod = OnePlySearch.class.getDeclaredMethod("drawMulliganCards",
+                    MarsGame.class, String.class, int.class, long.class);
+            drawMethod.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            List<Integer> draws = (List<Integer>) drawMethod.invoke(search, game, player.getUuid(), 2, seed);
+            assertEquals(2, draws.size(), "sampled mulligan draws expected");
+            Field drawsField = OnePlySearch.class.getDeclaredField("mulliganDraws");
+            drawsField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            ThreadLocal<List<Integer>> drawsLocal = (ThreadLocal<List<Integer>>) drawsField.get(search);
+            drawsLocal.set(draws);
+            search.mulliganContext(List.of(queuedCard));
+
+            Method stopMethod = OnePlySearch.class.getDeclaredMethod("mulliganStopGame",
+                    MarsGame.class, Player.class, long.class);
+            stopMethod.setAccessible(true);
+            MarsGame stop = (MarsGame) stopMethod.invoke(search, game, player, seed);
+            Player stopMe = stop.getPlayerByUuid(player.getUuid());
+            assertEquals(player.getHand().size(), stopMe.getHand().getCards().size(),
+                    "one queued discard is replaced by one draw");
+            assertTrue(stopMe.getHand().getCards().contains(draws.get(0)), "sampled replacement enters the hand");
+
+            MarsGame expected = new MarsGame(game);
+            Determinizer.shuffle(expected, player.getUuid(), seed);
+            List<Integer> expectedDeck = new ArrayList<>(expected.getProjectsDeck().getCards());
+            expectedDeck.subList(0, 1).clear();
+            assertEquals(expectedDeck, new ArrayList<>(stop.getProjectsDeck().getCards()),
+                    "sampled mulligan replacement must be dealt out of the projects deck, not duplicated in it");
+        });
+    }
+
+    @Test
     void phaseMatrixRequiresValidConfigAndIsSeatGatedAndLive() throws Exception {
         Map<String, String> before = new LinkedHashMap<>();
         for (String name : PROPS) {

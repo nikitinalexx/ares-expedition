@@ -3924,7 +3924,11 @@ public class OnePlySearch {
         if (!queued.isEmpty()) {
             int count = Math.min(queued.size(), draws.size());
             if (count > 0) {
-                me.getHand().addCards(new ArrayList<>(draws.subList(0, count)));
+                List<Integer> added = new ArrayList<>(draws.subList(0, count));
+                me.getHand().addCards(added);
+                for (int id : added) {
+                    removeOneFromProjectsDeck(copy, id);
+                }
             } else {
                 me.getHand().addCards(cardService.dealCards(copy, queued.size()));
             }
@@ -3933,6 +3937,21 @@ public class OnePlySearch {
         // not differ by the corporation's whole starting bonus, and every discard would look free.
         applyOfferedCorporations(copy, me);
         return copy;
+    }
+
+    /** A sampled replacement is dealt from the projects deck; remove one copy so the simulated deck does not duplicate it. */
+    private static void removeOneFromProjectsDeck(MarsGame copy, int cardId) {
+        if (copy == null || copy.getProjectsDeck() == null || copy.getProjectsDeck().getCards() == null) {
+            return;
+        }
+        List<Integer> deck = copy.getProjectsDeck().getCards();
+        for (int i = 0; i < deck.size(); i++) {
+            Integer id = deck.get(i);
+            if (id != null && id.intValue() == cardId) {
+                deck.remove(i);
+                return;
+            }
+        }
     }
 
     /** The replacement cards of this decision, drawn from a copy so the real deck is untouched. */
@@ -3969,7 +3988,11 @@ public class OnePlySearch {
         if (draws.size() >= queued.size() + 1) {
             // Exactly as many as the set discards: the list is a per-thread sample and a stale one (from a previous
             // decision on the same thread, or a different discard count) must not add extra cards to the hand.
-            me.getHand().addCards(new ArrayList<>(draws.subList(0, queued.size() + 1)));
+            List<Integer> added = new ArrayList<>(draws.subList(0, queued.size() + 1));
+            me.getHand().addCards(added);
+            for (int id : added) {
+                removeOneFromProjectsDeck(copy, id);
+            }
         } else {
             // No sampled set (a decision that never went through search): fall back to the engine's own draw.
             me.getHand().addCards(cardService.dealCards(copy, queued.size() + 1));
