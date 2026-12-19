@@ -1654,12 +1654,12 @@ def run_residual_training(args):
             continue
         calibration.append({"rounds": f"{lo}-{hi}", "rows": int(grp.sum()),
                             "predicted": round(float(abs_pred[grp].mean()), 4),
-                            "observed": round(float(y_val[grp].mean()), 4)})
+                            "observed": round(float(y_abs[grp].mean()), 4)})
     for ctx in sorted(set(val_context.tolist())):
         grp = val_context == ctx
         calibration.append({"context": int(ctx), "rows": int(grp.sum()),
                             "predicted": round(float(abs_pred[grp].mean()), 4),
-                            "observed": round(float(y_val[grp].mean()), 4)})
+                            "observed": round(float(y_abs[grp].mean()), 4)})
     cfg = dict(rc.EXPECTED_CONFIG)
     cfg["hidden"] = hidden
     metrics = {
@@ -2295,22 +2295,32 @@ def main():
             torch.from_numpy(predicted), torch.from_numpy((pool["margin"][split] / args.margin_scale)
                                                           .astype(np.float32))))
     auc_of_prediction = auc(predicted, y_val)
+    if args.target == "outcome":
+        # Proper probability R2 on the ordinal outcome (0/0.5/1): Brier skill against the validation variance.
+        outcome_var = float(np.var(y_val))
+        outcome_brier = float(np.mean((predicted - y_val) ** 2))
+        outcome_r2 = round(1.0 - outcome_brier / outcome_var, 4) if outcome_var > 0 else None
+        outcome_pseudo_r2 = round(1.0 - val_loss / fitted["constant_loss"], 4) if fitted["constant_loss"] else None
+    else:
+        outcome_r2 = None
+        outcome_pseudo_r2 = None
 
-    # Where does V have information? Mean prediction against the observed result, per round band and per opponent.
-    # For a margin model `predicted` is not a probability, so the band table reports the mean margin instead.
+    # Where does V have information? Compare predictions with the OBSERVED VALUE IN THE SAME UNITS: probabilities for
+    # outcome, clipped margin/20 for margin, scaled own score for myscore (audit L903).
     calibration = []
+    observed_for_calibration = y_val if args.target == "outcome" else target[split]
     for lo, hi in ((1, 4), (5, 8), (9, 12), (13, 16), (17, 99)):
         group = (pool["round"][split] >= lo) & (pool["round"][split] <= hi)
         if group.sum() < 50:
             continue
         calibration.append({"rounds": f"{lo}-{hi}", "rows": int(group.sum()),
                             "predicted": round(float(predicted[group].mean()), 4),
-                            "observed": round(float(y_val[group].mean()), 4)})
+                            "observed": round(float(observed_for_calibration[group].mean()), 4)})
     for context in sorted(set(pool["context"][split].tolist())):
         group = pool["context"][split] == context
         calibration.append({"context": int(context), "rows": int(group.sum()),
                             "predicted": round(float(predicted[group].mean()), 4),
-                            "observed": round(float(y_val[group].mean()), 4)})
+                            "observed": round(float(observed_for_calibration[group].mean()), 4)})
 
     sample = np.unique(np.linspace(0, len(val) - 1, min(8, len(val))).astype(int))
     # The export gate compares the file's forward pass (RAW output, pre-sigmoid) with the reference. For the outcome target
@@ -2365,7 +2375,8 @@ def main():
                # The value is a regression on the margin: the loss (MSE against the constant predictor) is the objective,
                # and AUC only ranks win/loss states. They move independently (same AUC 0.925, val 1.67 vs 1.33), so R2 is
                # reported next to it instead of letting a flat AUC hide a better fit.
-               "val_r2": round(1.0 - val_loss / fitted["constant_loss"], 4) if fitted["constant_loss"] else None,
+               "val_r2": (outcome_r2 if args.target == "outcome" else
+                          (round(1.0 - val_loss / fitted["constant_loss"], 4) if fitted["constant_loss"] else None)),
                "auc": round(auc_of_prediction, 4),
                "brier": round(float(np.mean((predicted - y_val) ** 2)), 4) if args.target == "outcome" else None,
                "export_check": worst, "calibration": calibration, "rows_per_game_cap": args.rows_per_game,
@@ -2377,6 +2388,8 @@ def main():
                "weight_by": getattr(args, "weight_by", "off"), "weight_stats": weight_stats,
                "device": fitted.get("device", str(device)),
                "seconds": round(time.time() - started, 1), "weightsSha256": meta["weightsSha256"]}
+    if args.target == "outcome":
+        metrics["val_pseudo_r2"] = outcome_pseudo_r2
     if args.cue_preserve_a2:
         metrics["config"]["cue_preserve_a2"] = True
         metrics["config"]["cue_preserve_weight"] = float(args.cue_preserve_weight)
