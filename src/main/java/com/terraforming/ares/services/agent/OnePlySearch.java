@@ -625,8 +625,19 @@ public class OnePlySearch {
     /** {@code ares.agent.search.phaseMatrix=true|round}: choose PICK_PHASE by the max-min row of an own x opponent phase matrix. */
     private final boolean phaseMatrix;
     private final boolean phaseMatrixRound;
+    /**
+     * {@code -Dares.agent.search.liveCompletion=true}: score a BUILD_CARD / PERFORM_BLUE_ACTION afterstate with the same
+     * value-ranked input and payment choices the live player executes (rankBuildSlot / blueInputs / choosePayment), instead
+     * of the legacy smart helper input and policy payment. Default false keeps the incumbent search path. Treated seat only.
+     */
+    private final boolean liveCompletion;
     private final java.util.concurrent.atomic.AtomicLong innerParityCalls = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong phaseMatrixHits = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong liveCompletionBuilds = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong liveCompletionPayments = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong liveCompletionBuildSlots = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong liveCompletionBlueActions = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong liveCompletionBlueSlots = new java.util.concurrent.atomic.AtomicLong();
     /**
      * {@code -Dares.agent.search.playoutExtra=TYPE,...}: types whose candidates are played out on the TREATED SEAT ONLY.
      * <p>
@@ -870,6 +881,16 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.phaseMatrix requires ares.agent.search=oneply (got " + mode + ")");
         }
         this.phaseMatrix = configuredPhaseMatrix;
+        String liveCompletionRaw = System.getProperty("ares.agent.search.liveCompletion", "false").trim();
+        if (!liveCompletionRaw.equals("false") && !liveCompletionRaw.equals("true")) {
+            throw new IllegalStateException("ares.agent.search.liveCompletion must be true or false, got '"
+                    + liveCompletionRaw + "'");
+        }
+        boolean configuredLiveCompletion = liveCompletionRaw.equals("true");
+        if (configuredLiveCompletion && !"oneply".equalsIgnoreCase(mode)) {
+            throw new IllegalStateException("ares.agent.search.liveCompletion=true requires ares.agent.search=oneply (got "
+                    + mode + "): the inner completion runs only in one-ply candidate scoring");
+        }
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
@@ -880,6 +901,13 @@ public class OnePlySearch {
         }
         String strongTypesSpec = System.getProperty("ares.agent.search.types2", "").trim();
         this.strongTypes = strongTypesSpec.isEmpty() ? this.types : parseTypes(strongTypesSpec);
+        if (configuredLiveCompletion
+                && !types.contains(DecisionType.BUILD_CARD) && !types.contains(DecisionType.PERFORM_BLUE_ACTION)
+                && !strongTypes.contains(DecisionType.BUILD_CARD)
+                && !strongTypes.contains(DecisionType.PERFORM_BLUE_ACTION)) {
+            throw new IllegalStateException("ares.agent.search.liveCompletion=true requires BUILD_CARD or "
+                    + "PERFORM_BLUE_ACTION in ares.agent.search.types: the completion has no menu to apply to");
+        }
         this.treatSeat = System.getProperty("ares.agent.search.seat", "").trim();
         this.treatPolicy = System.getProperty("ares.agent.search.treatPolicy", "").trim();
         this.innerParity = Boolean.parseBoolean(System.getProperty("ares.agent.search.innerParity", "false"));
@@ -1225,6 +1253,7 @@ public class OnePlySearch {
             this.junkGateTypes = EnumSet.noneOf(DecisionType.class);
             this.junkGateExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.junkMargins = new java.util.EnumMap<>(DecisionType.class);
+            this.liveCompletion = false;
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1276,6 +1305,7 @@ public class OnePlySearch {
         this.junkGateTypes = parseTypes(System.getProperty("ares.agent.search.junkGate", ""));
         this.junkGateExtraTypes = parseTypes(System.getProperty("ares.agent.search.junkGateExtra", ""));
         this.junkMargins = parseMargins(System.getProperty("ares.agent.search.junkMargins", ""));
+        this.liveCompletion = configuredLiveCompletion;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -1467,6 +1497,10 @@ public class OnePlySearch {
         }
         if (innerParity) {
             System.out.println("[SEARCH] innerParity=true: inner menus use valueAt (symmetric when configured) on treated seat");
+        }
+        if (liveCompletion) {
+            System.out.println("[SEARCH] liveCompletion=true: BUILD_CARD/PERFORM_BLUE_ACTION afterstates use the live "
+                    + "value-ranked input/payment completion on the treated seat");
         }
         if (collectIncomeValue) {
             System.out.println("[SEARCH] collectIncome=value: phase-4 double-produce menu uses value search on treated seat");
@@ -2578,28 +2612,7 @@ public class OnePlySearch {
         currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
-            Card card = cardService.getCard(cardId);
-            int best = -1;
-            float bestScore = Float.NEGATIVE_INFINITY;
-            for (int i = 0; i < plans.size(); i++) {
-                try {
-                    MarsGame copy = new MarsGame(game);
-                    Player me = copy.getPlayerByUuid(player.getUuid());
-                    if (card.getColor() == com.terraforming.ares.model.CardColor.GREEN) {
-                        aiTurnService.buildGreenProjectSync(copy, me, cardId, plans.get(i).payments(), input);
-                    } else {
-                        aiTurnService.buildBlueRedProjectSync(copy, me, cardId, plans.get(i).payments(), input);
-                    }
-                    float score = innerScore(copy, me);
-                    if (score > bestScore) {
-                        bestScore = score;
-                        best = i;
-                    }
-                } catch (RuntimeException ignored) {
-                    // a plan the engine rejects on a copy is simply not a candidate for the ranking
-                }
-            }
-            return best;
+            return choosePaymentCore(game, player, cardId, input, plans);
         } finally {
             strongAnswer.set(Boolean.FALSE);
             busy.set(Boolean.FALSE);
@@ -2608,6 +2621,33 @@ public class OnePlySearch {
             nanos.addAndGet(slice);
             AgentPerfStats.recordSearch(slice);
         }
+    }
+
+    /** The payment-plan ranking of {@link #choosePayment} without the search setup, for in-search continuation parity. */
+    private int choosePaymentCore(MarsGame game, Player player, int cardId, Map<Integer, List<Integer>> input,
+                                  List<BuildPaymentChoice> plans) {
+        Card card = cardService.getCard(cardId);
+        int best = -1;
+        float bestScore = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < plans.size(); i++) {
+            try {
+                MarsGame copy = new MarsGame(game);
+                Player me = copy.getPlayerByUuid(player.getUuid());
+                if (card.getColor() == com.terraforming.ares.model.CardColor.GREEN) {
+                    aiTurnService.buildGreenProjectSync(copy, me, cardId, plans.get(i).payments(), input);
+                } else {
+                    aiTurnService.buildBlueRedProjectSync(copy, me, cardId, plans.get(i).payments(), input);
+                }
+                float score = innerScore(copy, me);
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = i;
+                }
+            } catch (RuntimeException ignored) {
+                // a plan the engine rejects on a copy is simply not a candidate for the ranking
+            }
+        }
+        return best;
     }
 
     /**
@@ -2744,19 +2784,7 @@ public class OnePlySearch {
         currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
-            int best = -1;
-            float bestScore = Float.NEGATIVE_INFINITY;
-            for (int i = 0; i < choices.size(); i++) {
-                Float score = scoreBuildWith(game, player, card, partial, choices.get(i), true);
-                if (score == null) {
-                    score = scoreBuildWith(game, player, card, partial, choices.get(i), false);
-                }
-                if (score != null && score > bestScore) {
-                    bestScore = score;
-                    best = i;
-                }
-            }
-            return best;
+            return rankBuildSlotCore(game, player, card, choices, partial);
         } finally {
             strongAnswer.set(Boolean.FALSE);
             busy.set(Boolean.FALSE);
@@ -2765,6 +2793,24 @@ public class OnePlySearch {
             nanos.addAndGet(slice);
             AgentPerfStats.recordSearch(slice);
         }
+    }
+
+    /** The build-slot ranking of {@link #rankBuildSlot} without the search setup, for in-search continuation parity. */
+    private int rankBuildSlotCore(MarsGame game, Player player, Card card, List<BuildInputChoice> choices,
+                                  Map<Integer, List<Integer>> partial) {
+        int best = -1;
+        float bestScore = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < choices.size(); i++) {
+            Float score = scoreBuildWith(game, player, card, partial, choices.get(i), true);
+            if (score == null) {
+                score = scoreBuildWith(game, player, card, partial, choices.get(i), false);
+            }
+            if (score != null && score > bestScore) {
+                bestScore = score;
+                best = i;
+            }
+        }
+        return best;
     }
 
     /**
@@ -2814,27 +2860,7 @@ public class OnePlySearch {
         currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
-            int best = -1;
-            float bestScore = Float.NEGATIVE_INFINITY;
-            for (int i = 0; i < choices.size(); i++) {
-                try {
-                    MarsGame copy = new MarsGame(game);
-                    Player me = copy.getPlayerByUuid(player.getUuid());
-                    Map<Integer, List<Integer>> input = new HashMap<>(partial);
-                    blueInputDecisions.apply(input, choices.get(i), card, me);
-                    Map<Integer, List<Integer>> full = blueInputDecisions.fillRanked(copy, me, card, input,
-                            (decision, slotChoices, slotInput, slotCard) -> innerChoice(decision));
-                    aiTurnService.performBlueAction(copy, me, card.getId(), full);
-                    float score = innerScore(copy, me);
-                    if (score > bestScore) {
-                        bestScore = score;
-                        best = i;
-                    }
-                } catch (RuntimeException ignored) {
-                    // an input the engine rejects on a copy is not a candidate for the ranking
-                }
-            }
-            return best;
+            return rankBlueSlotCore(game, player, card, choices, partial);
         } finally {
             strongAnswer.set(Boolean.FALSE);
             busy.set(Boolean.FALSE);
@@ -2843,6 +2869,32 @@ public class OnePlySearch {
             nanos.addAndGet(slice);
             AgentPerfStats.recordSearch(slice);
         }
+    }
+
+    /** The blue-slot ranking of {@link #rankBlueSlot} without the search setup, for in-search continuation parity. */
+    private int rankBlueSlotCore(MarsGame game, Player player, Card card, List<BlueInputChoice> choices,
+                                 Map<Integer, List<Integer>> partial) {
+        int best = -1;
+        float bestScore = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < choices.size(); i++) {
+            try {
+                MarsGame copy = new MarsGame(game);
+                Player me = copy.getPlayerByUuid(player.getUuid());
+                Map<Integer, List<Integer>> input = new HashMap<>(partial);
+                blueInputDecisions.apply(input, choices.get(i), card, me);
+                Map<Integer, List<Integer>> full = blueInputDecisions.fillRanked(copy, me, card, input,
+                        (decision, slotChoices, slotInput, slotCard) -> innerChoice(decision));
+                aiTurnService.performBlueAction(copy, me, card.getId(), full);
+                float score = innerScore(copy, me);
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = i;
+                }
+            } catch (RuntimeException ignored) {
+                // an input the engine rejects on a copy is not a candidate for the ranking
+            }
+        }
+        return best;
     }
 
     /**
@@ -3507,10 +3559,32 @@ public class OnePlySearch {
         }
         if (type == DecisionType.PERFORM_BLUE_ACTION) {
             Map<Integer, List<Integer>> input;
-            try {
-                input = actionHelper.getActionInputParamsForSmart(copy, me, candidate).getInputParams();
-            } catch (RuntimeException e) {
-                input = blueInputDecisions.fill(copy, me, candidate, this::innerChoice);
+            if (liveCompletion && treatedSeat(me)) {
+                long n = liveCompletionBlueActions.incrementAndGet();
+                if (handlesType(me, DecisionType.BLUE_INPUT)) {
+                    input = blueInputDecisions.fillRanked(copy, me, candidate,
+                            (decision, choices, partial, slotCard) -> {
+                                if (choices.size() < 2) {
+                                    return innerChoice(decision);
+                                }
+                                liveCompletionBlueSlots.incrementAndGet();
+                                int ranked = rankBlueSlotCore(copy, me, slotCard, choices, partial);
+                                return ranked >= 0 ? ranked : innerChoice(decision);
+                            });
+                } else {
+                    // No BLUE_INPUT authority: the live player falls back to the policy, not the SMART helper.
+                    input = blueInputDecisions.fill(copy, me, candidate, this::innerChoice);
+                }
+                if (n <= 5 || n % 100 == 0) {
+                    System.out.println("[COMPLETION] blueActions=" + n + " blueSlots=" + liveCompletionBlueSlots.get()
+                            + " builds=" + liveCompletionBuilds.get() + " payMulti=" + liveCompletionPayments.get());
+                }
+            } else {
+                try {
+                    input = actionHelper.getActionInputParamsForSmart(copy, me, candidate).getInputParams();
+                } catch (RuntimeException e) {
+                    input = blueInputDecisions.fill(copy, me, candidate, this::innerChoice);
+                }
             }
             aiTurnService.performBlueAction(copy, me, id, input);
             return true;
@@ -4633,6 +4707,31 @@ public class OnePlySearch {
         return phaseMatrix && treatedSeat(player);
     }
 
+    /** Package-private liveness/test hook: does this seat score afterstates with live input/payment completion? */
+    boolean liveCompletionApplies(Player player) {
+        return liveCompletion && treatedSeat(player);
+    }
+
+    long liveCompletionBuilds() {
+        return liveCompletionBuilds.get();
+    }
+
+    long liveCompletionBlueActions() {
+        return liveCompletionBlueActions.get();
+    }
+
+    long liveCompletionBuildSlots() {
+        return liveCompletionBuildSlots.get();
+    }
+
+    long liveCompletionBlueSlots() {
+        return liveCompletionBlueSlots.get();
+    }
+
+    long liveCompletionPayments() {
+        return liveCompletionPayments.get();
+    }
+
     /**
      * The opponent's phase in OUR playout. UNIFORM is the deployed behaviour; POLICY samples the opponent's own policy
      * distribution, because the phase pick is SIMULTANEOUS - our phase's value depends on what the opponent will pick
@@ -4690,14 +4789,45 @@ public class OnePlySearch {
     /** Applies one build on the copy exactly as the live game does (sync variants), including its inputs and payment. */
     private void applyBuild(MarsGame copy, Player me, int cardId) {
         Card card = cardService.getCard(cardId);
+        boolean liveHere = liveCompletion && treatedSeat(me);
         Map<Integer, List<Integer>> input;
-        try {
-            input = buildParamsService.getInputParamsForBuild(copy, me, card);
-        } catch (RuntimeException e) {
-            input = buildInputDecisions.fill(copy, me, card, this::innerChoice);
+        if (liveHere && handlesType(me, DecisionType.BUILD_INPUT)) {
+            input = buildInputDecisions.fillRanked(copy, me, card,
+                    (decision, slotChoices, slotInput, slotCard) -> {
+                        if (slotChoices.size() < 2) {
+                            return innerChoice(decision);
+                        }
+                        liveCompletionBuildSlots.incrementAndGet();
+                        int ranked = rankBuildSlotCore(copy, me, slotCard, slotChoices, slotInput);
+                        return ranked >= 0 ? ranked : innerChoice(decision);
+                    });
+        } else {
+            try {
+                input = buildParamsService.getInputParamsForBuild(copy, me, card);
+            } catch (RuntimeException e) {
+                input = buildInputDecisions.fill(copy, me, card, this::innerChoice);
+            }
         }
         List<BuildPaymentChoice> payments = buildPaymentDecisions.options(copy, me, card, input);
-        int payment = innerChoice(buildPaymentDecisions.decision(copy, me, card, payments));
+        int payment;
+        if (liveHere && handlesType(me, DecisionType.BUILD_PAYMENT) && payments.size() >= 2) {
+            liveCompletionPayments.incrementAndGet();
+            payment = choosePaymentCore(copy, me, cardId, input, payments);
+            if (payment < 0) {
+                payment = Math.max(0, innerChoice(buildPaymentDecisions.decision(copy, me, card, payments)));
+            }
+        } else {
+            payment = Math.max(0, innerChoice(buildPaymentDecisions.decision(copy, me, card, payments)));
+        }
+        if (liveHere) {
+            long n = liveCompletionBuilds.incrementAndGet();
+            if (n <= 5 || n % 100 == 0) {
+                System.out.println("[COMPLETION] builds=" + n + " payMulti=" + liveCompletionPayments.get()
+                        + " buildSlots=" + liveCompletionBuildSlots.get()
+                        + " blueActions=" + liveCompletionBlueActions.get() + " blueSlots="
+                        + liveCompletionBlueSlots.get());
+            }
+        }
         // The live game queues the build as a turn (makeAsyncTurn) and the engine applies it later; on a copy there is no
         // engine pass, so the SYNC variant applies the same effects immediately.
         if (card.getColor() == com.terraforming.ares.model.CardColor.GREEN) {

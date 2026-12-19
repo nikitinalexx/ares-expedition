@@ -5,6 +5,7 @@ import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.BuildDto;
 import com.terraforming.ares.model.BuildType;
 import com.terraforming.ares.model.Card;
+import com.terraforming.ares.model.CardAction;
 import com.terraforming.ares.model.Expansion;
 import com.terraforming.ares.model.GameParameters;
 import com.terraforming.ares.model.Player;
@@ -59,7 +60,7 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.fullTypes", "ares.agent.search.blueStopValueGate",
             "ares.agent.search.innerParity", "ares.agent.search.treatPolicy",
             "ares.agent.search.collectIncome", "ares.agent.search.freeBlue", "ares.agent.search.fullTypes",
-            "ares.agent.search.phaseMatrix", "ares.agent.models", "ares.agent.models2"
+            "ares.agent.search.phaseMatrix", "ares.agent.search.liveCompletion", "ares.agent.models", "ares.agent.models2"
     };
 
     @Autowired GameService gameService;
@@ -684,6 +685,101 @@ class StopScaleParityTest extends EngineTestBase {
             int ib = search.choose(db, game, b);
             assertTrue(ib >= 0 && ib < db.candidates().size(), "control seat must still choose a legal phase");
             assertEquals(1, search.phaseMatrixHits(), "control seat must not run the phase matrix");
+        });
+    }
+
+    @Test
+    void liveCompletionRequiresValidConfigAndRunsLiveInputPaymentAndBlueChoicesOnTreatedSeat() throws Exception {
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : PROPS) {
+            before.put(name, System.getProperty(name));
+            System.clearProperty(name);
+        }
+        try {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.valueModel", MODEL.toString());
+            System.setProperty("ares.agent.search.types", "BUILD_CARD");
+            System.setProperty("ares.agent.search.liveCompletion", "bogus");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "malformed liveCompletion must fail loudly");
+            System.setProperty("ares.agent.search.liveCompletion", "true");
+            System.setProperty("ares.agent.search", "off");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "liveCompletion=true with search off must fail loudly");
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.search.types", "STANDARD_ACTION");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "liveCompletion=true without BUILD_CARD/PERFORM_BLUE_ACTION must fail loudly");
+        } finally {
+            for (String name : PROPS) {
+                if (before.get(name) == null) System.clearProperty(name);
+                else System.setProperty(name, before.get(name));
+            }
+        }
+
+        Map<String, String> extra = Map.of("ares.agent.search.liveCompletion", "true",
+                "ares.agent.search.seat", "AGENT",
+                "ares.agent.search.types", "PERFORM_BLUE_ACTION,BLUE_INPUT,BUILD_CARD,BUILD_INPUT,BUILD_PAYMENT");
+        withProps(new FixedPolicy(0), extra, search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY).expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            assertTrue(search.liveCompletionApplies(a), "treated AGENT seat must use live completion");
+            assertFalse(search.liveCompletionApplies(b), "control AGENT_V2 seat must stay on the incumbent completion");
+
+            game.setStateType(StateType.PERFORM_BLUE_ACTION, marsContextProvider.provide(game));
+            for (Player p : game.getPlayerUuidToPlayer().values()) {
+                while (p.getNextTurn() != null) {
+                    p.removeNextTurn();
+                }
+                p.getBuilds().clear();
+            }
+            a.setHeat(7);
+            // Find a real active blue card with a multi-option input (Power Infrastructure: heat amount 1..heat).
+            Card power = null;
+            for (int id = 1; id < 600; id++) {
+                Card c = cardService.getCard(id);
+                if (c != null && c.getCardMetadata() != null
+                        && c.getCardMetadata().getCardAction() == CardAction.POWER_INFRASTRUCTURE) {
+                    power = c;
+                    break;
+                }
+            }
+            assertNotNull(power, "Power Infrastructure fixture must exist");
+            a.getPlayed().addCard(power.getId());
+            MarsGame blueCopy = new MarsGame(game);
+            assertTrue(search.applyOn(blueCopy, blueCopy.getPlayerByUuid(a.getUuid()), power.getId(),
+                    DecisionType.PERFORM_BLUE_ACTION, 7L), "blue action afterstate must apply");
+            assertTrue(search.liveCompletionBlueActions() >= 1, "live blue action completion must run");
+            assertTrue(search.liveCompletionBlueSlots() >= 1, "live blue input ranking must run on the treated seat");
+
+            // Build payment parity on the same treated seat: Helion Space Station offers multiple heat/MC plans.
+            MarsGame buildGame = game();
+            buildGame.setStateType(StateType.PERFORM_BLUE_ACTION, marsContextProvider.provide(buildGame));
+            for (Player p : buildGame.getPlayerUuidToPlayer().values()) {
+                while (p.getNextTurn() != null) {
+                    p.removeNextTurn();
+                }
+                p.getBuilds().clear();
+            }
+            Player builder = named(buildGame, "A");
+            builder.setSelectedCorporationCard(10000);
+            builder.getPlayed().addCard(10000);
+            builder.getBuilds().add(new BuildDto(BuildType.GREEN));
+            builder.setMc(14);
+            builder.setHeat(30);
+            builder.getHand().getCards().clear();
+            builder.getHand().addCard(189);
+            MarsGame buildCopy = new MarsGame(buildGame);
+            assertTrue(search.applyOn(buildCopy, buildCopy.getPlayerByUuid(builder.getUuid()), 189,
+                    DecisionType.BUILD_CARD, 7L), "build afterstate must apply");
+            assertTrue(search.liveCompletionBuilds() >= 1, "live build completion must run");
+            assertTrue(search.liveCompletionPayments() >= 1, "live payment ranking must run for a multi-plan build");
         });
     }
 }
