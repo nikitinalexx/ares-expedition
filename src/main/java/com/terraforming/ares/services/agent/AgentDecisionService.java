@@ -32,6 +32,8 @@ public class AgentDecisionService {
             new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong COLLECT_INCOME_VALUE_DIFFS =
             new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong COLLECT_INCOME_VALUE_DELTA_SUM =
+            new java.util.concurrent.atomic.AtomicLong();
     private final PickPhaseDecisions pickPhaseDecisions;
     private final CorporationDecisions corporationDecisions;
     private final MulliganDecisions mulliganDecisions;
@@ -1422,7 +1424,8 @@ public class AgentDecisionService {
             }
         }
         int index = choose(game, player, decision);
-        if (byValue && SearchScores.peek(decision) == null) {
+        float[] valueScores = byValue ? SearchScores.peek(decision) : null;
+        if (byValue && valueScores == null) {
             throw new IllegalStateException("collectIncome=value did not reach the one-ply search for "
                     + decision.candidates().size() + " candidates");
         }
@@ -1433,9 +1436,25 @@ public class AgentDecisionService {
             if (differs) {
                 COLLECT_INCOME_VALUE_DIFFS.incrementAndGet();
             }
-            if (hits <= 5 || hits % 500 == 0) {
+            int greedyIndex = -1;
+            if (guaranteed.isPresent()) {
+                for (int i = 0; i < decision.candidates().size(); i++) {
+                    if (decision.candidates().get(i).id() == guaranteed.get()) {
+                        greedyIndex = i;
+                        break;
+                    }
+                }
+            }
+            long deltaMilli = 0;
+            if (greedyIndex >= 0 && greedyIndex < valueScores.length && index < valueScores.length) {
+                deltaMilli = Math.round(valueScores[index] - valueScores[greedyIndex]);
+            }
+            long deltaSum = COLLECT_INCOME_VALUE_DELTA_SUM.addAndGet(deltaMilli);
+            if (hits <= 5 || hits % 10 == 0) {
                 System.out.println("[COLLECT-INCOME] value hits=" + hits + " chosen=" + id + " greedy="
-                        + guaranteed.orElse(-1) + " differs=" + COLLECT_INCOME_VALUE_DIFFS.get());
+                        + guaranteed.orElse(-1) + " differs=" + COLLECT_INCOME_VALUE_DIFFS.get()
+                        + " dV_milli=" + deltaMilli + " mean_dV_milli=" + (deltaSum / hits)
+                        + " mean_dV_pts=" + String.format(java.util.Locale.ROOT, "%.3f", (deltaSum / (double) hits) / 50.0));
             }
         }
         if (id == CollectIncomeDecisions.STOP) {
