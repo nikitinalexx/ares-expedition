@@ -34,6 +34,14 @@ public class AgentDecisionService {
             new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong COLLECT_INCOME_VALUE_DELTA_SUM =
             new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong FREE_BLUE_VALUE_HITS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong FREE_BLUE_VALUE_MULTI =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong FREE_BLUE_VALUE_DIFFS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong FREE_BLUE_VALUE_DELTA_SUM =
+            new java.util.concurrent.atomic.AtomicLong();
     private final PickPhaseDecisions pickPhaseDecisions;
     private final CorporationDecisions corporationDecisions;
     private final MulliganDecisions mulliganDecisions;
@@ -1347,13 +1355,60 @@ public class AgentDecisionService {
         // A free action that leaves the position weakly better is taken by arithmetic, not by the network (the owner
         // plays the same way in his own agent). The label is still recorded, so the policy can learn it for the cases
         // where the rule does not apply.
-        Optional<Integer> free = guaranteedActions.freeBlueAction(game, player);
+        boolean freeByValue = !onePlySearch.isBusy() && onePlySearch.freeBlueUsesValue(player);
+        List<Integer> freeIds = List.of();
+        Optional<Integer> free;
+        if (freeByValue) {
+            freeIds = guaranteedActions.freeBlueActions(game, player);
+            free = freeIds.isEmpty() ? Optional.empty() : Optional.of(freeIds.get(0));
+        } else {
+            free = guaranteedActions.freeBlueAction(game, player);
+        }
         if (free.isPresent() && decision.candidates().stream().anyMatch(candidate -> candidate.id() == free.get())) {
             int index = 0;
             for (int i = 0; i < decision.candidates().size(); i++) {
                 if (decision.candidates().get(i).id() == free.get()) {
                     index = i;
                     break;
+                }
+            }
+            if (freeByValue && freeIds.size() > 1) {
+                List<Candidate> subCandidates = new ArrayList<>();
+                List<Integer> originalIndex = new ArrayList<>();
+                for (int i = 0; i < decision.candidates().size(); i++) {
+                    Candidate candidate = decision.candidates().get(i);
+                    if (freeIds.contains(candidate.id())) {
+                        subCandidates.add(candidate);
+                        originalIndex.add(i);
+                    }
+                }
+                if (subCandidates.size() > 1) {
+                    Decision sub = new Decision(DecisionType.PERFORM_BLUE_ACTION, player.getUuid(),
+                            decision.observation(), subCandidates);
+                    int bestSub = onePlySearch.choose(sub, game, player);
+                    if (bestSub >= 0 && bestSub < originalIndex.size()) {
+                        int chosen = originalIndex.get(bestSub);
+                        int chosenId = decision.candidates().get(chosen).id();
+                        float[] valueScores = SearchScores.peek(sub);
+                        long deltaMilli = valueScores != null && bestSub < valueScores.length && valueScores.length > 0
+                                ? Math.round(valueScores[bestSub] - valueScores[0]) : 0L;
+                        long hits = FREE_BLUE_VALUE_HITS.incrementAndGet();
+                        FREE_BLUE_VALUE_MULTI.incrementAndGet();
+                        if (chosenId != free.get()) {
+                            FREE_BLUE_VALUE_DIFFS.incrementAndGet();
+                        }
+                        long deltaSum = FREE_BLUE_VALUE_DELTA_SUM.addAndGet(deltaMilli);
+                        if (hits <= 5 || hits % 10 == 0) {
+                            System.out.println("[FREE-BLUE-VALUE] hits=" + hits + " multi=" + FREE_BLUE_VALUE_MULTI.get()
+                                    + " chosen=" + chosenId + " first=" + free.get() + " differs="
+                                    + FREE_BLUE_VALUE_DIFFS.get() + " dV_milli=" + deltaMilli
+                                    + " mean_dV_pts=" + String.format(java.util.Locale.ROOT, "%.3f",
+                                    (deltaSum / (double) hits) / 50.0));
+                        }
+                        record(game, player, decision, chosen);
+                        return Optional.of(chosenId);
+                    }
+                    System.out.println("[FREE-BLUE-VALUE] search returned " + bestSub + "; falling back to first free " + free.get());
                 }
             }
             record(game, player, decision, index);

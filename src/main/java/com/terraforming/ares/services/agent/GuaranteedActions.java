@@ -8,6 +8,7 @@ import com.terraforming.ares.services.ai.turnProcessors.AiTurnService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,6 +27,15 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 public class GuaranteedActions {
+    /** Diagnostic only: count how many guaranteed free-blue menus exist and how often >1 free action competes. */
+    private static final boolean PROBE_FREE_BLUE =
+            Boolean.parseBoolean(System.getProperty("ares.agent.search.probeFreeBlue", "false"));
+    private static final java.util.concurrent.atomic.AtomicLong FREE_BLUE_MENUS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong FREE_BLUE_MULTI =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong FREE_BLUE_ACTIONS =
+            new java.util.concurrent.atomic.AtomicLong();
     private final BlueActionDecisions blueActionDecisions;
     private final BlueInputDecisions blueInputDecisions;
     private final AiTurnService aiTurnService;
@@ -91,12 +101,49 @@ public class GuaranteedActions {
     }
 
     /** The card to press without asking anybody, or empty. */
+    /** All guaranteed free blue actions of this menu, in candidate order (empty inside the extra activation). */
+    public List<Integer> freeBlueActions(MarsGame game, Player player) {
+        if (!player.getActivatedBlueCards().isEmpty()) {
+            return List.of();
+        }
+        List<Integer> free = new ArrayList<>();
+        for (Candidate candidate : blueActionDecisions.build(game, player).candidates()) {
+            if (candidate.id() != BlueActionDecisions.STOP && isFreeGain(game, player, candidate.id())) {
+                free.add(candidate.id());
+            }
+        }
+        return free;
+    }
+
     public Optional<Integer> freeBlueAction(MarsGame game, Player player) {
         if (!player.getActivatedBlueCards().isEmpty()) {
             // the phase action is already used: what is left is the extra activation, which is a real decision
             return Optional.empty();
         }
         List<Candidate> candidates = blueActionDecisions.build(game, player).candidates();
+        if (PROBE_FREE_BLUE) {
+            List<Integer> free = new ArrayList<>();
+            for (Candidate candidate : candidates) {
+                if (candidate.id() != BlueActionDecisions.STOP && isFreeGain(game, player, candidate.id())) {
+                    free.add(candidate.id());
+                }
+            }
+            if (!free.isEmpty()) {
+                long menus = FREE_BLUE_MENUS.incrementAndGet();
+                long actions = FREE_BLUE_ACTIONS.addAndGet(free.size());
+                if (free.size() > 1) {
+                    long multi = FREE_BLUE_MULTI.incrementAndGet();
+                    if (multi <= 5 || multi % 100 == 0) {
+                        System.out.println("[FREE-BLUE] multi menus=" + multi + " ids=" + free);
+                    }
+                }
+                if (menus <= 5 || menus % 500 == 0) {
+                    System.out.println("[FREE-BLUE] menus=" + menus + " actions=" + actions
+                            + " multi=" + FREE_BLUE_MULTI.get() + " first=" + free.get(0));
+                }
+            }
+            return free.isEmpty() ? Optional.empty() : Optional.of(free.get(0));
+        }
         for (Candidate candidate : candidates) {
             if (candidate.id() != BlueActionDecisions.STOP && isFreeGain(game, player, candidate.id())) {
                 return Optional.of(candidate.id());

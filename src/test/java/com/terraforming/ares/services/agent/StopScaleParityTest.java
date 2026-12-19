@@ -54,7 +54,7 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.mustBuild", "ares.agent.search.stopMargin", "ares.agent.search.policyChoice",
             "ares.agent.search.fullTypes", "ares.agent.search.blueStopValueGate",
             "ares.agent.search.innerParity", "ares.agent.search.treatPolicy",
-            "ares.agent.search.collectIncome", "ares.agent.search.fullTypes",
+            "ares.agent.search.collectIncome", "ares.agent.search.freeBlue", "ares.agent.search.fullTypes",
             "ares.agent.models", "ares.agent.models2"
     };
 
@@ -417,6 +417,45 @@ class StopScaleParityTest extends EngineTestBase {
             Player b = named(game, "B");
             assertTrue(search.collectIncomeUsesValue(a), "AGENT seat should use value for COLLECT_INCOME");
             assertFalse(search.collectIncomeUsesValue(b), "AGENT_V2 seat must keep the greedy heuristic");
+        });
+    }
+
+    @Test
+    void freeBlueValueRequiresValidModeAndTreatedSeat() throws Exception {
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : PROPS) {
+            before.put(name, System.getProperty(name));
+            System.clearProperty(name);
+        }
+        try {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.valueModel", MODEL.toString());
+            System.setProperty("ares.agent.search.types", "PERFORM_BLUE_ACTION");
+            System.setProperty("ares.agent.search.freeBlue", "bogus");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "unknown freeBlue mode must fail loudly");
+            System.setProperty("ares.agent.search.freeBlue", "value");
+            System.setProperty("ares.agent.search", "off");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "freeBlue=value with search off must fail loudly");
+        } finally {
+            for (String name : PROPS) {
+                if (before.get(name) == null) System.clearProperty(name);
+                else System.setProperty(name, before.get(name));
+            }
+        }
+        withProps(new FixedPolicy(0), Map.of("ares.agent.search.freeBlue", "value",
+                "ares.agent.search.seat", "AGENT"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY).expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            assertTrue(search.freeBlueUsesValue(a), "AGENT seat should rank free blue actions by value");
+            assertFalse(search.freeBlueUsesValue(b), "AGENT_V2 seat must keep first-free behavior");
         });
     }
 }

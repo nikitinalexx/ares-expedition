@@ -618,6 +618,8 @@ public class OnePlySearch {
      * Default absent/`greedy` keeps the incumbent heuristic unchanged.
      */
     private final boolean collectIncomeValue;
+    /** {@code ares.agent.search.freeBlue=value}: rank competing guaranteed-free blue actions by value on treated seat. */
+    private final boolean freeBlueValue;
     private final java.util.concurrent.atomic.AtomicLong innerParityCalls = new java.util.concurrent.atomic.AtomicLong();
     /**
      * {@code -Dares.agent.search.playoutExtra=TYPE,...}: types whose candidates are played out on the TREATED SEAT ONLY.
@@ -832,6 +834,16 @@ public class OnePlySearch {
         this.collectIncomeValue = "value".equals(collectIncomeRaw);
         if (collectIncomeValue && !"oneply".equalsIgnoreCase(mode)) {
             throw new IllegalStateException("ares.agent.search.collectIncome=value requires ares.agent.search=oneply (got "
+                    + mode + "): the value search would never run");
+        }
+        String freeBlueRaw = System.getProperty("ares.agent.search.freeBlue", "first")
+                .trim().toLowerCase(java.util.Locale.ROOT);
+        if (!"first".equals(freeBlueRaw) && !"value".equals(freeBlueRaw)) {
+            throw new IllegalStateException("ares.agent.search.freeBlue must be 'first' or 'value', got '" + freeBlueRaw + "'");
+        }
+        this.freeBlueValue = "value".equals(freeBlueRaw);
+        if (freeBlueValue && !"oneply".equalsIgnoreCase(mode)) {
+            throw new IllegalStateException("ares.agent.search.freeBlue=value requires ares.agent.search=oneply (got "
                     + mode + "): the value search would never run");
         }
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
@@ -1425,6 +1437,9 @@ public class OnePlySearch {
         }
         if (collectIncomeValue) {
             System.out.println("[SEARCH] collectIncome=value: phase-4 double-produce menu uses value search on treated seat");
+        }
+        if (freeBlueValue) {
+            System.out.println("[SEARCH] freeBlue=value: competing guaranteed-free blue actions ranked by value on treated seat");
         }
         if (!PLAYOUT_OPPONENT.isEmpty()) {
             // Review 22: the property names a PlayerDifficulty whose bricks come from the SECOND model set. With an empty
@@ -4399,6 +4414,11 @@ public class OnePlySearch {
     /** Whether this seat's phase-4 double-produce choice is decided by value search instead of the greedy guarantee. */
     public boolean collectIncomeUsesValue(Player player) {
         return collectIncomeValue && treatedSeat(player);
+    }
+
+    /** Whether this seat ranks competing guaranteed-free blue actions by value instead of taking the first. */
+    public boolean freeBlueUsesValue(Player player) {
+        return freeBlueValue && treatedSeat(player);
     }
 
     /**
