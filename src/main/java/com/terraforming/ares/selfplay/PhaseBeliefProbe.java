@@ -52,7 +52,7 @@ public class PhaseBeliefProbe {
     private final NeuralPolicy neuralPolicy;
     private final ObservationBuilder observationBuilder;
 
-    public Report run(Path out, int statesWanted, int maxGames, int maxPerGame, int shuffles) throws Exception {
+    public Report run(Path out, int statesWanted, int maxGames, int maxPerGame, int shuffles, DecisionType onlyType) throws Exception {
         List<Row> rows = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         int games = 0;
@@ -68,7 +68,7 @@ public class PhaseBeliefProbe {
             DecisionProbe.Hook hook = new DecisionProbe.Hook() {
                 @Override
                 public int beforeChoice(Decision decision, MarsGame current, Player player) {
-                    if (agent.inSearch() || decision.type() != DecisionType.PICK_PHASE
+                    if (agent.inSearch() || decision.type() != onlyType
                             || decision.candidates().size() < 2 || rows.size() >= statesWanted
                             || perGame[0] >= maxPerGame) {
                         return -1;
@@ -92,7 +92,7 @@ public class PhaseBeliefProbe {
                     pendingDecision[0] = null;
                     pendingGame[0] = null;
                     pendingPlayer[0] = null;
-                    if (agent.inSearch() || decision.type() != DecisionType.PICK_PHASE
+                    if (agent.inSearch() || decision.type() != onlyType
                             || rows.size() >= statesWanted || perGame[0] >= maxPerGame) {
                         return;
                     }

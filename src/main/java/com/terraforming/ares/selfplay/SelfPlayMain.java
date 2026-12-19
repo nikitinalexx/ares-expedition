@@ -912,12 +912,20 @@ public final class SelfPlayMain {
     }
 
     private static int phaseBelief(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        com.terraforming.ares.services.agent.DecisionType onlyType;
+        try {
+            onlyType = com.terraforming.ares.services.agent.DecisionType.valueOf(
+                    a.getOrDefault("type", "PICK_PHASE").trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException error) {
+            throw new IllegalArgumentException("unknown --type for phasebelief: " + a.getOrDefault("type", ""), error);
+        }
         PhaseBeliefProbe.Report report = context.getBean(PhaseBeliefProbe.class).run(
                 Path.of(required(a, "out")),
                 Integer.parseInt(a.getOrDefault("states", "40")),
                 Integer.parseInt(a.getOrDefault("games", "5")),
                 Integer.parseInt(a.getOrDefault("perGame", "20")),
-                Integer.parseInt(a.getOrDefault("shuffles", "4")));
+                Integer.parseInt(a.getOrDefault("shuffles", "4")),
+                onlyType);
         System.out.println("[PHASEBELIEF] " + new ObjectMapper().writeValueAsString(report));
         return report.states() == 0 ? 1 : 0;
     }
