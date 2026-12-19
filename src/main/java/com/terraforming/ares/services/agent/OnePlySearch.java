@@ -156,6 +156,8 @@ public class OnePlySearch {
     private final boolean rankOnly;
     private final boolean shuffle;
     private final boolean symmetric;
+    /** Outcome-critic utility scale: bounded probability difference (default) or raw log-odds difference (audit hypothesis). */
+    private final boolean outcomeLogitUtility;
     /** Never decline a build while a card is available: the ranking decides, not the policy's stop. */
     private final boolean mustBuild;
     /**
@@ -806,6 +808,13 @@ public class OnePlySearch {
         this.actionHelper = actionHelper;
         this.cardResourceService = cardResourceService;
         String mode = System.getProperty("ares.agent.search", "off");
+        String outcomeUtilityMode = System.getProperty("ares.agent.search.outcomeUtility", "probability")
+                .trim().toLowerCase(java.util.Locale.ROOT);
+        if (!"probability".equals(outcomeUtilityMode) && !"logit".equals(outcomeUtilityMode)) {
+            throw new IllegalStateException("ares.agent.search.outcomeUtility must be 'probability' or 'logit', got '"
+                    + outcomeUtilityMode + "'");
+        }
+        this.outcomeLogitUtility = "logit".equals(outcomeUtilityMode);
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
@@ -1446,6 +1455,7 @@ public class OnePlySearch {
                     "[SEARCH] explore stop BUILD_CARD p=%.3f (generator-only; counts STOP on card-offering menus)",
                     stopExploreP));
         }
+        System.out.println("[SEARCH] outcomeUtility=" + (outcomeLogitUtility ? "logit" : "probability"));
         validateCriticTargets();
         warnOnHashMismatch();
         Runtime.getRuntime().addShutdownHook(new Thread(this::report, "one-ply-report"));
@@ -1683,8 +1693,8 @@ public class OnePlySearch {
         return symmetricScore(nets(), mine, opponent, opponentWeight);
     }
 
-    private static float symmetricScore(List<MlpValueModel> nets, float[] mine, float[] opponent,
-                                        float opponentWeight) {
+    private float symmetricScore(List<MlpValueModel> nets, float[] mine, float[] opponent,
+                                 float opponentWeight) {
         boolean outcome = "outcome".equals(criticTarget(nets));
         if (nets.size() == 1) {
             MlpValueModel net = nets.get(0);
@@ -1736,8 +1746,19 @@ public class OnePlySearch {
         return outcome;
     }
 
-    /** Probability difference predicted by one outcome critic: sigmoid(mine) - opponentWeight*sigmoid(opponent). */
-    private static float outcomePairScore(MlpValueModel net, float[] mine, float[] opponent, float opponentWeight) {
+    // Terminal log-odds at numerical certainty: derived from the 1e-9 probability clip used by the trainer's BCE
+    // evaluation (ml/train_value.py:2287), not an arbitrary search constant.
+    private static final float OUTCOME_TERMINAL_LOGIT =
+            (float) Math.log((1.0 - 1e-9) / 1e-9);
+
+    /**
+     * One outcome critic's symmetric pair reading: bounded probability difference by default, or raw log-odds
+     * difference when outcomeUtility=logit (the declared hypothesis test for the L916 negative pilot).
+     */
+    private float outcomePairScore(MlpValueModel net, float[] mine, float[] opponent, float opponentWeight) {
+        if (outcomeLogitUtility) {
+            return net.logit(mine) - opponentWeight * net.logit(opponent);
+        }
         float own = (float) sigmoid(net.logit(mine));
         float other = (float) sigmoid(net.logit(opponent));
         return own - opponentWeight * other;
@@ -1746,6 +1767,15 @@ public class OnePlySearch {
     /** Terminal utility in the current critic's units: margin/20 or the bounded outcome probability advantage. */
     private float terminalUtility(float margin) {
         if (outcomeUtility()) {
+            if (outcomeLogitUtility) {
+                if (margin > 0f) {
+                    return OUTCOME_TERMINAL_LOGIT * (1f + opponentWeight) * 0.5f;
+                }
+                if (margin < 0f) {
+                    return -OUTCOME_TERMINAL_LOGIT * (1f + opponentWeight) * 0.5f;
+                }
+                return 0f;
+            }
             float p = margin > 0f ? 1f : (margin < 0f ? 0f : 0.5f);
             float q = 1f - p;
             return (p - opponentWeight * q) * 0.5f;
