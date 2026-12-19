@@ -313,6 +313,55 @@ class OutcomeCriticUnitsTest extends EngineTestBase {
         }
     }
 
+    @Test
+    void mulliganStopBaselineAppliesQueuedDiscardsAndOfferedCorporations(@TempDir Path temp) throws Exception {
+        Path marginDir = writeModel(temp.resolve("margin"), "margin", 51L);
+        withProps(marginDir.toString(), true, search -> {
+            Method stopGame = OnePlySearch.class.getDeclaredMethod("mulliganStopGame", MarsGame.class, Player.class);
+            stopGame.setAccessible(true);
+            java.lang.reflect.Field drawsField = OnePlySearch.class.getDeclaredField("mulliganDraws");
+            drawsField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            java.lang.ThreadLocal<List<Integer>> draws = (java.lang.ThreadLocal<List<Integer>>) drawsField.get(search);
+
+            // First decision: empty queue still founds the offered corporations for the stop baseline.
+            MarsGame first = game();
+            Player firstMe = named(first, "A");
+            int firstSize = firstMe.getHand().getCards().size();
+            search.mulliganContext(List.of());
+            draws.set(List.of());
+            MarsGame firstStop = (MarsGame) stopGame.invoke(search, first, firstMe);
+            Player firstStopMe = firstStop.getPlayerByUuid(firstMe.getUuid());
+            assertEquals(firstSize, firstStopMe.getHand().getCards().size(), "stop must not change an empty-queue hand");
+            org.junit.jupiter.api.Assertions.assertNotNull(firstStopMe.getSelectedCorporationCard(),
+                    "stop baseline must found an offered corporation (otherwise every discard looks free)");
+            org.junit.jupiter.api.Assertions.assertNotNull(
+                    firstStop.getPlayerUuidToPlayer().values().stream()
+                            .filter(p -> !p.getUuid().equals(firstMe.getUuid())).findFirst().orElseThrow()
+                            .getSelectedCorporationCard(),
+                    "the other seat also needs its corporation for a playable baseline");
+
+            // After queued discards: stop removes the queued card, adds the sampled replacement, and founds a corporation.
+            MarsGame game = game();
+            Player me = named(game, "A");
+            List<Integer> hand = new ArrayList<>(me.getHand().getCards());
+            int queuedCard = hand.get(0);
+            int replacement = game.getProjectsDeck().getCards().stream()
+                    .filter(id -> !hand.contains(id)).findFirst().orElseThrow();
+            long queuedBefore = hand.stream().filter(id -> id == queuedCard).count();
+            search.mulliganContext(List.of(queuedCard));
+            draws.set(List.of(replacement));
+            MarsGame stop = (MarsGame) stopGame.invoke(search, game, me);
+            Player stopMe = stop.getPlayerByUuid(me.getUuid());
+            List<Integer> stopHand = stopMe.getHand().getCards();
+            assertEquals(hand.size(), stopHand.size(), "one discard is replaced by one draw");
+            assertEquals(queuedBefore - 1, stopHand.stream().filter(id -> id == queuedCard).count(),
+                    "the queued discard leaves the stop hand");
+            assertTrue(stopHand.contains(replacement), "the sampled replacement must enter the stop hand");
+            org.junit.jupiter.api.Assertions.assertNotNull(stopMe.getSelectedCorporationCard());
+        });
+    }
+
     private static float sigmoid(float logit) {
         return (float) (1.0 / (1.0 + Math.exp(-logit)));
     }

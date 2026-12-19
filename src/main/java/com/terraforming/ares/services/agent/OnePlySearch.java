@@ -2860,14 +2860,10 @@ public class OnePlySearch {
         long seed = nextSeed(game, player, decision);
         if (decision.type() == DecisionType.MULLIGAN) {
             mulliganDraws.set(drawMulliganCards(game, player.getUuid(), mulliganQueued.get().size() + 1, seed));
-        }
-        if (decision.type() == DecisionType.MULLIGAN && !mulliganQueued.get().isEmpty()) {
-            // Pinned to MULLIGAN (review 23): the shift models the queued discards being replaced by draws, which exists only
-            // in the mulligan. A sale that arrived with a non-empty queue would otherwise get a draw-replacements baseline -
-            // today it cannot fire (the queue is cleared in `choose`'s finally), and now it cannot fire even if it did.
-            // "Stop" is not the current hand: when the player stops, the engine still discards the queued cards and deals
-            // as many replacements. Comparing a candidate that already replaced them against a baseline that still holds
-            // them is comparing two different hands, so the baseline is the post-stop state as well.
+            // "Stop" is the post-stop state, not the opening hand: queued discards are replaced and the offered
+            // corporations are founded exactly as every discard candidate's afterstate does. This must run also when
+            // the queue is empty (first decision) or the stop baseline lacks the corporation's whole starting bonus
+            // (audit L903/L912).
             float[] shifted = mulliganStopObservation(game, player);
             if (shifted != null) {
                 stopObs = shifted;
@@ -2896,7 +2892,17 @@ public class OnePlySearch {
         if (playoutTypes.contains(decision.type())) {
             // A playout candidate is compared against a playout of the same position: V(now) would put the one-action
             // afterstate and a whole played round on one scale, which is the mismatch this mode exists to avoid.
-            float h = roundScore(new MarsGame(game), player, seed);
+            // MULLIGAN's stop state applies the queued discards/replacements and offered corporations first, just as
+            // its discard candidates and observation baseline do (audit L903: this branch used the raw opening state).
+            MarsGame stopGame = new MarsGame(game);
+            if (decision.type() == DecisionType.MULLIGAN) {
+                try {
+                    stopGame = mulliganStopGame(game, player);
+                } catch (RuntimeException rejected) {
+                    stopGame = new MarsGame(game);
+                }
+            }
+            float h = roundScore(stopGame, player, seed);
             if (!Float.isNaN(h)) {
                 bestOfStop = Math.round(h * 1000f);
             }
@@ -3567,21 +3573,41 @@ public class OnePlySearch {
      */
     private float[] mulliganStopObservation(MarsGame game, Player player) {
         try {
-            MarsGame copy = new MarsGame(game);
+            MarsGame copy = mulliganStopGame(game, player);
             Player me = copy.getPlayerByUuid(player.getUuid());
-            List<Integer> queued = mulliganQueued.get();
-            for (int id : queued) {
-                me.getHand().removeCard(id);
-            }
-            List<Integer> draws = mulliganDraws.get();
-            me.getHand().addCards(draws.subList(0, Math.min(queued.size(), draws.size())));
-            // The baseline must found a corporation too: a candidate afterstate that has one and a stop baseline that does
-            // not differ by the corporation's whole starting bonus, and every discard would look free.
-            applyOfferedCorporations(copy, me);
             return observationBuilder.build(copy, me);
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /**
+     * The post-STOP mulligan state: queued discards leave the hand, the first {@code queued.size()} sampled draws enter,
+     * and the offered corporations are founded for both seats. Shared by the observation baseline and the playout STOP
+     * baseline so both compare the same state as the discard afterstates (audit L903/L912).
+     */
+    private MarsGame mulliganStopGame(MarsGame game, Player player) {
+        MarsGame copy = new MarsGame(game);
+        Player me = copy.getPlayerByUuid(player.getUuid());
+        List<Integer> queued = mulliganQueued.get();
+        for (int id : queued) {
+            if (me.getHand().getCards().contains(id)) {
+                me.getHand().removeCard(id);
+            }
+        }
+        List<Integer> draws = mulliganDraws.get();
+        if (!queued.isEmpty()) {
+            int count = Math.min(queued.size(), draws.size());
+            if (count > 0) {
+                me.getHand().addCards(new ArrayList<>(draws.subList(0, count)));
+            } else {
+                me.getHand().addCards(cardService.dealCards(copy, queued.size()));
+            }
+        }
+        // The baseline must found a corporation too: a candidate afterstate that has one and a stop baseline that does
+        // not differ by the corporation's whole starting bonus, and every discard would look free.
+        applyOfferedCorporations(copy, me);
+        return copy;
     }
 
     /** The replacement cards of this decision, drawn from a copy so the real deck is untouched. */
