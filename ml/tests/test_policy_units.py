@@ -78,6 +78,26 @@ class PolicyGradientLossTest(unittest.TestCase):
         self.assertFalse(torch.allclose(logits.grad, old_grad, atol=1e-4))
         self.assertTrue(log_pi < -1.0)
 
+    def test_pg_uniform_negative_advantage_flips_gradient_sign(self):
+        import torch
+        pos = torch.tensor([[0.4, -0.3, 0.1]], requires_grad=True)
+        neg = pos.detach().clone().requires_grad_(True)
+        chosen = torch.tensor([1])
+        behaviour = torch.tensor([0.25])
+        w = torch.tensor([0.35])
+        tpc.pg_uniform_loss(pos, chosen, behaviour, w).backward()
+        tpc.pg_uniform_loss(neg, chosen, behaviour, -w).backward()
+        self.assertTrue(torch.allclose(pos.grad, -neg.grad, atol=1e-6), (pos.grad, neg.grad))
+        self.assertLess(float(pos.grad[0, 1]), 0.0)   # positive advantage: descent increases chosen prob
+        self.assertGreater(float(neg.grad[0, 1]), 0.0)  # negative advantage: descent decreases chosen prob
+
+    def test_pg_objective_refuses_positive_advantage_floor(self):
+        with self.assertRaises(SystemExit) as caught:
+            tpc.validate_pg_adv_clip("pg-uniform", 0.2, 3.0)
+        self.assertIn("signed", str(caught.exception))
+        tpc.validate_pg_adv_clip("pg-uniform", -1.0, 1.0)
+        tpc.validate_pg_adv_clip("ce", 0.2, 3.0)
+
 class GaeUnitsTest(unittest.TestCase):
     def test_mismatched_or_mixed_targets_are_refused(self):
         self.assertEqual("outcome", gae.validate_targets(["outcome", "outcome"], "outcome"))

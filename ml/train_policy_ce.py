@@ -49,6 +49,16 @@ def pg_uniform_loss(logits, chosen, behaviour, weight, max_ratio=20.0):
     return -(weight * ratio).mean()
 
 
+def validate_pg_adv_clip(objective, low, high):
+    """Policy-gradient advantages must keep their sign (L925 post-mortem)."""
+    if objective in ("pg", "pg-uniform") and low >= 0.0:
+        raise SystemExit(
+            "--objective %s needs a signed --adv-weight-clip with low < 0 (got %s,%s): "
+            "clamping negative outcome advantages to a positive floor turns REINFORCE into "
+            "positive reweighting of every taken action and destroys the policy gradient sign"
+            % (objective, low, high))
+
+
 def parse_explore_spec(spec):
     """`TYPE:q,TYPE:q` -> {TYPE: float}; malformed entries are ignored only if not shaped like a pair."""
     out = {}
@@ -407,7 +417,8 @@ def main():
                              "so a mismatch of the argmax for one context can be corrected by the next update instead of "
                              "being amplified")
     parser.add_argument("--adv-weight-clip", default="0.2,3.0",
-                        help="clip of the advantage weight that scales the cross-entropy. Signed, unbounded weights make "
+                        help="clip of the advantage weight that scales the cross-entropy (for pg/pg-uniform it must be "
+                             "signed with low < 0; a positive floor destroys the advantage sign, L925). Signed, unbounded weights make "
                              "the objective unbounded below (measured 2026-11-16: PICK_PHASE val loss 860, train loss -20), "
                              "because driving a taken action's probability to zero lowers the loss without limit. A strictly "
                              "positive clipped weight turns the step into reweighting: rows whose game went better than the "
@@ -468,6 +479,7 @@ def main():
     low_weight, high_weight = (float(x) for x in args.adv_weight_clip.split(","))
     if low_weight > 0 and high_weight <= low_weight:
         raise SystemExit(f"--adv-weight-clip needs low < high, got {args.adv_weight_clip}")
+    validate_pg_adv_clip(args.objective, low_weight, high_weight)
 
     pools, val_pools = {}, {}
     card_weights = {}
@@ -775,6 +787,8 @@ def main():
                 pulse_ent = -(p_new * torch.log(p_new + 1e-9)).sum(dim=1).mean()
                 pulse_adv_std = raw_weight.std()
                 pulse_adv_mean = raw_weight.mean()
+                pulse_neg_raw = (raw_weight < 0).float().mean()
+                pulse_neg_weight = (weight < 0).float().mean()
                 top2 = torch.topk(p_new, k=2, dim=1).values
                 pulse_margin = (top2[:, 0] - top2[:, 1]).mean()
                 # Drift is measured on pi_new/pi_old, NOT on pi/b: the behaviour ratio carries the 35% uniform
@@ -788,6 +802,8 @@ def main():
                     "kl": float(pulse_kl), "drift_frac": float(pulse_clip_frac),
                     "adv_mean": float(pulse_adv_mean), "adv_std": float(pulse_adv_std),
                     "adv_snr": float(pulse_adv_mean.abs() / (pulse_adv_std + 1e-6)),
+                    "adv_neg_frac_raw": float(pulse_neg_raw),
+                    "adv_neg_frac_weight": float(pulse_neg_weight),
                     "entropy": float(pulse_ent), "margin": float(pulse_margin),
                 }
             # The policy-gradient step stays the behaviour-corrected REINFORCE (pi/b), with the KL and the drift fraction
