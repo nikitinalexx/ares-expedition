@@ -155,6 +155,9 @@ public class AiThirdPhaseActionProcessor {
         if (agentDecisionService.endgame(game, player, possibleTurns)) {
             return true;
         }
+        if (doMandatoryResourceIntoTerraformingActions(possibleTurns, game, player)) {
+            return true;
+        }
         aiTurnService.skipTurn(player);
         return true;
     }
