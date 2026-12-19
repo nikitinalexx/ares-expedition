@@ -31,12 +31,16 @@ public class AiEndgameService {
             return false;
         }
 
+        // Helion may use heat as MC at any time, including the endgame; convert even when the hand is empty.
+        Card corporation = player.getSelectedCorporationCard() == null ? null
+                : cardService.getCard(player.getSelectedCorporationCard());
+        if (corporation != null && corporation.getCardMetadata() != null
+                && corporation.getCardMetadata().getCardAction() == CardAction.HELION_CORPORATION
+                && player.getHeat() > 0) {
+            player.setMc(player.getMc() + player.getHeat());
+            player.setHeat(0);
+        }
         if (!player.getHand().isEmpty()) {
-            Card corporation = cardService.getCard(player.getSelectedCorporationCard());
-            if (corporation.getCardMetadata().getCardAction() == CardAction.HELION_CORPORATION && player.getHeat() > 0) {
-                player.setMc(player.getMc() + player.getHeat());
-                player.setHeat(0);
-            }
             aiTurnService.sellCards(player, game, new ArrayList<>(player.getHand().getCards()));
             return true;
         }

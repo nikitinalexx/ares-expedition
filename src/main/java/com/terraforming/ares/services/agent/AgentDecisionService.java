@@ -1563,14 +1563,18 @@ public class AgentDecisionService {
         if (!game.gameEndCondition()) {
             return false;
         }
+        // Helion may use heat as MC at any time, including the endgame. Convert it before deciding whether
+        // to sell the hand or buy standard projects; the old placement inside the non-empty-hand branch skipped
+        // the conversion whenever the hand was already empty.
+        Card corporation = player.getSelectedCorporationCard() == null ? null
+                : cardService.getCard(player.getSelectedCorporationCard());
+        if (corporation != null && corporation.getCardMetadata() != null
+                && corporation.getCardMetadata().getCardAction() == CardAction.HELION_CORPORATION
+                && player.getHeat() > 0) {
+            player.setMc(player.getMc() + player.getHeat());
+            player.setHeat(0);
+        }
         if (!player.getHand().isEmpty()) {
-            Card corporation = cardService.getCard(player.getSelectedCorporationCard());
-            if (corporation.getCardMetadata() != null
-                    && corporation.getCardMetadata().getCardAction() == CardAction.HELION_CORPORATION
-                    && player.getHeat() > 0) {
-                player.setMc(player.getMc() + player.getHeat());
-                player.setHeat(0);
-            }
             aiTurnService.sellCards(player, game, new ArrayList<>(player.getHand().getCards()));
             return true;
         }
