@@ -23,6 +23,16 @@ CALLER_FLAG = "ares.agent.preferPhase2=3"
 NONCALLER_FLAGS = ("ares.agent.preferPhase2=1,2", "ares.agent.preferPhase2=1", "ares.agent.preferPhase2=5")
 SEAT_B_FLAGS = ("ares.agent.preferPhase2=", "ares.agent.phaseProfile2=", "ares.agent.phaseProfile2ByRound=",
                 "ares.agent.preferActiveCards2=", "ares.agent.planCode2=")
+# Properties that OnePlySearch still applies to BOTH seats (audit L903): a treatment copy with one of these is not a
+# one-seat treatment, even with treatPolicy set. One-seat ports exist for several of them (playoutExtra, junkGateExtra,
+# junkMargin2, ...); a global dial has to be measured against a fixed opponent instead.
+GLOBAL_TREATMENT_FLAGS = (
+    "ares.agent.search.pairs", "ares.agent.search.playout", "ares.agent.search.junkGate",
+    "ares.agent.search.junkMargin", "ares.agent.search.stopMargin", "ares.agent.search.stopMargins",
+    "ares.agent.search.mustBuild", "ares.agent.search.phasePlayout", "ares.agent.search.horizon",
+    "ares.agent.search.horizonTypes", "ares.agent.search.phaseBias", "ares.agent.search.determinize",
+    "ares.agent.search.determinizeSamples",
+)
 
 
 def _targets_seat_b(flag):
@@ -156,6 +166,14 @@ def validate(design, a, b, extra=None, bundles=None):
     theirs = [flag for flag in extra if _targets_seat_b(flag)]
     if ours and theirs:
         failures.append(f"the cell clamps BOTH seats ({ours[0]} and {theirs[0]}): neither is the control it claims to be")
+    if design.get("treatment"):
+        global_flags = [flag for flag in extra
+                        if flag.split("=", 1)[0].strip() in GLOBAL_TREATMENT_FLAGS]
+        if global_flags:
+            failures.append(
+                "one-seat treatment copy carries JVM-global flag(s) %s: OnePlySearch applies these to BOTH seats, so the "
+                "copy is not a one-seat treatment; use a one-seat port (playoutExtra, junkGateExtra, junkMargin2, ...) "
+                "or measure the dial against a fixed opponent" % ", ".join(global_flags))
     return failures
 
 

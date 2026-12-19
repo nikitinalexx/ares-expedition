@@ -74,6 +74,25 @@ class TheMistakeCannotLaunchTest(unittest.TestCase):
         failures = cell_design.validate(design, "a", "b", extra=["ares.agent.preferPhase2=3"])
         self.assertTrue(any("declare the behaviour" in failure for failure in failures), failures)
 
+    def test_a_treatment_copy_with_a_jvm_global_flag_is_refused(self):
+        design = {"question": "does playout pay?", "kind": "flag", "candidate": "bundle_treat",
+                  "opponent": "bundle", "opponent_behaviour": "none", "rule": "> 50 + 2 SE",
+                  "treatment": True}
+        for flag in ("ares.agent.search.playout=PERFORM_BLUE_ACTION",
+                     "ares.agent.search.junkGate=MULLIGAN",
+                     "ares.agent.search.phasePlayout=true",
+                     "ares.agent.search.determinize=true"):
+            failures = cell_design.validate(design, "bundle_treat", "bundle", extra=[flag])
+            self.assertTrue(any("JVM-global" in failure for failure in failures), (flag, failures))
+
+    def test_a_treatment_copy_with_a_one_seat_port_is_allowed(self):
+        design = {"question": "does blue playout pay?", "kind": "flag", "candidate": "bundle_treat",
+                  "opponent": "bundle", "opponent_behaviour": "none", "rule": "> 50 + 2 SE",
+                  "treatment": True}
+        failures = cell_design.validate(design, "bundle_treat", "bundle",
+                                        extra=["ares.agent.search.playoutExtra=PERFORM_BLUE_ACTION"])
+        self.assertEqual(failures, [])
+
 
 class TheAuditSeesWhoPlayedTest(unittest.TestCase):
 

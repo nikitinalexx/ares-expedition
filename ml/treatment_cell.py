@@ -62,9 +62,20 @@ def _same_tree(source, target):
 
 def resolve_bundle(bundle):
     if bundle:
-        return os.path.normpath(bundle)
-    import current_champion  # noqa: E402 - local: only the default needs the pointer
-    return os.path.normpath(os.path.join("D:/ares/bundles", current_champion.read() or "2026-12-09_j117"))
+        resolved = os.path.normpath(bundle)
+    else:
+        import current_champion  # noqa: E402 - local: only the default needs the pointer
+        name = (current_champion.read() or "").strip()
+        if not name:
+            raise SystemExit("[TREAT] no --bundle given and no current champion recorded; pass --bundle on C:")
+        resolved = os.path.normpath(os.path.join("C:/ares/bundles", name))
+        if not os.path.isdir(resolved):
+            raise SystemExit("[TREAT] default champion bundle %s does not exist on C; pass --bundle explicitly" % resolved)
+    drive = os.path.splitdrive(os.path.abspath(resolved))[0].lower()
+    if drive != "c:":
+        raise SystemExit("[TREAT] --bundle must be on C: (owner rule: no D: writes and no new work there); got %s"
+                         % resolved)
+    return resolved
 
 
 def ensure_copy(bundle, treat):

@@ -40,6 +40,27 @@ PHASE_SEARCH_FLAGS = [
 PHASE_NAMES = {1: "1 build green", 2: "2 build blue/red", 3: "3 blue actions", 4: "4 income", 5: "5 draft"}
 
 
+def add_search_flags(cmd, args):
+    """The search properties shared by the behaviour and the compare commands (including --set overrides)."""
+    cmd += SEARCH_FLAGS + [f"-Dares.agent.valueModel={args.value_model}"]
+    if args.horizon:
+        cmd += [f"-Dares.agent.search.horizon={args.horizon}", f"-Dares.agent.search.samples={args.samples}"]
+    if args.phase_value_model:
+        cmd += [f"-Dares.agent.valueModel.phase={args.phase_value_model}"]
+    if args.phase_playout:
+        cmd += ["-Dares.agent.search.phasePlayout=true"]
+    if args.must_build:
+        cmd += ["-Dares.agent.search.mustBuild=true"]
+    if args.phase_search:
+        cmd += PHASE_SEARCH_FLAGS
+    for override in args.set:
+        if "=" not in override:
+            raise SystemExit(f"--set needs KEY=VALUE, got {override!r}")
+        key, value = override.split("=", 1)
+        cmd += [f"-D{key.strip()}={value.strip()}"]
+    return cmd
+
+
 def run(cmd, log_path):
     with open(log_path, "a", encoding="utf-8") as log:
         log.write("\n$ " + " ".join(cmd) + "\n")
@@ -86,22 +107,7 @@ def main():
     def play(matchups, out_dir):
         cmd = [java, "-Xmx8g"]
         if args.search:
-            cmd += SEARCH_FLAGS + [f"-Dares.agent.valueModel={args.value_model}"]
-            if args.horizon:
-                cmd += [f"-Dares.agent.search.horizon={args.horizon}", f"-Dares.agent.search.samples={args.samples}"]
-            if args.phase_value_model:
-                cmd += [f"-Dares.agent.valueModel.phase={args.phase_value_model}"]
-            if args.phase_playout:
-                cmd += ["-Dares.agent.search.phasePlayout=true"]
-            if args.must_build:
-                cmd += ["-Dares.agent.search.mustBuild=true"]
-            if args.phase_search:
-                cmd += PHASE_SEARCH_FLAGS
-            for override in args.set:
-                if "=" not in override:
-                    raise SystemExit(f"--set needs KEY=VALUE, got {override!r}")
-                key, value = override.split("=", 1)
-                cmd += [f"-D{key.strip()}={value.strip()}"]
+            add_search_flags(cmd, args)
         cmd += ["-cp", classpath, "com.terraforming.ares.selfplay.SelfPlayMain", "--mode", "play",
                 "--out", out_dir, "--games", str(args.games), "--threads", str(min(16, os.cpu_count() or 4)),
                 "--games-per-chunk", str(max(50, args.games)), "--matchups", matchups,
@@ -128,17 +134,7 @@ def main():
         json_path = os.path.join(directory, f"compare_{reference}.json")
         cmd = [java, "-Xmx8g"]
         if args.search:
-            cmd += SEARCH_FLAGS + [f"-Dares.agent.valueModel={args.value_model}"]
-            if args.horizon:
-                cmd += [f"-Dares.agent.search.horizon={args.horizon}", f"-Dares.agent.search.samples={args.samples}"]
-            if args.phase_value_model:
-                cmd += [f"-Dares.agent.valueModel.phase={args.phase_value_model}"]
-            if args.phase_playout:
-                cmd += ["-Dares.agent.search.phasePlayout=true"]
-            if args.must_build:
-                cmd += ["-Dares.agent.search.mustBuild=true"]
-            if args.phase_search:
-                cmd += PHASE_SEARCH_FLAGS
+            add_search_flags(cmd, args)
         cmd += ["-cp", classpath, "com.terraforming.ares.selfplay.SelfPlayMain", "--mode", "compare",
                 "--a", "AGENT", "--b", reference, "--games", str(args.games), "--concurrency", "16",
                 "--out", json_path, "--models", args.model]
