@@ -109,6 +109,19 @@ The audit is a control loop over the research process, not a substitute for expe
 experiment/symptom, record the conclusion briefly (ledger row or current reply), fix what is broken, and
 continue the search. It never ends in "closed" or "no idea left".
 
+## Post-experiment causal post-mortem (owner rule, 19/12; main rule)
+
+Every experiment (null, harm, or positive) is unfinished until the ledger row states **why theory said it should work and
+why it actually worked or failed in practice**. Required in the row:
+1. **Theory chain:** mechanism X -> intermediate Y -> final VP Z, with `file:line`, and what was actually verified live.
+2. **Where the chain broke:** the exact link that failed, with raw evidence (feature shortcut, loss target, search
+   activation path, ensemble/cancellation, gate/quality, state distribution, underpowered test, etc.), not just a number
+   or the words "null", "noise", "dose-limited", "pack metric not play evidence".
+3. **Why we did not see it earlier:** the missing diagnostic or wrong proxy that let the line proceed; name it.
+4. **What would fix it / what the falsifier now is:** concrete next diagnostic or constraint change.
+If the failed link is not yet known, run the cheapest diagnostic that distinguishes the competing causes before any new
+heavy job; do not launch another dose/variant on top of an undiagnosed failure.
+
 ## Continuous work loop (owner, 18/12; gate-corrected 19/12)
 
 A turn never ends on a status summary alone, but **a launch is not the unit of progress**. End every turn with one of:
