@@ -761,6 +761,8 @@ public class OnePlySearch {
     private final ThreadLocal<List<Integer>> mulliganDraws = ThreadLocal.withInitial(List::of);
     /** Re-entrancy guard: the build of a candidate asks the policy for its inner decisions, never the search. */
     private final ThreadLocal<Boolean> busy = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    /** Diagnostic-only: a prepared oracle/uniform world is supplied; skip internal determinization shuffles. */
+    private final ThreadLocal<Boolean> skipDeterminizationDiagnostic = ThreadLocal.withInitial(() -> Boolean.FALSE);
     /** Whether this decision belongs to the second model set (AGENT_V2): passed to every policy call of this decision. */
     private final ThreadLocal<Boolean> strongAnswer = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private final AtomicLong decisions = new AtomicLong();
@@ -2648,6 +2650,20 @@ public class OnePlySearch {
     }
 
     /**
+     * Diagnostic hook: evaluates a candidate on a caller-prepared determinized copy without further shuffling.
+     * Used by the hidden-hand oracle probe to compare uniform vs oracle-hand worlds under the same search path.
+     */
+    public double evaluatePreparedCandidate(MarsGame prepared, Player player, int candidateId, DecisionType type, long seed) {
+        boolean previous = skipDeterminizationDiagnostic.get();
+        skipDeterminizationDiagnostic.set(Boolean.TRUE);
+        try {
+            return evaluateCandidate(prepared, player, candidateId, type, seed);
+        } finally {
+            skipDeterminizationDiagnostic.set(previous);
+        }
+    }
+
+    /**
      * Plays out the discards a corporation puts in the queue, so the afterstate is the settled position.
      * <p>
      * Zetacell draws five cards and then forces a discard of four (`DiscardCardsTurn`, expected as the next turn). The
@@ -3408,7 +3424,7 @@ public class OnePlySearch {
         try {
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(player.getUuid());
-            if (determinize) {
+            if (determinize && !skipDeterminizationDiagnostic.get()) {
                 Determinizer.shuffle(copy, me.getUuid(), seed);
             }
             if (!applyOn(copy, me, cardId, type, seed)) {
@@ -3932,7 +3948,9 @@ public class OnePlySearch {
         int ok = 0;
         for (int k = 0; k < samples; k++) {
             MarsGame sim = k == 0 ? copy : new MarsGame(copy);
-            Determinizer.shuffle(sim, uuid, seed + k);
+            if (!skipDeterminizationDiagnostic.get()) {
+                Determinizer.shuffle(sim, uuid, seed + k);
+            }
             // The playout's AI draws from ScopedRandom; pin it so two arms at the same state and seed run the SAME
             // continuation. Outside this scope production behaviour is the ordinary thread random.
             java.util.Random previous = ScopedRandom.push(new java.util.Random((seed + k) ^ PLAYOUT_SALT));
@@ -4546,8 +4564,10 @@ public class OnePlySearch {
             int ok = 0;
             for (int j = 0; j < oppN; j++) {
                 try {
+                    // Common random numbers across the whole matrix: the seed must not depend on the row/column
+                    // candidate ids (critic L943); every pair is evaluated on the same continuation draw.
                     long seed = 0x50484153454D4154L ^ (game.getTurns() * 0x9E3779B97F4A7C15L)
-                            ^ (player.getUuid().hashCode() * 31L) ^ (options.get(i).id() * 17L) ^ j;
+                            ^ (player.getUuid().hashCode() * 31L);
                     float payoff;
                     if (phaseMatrixRound) {
                         payoff = phasePairRoundScore(game, player, options.get(i).id(), opp.get(j), seed);

@@ -257,6 +257,8 @@ public final class SelfPlayMain {
                     return phaseMatrix(context, arguments);
                 case "phasebelief":
                     return phaseBelief(context, arguments);
+                case "hiddenhandoracle":
+                    return hiddenHandOracle(context, arguments);
                 case "spread":
                     return spread(context, arguments);
                 case "valueprobe":
@@ -935,6 +937,24 @@ public final class SelfPlayMain {
      * a macro that presses every blue action for a few turns. The paired difference is the effect of committing to the
      * engine - the evidence a critic or a policy can be taught from, without a teacher.
      */
+    private static int hiddenHandOracle(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        com.terraforming.ares.services.agent.DecisionType onlyType;
+        try {
+            onlyType = com.terraforming.ares.services.agent.DecisionType.valueOf(
+                    a.getOrDefault("type", "PICK_PHASE").trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException error) {
+            throw new IllegalArgumentException("unknown --type for hiddenhandoracle: " + a.getOrDefault("type", ""), error);
+        }
+        HiddenHandOracleProbe.Report report = context.getBean(HiddenHandOracleProbe.class).run(
+                Path.of(required(a, "out")),
+                onlyType,
+                Integer.parseInt(a.getOrDefault("states", "100")),
+                Integer.parseInt(a.getOrDefault("games", "10")),
+                Integer.parseInt(a.getOrDefault("perGame", "20")));
+        System.out.println("[HIDDENHAND] " + new ObjectMapper().writeValueAsString(report));
+        return report.states() == 0 ? 1 : 0;
+    }
+
     private static int macroAudit(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
         MacroAudit.Report report = context.getBean(MacroAudit.class).run(
                 Path.of(required(a, "out")),
