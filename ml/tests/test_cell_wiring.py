@@ -63,6 +63,17 @@ class CellWiringTest(unittest.TestCase):
                 league_run.run_cell("bundle", "cand", "opp", leagues, 10, 1, force=True)
         self.assertIn("net(s)", str(caught.exception))
 
+    def test_a_heavy_cell_requires_the_launch_gate_even_when_called_directly(self):
+        league_run.BUNDLE_MEMBERS["cand"] = "C:/nowhere/models"
+        league_run.BUNDLE_MEMBERS["opp"] = "C:/nowhere/models"
+        with mock.patch.dict(os.environ, {}, clear=False) as env:
+            env.pop("ARES_PLAN_GATE", None)
+            with mock.patch.object(subprocess, "run") as fake_run:
+                with self.assertRaises(SystemExit):
+                    league_run.run_cell("bundle", "cand", "opp", "C:/ares/tmp/nowhere", 201, 1,
+                                        force=True)
+        fake_run.assert_not_called()
+
     def test_the_gate_is_asked_about_both_seats(self):
         asked = []
 

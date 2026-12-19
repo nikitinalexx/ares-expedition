@@ -249,6 +249,9 @@ def run_cell(axis, a, b, out, games, concurrency, swap=False, force=False, extra
     bundle must sit in the candidate seat, and the verdict rule must be written down. Without it the cell prints a warning -
     L547 is the case that motivated the gate: a caller question launched as a mirror of two bundles, which the gate now refuses.
     """
+    if games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate("league_run.run_cell axis=%s a=%s b=%s games=%d seed=%s" % (axis, a, b, games, seed))
     if design is not None and design.get("kind") == "vs_opponent" and swap:
         raise SystemExit("a vs_opponent cell cannot be swapped: the reverse leg puts the candidate in the opponent seat, which "
                          "the declaration forbids - use swap=False (review 11)")
