@@ -622,8 +622,9 @@ public class OnePlySearch {
     private final boolean freeBlueValue;
     /** {@code ares.agent.search.freeBlue=all}: auto-press every free unactivated blue card (owner rule correction). */
     private final boolean freeBlueAll;
-    /** {@code ares.agent.search.phaseMatrix=true}: choose PICK_PHASE by the max-min row of an own x opponent phase matrix. */
+    /** {@code ares.agent.search.phaseMatrix=true|round}: choose PICK_PHASE by the max-min row of an own x opponent phase matrix. */
     private final boolean phaseMatrix;
+    private final boolean phaseMatrixRound;
     private final java.util.concurrent.atomic.AtomicLong innerParityCalls = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong phaseMatrixHits = new java.util.concurrent.atomic.AtomicLong();
     /**
@@ -858,12 +859,13 @@ public class OnePlySearch {
                     + mode + "): the corrected blue rule needs the search/player loop");
         }
         String phaseMatrixRaw = System.getProperty("ares.agent.search.phaseMatrix", "false").trim().toLowerCase(java.util.Locale.ROOT);
-        if (!phaseMatrixRaw.equals("true") && !phaseMatrixRaw.equals("false")) {
-            throw new IllegalStateException("ares.agent.search.phaseMatrix must be true or false, got '" + phaseMatrixRaw + "'");
+        if (!phaseMatrixRaw.equals("true") && !phaseMatrixRaw.equals("round") && !phaseMatrixRaw.equals("false")) {
+            throw new IllegalStateException("ares.agent.search.phaseMatrix must be false, true or round, got '" + phaseMatrixRaw + "'");
         }
-        boolean configuredPhaseMatrix = phaseMatrixRaw.equals("true");
+        boolean configuredPhaseMatrix = !phaseMatrixRaw.equals("false");
+        this.phaseMatrixRound = phaseMatrixRaw.equals("round");
         if (configuredPhaseMatrix && !"oneply".equalsIgnoreCase(mode)) {
-            throw new IllegalStateException("ares.agent.search.phaseMatrix=true requires ares.agent.search=oneply (got " + mode + ")");
+            throw new IllegalStateException("ares.agent.search.phaseMatrix requires ares.agent.search=oneply (got " + mode + ")");
         }
         this.phaseMatrix = configuredPhaseMatrix;
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
@@ -1474,7 +1476,8 @@ public class OnePlySearch {
             System.out.println("[SEARCH] freeBlue=all: every free unactivated blue card is auto-pressed on treated seat");
         }
         if (phaseMatrix) {
-            System.out.println("[SEARCH] phaseMatrix=true: PICK_PHASE uses max-min payoff over legal own x opponent phases on treated seat");
+            System.out.println("[SEARCH] phaseMatrix=" + (phaseMatrixRound ? "round" : "setup")
+                    + ": PICK_PHASE uses max-min payoff over legal own x opponent phases on treated seat");
         }
         if (!PLAYOUT_OPPONENT.isEmpty()) {
             // Review 22: the property names a PlayerDifficulty whose bricks come from the SECOND model set. With an empty
@@ -4492,6 +4495,29 @@ public class OnePlySearch {
     }
 
     /**
+     * Diagnostic/selector hook for phase interaction: apply both picks through the real engine transition on a copy
+     * and play the resulting round out with the ordinary one-round playout value (not just the setup-state critic).
+     */
+    public float phasePairRoundScore(MarsGame game, Player player, int ownPhaseId, int oppPhaseId, long seed) {
+        MarsGame copy = new MarsGame(game);
+        Player me = copy.getPlayerByUuid(player.getUuid());
+        Player them = otherPlayer(copy, me);
+        if (them == null) {
+            return Float.NaN;
+        }
+        java.util.Random rng = new java.util.Random(seed);
+        com.terraforming.ares.services.ScopedRandom.push(rng);
+        try {
+            pickPhaseProcessor.processTurn(new PhaseChoiceTurn(me.getUuid(), ownPhaseId), copy);
+            pickPhaseProcessor.processTurn(new PhaseChoiceTurn(them.getUuid(), oppPhaseId), copy);
+            stateTransitionService.performStateTransferFromPhase(copy, 0);
+        } finally {
+            com.terraforming.ares.services.ScopedRandom.pop(rng);
+        }
+        return roundScore(copy, copy.getPlayerByUuid(player.getUuid()), seed);
+    }
+
+    /**
      * Small matrix-game selector: for each legal own phase row, apply every legal opponent phase pick through the
      * engine on a copy, score the setup state by the ordinary search value, and choose the row with the best worst
      * case (tie-break by its mean). This treats the simultaneous pick as an interaction rather than an exogenous
@@ -4520,25 +4546,30 @@ public class OnePlySearch {
             int ok = 0;
             for (int j = 0; j < oppN; j++) {
                 try {
-                    MarsGame copy = new MarsGame(game);
-                    Player me = copy.getPlayerByUuid(player.getUuid());
-                    Player them = copy.getPlayerByUuid(other.getUuid());
                     long seed = 0x50484153454D4154L ^ (game.getTurns() * 0x9E3779B97F4A7C15L)
                             ^ (player.getUuid().hashCode() * 31L) ^ (options.get(i).id() * 17L) ^ j;
-                    java.util.Random rng = new java.util.Random(seed);
-                    com.terraforming.ares.services.ScopedRandom.push(rng);
-                    try {
-                        pickPhaseProcessor.processTurn(
-                                new PhaseChoiceTurn(me.getUuid(), options.get(i).id()), copy);
-                        pickPhaseProcessor.processTurn(
-                                new PhaseChoiceTurn(them.getUuid(), opp.get(j)), copy);
-                        stateTransitionService.performStateTransferFromPhase(copy, 0);
-                    } finally {
-                        com.terraforming.ares.services.ScopedRandom.pop(rng);
+                    float payoff;
+                    if (phaseMatrixRound) {
+                        payoff = phasePairRoundScore(game, player, options.get(i).id(), opp.get(j), seed);
+                    } else {
+                        MarsGame copy = new MarsGame(game);
+                        Player me = copy.getPlayerByUuid(player.getUuid());
+                        Player them = copy.getPlayerByUuid(other.getUuid());
+                        java.util.Random rng = new java.util.Random(seed);
+                        com.terraforming.ares.services.ScopedRandom.push(rng);
+                        try {
+                            pickPhaseProcessor.processTurn(
+                                    new PhaseChoiceTurn(me.getUuid(), options.get(i).id()), copy);
+                            pickPhaseProcessor.processTurn(
+                                    new PhaseChoiceTurn(them.getUuid(), opp.get(j)), copy);
+                            stateTransitionService.performStateTransferFromPhase(copy, 0);
+                        } finally {
+                            com.terraforming.ares.services.ScopedRandom.pop(rng);
+                        }
+                        Player meAfter = copy.getPlayerByUuid(player.getUuid());
+                        float[] observation = observationBuilder.build(copy, meAfter);
+                        payoff = valueAt(copy, meAfter, observation);
                     }
-                    Player meAfter = copy.getPlayerByUuid(player.getUuid());
-                    float[] observation = observationBuilder.build(copy, meAfter);
-                    float payoff = valueAt(copy, meAfter, observation);
                     if (!Float.isFinite(payoff)) {
                         continue;
                     }

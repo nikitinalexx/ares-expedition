@@ -903,7 +903,8 @@ public final class SelfPlayMain {
                 Path.of(required(a, "out")),
                 Integer.parseInt(a.getOrDefault("states", "20")),
                 Integer.parseInt(a.getOrDefault("games", "40")),
-                Integer.parseInt(a.getOrDefault("perGame", "2")));
+                Integer.parseInt(a.getOrDefault("perGame", "2")),
+                "round".equalsIgnoreCase(a.getOrDefault("payoff", "setup")));
         System.out.println("[PHASEMATRIX] " + new ObjectMapper().writeValueAsString(report));
         return report.states() == 0 ? 1 : 0;
     }

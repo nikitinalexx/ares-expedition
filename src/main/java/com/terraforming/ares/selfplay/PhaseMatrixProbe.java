@@ -62,7 +62,7 @@ public class PhaseMatrixProbe {
     }
     private static final int[] failureCount = {0};
 
-    public Report run(Path out, int statesWanted, int maxGames, int maxPerGame) throws Exception {
+    public Report run(Path out, int statesWanted, int maxGames, int maxPerGame, boolean roundPayoff) throws Exception {
         List<Row> rows = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         int games = 0;
@@ -102,14 +102,23 @@ public class PhaseMatrixProbe {
                         try {
                             for (int i = 0; i < own.size(); i++) {
                                 for (int j = 0; j < opp.size(); j++) {
-                                    MarsGame copy = new MarsGame(current);
-                                    Player me = copy.getPlayerByUuid(player.getUuid());
-                                    Player them = other(copy, me);
-                                    pickPhaseProcessor.processTurn(new PhaseChoiceTurn(me.getUuid(), own.get(i)), copy);
-                                    pickPhaseProcessor.processTurn(new PhaseChoiceTurn(them.getUuid(), opp.get(j)), copy);
-                                    stateTransitionService.performStateTransferFromPhase(copy, 0);
-                                    Player meAfter = copy.getPlayerByUuid(player.getUuid());
-                                    matrix[i][j] = search.stateValue(copy, meAfter);
+                                    if (roundPayoff) {
+                                        long seed = 0x50484153454D4154L ^ (current.getTurns() * 0x9E3779B97F4A7C15L)
+                                                ^ (player.getUuid().hashCode() * 31L) ^ (own.get(i) * 17L) ^ j;
+                                        matrix[i][j] = search.phasePairRoundScore(current, player, own.get(i), opp.get(j), seed);
+                                        if (Float.isNaN(matrix[i][j])) {
+                                            throw new IllegalStateException("round payoff rejected pair " + own.get(i) + "/" + opp.get(j));
+                                        }
+                                    } else {
+                                        MarsGame copy = new MarsGame(current);
+                                        Player me = copy.getPlayerByUuid(player.getUuid());
+                                        Player them = other(copy, me);
+                                        pickPhaseProcessor.processTurn(new PhaseChoiceTurn(me.getUuid(), own.get(i)), copy);
+                                        pickPhaseProcessor.processTurn(new PhaseChoiceTurn(them.getUuid(), opp.get(j)), copy);
+                                        stateTransitionService.performStateTransferFromPhase(copy, 0);
+                                        Player meAfter = copy.getPlayerByUuid(player.getUuid());
+                                        matrix[i][j] = search.stateValue(copy, meAfter);
+                                    }
                                 }
                             }
                         } finally {

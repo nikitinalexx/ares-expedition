@@ -663,7 +663,7 @@ class StopScaleParityTest extends EngineTestBase {
                 else System.setProperty(name, before.get(name));
             }
         }
-        withProps(new FixedPolicy(0), Map.of("ares.agent.search.phaseMatrix", "true",
+        withProps(new FixedPolicy(0), Map.of("ares.agent.search.phaseMatrix", "round",
                 "ares.agent.search.seat", "AGENT", "ares.agent.search.types", "PICK_PHASE"), search -> {
             MarsGame game = gameService.createNewSimulation(GameParameters.builder()
                     .playerNames(new ArrayList<>(List.of("A", "B")))
