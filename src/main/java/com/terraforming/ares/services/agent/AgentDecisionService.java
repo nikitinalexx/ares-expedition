@@ -901,18 +901,39 @@ public class AgentDecisionService {
 
     private static int explore(Decision decision) {
         Double probability = EXPLORE.get(decision.type());
-        if (probability == null || ScopedRandom.nextDouble() >= probability) {
+        if (probability == null || GUIDED.containsKey(decision.type())
+                || ScopedRandom.nextDouble() >= probability) {
             return -1;
         }
-        Double temperature = GUIDED.get(decision.type());
-        float[] scores = temperature == null ? null : SearchScores.peek(decision);
-        if (scores != null) {
-            int guided = sampleByScores(scores, temperature);
-            if (guided >= 0) {
-                return guided;
-            }
-        }
         return ScopedRandom.nextInt(decision.candidates().size());
+    }
+
+    /**
+     * Guided exploration AFTER the search has scored the menu: at the same EXPLORE probability, sample from
+     * softmax(SearchScores / temperature) instead of a uniform candidate. Early {@link #explore(Decision)} defers
+     * configured guided types so the decision is searched first; if scores are still missing here that is a hard
+     * error, never a silent fall back to uniform (which made the guided flag a no-op before L896).
+     */
+    private static int guidedExploreAfterSearch(Decision decision) {
+        Double probability = EXPLORE.get(decision.type());
+        Double temperature = GUIDED.get(decision.type());
+        if (probability == null || temperature == null) {
+            return -1;
+        }
+        if (ScopedRandom.nextDouble() >= probability) {
+            return -1;
+        }
+        float[] scores = SearchScores.peek(decision);
+        if (scores == null) {
+            throw new IllegalStateException("guided exploration for " + decision.type()
+                    + " needs search scores, but the search produced none");
+        }
+        int guided = sampleByScores(scores, temperature);
+        if (guided < 0) {
+            throw new IllegalStateException("guided exploration for " + decision.type()
+                    + " has no finite candidate scores");
+        }
+        return guided;
     }
 
     /**
@@ -1594,6 +1615,15 @@ public class AgentDecisionService {
             }
             if (index < 0) {
                 index = searched >= 0 ? searched : onePlySearch.choose(decision, game, player);
+                // Guided exploration only for the outer decision after the search has scored it; nested inner menus
+                // (blue inputs, payments) run while the search is busy and their ranked choice must not be overridden.
+                if (index >= 0 && probe == null && searched < 0 && !onePlySearch.isBusy()
+                        && GUIDED.containsKey(decision.type())) {
+                    int guided = guidedExploreAfterSearch(decision);
+                    if (guided >= 0) {
+                        index = guided;
+                    }
+                }
             }
         }
         if (index < 0) {
