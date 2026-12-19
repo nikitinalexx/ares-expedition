@@ -35,6 +35,99 @@ CATEGORICAL = ["BLUE_INPUT", "BUILD_CARD", "BUILD_INPUT", "BUILD_PAYMENT", "DISC
                "SELL_CARDS_LAST_ROUND", "STANDARD_ACTION", "UNMI_RT"]
 
 
+def parse_explore_spec(spec):
+    """`TYPE:q,TYPE:q` -> {TYPE: float}; malformed entries are ignored only if not shaped like a pair."""
+    out = {}
+    for part in str(spec or "").split(","):
+        if ":" in part:
+            name, value = part.split(":", 1)
+            try:
+                out[name.strip().upper()] = float(value)
+            except ValueError:
+                continue
+    return out
+
+
+def generation_recipes(manifest, data_spec="", packed_spec=""):
+    """Recipe dicts carried by a pack manifest and/or recipe.json next to raw chunks."""
+    recipes = []
+    if isinstance(manifest, dict):
+        recorded = manifest.get("recipe")
+        if isinstance(recorded, list):
+            recipes.extend(r for r in recorded if isinstance(r, dict))
+        elif isinstance(recorded, dict):
+            recipes.append(recorded)
+    for part in (str(data_spec or "").split(",") + str(packed_spec or "").split(",")):
+        directory = part.strip()
+        if not directory:
+            continue
+        path = os.path.join(directory, "recipe.json")
+        if os.path.isfile(path):
+            try:
+                with open(path, encoding="utf-8-sig") as handle:
+                    loaded = json.load(handle)
+                if isinstance(loaded, dict):
+                    recipes.append(loaded)
+            except (OSError, ValueError):
+                continue
+    return recipes
+
+
+def recipe_generation_flags(recipe):
+    """Effective generator flags: bundle RUN.json, then recorded flags, then --set overrides."""
+    flags = {}
+    generator = recipe.get("generator")
+    if generator and generator != "zero" and os.path.isdir(str(generator)):
+        run_json = os.path.join(str(generator), "RUN.json")
+        if os.path.isfile(run_json):
+            try:
+                with open(run_json, encoding="utf-8-sig") as handle:
+                    flags.update(json.load(handle).get("flags") or {})
+            except (OSError, ValueError):
+                pass
+    flags.update(recipe.get("flags") or {})
+    for entry in recipe.get("set") or []:
+        if isinstance(entry, str) and "=" in entry:
+            key, value = entry.split("=", 1)
+            flags[key.strip()] = value.strip()
+    return flags
+
+
+def validate_pg_behaviour(args, manifest, decisions):
+    """Refuse pg/pg-uniform when the behaviour formula is not what generated this corpus (audit L903/L913).
+
+    The formula b(a|s) = (1-q)*1[a=argmax pi_prev] + q/K is true only for a type that the generator handled with the
+    policy (search off for that type) and with uniform exploration probability q matching --behaviour. A search-ranked
+    type records the search's choice (different from policy argmax ~45% of rows), and a zero-seed corpus was uniform
+    random. Without a recipe proving the mixture, fail loud instead of applying a wrong importance ratio.
+    """
+    if args.objective not in ("pg", "pg-uniform"):
+        return
+    recipes = generation_recipes(manifest, args.data, args.packed)
+    if not recipes:
+        raise SystemExit("--objective %s needs corpus recipe metadata (manifest recipe or recipe.json) proving the "
+                         "generator's search/explore behaviour" % args.objective)
+    for recipe in recipes:
+        if recipe.get("zero") or recipe.get("generator") == "zero":
+            raise SystemExit("--objective %s cannot train on a --zero corpus: its behaviour is uniform random, not "
+                             "the policy mixture" % args.objective)
+        flags = recipe_generation_flags(recipe)
+        search = str(flags.get("ares.agent.search", "")).strip().lower()
+        search_on = search not in ("", "off", "false", "none")
+        search_types = {part.strip().upper() for part in str(flags.get("ares.agent.search.types", "")).split(",")
+                        if part.strip()}
+        explore = parse_explore_spec(recipe.get("explore", ""))
+        for decision in decisions:
+            if search_on and (not search_types or decision.upper() in search_types):
+                raise SystemExit("--objective %s is invalid for %s: the corpus recipe shows search=%s handled this "
+                                 "type, so the taken action is the search's choice, not (1-q)*argmax(policy)+q/K"
+                                 % (args.objective, decision, search))
+            q = explore.get(decision.upper(), 0.0)
+            if abs(q - args.behaviour) > 1e-9:
+                raise SystemExit("--objective %s: --behaviour %s does not match the recipe's explore probability "
+                                 "%s for %s" % (args.objective, args.behaviour, q, decision))
+
+
 class Head(nn.Module):
     """Linear(feat)->h1 over every candidate, shared observation projection, then the same per-candidate tail."""
 
@@ -379,6 +472,7 @@ def main():
         # 18/11). The honest fix is a merged pack on disk (ml/pack_merge.py), so this refuses instead of guessing.
         raise SystemExit("policy replay needs a merged pack: pass one pack, or build it with ml/pack_merge.py")
     manifest = ares_data.open_pack(pack_dirs[0]) if pack_dirs else None
+    validate_pg_behaviour(args, manifest, decisions)
     gae_keys = gae_adv = None
     if args.gae:
         g = np.load(args.gae)
@@ -525,10 +619,20 @@ def main():
     advantage = None
     if args.adv_value_model:
         params = load_value_params(args.adv_value_model)
-        advantage = {k: torch.as_tensor(v if np.ndim(v) else float(v), dtype=torch.float32, device=device)
-                     for k, v in params.items()}
+        meta = params.get("meta") or {}
+        critic_target = meta.get("target", "margin")
+        if critic_target not in ("margin", "outcome"):
+            raise SystemExit(f"--adv-value-model target {critic_target!r} is not usable for policy advantages")
+        if args.adv_constant < 0 and args.adv_target != critic_target:
+            raise SystemExit(f"--adv-target {args.adv_target} needs a {args.adv_target}-trained critic; "
+                             f"{args.adv_value_model} is {critic_target}-trained (sigmoid(margin/20) is not a "
+                             f"calibrated win probability, audit L903)")
+        advantage = {k: torch.as_tensor(v, dtype=torch.float32, device=device)
+                     for k, v in params.items() if k in ("mean", "std", "w1", "b1", "w2", "b2", "w3", "b3")}
         advantage["clip"] = float(params["clip"])
-        print(f"advantage weighting: rows weighted by outcome - V(s) of {args.adv_value_model}")
+        advantage["kind"] = params.get("kind", "value_mlp")
+        advantage["meta"] = params.get("meta")
+        print(f"advantage weighting: rows weighted by outcome - V(s) of {args.adv_value_model} ({critic_target})")
 
     def batches(data, indices, batch):
         for start in range(0, len(indices), batch):

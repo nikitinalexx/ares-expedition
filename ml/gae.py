@@ -29,6 +29,9 @@ def load_value_params(directory):
         raise SystemExit(f"{directory}: residual model unsupported; refusing raw scoring")
     if meta.get("kind") not in (None, "value_mlp"):
         raise SystemExit(f"{directory}: unsupported value model kind {meta.get('kind')!r}")
+    target = meta.get("target", "margin")
+    if target not in ("margin", "outcome"):
+        raise SystemExit(f"{directory}: unsupported value target {target!r} for GAE")
     raw = np.fromfile(os.path.join(directory, "weights.bin"), dtype="<f4")
     obs, (h1, h2), clip = meta["obsSize"], meta["hidden"], float(meta["clip"])
     pos = 0
@@ -40,7 +43,28 @@ def load_value_params(directory):
         return chunk
 
     return {"mean": take(obs), "std": take(obs), "w1": take(h1 * obs).reshape(h1, obs), "b1": take(h1),
-            "w2": take(h2 * h1).reshape(h2, h1), "b2": take(h2), "w3": take(h2), "b3": take(1), "clip": clip}
+            "w2": take(h2 * h1).reshape(h2, h1), "b2": take(h2), "w3": take(h2), "b3": take(1), "clip": clip,
+            "target": target, "directory": directory}
+
+
+def sigmoid(x):
+    return 1.0 / (1.0 + np.exp(-np.clip(x, -40.0, 40.0)))
+
+
+def validate_targets(model_targets, reward_target):
+    """The critic and the reward must be in the same units (audit L903/L913)."""
+    unique = sorted(set(model_targets))
+    if len(unique) != 1:
+        raise SystemExit("GAE value ensemble mixes targets %s; use one homogeneous target" % unique)
+    if unique[0] != reward_target:
+        raise SystemExit("GAE --target %s needs a %s-trained critic, got %s; mixing raw margin/20 with outcome "
+                         "probabilities (or vice versa) is invalid" % (reward_target, reward_target, unique[0]))
+    return unique[0]
+
+
+def value_for_reward(raw, reward_target):
+    """V(s) in the reward's units: probability for outcome, margin/20 for margin."""
+    return sigmoid(raw) if reward_target == "outcome" else raw
 
 
 def raw_value(obs, v, batch=8192):
@@ -66,6 +90,7 @@ def main():
     args = ap.parse_args()
 
     values = [load_value_params(d.strip()) for d in args.value.split(",")]
+    validate_targets([v["target"] for v in values], args.target)
     games, seats, steps, vs = [], [], [], []
     terminal = {}
     for t in TYPES:
@@ -75,7 +100,7 @@ def main():
             if len(rows) == 0:
                 continue
             obs = rows["obs"].astype(np.float32)
-            v = np.mean([raw_value(obs, m) for m in values], axis=0)
+            v = value_for_reward(np.mean([raw_value(obs, m) for m in values], axis=0), args.target)
             g = rows["game"].astype(np.int64)
             s = rows["seat"].astype(np.int64)
             st = rows["step"].astype(np.int64)
