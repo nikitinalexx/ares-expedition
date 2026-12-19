@@ -599,6 +599,16 @@ public class OnePlySearch {
      * it. Keyed on the policy, the same bundle is treated in BOTH directions and the swap cancels the seat effect.
      */
     private final String treatPolicy;
+
+    /**
+     * {@code -Dares.agent.search.innerParity=true}: rank inner menus (payment plan, build input slots, blue input slots,
+     * corporation choice / mulligan offers) with {@link #valueAt} (own vs public opponent, same aggregation as the
+     * outer candidate scores) instead of the plain own observation {@link #logit}. Off by default for the incumbent;
+     * scoped to {@link #treatedSeat} so a one-seat treatment cell can isolate it. Old hand-over item: the inner
+     * rankers historically used plain logit while outer scores were symmetric.
+     */
+    private final boolean innerParity;
+    private final java.util.concurrent.atomic.AtomicLong innerParityCalls = new java.util.concurrent.atomic.AtomicLong();
     /**
      * {@code -Dares.agent.search.playoutExtra=TYPE,...}: types whose candidates are played out on the TREATED SEAT ONLY.
      * <p>
@@ -803,6 +813,10 @@ public class OnePlySearch {
         this.types = parseTypes(System.getProperty("ares.agent.search.types", "BUILD_CARD"));
         this.treatSeat = System.getProperty("ares.agent.search.seat", "").trim();
         this.treatPolicy = System.getProperty("ares.agent.search.treatPolicy", "").trim();
+        this.innerParity = Boolean.parseBoolean(System.getProperty("ares.agent.search.innerParity", "false"));
+        if (innerParity && !"oneply".equalsIgnoreCase(mode)) {
+            throw new IllegalStateException("ares.agent.search.innerParity=true requires ares.agent.search=oneply (got " + mode + ")");
+        }
         boolean configuredBlueStopValueGate =
                 parseBlueStopValueGate(System.getProperty("ares.agent.search.blueStopValueGate"));
         this.blueStopValueGate = configuredBlueStopValueGate;
@@ -1375,6 +1389,9 @@ public class OnePlySearch {
         }
         if (!treatPolicy.isEmpty()) {
             System.out.println("[SEARCH] treatments apply to the policy under " + treatPolicy + " only");
+        }
+        if (innerParity) {
+            System.out.println("[SEARCH] innerParity=true: inner menus use valueAt (symmetric when configured) on treated seat");
         }
         if (!PLAYOUT_OPPONENT.isEmpty()) {
             // Review 22: the property names a PlayerDifficulty whose bricks come from the SECOND model set. With an empty
@@ -2335,7 +2352,7 @@ public class OnePlySearch {
                     } else {
                         aiTurnService.buildBlueRedProjectSync(copy, me, cardId, plans.get(i).payments(), input);
                     }
-                    float score = logit(observationBuilder.build(copy, me));
+                    float score = innerScore(copy, me);
                     if (score > bestScore) {
                         bestScore = score;
                         best = i;
@@ -2522,7 +2539,7 @@ public class OnePlySearch {
             } else {
                 aiTurnService.buildBlueRedProjectSync(copy, me, card.getId(), payments, full);
             }
-            return logit(observationBuilder.build(copy, me));
+            return innerScore(copy, me);
         } catch (RuntimeException e) {
             return null;
         }
@@ -2556,7 +2573,7 @@ public class OnePlySearch {
                     Map<Integer, List<Integer>> full = blueInputDecisions.fillRanked(copy, me, card, input,
                             (decision, slotChoices, slotInput, slotCard) -> innerChoice(decision));
                     aiTurnService.performBlueAction(copy, me, card.getId(), full);
-                    float score = logit(observationBuilder.build(copy, me));
+                    float score = innerScore(copy, me);
                     if (score > bestScore) {
                         bestScore = score;
                         best = i;
@@ -2648,7 +2665,7 @@ public class OnePlySearch {
                     pickCorporationProcessor.processTurn(new com.terraforming.ares.model.turn.CorporationChoiceTurn(
                             player.getUuid(), choice.corporationId(), choice.input()), copy);
                     settleQueuedDiscards(copy, me);
-                    float baseline = logit(observationBuilder.build(copy, me));
+                    float baseline = innerScore(copy, me);
                     if (baseline > bestBaselineScore) {
                         bestBaselineScore = baseline;
                         bestBaseline = i;
@@ -3540,7 +3557,7 @@ public class OnePlySearch {
                 pickCorporationProcessor.processTurn(new com.terraforming.ares.model.turn.CorporationChoiceTurn(
                         me.getUuid(), choice.corporationId(), choice.input()), probe);
                 settleQueuedDiscards(probe, seat);
-                float score = logit(observationBuilder.build(probe, seat));
+                float score = innerScore(probe, seat);
                 if (score > bestScore) {
                     bestScore = score;
                     best = i;
@@ -4134,6 +4151,28 @@ public class OnePlySearch {
         }
         Player other = otherPlayer(copy, me);
         return other == null ? logit(observation) : symmetricScore(observation, observationBuilder.buildPublic(copy, other));
+    }
+
+    /**
+     * Scoring path for inner menus (payment plan, build/blue input slots, corporation offers/mulligan): plain own
+     * logit by default; with {@code innerParity=true} on a treated seat it uses {@link #valueAt}, matching the outer
+     * candidate scale and the public opponent context.
+     */
+    private float innerScore(MarsGame copy, Player me) {
+        float[] observation = observationBuilder.build(copy, me);
+        if (innerParity && treatedSeat(me)) {
+            long n = innerParityCalls.incrementAndGet();
+            if (n == 1 || n % 5000 == 0) {
+                System.out.println("[INNER-PARITY] calls=" + n + " type=" + (copy.getStateType() == null ? "-" : copy.getStateType()));
+            }
+            return valueAt(copy, me, observation);
+        }
+        return logit(observation);
+    }
+
+    /** Package-private liveness counter for tests/diagnostics. */
+    long innerParityCalls() {
+        return innerParityCalls.get();
     }
 
     /**

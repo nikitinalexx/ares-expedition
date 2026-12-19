@@ -51,7 +51,9 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.pairs", "ares.agent.search.symmetric", "ares.agent.search.phasePlayout",
             "ares.agent.search.rank", "ares.agent.search.determinize", "ares.agent.search.junkGate",
             "ares.agent.search.mustBuild", "ares.agent.search.stopMargin", "ares.agent.search.policyChoice",
-            "ares.agent.search.fullTypes", "ares.agent.search.blueStopValueGate"
+            "ares.agent.search.fullTypes", "ares.agent.search.blueStopValueGate",
+            "ares.agent.search.innerParity", "ares.agent.search.treatPolicy",
+            "ares.agent.models", "ares.agent.models2"
     };
 
     @Autowired GameService gameService;
@@ -331,6 +333,46 @@ class StopScaleParityTest extends EngineTestBase {
             } finally {
                 guaranteedField.set(agentDecisionService, originalGuaranteed);
                 searchField.set(agentDecisionService, originalSearch);
+            }
+        });
+    }
+
+    @Test
+    void innerParityUsesValueAtOnTreatedSeatOnly() throws Exception {
+        assertTrue(Files.isDirectory(MODEL), "local value model fixture required: " + MODEL);
+        Method innerScore = OnePlySearch.class.getDeclaredMethod("innerScore", MarsGame.class, Player.class);
+        innerScore.setAccessible(true);
+        Method valueAt = OnePlySearch.class.getDeclaredMethod("valueAt", MarsGame.class, Player.class, float[].class);
+        valueAt.setAccessible(true);
+        Method logit = OnePlySearch.class.getDeclaredMethod("logit", float[].class);
+        logit.setAccessible(true);
+
+        withProps(new FixedPolicy(0), Map.of("ares.agent.search.innerParity", "true"), search -> {
+            try {
+                MarsGame game = game();
+                Player player = named(game, "A");
+                float expected = (Float) valueAt.invoke(search, game, player,
+                        observationBuilder.build(game, player));
+                float got = (Float) innerScore.invoke(search, game, player);
+                assertEquals(expected, got, 0.0f, "innerParity must use valueAt (symmetric when configured)");
+                assertEquals(1L, search.innerParityCalls(), "the parity path must be taken and counted");
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+
+        withProps(new FixedPolicy(0), Map.of("ares.agent.search.innerParity", "true",
+                "ares.agent.models", "C:/fake/agent", "ares.agent.models2", "C:/fake/strong",
+                "ares.agent.search.treatPolicy", "C:/fake/strong"), search -> {
+            try {
+                MarsGame game = game();
+                Player player = named(game, "A");
+                float expected = (Float) logit.invoke(search, observationBuilder.build(game, player));
+                float got = (Float) innerScore.invoke(search, game, player);
+                assertEquals(expected, got, 0.0f, "innerParity must be scoped to the treated seat");
+                assertEquals(0L, search.innerParityCalls(), "untreated seat must stay on plain logit");
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
             }
         });
     }
