@@ -534,4 +534,45 @@ class StopScaleParityTest extends EngineTestBase {
             assertTrue(noneLeft.isEmpty(), "all activated cards must be left to the extra-activation decision, got " + noneLeft);
         });
     }
+
+    @Test
+    void freeBlueGuaranteeExcludesTrAndCardResourceCosts() throws Exception {
+        withProps(new FixedPolicy(0), search -> {
+            MarsGame game = game();
+            Player player = named(game, "A");
+
+            // Positive control: Community Gardens (16) is a true free gain (+2 MC) and remains guaranteed.
+            player.getPlayed().addCard(16);
+            assertEquals(Optional.of(16), guaranteedActions.freeBlueAction(game, player),
+                    "Community Gardens must remain a guaranteed free action");
+            player.getPlayed().removeCard(16);
+
+            // Asset Liquidation (11): spends 1 TR to draw 3 cards. The hand grows and no MC/heat/plants are
+            // spent, but losing TR is a real cost, so this is a choice, not a guaranteed free action.
+            Card liquidation = cardService.getCard(11);
+            assertNotNull(liquidation, "fixture card 11 must exist");
+            player.getPlayed().addCard(11);
+            assertFalse(guaranteedActions.freeBlueAction(game, player).isPresent(),
+                    "Asset Liquidation loses 1 TR and must not be auto-pressed as free");
+            assertTrue(guaranteedActions.freeUnactivatedBlueActions(game, player).stream().noneMatch(id -> id == 11),
+                    "Asset Liquidation must be absent from the free-unactivated list too");
+            player.getPlayed().removeCard(11);
+
+            // Decomposing Fungus (20): removes a stored microbe/animal from a played card to gain 3 plants.
+            // It gains plants with no immediate MC/heat cost, but consuming a stored card resource is a cost,
+            // so it must not be auto-pressed either.
+            Card fungus = cardService.getCard(20);
+            assertNotNull(fungus, "fixture card 20 must exist");
+            player.getPlayed().addCard(20);
+            player.initResources(fungus);
+            cardResourceService.addResources(player, fungus, 2);
+            assertTrue(blueActionDecisions.available(game, player).stream().anyMatch(c -> c.getId() == 20),
+                    "Decomposing Fungus must be activatable with stored microbes");
+            assertFalse(guaranteedActions.freeBlueAction(game, player).isPresent(),
+                    "Decomposing Fungus consumes a stored card resource and must not be auto-pressed as free");
+            assertTrue(guaranteedActions.freeUnactivatedBlueActions(game, player).stream().noneMatch(id -> id == 20),
+                    "Decomposing Fungus must be absent from the free-unactivated list too");
+            player.getPlayed().removeCard(20);
+        });
+    }
 }

@@ -176,8 +176,25 @@ public class GuaranteedActions {
             int mc = me.getMc();
             int heat = me.getHeat();
             int plants = me.getPlants();
+            int tr = me.getTerraformingRating();
+            int mcIncome = me.getMcIncome();
+            int plantsIncome = me.getPlantsIncome();
+            int heatIncome = me.getHeatIncome();
+            int cardIncome = me.getCardIncome();
+            int steelIncome = me.getSteelIncome();
+            int titaniumIncome = me.getTitaniumIncome();
+            Map<Class<?>, Integer> cardResources = new java.util.HashMap<>(me.getCardResourcesCount());
             aiTurnService.performBlueAction(copy, me, cardId, input);
-            boolean spent = me.getMc() < mc || me.getHeat() < heat || me.getPlants() < plants;
+            // A guaranteed blue action must not cost any tracked resource, including TR and stored card
+            // resources. Asset Liquidation (TR -1 for 3 cards) and Decomposing Fungus (remove a microbe/animal
+            // for 3 plants) draw/gain immediate counters while spending real value, so they are choices, not
+            // free actions. Production income is checked too for the same reason.
+            boolean spent = me.getMc() < mc || me.getHeat() < heat || me.getPlants() < plants
+                    || me.getTerraformingRating() < tr
+                    || me.getMcIncome() < mcIncome || me.getPlantsIncome() < plantsIncome
+                    || me.getHeatIncome() < heatIncome || me.getCardIncome() < cardIncome
+                    || me.getSteelIncome() < steelIncome || me.getTitaniumIncome() < titaniumIncome
+                    || lostCardResource(cardResources, me.getCardResourcesCount());
             boolean gaveUpCard = me.getHand().size() < cards;
             boolean gained = me.getHand().size() > cards || me.getMc() > mc || me.getHeat() > heat
                     || me.getPlants() > plants;
@@ -185,5 +202,14 @@ public class GuaranteedActions {
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    private static boolean lostCardResource(Map<Class<?>, Integer> before, Map<Class<?>, Integer> after) {
+        for (Map.Entry<Class<?>, Integer> entry : before.entrySet()) {
+            if (after.getOrDefault(entry.getKey(), 0) < entry.getValue()) {
+                return true;
+            }
+        }
+        return false;
     }
 }
