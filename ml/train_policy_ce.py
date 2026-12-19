@@ -35,6 +35,20 @@ CATEGORICAL = ["BLUE_INPUT", "BUILD_CARD", "BUILD_INPUT", "BUILD_PAYMENT", "DISC
                "SELL_CARDS_LAST_ROUND", "STANDARD_ACTION", "UNMI_RT"]
 
 
+def pg_uniform_loss(logits, chosen, behaviour, weight, max_ratio=20.0):
+    """Behavior-corrected REINFORCE surrogate for the known uniform-mixture behavior b.
+
+    The off-policy objective is -E_b[(pi/b) * A]: its gradient is -E_b[A (pi/b) grad log pi].
+    Multiplying by log pi (the old implementation) adds a spurious (1 + log pi) factor and
+    flips/explodes gradients when a chosen action is unlikely; L923 showed entropy collapse.
+    `behaviour` is the exact probability b(chosen|s) under the generator mixture.
+    """
+    log_pi = torch.log_softmax(logits, dim=1)
+    taken = log_pi.gather(1, chosen.unsqueeze(1)).squeeze(1)
+    ratio = (torch.exp(taken) / behaviour).clamp(max=max_ratio)
+    return -(weight * ratio).mean()
+
+
 def parse_explore_spec(spec):
     """`TYPE:q,TYPE:q` -> {TYPE: float}; malformed entries are ignored only if not shaped like a pair."""
     out = {}
@@ -724,7 +738,11 @@ def main():
             ratio = torch.exp(taken) / behaviour
             eps = args.ppo_clip
             surrogate = torch.minimum(ratio * a, torch.clamp(ratio, 1 - eps, 1 + eps) * a)
-            return -surrogate.mean() - args.entropy * ent
+            if args.entropy > 0:
+                p_grad = torch.softmax(logits.masked_fill(~mask, -1e9), dim=1)
+                entropy_grad = -(p_grad * log_pi).sum(dim=1).mean()
+                return -surrogate.mean() - args.entropy * entropy_grad
+            return -surrogate.mean()
         if args.objective in ("pg-uniform", "pg"):
             # The generator drew the taken candidate from b(a|s) = (1-q) * 1[a = argmax pi_prev] + q / K: with probability
             # q it picked uniformly at random (-Dares.agent.explore), otherwise the parent's deterministic choice. Both
@@ -775,9 +793,11 @@ def main():
             # The policy-gradient step stays the behaviour-corrected REINFORCE (pi/b), with the KL and the drift fraction
             # printed as the batch-size pulse. A PPO clip is not applied to pi/b - the exploration mixture makes that ratio
             # asymmetric around 1 - it belongs on pi_new/pi_old, which is what the drift column reports.
-            loss = -(weight * ratio * taken).mean()
+            loss = pg_uniform_loss(logits, chosen, behaviour, weight, args.max_ratio)
             if args.entropy > 0:
-                loss = loss - args.entropy * pulse_ent
+                p_grad = torch.softmax(logits.masked_fill(~mask, -1e9), dim=1)
+                entropy_grad = -(p_grad * log_pi).sum(dim=1).mean()
+                loss = loss - args.entropy * entropy_grad
             return loss
         ce = nn.functional.cross_entropy(logits, chosen.clamp(max=cands.shape[1] - 1), reduction="none")
         if adv is not None and args.gae_weight > 0:

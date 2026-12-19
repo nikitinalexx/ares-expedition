@@ -48,6 +48,36 @@ class PolicyBehaviourGuardTest(unittest.TestCase):
             tpc.validate_pg_behaviour(self.args(), manifest, ["PICK_PHASE"])
 
 
+class PolicyGradientLossTest(unittest.TestCase):
+    def test_pg_uniform_gradient_is_importance_weighted_reinforce(self):
+        import torch
+        logits = torch.tensor([[1.0, 0.5, -0.2]], requires_grad=True)
+        chosen = torch.tensor([0])
+        behaviour = torch.tensor([0.8])
+        weight = torch.tensor([0.3])
+        loss = tpc.pg_uniform_loss(logits, chosen, behaviour, weight)
+        loss.backward()
+        prob = torch.softmax(logits.detach(), dim=1)
+        ratio = float(prob[0, 0] / behaviour[0])
+        expected = -float(weight[0]) * ratio * (torch.nn.functional.one_hot(chosen, 3).float() - prob)
+        self.assertTrue(torch.allclose(logits.grad, expected, atol=1e-6), (logits.grad, expected))
+
+    def test_pg_uniform_surrogate_differs_from_old_buggy_log_multiplier(self):
+        import torch
+        logits = torch.tensor([[0.2, -2.0]], requires_grad=True)
+        chosen = torch.tensor([1])
+        behaviour = torch.tensor([0.1])
+        weight = torch.tensor([0.5])
+        loss = tpc.pg_uniform_loss(logits, chosen, behaviour, weight)
+        loss.backward()
+        log_pi = torch.log_softmax(logits.detach(), dim=1)[0, 1]
+        # old factor (1+log_pi) is far from 1 for unlikely chosen action; fixed loss uses exact factor 1
+        old_grad = torch.autograd.grad(
+            -(weight * (torch.exp(torch.log_softmax(logits, dim=1)[0, 1]) / behaviour) * torch.log_softmax(logits, dim=1)[0, 1]).mean(),
+            logits, retain_graph=True)[0]
+        self.assertFalse(torch.allclose(logits.grad, old_grad, atol=1e-4))
+        self.assertTrue(log_pi < -1.0)
+
 class GaeUnitsTest(unittest.TestCase):
     def test_mismatched_or_mixed_targets_are_refused(self):
         self.assertEqual("outcome", gae.validate_targets(["outcome", "outcome"], "outcome"))
