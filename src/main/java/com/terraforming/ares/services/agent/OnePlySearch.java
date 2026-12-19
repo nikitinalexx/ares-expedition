@@ -730,8 +730,8 @@ public class OnePlySearch {
      * of a draw taken AFTER the decision. The card critics are masked on hand identities, but the hand SUMMARY leaks the
      * drawn card's points/income, and the hand-aware mulligan critic sees the replacements outright.
      */
-    private static final boolean DETERMINIZE_AFTERSTATE =
-            Boolean.parseBoolean(System.getProperty("ares.agent.search.determinize", "false"));
+    private final boolean determinizeAfterstate;
+    private final java.util.concurrent.atomic.AtomicLong determinizationSkips = new java.util.concurrent.atomic.AtomicLong();
     /**
      * Averaged determinizations for the plain afterstate ({@code -Dares.agent.search.determinizeSamples=N}, default 1).
      * The owner's point (25/11): one determinized draw is not the expectation - an unlucky sample makes the search reject
@@ -1254,6 +1254,7 @@ public class OnePlySearch {
             this.junkGateExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.junkMargins = new java.util.EnumMap<>(DecisionType.class);
             this.liveCompletion = false;
+            this.determinizeAfterstate = false;
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1306,6 +1307,7 @@ public class OnePlySearch {
         this.junkGateExtraTypes = parseTypes(System.getProperty("ares.agent.search.junkGateExtra", ""));
         this.junkMargins = parseMargins(System.getProperty("ares.agent.search.junkMargins", ""));
         this.liveCompletion = configuredLiveCompletion;
+        this.determinizeAfterstate = Boolean.parseBoolean(System.getProperty("ares.agent.search.determinize", "false"));
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -2152,7 +2154,7 @@ public class OnePlySearch {
             if (id == stopId) {
                 value = stopValue;
             } else {
-                Integer milli = score(game, player, id, decision.type(), baseSeed + step, DETERMINIZE_AFTERSTATE);
+                Integer milli = score(game, player, id, decision.type(), baseSeed + step, determinizeAfterstate);
                 if (milli == null) {
                     sum[pick] = Float.NaN;   // a candidate the engine rejects on a copy is out of the menu for good
                     continue;
@@ -2680,7 +2682,7 @@ public class OnePlySearch {
         strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
         busy.set(Boolean.TRUE);
         try {
-            Integer milli = score(game, player, candidateId, type, seed, DETERMINIZE_AFTERSTATE);
+            Integer milli = score(game, player, candidateId, type, seed, determinizeAfterstate);
             return milli == null ? Double.NaN : milli / 1000.0;
         } finally {
             busy.set(wasBusy);
@@ -3121,7 +3123,7 @@ public class OnePlySearch {
                 continue;
             }
             if (batch) {
-                float[][] prepared = prepare(game, player, id, decision.type(), seed, DETERMINIZE_AFTERSTATE);
+                float[][] prepared = prepare(game, player, id, decision.type(), seed, determinizeAfterstate);
                 if (prepared == null) {
                     scores[i] = Float.NEGATIVE_INFINITY;
                     failed++;
@@ -3132,7 +3134,7 @@ public class OnePlySearch {
                 scored++;
                 continue;
             }
-            boolean drawSensitive = DETERMINIZE_AFTERSTATE && !shuffle
+            boolean drawSensitive = determinizeAfterstate && !shuffle
                     && !playoutTypes.contains(decision.type())
                     && !(horizonTurns > 0 && (horizonTypes.isEmpty() || horizonTypes.contains(decision.type())))
                     && !(phasePlayout && decision.type() == DecisionType.PICK_PHASE)
@@ -3175,7 +3177,7 @@ public class OnePlySearch {
                 scored++;
                 continue;
             }
-            Integer afterstate = score(game, player, id, decision.type(), seed, DETERMINIZE_AFTERSTATE);
+            Integer afterstate = score(game, player, id, decision.type(), seed, determinizeAfterstate);
             if (afterstate == null) {
                 scores[i] = Float.NEGATIVE_INFINITY;
                 failed++;
@@ -3663,8 +3665,10 @@ public class OnePlySearch {
             }
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(player.getUuid());
-            if (determinize) {
+            if (determinize && !skipDeterminizationDiagnostic.get()) {
                 Determinizer.shuffle(copy, me.getUuid(), seed);
+            } else if (determinize) {
+                determinizationSkips.incrementAndGet();
             }
             // ONE dispatcher for both paths. The second copy of this switch was the bug found on 18/11: a type added to
             // applyOn alone (MULLIGAN) scored as "no opinion" here, so the mulligan menu answered stop in 100% of rows, and
@@ -3836,7 +3840,7 @@ public class OnePlySearch {
         }
         try {
             MarsGame copy = new MarsGame(game);
-            if (DETERMINIZE_AFTERSTATE) {
+            if (determinizeAfterstate) {
                 Determinizer.shuffle(copy, uuid, seed);
             }
             return List.copyOf(cardService.dealCards(copy, count));
@@ -4730,6 +4734,11 @@ public class OnePlySearch {
 
     long liveCompletionPayments() {
         return liveCompletionPayments.get();
+    }
+
+    /** Package-private regression hook: afterstate determinization skipped for a caller-prepared world. */
+    long determinizationSkips() {
+        return determinizationSkips.get();
     }
 
     /**

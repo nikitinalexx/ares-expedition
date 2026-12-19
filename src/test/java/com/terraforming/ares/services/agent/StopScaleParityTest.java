@@ -637,6 +637,22 @@ class StopScaleParityTest extends EngineTestBase {
     }
 
     @Test
+    void preparedCandidateEvaluationSkipsInternalDeterminizationShuffle() throws Exception {
+        withProps(new FixedPolicy(0), Map.of("ares.agent.search.determinize", "true",
+                "ares.agent.search.types", "BUILD_CARD,PERFORM_BLUE_ACTION,DRAFT_CARDS"), search -> {
+            MarsGame game = game();
+            Player player = named(game, "A");
+            int cardId = player.getHand().getCards().get(0);
+            MarsGame prepared = new MarsGame(game);
+            double value = search.evaluatePreparedCandidate(prepared, player, cardId,
+                    DecisionType.DRAFT_CARDS, 7L);
+            assertTrue(Double.isFinite(value), "prepared candidate must produce a finite value");
+            assertTrue(search.determinizationSkips() > 0,
+                    "evaluatePreparedCandidate must skip internal determinization in score()");
+        });
+    }
+
+    @Test
     void phaseMatrixRequiresValidConfigAndIsSeatGatedAndLive() throws Exception {
         Map<String, String> before = new LinkedHashMap<>();
         for (String name : PROPS) {
