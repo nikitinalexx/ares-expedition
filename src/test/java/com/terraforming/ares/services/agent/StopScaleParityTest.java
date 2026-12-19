@@ -60,7 +60,8 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.fullTypes", "ares.agent.search.blueStopValueGate",
             "ares.agent.search.innerParity", "ares.agent.search.treatPolicy",
             "ares.agent.search.collectIncome", "ares.agent.search.freeBlue", "ares.agent.search.fullTypes",
-            "ares.agent.search.phaseMatrix", "ares.agent.search.liveCompletion", "ares.agent.models", "ares.agent.models2"
+            "ares.agent.search.phaseMatrix", "ares.agent.search.liveCompletion", "ares.agent.search.fullOpponentObs",
+            "ares.agent.models", "ares.agent.models2"
     };
 
     @Autowired GameService gameService;
@@ -649,6 +650,70 @@ class StopScaleParityTest extends EngineTestBase {
             assertTrue(Double.isFinite(value), "prepared candidate must produce a finite value");
             assertTrue(search.determinizationSkips() > 0,
                     "evaluatePreparedCandidate must skip internal determinization in score()");
+        });
+    }
+
+    @Test
+    void fullOpponentObsRequiresDeterminizedSymmetricConfigAndHitsOnTreatedSeat() throws Exception {
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : PROPS) {
+            before.put(name, System.getProperty(name));
+            System.clearProperty(name);
+        }
+        try {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.valueModel", MODEL.toString());
+            System.setProperty("ares.agent.search.types", "DRAFT_CARDS");
+            System.setProperty("ares.agent.search.fullOpponentObs", "bogus");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "malformed fullOpponentObs must fail loudly");
+            System.setProperty("ares.agent.search.fullOpponentObs", "true");
+            System.setProperty("ares.agent.search.symmetric", "true");
+            System.setProperty("ares.agent.search.determinize", "true");
+            System.setProperty("ares.agent.search.innerParity", "true");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "fullOpponentObs with innerParity must fail loudly (un-determinized inner copies)");
+            System.clearProperty("ares.agent.search.innerParity");
+            System.setProperty("ares.agent.search.determinize", "false");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "fullOpponentObs without determinize must fail loudly");
+            System.setProperty("ares.agent.search.determinize", "true");
+            System.setProperty("ares.agent.search.symmetric", "false");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "fullOpponentObs without symmetric must fail loudly");
+        } finally {
+            for (String name : PROPS) {
+                if (before.get(name) == null) System.clearProperty(name);
+                else System.setProperty(name, before.get(name));
+            }
+        }
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.fullOpponentObs", "true",
+                "ares.agent.search.symmetric", "true",
+                "ares.agent.search.determinize", "true",
+                "ares.agent.search.seat", "AGENT",
+                "ares.agent.search.types", "DRAFT_CARDS,BUILD_CARD"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY).expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            assertTrue(search.fullOpponentObsApplies(a), "treated AGENT seat must use full determinized opponent obs");
+            assertFalse(search.fullOpponentObsApplies(b), "control AGENT_V2 seat must keep public opponent obs");
+            int cardA = a.getHand().getCards().get(0);
+            int cardB = b.getHand().getCards().get(0);
+            double va = search.evaluatePreparedCandidate(new MarsGame(game), a, cardA,
+                    DecisionType.DRAFT_CARDS, 7L);
+            assertTrue(Double.isFinite(va), "treated prepared evaluation must be finite");
+            assertTrue(search.fullOpponentObsHits() > 0, "treated seat must build full opponent observation");
+            long hitsAfterA = search.fullOpponentObsHits();
+            double vb = search.evaluatePreparedCandidate(new MarsGame(game), b, cardB,
+                    DecisionType.DRAFT_CARDS, 7L);
+            assertTrue(Double.isFinite(vb), "control prepared evaluation must be finite");
+            assertEquals(hitsAfterA, search.fullOpponentObsHits(), "control seat must not use full opponent observation");
         });
     }
 

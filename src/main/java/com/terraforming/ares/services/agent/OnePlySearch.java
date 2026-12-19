@@ -733,6 +733,14 @@ public class OnePlySearch {
     private final boolean determinizeAfterstate;
     private final java.util.concurrent.atomic.AtomicLong determinizationSkips = new java.util.concurrent.atomic.AtomicLong();
     /**
+     * {@code -Dares.agent.search.fullOpponentObs=true}: value the opponent in symmetricScore on its determinized full
+     * observation (hand summary included) instead of buildPublic (which zeros private hand features). Legal PIMC: only
+     * on determinized worlds, treated seat only; requires symmetric+determinize. Distinct from the rejected unmasked
+     * leaf critic (L472): uses the existing masked critic trio.
+     */
+    private final boolean fullOpponentObs;
+    private final java.util.concurrent.atomic.AtomicLong fullOpponentObsHits = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * Averaged determinizations for the plain afterstate ({@code -Dares.agent.search.determinizeSamples=N}, default 1).
      * The owner's point (25/11): one determinized draw is not the expectation - an unlucky sample makes the search reject
      * an action whose expected draw is positive (and a lucky one makes it accept). Every candidate is scored under the SAME
@@ -891,6 +899,12 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.liveCompletion=true requires ares.agent.search=oneply (got "
                     + mode + "): the inner completion runs only in one-ply candidate scoring");
         }
+        String fullOpponentRaw = System.getProperty("ares.agent.search.fullOpponentObs", "false").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!fullOpponentRaw.equals("false") && !fullOpponentRaw.equals("true")) {
+            throw new IllegalStateException("ares.agent.search.fullOpponentObs must be true or false, got '"
+                    + fullOpponentRaw + "'");
+        }
+        boolean configuredFullOpponentObs = fullOpponentRaw.equals("true");
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
@@ -1255,6 +1269,7 @@ public class OnePlySearch {
             this.junkMargins = new java.util.EnumMap<>(DecisionType.class);
             this.liveCompletion = false;
             this.determinizeAfterstate = false;
+            this.fullOpponentObs = false;
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1308,6 +1323,7 @@ public class OnePlySearch {
         this.junkMargins = parseMargins(System.getProperty("ares.agent.search.junkMargins", ""));
         this.liveCompletion = configuredLiveCompletion;
         this.determinizeAfterstate = Boolean.parseBoolean(System.getProperty("ares.agent.search.determinize", "false"));
+        this.fullOpponentObs = configuredFullOpponentObs;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -1485,6 +1501,29 @@ public class OnePlySearch {
         if (configuredPhaseMatrix && policyChoiceTypes.contains(DecisionType.PICK_PHASE)) {
             dead.add("phaseMatrix=true with PICK_PHASE in policyChoice: the treatment would be reverted to the policy");
         }
+        if (fullOpponentObs) {
+            if (!symmetric) {
+                dead.add("ares.agent.search.fullOpponentObs=true requires ares.agent.search.symmetric=true");
+            }
+            if (!determinizeAfterstate) {
+                dead.add("ares.agent.search.fullOpponentObs=true requires ares.agent.search.determinize=true: "
+                        + "full opponent observation must come from a determinized world, never true hidden cards");
+            }
+            if (innerParity) {
+                dead.add("ares.agent.search.fullOpponentObs=true with innerParity=true: live inner menus score "
+                        + "un-determinized copies, so the opponent observation would leak true hidden cards");
+            }
+            if (configuredPhaseMatrix) {
+                dead.add("ares.agent.search.fullOpponentObs=true with phaseMatrix: its payoff copy is not determinized");
+            }
+            if (configuredBluePairs) {
+                dead.add("ares.agent.search.fullOpponentObs=true with bluePairs=true: the pair path is un-determinized");
+            }
+            if (!treeTypes.isEmpty()) {
+                dead.add("ares.agent.search.fullOpponentObs=true with tree=" + treeTypes
+                        + ": tree copies are not guaranteed determinized");
+            }
+        }
         if (!dead.isEmpty()) {
             throw new IllegalStateException("silent no-op configuration: " + String.join("; ", dead)
                     + ". Remove the flag or make the mechanism reachable; do not run it and credit it with a result.");
@@ -1503,6 +1542,10 @@ public class OnePlySearch {
         if (liveCompletion) {
             System.out.println("[SEARCH] liveCompletion=true: BUILD_CARD/PERFORM_BLUE_ACTION afterstates use the live "
                     + "value-ranked input/payment completion on the treated seat");
+        }
+        if (fullOpponentObs) {
+            System.out.println("[SEARCH] fullOpponentObs=true: symmetric candidate/leaf opponent value uses the "
+                    + "determinized full observation (sampled hand summary) on the treated seat");
         }
         if (collectIncomeValue) {
             System.out.println("[SEARCH] collectIncome=value: phase-4 double-produce menu uses value search on treated seat");
@@ -2380,7 +2423,7 @@ public class OnePlySearch {
                 }
                 Determinizer.shuffle(copy, me.getUuid(), seed);
                 if (id == stopId || id == CardFeatures.STOP_ID) {
-                    seeds.put(id, valueAt(copy, me, observationBuilder.build(copy, me)));
+                    seeds.put(id, valueAt(copy, me, observationBuilder.build(copy, me), true));
                     continue;
                 }
                 if (!applyOn(copy, me, id, decision.type(), seed)) {
@@ -3078,7 +3121,7 @@ public class OnePlySearch {
         // critic's level is near zero, which is true for a margin critic and false for any other target (review 16, 08/12).
         // Same symmetric aggregation and milli-scale as the candidate scores: a raw own logit against symmetric
         // candidates was a mixed-unit baseline (the known caveat in L605/L791) and could not decide STOP correctly.
-        float bestOfStop = diagnosticMatchedStopScore(game, player, stopObs);
+        float bestOfStop = matchedStopScoreForSearch(game, player, stopObs, seed);
         boolean horizonHere = horizonTurns > 0 && treatedSeat(player)
                 && (horizonTypes.isEmpty() || horizonTypes.contains(decision.type()));
         if (horizonHere && horizonStop) {
@@ -3135,6 +3178,7 @@ public class OnePlySearch {
                 continue;
             }
             boolean drawSensitive = determinizeAfterstate && !shuffle
+                    && !(fullOpponentObs && treatedSeat(player))
                     && !playoutTypes.contains(decision.type())
                     && !(horizonTurns > 0 && (horizonTypes.isEmpty() || horizonTypes.contains(decision.type())))
                     && !(phasePlayout && decision.type() == DecisionType.PICK_PHASE)
@@ -3490,7 +3534,8 @@ public class OnePlySearch {
             if (symmetric) {
                 Player opponent = otherPlayer(copy, me);
                 if (opponent != null) {
-                    other = observationBuilder.buildPublic(copy, opponent);
+                    other = opponentObservation(copy, me, opponent,
+                            determinize && !skipDeterminizationDiagnostic.get());
                 }
             }
             return new float[][]{mine, other};
@@ -3761,7 +3806,7 @@ public class OnePlySearch {
                     planProbeSeat.remove();
                 }
             } else {
-                mine = valueAt(copy, me, observation);
+                mine = valueAt(copy, me, observation, determinize);
             }
             if (type == DecisionType.PICK_PHASE) {
                 mine += phaseBias.getOrDefault(cardId, 0f);
@@ -4394,7 +4439,7 @@ public class OnePlySearch {
         if (!symmetric || other == null) {
             return logit(observation);
         }
-        return symmetricScore(observation, observationBuilder.buildPublic(sim, other));
+        return symmetricScore(observation, opponentObservation(sim, mine, other, true));
     }
 
     /** One observation feature by name, 0 when the name or the observation is missing. */
@@ -4470,7 +4515,7 @@ public class OnePlySearch {
         if (leaf == null) {
             return Float.NaN;
         }
-        return valueAt(copy, leaf, observationBuilder.build(copy, leaf));
+        return valueAt(copy, leaf, observationBuilder.build(copy, leaf), true);
     }
 
     /**
@@ -4521,12 +4566,56 @@ public class OnePlySearch {
         }
     }
 
+    /**
+     * Search STOP baseline on the same determinized-world observation policy as candidate scores: when
+     * fullOpponentObs is active on the treated seat, sample the opponent hand on a copy with the decision seed before
+     * building the opponent observation, never using the true hidden hand.
+     */
+    private float matchedStopScoreForSearch(MarsGame game, Player me, float[] stopObs, long seed) {
+        if (fullOpponentObs && symmetric && treatedSeat(me)) {
+            Player other = otherPlayer(game, me);
+            if (other != null) {
+                try {
+                    MarsGame copy = new MarsGame(game);
+                    Player copyMe = copy.getPlayerByUuid(me.getUuid());
+                    Determinizer.shuffle(copy, me.getUuid(), seed);
+                    Player sampledOther = copyMe == null ? null : otherPlayer(copy, copyMe);
+                    if (sampledOther != null) {
+                        float matched = symmetricScore(stopObs,
+                                opponentObservation(copy, me, sampledOther, true));
+                        return Math.round(matched * 1000f);
+                    }
+                } catch (RuntimeException ignored) {
+                    // fall through to the legacy unsampled baseline
+                }
+            }
+        }
+        return diagnosticMatchedStopScore(game, me, stopObs);
+    }
+
     private float valueAt(MarsGame copy, Player me, float[] observation) {
+        return valueAt(copy, me, observation, false);
+    }
+
+    private float valueAt(MarsGame copy, Player me, float[] observation, boolean sampledWorld) {
         if (!symmetric) {
             return logit(observation);
         }
         Player other = otherPlayer(copy, me);
-        return other == null ? logit(observation) : symmetricScore(observation, observationBuilder.buildPublic(copy, other));
+        return other == null ? logit(observation)
+                : symmetricScore(observation, opponentObservation(copy, me, other, sampledWorld));
+    }
+
+    /** Opponent observation for symmetric scoring: full sampled observation only on a determinized treated world. */
+    private float[] opponentObservation(MarsGame copy, Player me, Player other, boolean sampledWorld) {
+        if (fullOpponentObs && symmetric && sampledWorld && treatedSeat(me)) {
+            long n = fullOpponentObsHits.incrementAndGet();
+            if (n <= 3 || n % 20000 == 0) {
+                System.out.println("[FULL-OPP] hits=" + n);
+            }
+            return observationBuilder.build(copy, other);
+        }
+        return observationBuilder.buildPublic(copy, other);
     }
 
     /**
@@ -4541,7 +4630,7 @@ public class OnePlySearch {
             if (n == 1 || n % 5000 == 0) {
                 System.out.println("[INNER-PARITY] calls=" + n + " type=" + (copy.getStateType() == null ? "-" : copy.getStateType()));
             }
-            return valueAt(copy, me, observation);
+            return valueAt(copy, me, observation, false);
         }
         return logit(observation);
     }
@@ -4666,7 +4755,7 @@ public class OnePlySearch {
                         }
                         Player meAfter = copy.getPlayerByUuid(player.getUuid());
                         float[] observation = observationBuilder.build(copy, meAfter);
-                        payoff = valueAt(copy, meAfter, observation);
+                        payoff = valueAt(copy, meAfter, observation, false);
                     }
                     if (!Float.isFinite(payoff)) {
                         continue;
@@ -4739,6 +4828,14 @@ public class OnePlySearch {
     /** Package-private regression hook: afterstate determinization skipped for a caller-prepared world. */
     long determinizationSkips() {
         return determinizationSkips.get();
+    }
+
+    boolean fullOpponentObsApplies(Player player) {
+        return fullOpponentObs && symmetric && treatedSeat(player);
+    }
+
+    long fullOpponentObsHits() {
+        return fullOpponentObsHits.get();
     }
 
     /**
@@ -4975,7 +5072,7 @@ public class OnePlySearch {
                         || secondCopy.getCurrentPhase() != game.getCurrentPhase()) {
                     return new BluePairEval(BLUE_PAIR_ILLEGAL, Float.NaN);
                 }
-                value = valueAt(secondCopy, me2, observationBuilder.build(secondCopy, me2));
+                value = valueAt(secondCopy, me2, observationBuilder.build(secondCopy, me2), determinized);
             }
             if (!Float.isFinite(value)) {
                 return new BluePairEval(BLUE_PAIR_FAIL, Float.NaN);
@@ -5087,9 +5184,13 @@ public class OnePlySearch {
             }
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(player.getUuid());
+            boolean sampledPair = fullOpponentObs && symmetric && treatedSeat(player);
+            if (sampledPair) {
+                Determinizer.shuffle(copy, me.getUuid(), seed);
+            }
             applyBuild(copy, me, firstId);
             applyBuild(copy, me, secondId);
-            return Math.round(valueAt(copy, me, observationBuilder.build(copy, me)) * 1000f);
+            return Math.round(valueAt(copy, me, observationBuilder.build(copy, me), sampledPair) * 1000f);
         } catch (RuntimeException e) {
             return null;
         }
