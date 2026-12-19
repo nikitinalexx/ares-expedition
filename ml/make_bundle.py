@@ -17,6 +17,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -56,6 +57,8 @@ def main():
     parser.add_argument("--flags-from", default=os.path.join(CHAMPION, "RUN.json"),
                         help="whose flags to inherit (the deployment config is not a candidate brick)")
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
 
     values = [part.strip() for part in args.value.split(",") if part.strip()]
     if len(values) != args.members:

@@ -1875,6 +1875,8 @@ def main():
     parser.add_argument("--margin-scale", type=float, default=20.0,
                         help="margin target is margin/scale; only used with --target margin")
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
     if args.residual_score:
         return run_residual_training(args)
     seat_filter = ([int(part) for part in args.seats.split(",") if part.strip()] if args.seats.strip() else args.seat)

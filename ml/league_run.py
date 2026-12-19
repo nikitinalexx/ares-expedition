@@ -487,6 +487,9 @@ def main():
                         help="the cell's game seed; it used to be accepted by run_cell and DROPPED by this call site, so "
                              "every league cell ran unseeded while the caller believed it had pinned the deals")
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
 
     GATE["off"] = bool(args.gate_off)
     GATE["extra_mask"] = bool(args.extra_mask)

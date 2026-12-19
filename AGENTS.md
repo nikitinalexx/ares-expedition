@@ -34,14 +34,24 @@ browse them.
 Do not put ND4J/DL4J/CUDA back into `pom.xml` (inference is pure Java: `NNService` -> `PureJavaValueNetwork`). Do not push
 to `main` or change `system.properties`/pom without an explicit ask.
 
-## HOW A PLAN IS MADE (subagents only when the owner explicitly asks)
+## LAUNCH GATE (replaces "HOW A PLAN IS MADE"; owner audit 19/12; applies to every heavy job)
 
-**Default: no subagents unless the owner explicitly requests one** (e.g., the docs audit). When subagents are unavailable,
-the same roles are done as an explicit adversarial self-review against raw code/data: write the FACTS and question first,
-generate alternatives, then try to refute the plan before implementation. When subagents are allowed, use a fresh
-co-planner to build/argue the plan and a separate adversarial critic to give the pre-run verdict; never just ask a
-reviewer to agree with a finished conclusion. After a plan is exhausted, write a fresh plan from the current facts
-instead of continuing on an empty queue.
+A heavy job — `gen_corpus.py` with >200 games, any `train_*.py`, `make_bundle.py`, `league_run.py` with >200 games/direction, or any cell — starts ONLY after
+`C:/ares/tmp/gates/<id>.json` passes the executable gate:
+
+    py -3 ml/plan_gate.py --gate C:/ares/tmp/gates/<id>.json --command "<full heavy command>"
+
+Wrappers (`gen_corpus.py >200 games`, `train_value.py`, `train_policy_ce.py`, `make_bundle.py`, `league_run.py >200 games/direction`) read `ARES_PLAN_GATE=<gate file>` and refuse loudly (exit 2) without a valid gate. `--template` prints the skeleton. The seven fields are mandatory and checked mechanically where possible:
+
+1. **`causal_hypothesis`** — mechanism X -> decision Y -> final VP Z (cite `file:line` of the rule), NOT a correlation; `prediction` names an intermediate metric, direction and threshold in the <=200-game / <=15-min pilot; `falsifier` names the observation that kills it; `expected_effect` vs baseline.
+2. **`history`** — query keywords and copy every matching row from `docs/LEDGER.md` and `docs/WHAT_IS_TRUE.md`. A NULL/HARM/closed line may be reopened only with a named `reopen_mechanism` (new causal mechanism, not a new seed/scale/parameter/another simulation). The closed-lines checklist in `WHAT_IS_TRUE.md` §2 is binding.
+3. **`mechanics`** — list each game rule the lever uses with real `file:line` citations and what happens to BOTH seats. Phase picks are a shared simultaneous round call (a caller triggers the phase for both seats and gets the bonus; the previous phase is illegal; viability depends on hand/income/opponent engine/endgame: `StateTransitionService.java`, `PickPhaseDecisions.java`, `DraftCardsService.java`, `CollectIncomeTurnProcessor.java`, `AgentDecisionService.java`). Never design a phase/plan rule before reading the phase code.
+4. **`numbers`** — every weight/profile/threshold names its source (pack row, state table, or predeclared one-dimensional pilot grid); no invented constants; if the job tunes no constant, `numbers: []` plus `numbers_note`. A round/time schedule that reads no state is a fixed schedule, never called "adaptive".
+5. **`style_boundary`** — training data, worlds, opponent scripts, rewards and policy/value targets are own self-play only. Champion/non-self statistics may diagnose our loss or serve as ruler measurement only; they never define a behavior target, opponent script or world condition. No champion training. (L842, L864-L866)
+6. **`cheap_test`** — run and attach the <=200-game / <=15-min pilot first: liveness passed, intended intermediate direction observed, predeclared threshold passed. A treatment that cannot show a live intermediate in the pilot is not scaled to 4000 games. (L829/L832 had the veto data; it was ignored.)
+7. **`adversarial_review`** — list >=2 alternatives and why they lose; write the strongest skeptic objection (arbitrary / already closed / copies champion / confounded / pack metric not play evidence), answer it with raw code/data, and record `reviewer_verdict: PASS` (a fresh-context critic subagent only if the owner has explicitly allowed one for that gate; otherwise a written self-red-team is allowed, but the mechanical fields and honest history/mechanics citations are still mandatory). "Pre-registered" is not a review; pack/calibration metrics are not play evidence (rule 9). If the objection stands, verdict is REJECT and nothing launches.
+
+**Enforcement:** a heavy job launched without a gate is killed immediately, its partial raw data is deleted, no evidence row is credited, and the ledger records `GATE_SKIPPED` with the command. Subagents remain default-off unless the owner explicitly asks (as on 19/12 diagnosis); the owner is not the reviewer of first resort — the gate fails before a job runs. After a plan is exhausted, write a fresh plan from current facts instead of continuing on an empty queue.
 
 ## RULE ZERO: THE SEARCH NEVER ENDS (owner, 13/12)
 
@@ -75,9 +85,11 @@ What this means for every reply that contains a closure:
    `ml/comparable.py` refuses a comparison until the candidate's bricks are its own and at the champion's level.
 5. **The ruler is the league of past selves**, never one matchup. Current anchors: NETWORK and champion bricks (SMART legacy; old 48.8 % vs NETWORK is pre-agent historical context).
 6. **No external-opponent corpora** (owner, 30/11): self-play only for training data.
-7. **THE DISK IS NEVER THE CONSTRAINT UNTIL AUDITED.** Run `py -3 ml/disk_audit.py` before any disk-driven shrink; C: only for new work, never write D:, never delete models/bundles. Latest snapshot 2026-12-18: C: free ~178 GiB; always use the audit for current free/classification. Raw corpus is packed once and raw deleted immediately; PROVENANCE and PINNED packs stay; EXPERIMENT packs are deleted after their ledger row closes; a rejected candidate's mix goes with it; never delete a pack still backing an active lead/candidate (currently `zero_ownplay_r1` and `zero_world_ow1*` are held). Authoritative pack classification is `ml/disk_audit.py`; existing packs include `cycle8`, `world_ps0`, `seed_zero`, `zero_ownplay_r1`, `served_net1282`, `champ1282sp`, `champ12sp`.
+7. **THE DISK IS NEVER THE CONSTRAINT UNTIL AUDITED.** Run `py -3 ml/disk_audit.py` before any disk-driven shrink; C: only for new work, never write D:, never delete models/bundles. Latest snapshot 2026-12-19: C: free ~47 GiB; always use the audit for current free/classification. Raw corpus is packed once and raw deleted immediately; PROVENANCE and PINNED packs stay; EXPERIMENT packs are deleted after their ledger row closes; a rejected candidate's mix goes with it; never delete a pack still backing an active lead/candidate (currently `zero_ownplay_r1` and `zero_world_ow1*` are held). Authoritative pack classification is `ml/disk_audit.py`; existing packs include `cycle8`, `world_ps0`, `seed_zero`, `zero_ownplay_r1`, `served_net1282`, `champ1282sp`, `champ12sp`.
 8. **Measure before you build:** standard cell is 4k swapped A/B (2k games/direction, SE ~0.79); 1k screens are noisy; fresh 8k confirm resolves ~1 pt. Historical 2k-cell ±2.5 / trio spread numbers are in archived ledger (L173/L204).
 9. **Pack-row critic metrics are not play evidence (L833-L836):** VALUE is policy/opponent-dependent; a member can improve pack R2/calibration and still hurt afterstate ranking in search (2/3 VALUE refresh lost 2.3 pts, L836). Do not license a cell from snapshot-row calibration alone; test value changes as single-brick isolation or a coherent co-evolution, and train critics on the learner's own seat only (`--seats 0,1` for league corpora; mixed-seat labels can cost points).
+10. **The ruler is never a behavior target.** Champion and other non-self opponents are win-rate rulers only; never derive training data, worlds, opponent scripts, plans/profiles or targets from their play style (L842, L864-L866). A trace may show which of OUR decisions convert to losses; the mechanism test must stand without the champion's profile.
+11. **The launch gate is executable.** A heavy job needs `C:/ares/tmp/gates/<id>.json` passing `ml/plan_gate.py` and the matching `ARES_PLAN_GATE`; skipped gate = kill, delete partial raw, record `GATE_SKIPPED`, no evidence credit. A missing JSON field, empty history hit, invented number, missing `file:line`, failed/unrun pilot, or non-PASS review is a hard refusal, not a warning.
 
 ## Research self-audit loop (mandatory, from the owner's research mandate)
 
@@ -97,12 +109,14 @@ The audit is a control loop over the research process, not a substitute for expe
 experiment/symptom, record the conclusion briefly (ledger row or current reply), fix what is broken, and
 continue the search. It never ends in "closed" or "no idea left".
 
-## Continuous work loop (owner, 18/12)
+## Continuous work loop (owner, 18/12; gate-corrected 19/12)
 
-A turn never ends on a status summary alone. Every reply either (a) leaves a background stage running while doing
-useful non-overlapping work, or (b) immediately launches the next concrete analysis, implementation, candidate, or
-cell. Never wait for the owner's confirmation for ordinary research. Auto-continuation `aut_289089fa4001RQvln51ZLp16Vg`
-runs every 5 minutes through `C:/ares/tmp/auto_continue.ps1`, which checks for active non-watchdog `java`/`python`/`py` processes and an overlap lock and **skips the prompt entirely** while any research command is already running; otherwise it sends the continuation prompt. The 30-minute watchdog `aut_285e18713001hrl9NDCW0g1eDy` still handles reminder recharge, and the 24-hour self-audit `aut_288f3e9a8001Ji8jee6PIDe2IX` handles the mandatory meta-review.
+A turn never ends on a status summary alone, but **a launch is not the unit of progress**. End every turn with one of:
+(a) a background job that passed the LAUNCH GATE (`ARES_PLAN_GATE` set);
+(b) a concrete analysis/diagnostic that actually ran this turn, or a code/docs/ledger change; or
+(c) a gate attempt that failed plus the smallest change that would make a plan pass the gate.
+
+Never wait for the owner's confirmation for ordinary research. Do not launch a heavy job to satisfy the loop: an honest gate failure, a cheap diagnostic, a killed dead line and a written rejection all count as work. Auto-continuation `aut_289089fa4001RQvln51ZLp16Vg` runs every 5 minutes through `C:/ares/tmp/auto_continue.ps1`, which checks for active non-watchdog `java`/`python`/`py` processes and an overlap lock and **skips the prompt entirely** while any research command is already running; otherwise it sends the continuation prompt (CLI invocation fixed 19/12: the prompt is positional, `--prompt` is invalid). The prompt says: process the finished job -> update ledger/WHAT_IS_TRUE -> pick the next action that passes the LAUNCH GATE; if none passes, run the cheapest diagnostic or write the gate failure. The 30-minute watchdog `aut_285e18713001hrl9NDCW0g1eDy` still handles reminder recharge, and the 24-hour self-audit `aut_288f3e9a8001Ji8jee6PIDe2IX` handles the mandatory meta-review.
 
 ## The instruments (what to run)
 

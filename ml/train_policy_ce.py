@@ -350,6 +350,8 @@ def main():
                              "block (real candidates only) instead of the padded raw chunks")
     parser.add_argument("--device", default="auto")
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
 
     started = time.time()
     torch.manual_seed(args.seed)
