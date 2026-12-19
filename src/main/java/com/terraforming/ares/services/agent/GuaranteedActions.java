@@ -115,6 +115,19 @@ public class GuaranteedActions {
         return free;
     }
 
+    /** Free blue actions on cards NOT yet activated this phase (normal one-per-card activations, not extra repeats). */
+    public List<Integer> freeUnactivatedBlueActions(MarsGame game, Player player) {
+        List<Integer> free = new ArrayList<>();
+        for (Candidate candidate : blueActionDecisions.build(game, player).candidates()) {
+            int id = candidate.id();
+            if (id != BlueActionDecisions.STOP && !player.getActivatedBlueCards().containsCard(id)
+                    && isFreeGain(game, player, id)) {
+                free.add(id);
+            }
+        }
+        return free;
+    }
+
     public Optional<Integer> freeBlueAction(MarsGame game, Player player) {
         if (!player.getActivatedBlueCards().isEmpty()) {
             // the phase action is already used: what is left is the extra activation, which is a real decision

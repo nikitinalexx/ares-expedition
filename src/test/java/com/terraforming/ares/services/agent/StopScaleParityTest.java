@@ -79,6 +79,7 @@ class StopScaleParityTest extends EngineTestBase {
     @Autowired CardResourceService cardResourceService;
     @Autowired PickPhaseDecisions pickPhaseDecisions;
     @Autowired AgentDecisionService agentDecisionService;
+    @Autowired GuaranteedActions guaranteedActions;
 
     private static final class FixedPolicy extends NeuralPolicy {
         private final int index;
@@ -456,6 +457,81 @@ class StopScaleParityTest extends EngineTestBase {
             Player b = named(game, "B");
             assertTrue(search.freeBlueUsesValue(a), "AGENT seat should rank free blue actions by value");
             assertFalse(search.freeBlueUsesValue(b), "AGENT_V2 seat must keep first-free behavior");
+        });
+        withProps(new FixedPolicy(0), Map.of("ares.agent.search.freeBlue", "all",
+                "ares.agent.search.seat", "AGENT"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY).expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            assertTrue(search.freeBlueUsesAll(named(game, "A")), "AGENT seat should auto-press every free unactivated blue card");
+            assertFalse(search.freeBlueUsesAll(named(game, "B")), "AGENT_V2 seat must keep first-free behavior");
+        });
+    }
+
+    @Test
+    void freeBlueRuleCoversEveryUnactivatedFreeCardAndLeavesExtraActivationAsDecision() throws Exception {
+        withProps(new FixedPolicy(0), Map.of("ares.agent.search.freeBlue", "all",
+                "ares.agent.search.seat", "AGENT"), search -> {
+            MarsGame game = game();
+            Player player = named(game, "A");
+            // Two real active blue cards with unconditional free gains: CommunityGardens(+2 MC) and
+            // CityCouncil(free draw). Both must be detected as free while unactivated.
+            Card community = cardService.getCard(16);
+            Card drone = cardService.getCard(370);
+            assertNotNull(community, "fixture card 16 must exist");
+            assertNotNull(drone, "fixture card 370 must exist");
+            assertTrue(community.isActiveCard() && drone.isActiveCard(), "fixture cards must be active blue cards");
+            player.getPlayed().addCard(16);
+            player.getPlayed().addCard(370);
+            java.util.List<Integer> both = guaranteedActions.freeUnactivatedBlueActions(game, player);
+            assertTrue(both.contains(16) && both.contains(370), "both free unactivated cards must be detected, got " + both);
+
+            // After one card is activated this phase, the other free unactivated card is STILL a guaranteed free
+            // activation (owner rule correction: every blue action can be pressed, not one-OR-the-other).
+            player.getActivatedBlueCards().addCard(16);
+            java.util.List<Integer> remaining = guaranteedActions.freeUnactivatedBlueActions(game, player);
+            assertFalse(remaining.contains(16), "already-activated card is an extra-activation decision, not a plain free activation");
+            assertTrue(remaining.contains(370), "remaining free unactivated card must stay guaranteed after first activation, got " + remaining);
+
+            // Extra activation (already activated card) is NOT auto-taken by freeUnactivatedBlueActions even when
+            // extra activations are available; it stays a real decision for search/policy.
+            player.setBlueActionExtraActivationsLeft(1);
+            java.util.List<Integer> extraOnly = guaranteedActions.freeUnactivatedBlueActions(game, player);
+            assertFalse(extraOnly.contains(16), "already-activated card must not be auto-picked as extra activation");
+            assertTrue(extraOnly.contains(370), "unactivated card 370 remains a plain free activation");
+
+            // Decision-path liveness: with freeBlue=all, blueAction must return the remaining free card 370 even
+            // though card 16 was already activated (the old guard returned empty once activatedBlueCards was nonempty).
+            Field searchField = AgentDecisionService.class.getDeclaredField("onePlySearch");
+            searchField.setAccessible(true);
+            Object originalSearch = searchField.get(agentDecisionService);
+            try {
+                searchField.set(agentDecisionService, search);
+                Optional<Integer> chosen = agentDecisionService.blueAction(game, player);
+                assertEquals(Optional.of(370), chosen, "blueAction must auto-press the remaining free unactivated card");
+            } finally {
+                searchField.set(agentDecisionService, originalSearch);
+            }
+
+            // Role/extra-activation menu semantics: an activated card is offered again only while extra activation
+            // budget remains (and not already activated twice).
+            player.setBlueActionExtraActivationsLeft(0);
+            Decision withoutExtra = blueActionDecisions.build(game, player);
+            assertTrue(withoutExtra.candidates().stream().anyMatch(c -> c.id() == 370), "unactivated 370 stays listed");
+            assertFalse(withoutExtra.candidates().stream().anyMatch(c -> c.id() == 16), "activated 16 is not listed without extra activation");
+            player.setBlueActionExtraActivationsLeft(1);
+            Decision withExtra = blueActionDecisions.build(game, player);
+            assertTrue(withExtra.candidates().stream().anyMatch(c -> c.id() == 16), "activated 16 is listed again with extra activation");
+            assertTrue(withExtra.candidates().stream().anyMatch(c -> c.id() == 370), "unactivated 370 stays listed with extra activation");
+
+            // Once both free cards are activated, no plain free activation remains: the extra-activation menu
+            // still lists both cards, but freeUnactivatedBlueActions must leave that choice to search/policy.
+            player.getActivatedBlueCards().addCard(370);
+            List<Integer> noneLeft = guaranteedActions.freeUnactivatedBlueActions(game, player);
+            assertTrue(noneLeft.isEmpty(), "all activated cards must be left to the extra-activation decision, got " + noneLeft);
         });
     }
 }

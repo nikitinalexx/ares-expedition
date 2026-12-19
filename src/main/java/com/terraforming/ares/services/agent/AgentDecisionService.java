@@ -42,6 +42,10 @@ public class AgentDecisionService {
             new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong FREE_BLUE_VALUE_DELTA_SUM =
             new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong FREE_BLUE_ALL_HITS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong FREE_BLUE_ALL_AFTER_FIRST =
+            new java.util.concurrent.atomic.AtomicLong();
     private final PickPhaseDecisions pickPhaseDecisions;
     private final CorporationDecisions corporationDecisions;
     private final MulliganDecisions mulliganDecisions;
@@ -1355,10 +1359,38 @@ public class AgentDecisionService {
         // A free action that leaves the position weakly better is taken by arithmetic, not by the network (the owner
         // plays the same way in his own agent). The label is still recorded, so the policy can learn it for the cases
         // where the rule does not apply.
-        boolean freeByValue = !onePlySearch.isBusy() && onePlySearch.freeBlueUsesValue(player);
+        boolean freeAll = !onePlySearch.isBusy() && onePlySearch.freeBlueUsesAll(player);
+        if (freeAll) {
+            List<Integer> freeAllIds = guaranteedActions.freeUnactivatedBlueActions(game, player);
+            if (!freeAllIds.isEmpty()) {
+                int chosenId = freeAllIds.get(0);
+                int chosenIndex = 0;
+                for (int i = 0; i < decision.candidates().size(); i++) {
+                    if (decision.candidates().get(i).id() == chosenId) {
+                        chosenIndex = i;
+                        break;
+                    }
+                }
+                long hits = FREE_BLUE_ALL_HITS.incrementAndGet();
+                if (!player.getActivatedBlueCards().isEmpty()) {
+                    FREE_BLUE_ALL_AFTER_FIRST.incrementAndGet();
+                }
+                if (hits <= 5 || hits % 100 == 0) {
+                    System.out.println("[FREE-BLUE-ALL] hits=" + hits + " after_first="
+                            + FREE_BLUE_ALL_AFTER_FIRST.get() + " chosen=" + chosenId
+                            + " activated=" + player.getActivatedBlueCards().size()
+                            + " extra_left=" + player.getBlueActionExtraActivationsLeft());
+                }
+                record(game, player, decision, chosenIndex);
+                return Optional.of(chosenId);
+            }
+        }
+        boolean freeByValue = !freeAll && !onePlySearch.isBusy() && onePlySearch.freeBlueUsesValue(player);
         List<Integer> freeIds = List.of();
         Optional<Integer> free;
-        if (freeByValue) {
+        if (freeAll) {
+            free = Optional.empty();
+        } else if (freeByValue) {
             freeIds = guaranteedActions.freeBlueActions(game, player);
             free = freeIds.isEmpty() ? Optional.empty() : Optional.of(freeIds.get(0));
         } else {

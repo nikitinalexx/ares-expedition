@@ -620,6 +620,8 @@ public class OnePlySearch {
     private final boolean collectIncomeValue;
     /** {@code ares.agent.search.freeBlue=value}: rank competing guaranteed-free blue actions by value on treated seat. */
     private final boolean freeBlueValue;
+    /** {@code ares.agent.search.freeBlue=all}: auto-press every free unactivated blue card (owner rule correction). */
+    private final boolean freeBlueAll;
     private final java.util.concurrent.atomic.AtomicLong innerParityCalls = new java.util.concurrent.atomic.AtomicLong();
     /**
      * {@code -Dares.agent.search.playoutExtra=TYPE,...}: types whose candidates are played out on the TREATED SEAT ONLY.
@@ -838,13 +840,19 @@ public class OnePlySearch {
         }
         String freeBlueRaw = System.getProperty("ares.agent.search.freeBlue", "first")
                 .trim().toLowerCase(java.util.Locale.ROOT);
-        if (!"first".equals(freeBlueRaw) && !"value".equals(freeBlueRaw)) {
-            throw new IllegalStateException("ares.agent.search.freeBlue must be 'first' or 'value', got '" + freeBlueRaw + "'");
+        if (!"first".equals(freeBlueRaw) && !"value".equals(freeBlueRaw) && !"all".equals(freeBlueRaw)) {
+            throw new IllegalStateException("ares.agent.search.freeBlue must be 'first', 'value' or 'all', got '"
+                    + freeBlueRaw + "'");
         }
         this.freeBlueValue = "value".equals(freeBlueRaw);
+        this.freeBlueAll = "all".equals(freeBlueRaw);
         if (freeBlueValue && !"oneply".equalsIgnoreCase(mode)) {
             throw new IllegalStateException("ares.agent.search.freeBlue=value requires ares.agent.search=oneply (got "
                     + mode + "): the value search would never run");
+        }
+        if (freeBlueAll && !"oneply".equalsIgnoreCase(mode)) {
+            throw new IllegalStateException("ares.agent.search.freeBlue=all requires ares.agent.search=oneply (got "
+                    + mode + "): the corrected blue rule needs the search/player loop");
         }
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
@@ -1440,6 +1448,9 @@ public class OnePlySearch {
         }
         if (freeBlueValue) {
             System.out.println("[SEARCH] freeBlue=value: competing guaranteed-free blue actions ranked by value on treated seat");
+        }
+        if (freeBlueAll) {
+            System.out.println("[SEARCH] freeBlue=all: every free unactivated blue card is auto-pressed on treated seat");
         }
         if (!PLAYOUT_OPPONENT.isEmpty()) {
             // Review 22: the property names a PlayerDifficulty whose bricks come from the SECOND model set. With an empty
@@ -4419,6 +4430,11 @@ public class OnePlySearch {
     /** Whether this seat ranks competing guaranteed-free blue actions by value instead of taking the first. */
     public boolean freeBlueUsesValue(Player player) {
         return freeBlueValue && treatedSeat(player);
+    }
+
+    /** Whether this seat auto-presses every free unactivated blue card in phase 3. */
+    public boolean freeBlueUsesAll(Player player) {
+        return freeBlueAll && treatedSeat(player);
     }
 
     /**
