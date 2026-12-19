@@ -4,8 +4,9 @@ Usage:
     py -3 ml/plan_gate.py --gate C:/ares/tmp/gates/<id>.json --command "<full command>"
     py -3 ml/plan_gate.py --template
 
-Heavy wrappers (gen_corpus.py >200 games, train_value.py, train_policy_ce.py, make_bundle.py,
-league_run.py >200 games/direction) call require_launch_gate(), which reads ARES_PLAN_GATE.
+Heavy wrappers (gen_corpus.py >200 games, train_value.py, train_policy_ce.py, train_policy_ppo.py,
+train_adv_policy.py, train_phase.py, make_bundle.py, league_run.py >200 games/direction) call
+require_launch_gate(), which reads ARES_PLAN_GATE.
 A missing/invalid gate is a hard refusal (exit 2). There is no bypass flag: use a cheap diagnostic
 (<=200 games / <=15 min) instead when the gate cannot be honestly satisfied.
 

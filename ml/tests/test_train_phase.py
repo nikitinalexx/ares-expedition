@@ -11,6 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _tmp import temp_dir  # noqa: E402
+from gate_fixture import write_gate  # noqa: E402
 from pathlib import Path
 
 import numpy as np
@@ -67,6 +68,7 @@ class TrainPhase(unittest.TestCase):
         self.tmp = Path(self._tmp.name)
         self.data = self.tmp / "data"
         self.data.mkdir()
+        self.gate = write_gate(str(self.tmp), "train_phase.py")
         for i in range(3):
             write_chunk(self.data / f"PICK_PHASE.{i + 1:06d}.ares", 400, i + 1, rule=phase_three_wins)
 
@@ -76,7 +78,8 @@ class TrainPhase(unittest.TestCase):
     def train(self, out, *extra, data=None):
         cmd = [sys.executable, str(ML / "train_phase.py"), "--data", str(data or self.data), "--out", str(out), "--hidden", "16,8",
                "--batch", "256", "--device", "cpu", "--lr", "3e-3", *extra]
-        return subprocess.run(cmd, capture_output=True, text=True)
+        return subprocess.run(cmd, capture_output=True, text=True,
+                              env=dict(os.environ, ARES_PLAN_GATE=self.gate))
 
     def test_it_learns_a_known_rule_and_the_export_is_consistent(self):
         out = self.tmp / "m"

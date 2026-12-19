@@ -19,9 +19,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ML = HERE.parent
 sys.path.insert(0, str(ML))
+sys.path.insert(0, str(HERE))
 
 import ares_data  # noqa: E402
 import pack_dataset  # noqa: E402
+from gate_fixture import write_gate  # noqa: E402
 
 OBS = 64
 FEATURES = 3
@@ -63,9 +65,11 @@ class WarmStartGuardTest(unittest.TestCase):
             write_chunk(raw / "BUILD_CARD.000001.ares", "BUILD_CARD", rows * 40, chosen * 40)
             pack = Path(tmp) / "pack"
             pack_dataset.pack(str(raw), str(pack), candidates=True, verbose=False)
+            gate = write_gate(tmp, "train_policy_ce.py")
             result = subprocess.run([sys.executable, str(ML / "train_policy_ce.py"), "--packed", str(pack),
                                      "--out", str(Path(tmp) / "out"), "--prev", "C:/no-such-bundle", "--epochs", "1"],
-                                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+                                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800,
+                                    env=dict(os.environ, ARES_PLAN_GATE=gate))
         combined = (result.stdout or "") + (result.stderr or "")
         self.assertNotEqual(0, result.returncode, "a silent from-scratch run is the defect")
         self.assertIn("warm-started NOTHING", combined)

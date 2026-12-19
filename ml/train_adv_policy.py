@@ -448,6 +448,8 @@ def main():
     parser.add_argument("--tau", type=float, default=common.TAU)
     parser.add_argument("--clip-t", type=float, default=common.CLIP_T)
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
     return train_and_export(args)
 
 
