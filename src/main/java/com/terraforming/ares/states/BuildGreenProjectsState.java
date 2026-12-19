@@ -48,6 +48,10 @@ public class BuildGreenProjectsState extends AbstractState {
                 actions.add(TurnType.SELL_VP);
             }
 
+            if (player.isUnmiCorporation() && player.isHasUnmiAction()) {
+                actions.add(TurnType.UNMI_RT);
+            }
+
             actions.add(TurnType.SKIP_TURN);
 
             return actions;

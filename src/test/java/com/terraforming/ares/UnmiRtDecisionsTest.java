@@ -1,6 +1,8 @@
 package com.terraforming.ares;
 
 import com.terraforming.ares.mars.MarsGame;
+import com.terraforming.ares.model.BuildDto;
+import com.terraforming.ares.model.BuildType;
 import com.terraforming.ares.model.Expansion;
 import com.terraforming.ares.model.GameParameters;
 import com.terraforming.ares.model.Player;
@@ -86,6 +88,25 @@ class UnmiRtDecisionsTest extends EngineTestBase {
         player.setHasUnmiAction(false);
         // engine would not list UNMI_RT without the flag
         assertFalse(unmiRtDecisions.available(player, List.of(TurnType.SKIP_TURN)));
+    }
+
+    @Test
+    void phaseOneOffersUnmiActionWhileAnotherGreenBuildSlotRemains() {
+        MarsGame game = gameService.createNewSimulation(parameters());
+        game.setStateType(StateType.BUILD_GREEN_PROJECTS, marsContextProvider.provide(game));
+        Player player = named(game, "A");
+        while (player.getNextTurn() != null) {
+            player.removeNextTurn();
+        }
+        player.getBuilds().clear();
+        player.getBuilds().add(new BuildDto(BuildType.GREEN, 0));
+        armUnmi(player, 20);
+        assertEquals(1, player.getBuilds().size(), "extra green build slot must remain");
+        List<TurnType> possible = gameService.getPossibleTurns(game, player.getUuid());
+        assertTrue(possible.contains(TurnType.BUILD_GREEN_PROJECT), "green build remains offered");
+        assertTrue(possible.contains(TurnType.UNMI_RT),
+                "UNMI_RT must be offered while hasUnmiAction is live and a green build slot remains, got " + possible);
+        assertTrue(possible.contains(TurnType.SKIP_TURN), "skip remains offered");
     }
 
     @Test
