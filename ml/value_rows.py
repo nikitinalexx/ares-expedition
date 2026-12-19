@@ -18,26 +18,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ares_data  # noqa: E402
 from train_policy_ce import load_value_params  # noqa: E402
+from rank_metrics import auc as _auc_draw_aware  # noqa: E402
 
 BLOCK = 50_000
 
 
 def auc_of(scores, labels):
-    """Rank AUC without sklearn: P(a positive scores above a negative), ties averaged."""
-    order = np.argsort(scores)
-    ranks = np.empty(len(scores), dtype=np.float64)
-    sorted_scores = scores[order]
-    start = 0
-    for index in range(1, len(scores) + 1):
-        if index == len(scores) or sorted_scores[index] != sorted_scores[start]:
-            ranks[order[start:index]] = (start + 1 + index) / 2.0
-            start = index
-    positives = labels > 0.5
-    n_pos = int(positives.sum())
-    n_neg = int(len(labels) - n_pos)
-    if n_pos == 0 or n_neg == 0:
-        return float("nan")
-    return float((ranks[positives].sum() - n_pos * (n_pos + 1) / 2.0) / (n_pos * n_neg))
+    """Draw-aware rank AUC (labels 0 / 0.5 / 1; ties averaged; half mass for draws)."""
+    return _auc_draw_aware(scores, labels)
 
 
 def predict(params, obs, meta=None):
@@ -89,6 +77,7 @@ def score(pack, model, types_list=None, max_rows=0):
     types = types_list or sorted(manifest["types"])
     report = {"pack": pack, "model": model, "types": {}}
     pooled_p, pooled_y = [], []
+    target = meta.get("target", "margin") if isinstance(meta, dict) else "margin"
     for decision in types:
         if decision not in manifest["types"]:
             continue
@@ -96,22 +85,37 @@ def score(pack, model, types_list=None, max_rows=0):
         total = len(data["obs"])
         if max_rows:
             total = min(total, max_rows)
-        preds, labels = [], []
+        preds, labels, outcomes = [], [], []
         for start in range(0, total, BLOCK):
             stop = min(start + BLOCK, total)
             obs = np.asarray(data["obs"][start:stop], dtype=np.float32)
             preds.append(predict(params, obs, meta=meta))
-            labels.append(np.asarray(data["margin"][start:stop], dtype=np.float32) / 20.0)
+            labels.append(np.clip(np.asarray(data["margin"][start:stop], dtype=np.float64) / 20.0, -3.0, 3.0))
+            outcomes.append(np.asarray(data["outcome"][start:stop], dtype=np.float64))
         p = np.concatenate(preds)
         y = np.concatenate(labels)
+        outcome = np.concatenate(outcomes)
         if len(y) < 100:
             continue
-        mse = float(((y - p) ** 2).mean())
-        var = float(((y - y.mean()) ** 2).mean())
-        report["types"][decision] = {"rows": int(len(y)), "r2": round(1 - mse / max(var, 1e-9), 4),
-                                     "auc": round(auc_of(p, (y > 0).astype(np.float64)), 4)}
+        if target == "outcome":
+            # Already log-odds of winning: rank by raw logit; R2 on probabilities vs ordinal outcome is diagnostic only.
+            prob = 1.0 / (1.0 + np.exp(-np.clip(p, -40.0, 40.0)))
+            mse = float(((outcome - prob) ** 2).mean())
+            var = float(((outcome - outcome.mean()) ** 2).mean())
+            r2 = round(1 - mse / max(var, 1e-9), 4)
+            brier = round(mse, 4)
+        else:
+            mse = float(((y - p) ** 2).mean())
+            var = float(((y - y.mean()) ** 2).mean())
+            r2 = round(1 - mse / max(var, 1e-9), 4)
+            brier = None
+        report["types"][decision] = {"rows": int(len(y)), "r2": r2, "target": target,
+                                     "auc": round(auc_of(p, outcome), 4)}
+        if brier is not None:
+            report["types"][decision]["brier"] = brier
         pooled_p.append(p)
-        pooled_y.append((y > 0).astype(np.float64))
+        pooled_y.append(outcome)
+    report["target"] = target
     if pooled_y:
         report["pooled"] = {"rows": int(sum(len(y) for y in pooled_y)),
                             "auc": round(auc_of(np.concatenate(pooled_p), np.concatenate(pooled_y)), 4)}

@@ -33,6 +33,7 @@ from torch import nn
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ares_data import PackedObs, discover_decisions, read_decisions  # noqa: E402
+from rank_metrics import auc  # noqa: E402
 from train_phase import CLIP, is_validation_game, list_chunks  # noqa: E402
 
 KIND = "value_mlp"
@@ -355,16 +356,6 @@ def export_value(out_dir, observation_hash, obs_size, hidden, clip, params, refe
     return meta
 
 
-def auc(scores, labels):
-    """ROC AUC by rank (labels are 0 / 0.5 / 1; a 0.5 counts as half a win)."""
-    order = np.argsort(scores)
-    ranks = np.empty(len(scores), dtype=np.float64)
-    ranks[order] = np.arange(1, len(scores) + 1)
-    positive = labels > 0.5
-    n_pos, n_neg = int(positive.sum()), int((~positive).sum())
-    if not n_pos or not n_neg:
-        return float("nan")
-    return float((ranks[positive].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
 
 
 class ValueNet(nn.Module):
