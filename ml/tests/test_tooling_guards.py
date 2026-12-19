@@ -11,6 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import bundle_accept  # noqa: E402
 import check_player  # noqa: E402
+import plan_accept  # noqa: E402
 import treatment_cell  # noqa: E402
 
 
@@ -47,6 +48,15 @@ class ToolingGuardsTest(unittest.TestCase):
                 with self.assertRaises(SystemExit) as caught:
                     bundle_accept.cell("a", "b", "v", "out", 201, 1, "p", "m",
                                        deployment=["-Dares.agent.search=oneply"])
+        self.assertEqual(2, caught.exception.code)
+        fake_run.assert_not_called()
+
+    def test_plan_accept_cell_requires_launch_gate(self):
+        with mock.patch.dict(os.environ, {}, clear=False) as env:
+            env.pop("ARES_PLAN_GATE", None)
+            with mock.patch.object(plan_accept.subprocess, "run") as fake_run:
+                with self.assertRaises(SystemExit) as caught:
+                    plan_accept.cell("a", "v", 0, "b", "v", 0, 201, 1, "out", champion="C:/c")
         self.assertEqual(2, caught.exception.code)
         fake_run.assert_not_called()
 

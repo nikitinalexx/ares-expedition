@@ -24,16 +24,20 @@ import bundle_accept  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-CHAMPION = "D:/ares/bundles/2026-11-27_five_it1/models"
 
-FLAGS = [
-    "-Dares.agent.search=oneply", "-Dares.agent.search.symmetric=true", "-Dares.agent.search.pairs=true",
-    "-Dares.agent.search.phasePlayout=true", "-Dares.agent.search.playout=MULLIGAN",
-    "-Dares.agent.search.junkGate=MULLIGAN", "-Dares.agent.search.junkMargin=50",
-    "-Dares.agent.search.determinize=true", "-Dares.agent.search.determinizeSamples=1",
-    "-Dares.agent.search.types=BUILD_CARD,DRAFT_CARDS,PICK_PHASE,STANDARD_ACTION,PERFORM_BLUE_ACTION,"
-    "DISCARD_CARDS,SELL_CARDS,SELL_CARDS_LAST_ROUND,BUILD_PAYMENT,PICK_CORPORATION,BLUE_INPUT,BUILD_INPUT,MULLIGAN",
-]
+
+def _default_champion():
+    """The recorded champion under C:/ares/bundles (no stale D: path; audit L903)."""
+    name = ""
+    try:
+        import current_champion  # noqa: E402
+        name = (current_champion.read() or "").strip()
+    except Exception:
+        pass
+    return os.path.join("C:/ares/bundles", name, "models") if name else ""
+
+
+CHAMPION = _default_champion()
 
 
 def classpath():
@@ -46,7 +50,11 @@ def cell(policy_a, value_a, code_a, policy_b, value_b, code_b, games, concurrenc
          phase_a="", phase_b="", mulligan_a="", mulligan_b=""):
     """One compare. `phase_a`/`phase_b` are the seats' own PHASE critics (METHOD: a plan is a phase policy, so the
     candidate must not be judged by the champion's phase critic - owner, 01/12)."""
-    command = ["java", "-Xmx12g"] + FLAGS + [
+    if games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
+    deployment = bundle_accept.deployment_flags(policy_a, policy_b)
+    command = ["java", "-Xmx12g"] + deployment + [
         f"-Dares.agent.models={policy_a}", f"-Dares.agent.valueModel={value_a}",
         f"-Dares.agent.models2={policy_b}", f"-Dares.agent.valueModel2={value_b}",
         f"-Dares.agent.valueModel.phase={phase_a or os.path.join(champion, 'phase')}",
@@ -94,6 +102,11 @@ def main():
     parser.add_argument("--out", default="C:/ares/tmp/plan_sweep")
     args = parser.parse_args()
 
+    if args.games > 200 or args.final_games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
+    if not args.champion:
+        raise SystemExit("no --champion and no recorded current champion under C:/ares/bundles")
     for name, path in (("candidate policy", args.candidate_policy), ("candidate value", args.candidate_value.split(",")[0])):
         if not os.path.isdir(path):
             raise SystemExit(f"{name} {path} is not a directory")

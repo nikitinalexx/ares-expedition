@@ -45,7 +45,7 @@ public class Scorecard {
     private final com.terraforming.ares.services.CardService cardService;
 
     public record Report(String a, String b, int games, int failedGames, int aWins, int bWins, int draws,
-                         double aWinRate, double aAvgPoints, double bAvgPoints, double avgTurns,
+                         double aScore, double aAvgPoints, double bAvgPoints, double avgTurns,
                          Map<String, Double> aAverages, Map<String, Double> bAverages,
                          Map<String, Double> aCards, Map<String, Double> bCards,
                          double aBuildsPerGame, double bBuildsPerGame,
@@ -159,9 +159,10 @@ public class Scorecard {
             }
         }
         int counted = Math.max(1, snapshot.size());
+        double aScore = aScore(aWins, draws, counted);
         Report report = new Report(
                 a.name(), b.name(), games, (int) failed.sum(), aWins, bWins, draws,
-                aWins / (double) counted,
+                aScore,
                 aPoints.sum() / (double) counted,
                 bPoints.sum() / (double) counted,
                 turns.sum() / (double) counted,
@@ -178,8 +179,14 @@ public class Scorecard {
         }
         new ObjectMapper().writeValue(out.toFile(), report);
         System.out.println("[SCORECARD] " + report.a() + " " + round(report.aAvgPoints()) + " : "
-                + round(report.bAvgPoints()) + " " + report.b() + ", win rate " + round(report.aWinRate() * 100) + "%");
+                + round(report.bAvgPoints()) + " " + report.b() + ", aScore " + round(report.aScore() * 100) + "%");
         return report;
+    }
+
+    /** Win metric with a draw worth half: (wins + 0.5 * draws) / games (the cells' aScore, not wins/games). */
+    static double aScore(int wins, int draws, int games) {
+        int counted = Math.max(1, games);
+        return (wins + 0.5 * draws) / (double) counted;
     }
 
     private static final String[] TERMS = {"tr", "forests", "cards", "resourceCards", "milestones", "awards", "extra"};

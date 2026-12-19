@@ -78,7 +78,7 @@ def main():
             ours = sum(blob["aCards"].values())
             theirs = sum(blob["bCards"].values())
             print(f"  points   ours {blob['aAvgPoints']:.1f}  theirs {blob['bAvgPoints']:.1f}  "
-                  f"win rate {blob['aWinRate'] * 100:.1f}%")
+                  f"aScore {blob.get('aScore', blob.get('aWinRate', 0.0)) * 100:.1f}%")
             print(f"  cards/game ours {ours:.1f}  theirs {theirs:.1f}")
         except (OSError, ValueError, KeyError):
             print(f"  the scorecard did not produce a readable report ({score_path})")
