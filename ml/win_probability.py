@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ares_data  # noqa: E402
 import value_calibration  # noqa: E402
+import rank_metrics  # noqa: E402
 
 DEPLOYED = (1.76, -0.83)
 
@@ -46,20 +47,8 @@ def log_loss(p, y):
 
 
 def auc(scores, labels):
-    """Rank AUC; a monotone map cannot change it, so it measures the SIGNAL, not the mapping."""
-    order = np.argsort(scores)
-    ranks = np.empty(len(scores), dtype=np.float64)
-    sorted_scores = scores[order]
-    start = 0
-    for index in range(1, len(scores) + 1):
-        if index == len(scores) or sorted_scores[index] != sorted_scores[start]:
-            ranks[order[start:index]] = (start + 1 + index) / 2.0
-            start = index
-    positives = labels > 0.5
-    n_pos, n_neg = int(positives.sum()), int((~positives).sum())
-    if not n_pos or not n_neg:
-        return float("nan")
-    return float((ranks[positives].sum() - n_pos * (n_pos + 1) / 2.0) / (n_pos * n_neg))
+    """Shared draw-aware tie-averaged ordinal AUC (L911/L1006/L1033); monotone-map invariant."""
+    return rank_metrics.auc(scores, labels)
 
 
 def fit_logistic(x, y, iterations=200):

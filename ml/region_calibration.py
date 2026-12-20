@@ -21,17 +21,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ares_data  # noqa: E402
 import value_oracle  # noqa: E402
+import rank_metrics  # noqa: E402
 
 
 def auc(scores, labels):
-    order = np.argsort(scores)
-    ranks = np.empty(len(scores), dtype=np.float64)
-    ranks[order] = np.arange(1, len(scores) + 1)
-    positive = labels > 0.5
-    n_pos, n_neg = int(positive.sum()), int((~positive).sum())
-    if not n_pos or not n_neg:
-        return float("nan")
-    return float((ranks[positive].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
+    # Shared draw-aware tie-averaged ordinal AUC (L911/L1006/L1033).
+    return rank_metrics.auc(scores, labels)
 
 
 def fit(x, y):
@@ -42,8 +37,9 @@ def fit(x, y):
     pred = design @ beta
     ss_res = float(((y - pred) ** 2).sum())
     ss_tot = float(((y - y.mean()) ** 2).sum())
+    labels = np.where(y > 0, 1.0, np.where(y < 0, 0.0, 0.5))
     return {"n": len(x), "r2": 1 - ss_res / ss_tot if ss_tot > 0 else float("nan"),
-            "slope": float(beta[1]), "bias": float(y.mean() - pred.mean()), "auc": auc(x, (y > 0).astype(float))}
+            "slope": float(beta[1]), "bias": float(y.mean() - pred.mean()), "auc": auc(x, labels)}
 
 
 def main():

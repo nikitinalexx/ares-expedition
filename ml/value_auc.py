@@ -14,6 +14,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ares_data  # noqa: E402
+import rank_metrics  # noqa: E402
 
 
 def load_value_params(directory):
@@ -49,14 +50,9 @@ def value_of(obs, v, batch=4096):
 
 
 def auc(y, p):
-    order = np.argsort(p)
-    y = y[order]
-    ranks = np.arange(1, len(p) + 1)
-    pos = y.sum()
-    neg = len(y) - pos
-    if pos == 0 or neg == 0:
-        return 0.5
-    return float((ranks[y == 1].sum() - pos * (pos + 1) / 2) / (pos * neg))
+    # Shared draw-aware tie-averaged ordinal AUC (L911/L1006/L1033); y is the 0/0.5/1 outcome score.
+    value = rank_metrics.auc(p, y)
+    return 0.5 if not np.isfinite(value) else value
 
 
 def main():
@@ -81,8 +77,9 @@ def main():
     outcome = np.concatenate(outcome).astype(np.float32)
     if args.limit and len(obs) > args.limit:
         obs, outcome = obs[:args.limit], outcome[:args.limit]
-    y = (outcome > 0.5).astype(np.float32)
-    print(f"{args.type}: {len(obs)} rows, win rate {y.mean():.3f}")
+    # ordinal labels: win=1, draw=0.5, loss=0 (win+half-draw score, never draws-as-losses)
+    y = outcome.astype(np.float32)
+    print(f"{args.type}: {len(obs)} rows, score {y.mean():.3f}")
 
     for directory in args.values.split(","):
         directory = directory.strip()

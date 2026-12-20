@@ -42,7 +42,8 @@ def main():
     margin = np.asarray(data["margin"][take], dtype=np.float64)
     lead = obs[:, mine] - obs[:, theirs]
     values = model(obs)
-    win = (margin > 0).astype(float)
+    # win+half-draw score; a drawn game is 0.5, not a loss (owner objective/win-rate convention)
+    win = np.where(margin > 0, 1.0, np.where(margin < 0, 0.0, 0.5))
     print(f"{args.pack}: {len(obs)} rows, self-check {model.check()}")
     print(f"{'lead':>12s} {'rows':>7s} {'V mean':>8s} {'P(win)':>8s}  {'gap':>7s}")
     edges = [-999, -25, -15, -8, -3, 3, 8, 15, 25, 999]
