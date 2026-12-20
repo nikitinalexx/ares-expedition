@@ -122,6 +122,7 @@ class LaunchGateWrappersTest(unittest.TestCase):
             cases = {
                 "blue_stop_collect.py": ["--bundle", miss, "--out", miss, "--games", "201"],
                 "vstop_collect.py": ["--bundle", miss, "--preflight", miss, "--out", miss, "--games", "201"],
+                "blue_stop_preflight.py": ["--bundle", miss, "--out", miss, "--games", "201"],
                 "blue_stop_outcome_collect.py": ["--bundle", miss, "--out", miss,
                                                  "--positions", "20", "--worlds", "11"],
                 "blue_stop_outcome2_collect.py": ["--bundle", miss, "--out", miss],
