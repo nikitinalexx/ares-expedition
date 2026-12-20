@@ -750,6 +750,14 @@ public class OnePlySearch {
     private final boolean legacyStandardInfra;
     private final java.util.concurrent.atomic.AtomicLong legacyStandardInfraHits = new java.util.concurrent.atomic.AtomicLong();
     /**
+     * {@code -Dares.agent.search.exactSalePrice=true}: use the engine's real {@code SpecialEffectsService.getCardPrice}
+     * payout (3 MC + SOLD_CARDS_COST_1_MC_MORE + EXOCORP_SOLD_CARDS_COST_1_MC_MORE) in the SELL_CARDS /
+     * SELL_CARDS_LAST_ROUND afterstate on the treated seat, instead of the documented +3 MC approximation (L1047).
+     */
+    private final boolean exactSalePrice;
+    private final java.util.concurrent.atomic.AtomicLong exactSalePriceHits = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong exactSalePremiumHits = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * {@code -Dares.agent.search.legacyPhaseRng=true}: diagnostic only, treated seat only, restores the pre-L954
      * unpinned phase-setup random source (dummy hand shuffle per candidate).
      */
@@ -987,6 +995,11 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.legacyStandardInfra must be true or false, got '" + legacyStandardInfraRaw + "'");
         }
         boolean configuredLegacyStandardInfra = legacyStandardInfraRaw.equals("true");
+        String exactSalePriceRaw = System.getProperty("ares.agent.search.exactSalePrice", "false").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!exactSalePriceRaw.equals("false") && !exactSalePriceRaw.equals("true")) {
+            throw new IllegalStateException("ares.agent.search.exactSalePrice must be true or false, got '" + exactSalePriceRaw + "'");
+        }
+        boolean configuredExactSalePrice = exactSalePriceRaw.equals("true");
         String legacyPhaseRngRaw = System.getProperty("ares.agent.search.legacyPhaseRng", "false").trim().toLowerCase(java.util.Locale.ROOT);
         if (!legacyPhaseRngRaw.equals("false") && !legacyPhaseRngRaw.equals("true")) {
             throw new IllegalStateException("ares.agent.search.legacyPhaseRng must be true or false, got '" + legacyPhaseRngRaw + "'");
@@ -1411,6 +1424,7 @@ public class OnePlySearch {
             this.samplesExtra = 0;
             this.legacySim = false;
             this.legacyStandardInfra = false;
+            this.exactSalePrice = false;
             this.legacyPhaseRng = false;
             this.legacyTerminalNoAwards = false;
             this.terminalContinuation = false;
@@ -1477,6 +1491,7 @@ public class OnePlySearch {
         this.samplesExtra = Math.max(0, Integer.parseInt(System.getProperty("ares.agent.search.samplesExtra", "0")));
         this.legacySim = configuredLegacySim;
         this.legacyStandardInfra = configuredLegacyStandardInfra;
+        this.exactSalePrice = configuredExactSalePrice;
         this.legacyPhaseRng = configuredLegacyPhaseRng;
         this.legacyTerminalNoAwards = configuredLegacyTerminalNoAwards;
         this.terminalContinuation = configuredTerminalContinuation;
@@ -1678,6 +1693,13 @@ public class OnePlySearch {
             dead.add("ares.agent.search.legacyStandardInfra=true requires STANDARD_ACTION in ares.agent.search.types "
                     + "or types2: the diagnostic has no standard-action menu to intercept");
         }
+        if (exactSalePrice && !types.contains(DecisionType.SELL_CARDS)
+                && !types.contains(DecisionType.SELL_CARDS_LAST_ROUND)
+                && !strongTypes.contains(DecisionType.SELL_CARDS)
+                && !strongTypes.contains(DecisionType.SELL_CARDS_LAST_ROUND)) {
+            dead.add("ares.agent.search.exactSalePrice=true requires SELL_CARDS or SELL_CARDS_LAST_ROUND in "
+                    + "ares.agent.search.types or types2: there is no sell menu to price");
+        }
         if (handCritic) {
             List<MlpValueModel> anyMulligan = mulliganModels.isEmpty() ? mulliganModels2 : mulliganModels;
             if (anyMulligan.isEmpty()) {
@@ -1760,6 +1782,9 @@ public class OnePlySearch {
         }
         if (legacyStandardInfra) {
             System.out.println("[SEARCH] legacyStandardInfra=true: pre-L953 unscored infrastructure kinds on treated seat");
+        }
+        if (exactSalePrice) {
+            System.out.println("[SEARCH] exactSalePrice=true: engine SpecialEffectsService.getCardPrice payout in SELL afterstate on treated seat");
         }
         if (legacyPhaseRng) {
             System.out.println("[SEARCH] legacyPhaseRng=true: unpinned phase-setup RNG on treated seat");
@@ -4118,12 +4143,23 @@ public class OnePlySearch {
             // effects). The simulation only removed the card, so selling looked like a pure loss to the critic - the
             // opposite of the game, where selling is a money-for-cards trade.
             if (type == DecisionType.SELL_CARDS || type == DecisionType.SELL_CARDS_LAST_ROUND) {
-                // KNOWN BIAS (review 23): the engine pays `getCardPrice` (3 MC plus the sell-price effects), and the critic
-                // never sees that payout as a candidate feature, so a sale's score understates it by ~1-2 MC (~15-30 milli)
-                // whenever an effect is live. The gate's threshold is therefore derived from the gap distribution measured
-                // WITH this bias in place, not from an "exact" valuation - and the bias is stated, not silently fixed, because
-                // changing this line would change every sale decision the deployed player makes.
-                me.setMc(me.getMc() + 3);
+                // KNOWN BIAS (review 23) by default: the deployed afterstate pays a flat 3 MC while the engine pays
+                // `getCardPrice` (3 MC plus the sell-price effects). exactSalePrice=true (treated seat only, diagnostic)
+                // uses the real engine payout (L1047) so a pilot can isolate the bias without changing default play.
+                if (exactSalePrice && treatedSeat(me)) {
+                    int exactPrice = new com.terraforming.ares.services.SpecialEffectsService(cardService).getCardPrice(me);
+                    long hits = exactSalePriceHits.incrementAndGet();
+                    if (exactPrice != 3) {
+                        exactSalePremiumHits.incrementAndGet();
+                    }
+                    if (hits <= 5 || hits % 20000 == 0) {
+                        System.out.println("[EXACT-SALE] hits=" + hits + " premiumHits=" + exactSalePremiumHits.get()
+                                + " price=" + exactPrice);
+                    }
+                    me.setMc(me.getMc() + exactPrice);
+                } else {
+                    me.setMc(me.getMc() + 3);
+                }
             }
             return true;
         }
