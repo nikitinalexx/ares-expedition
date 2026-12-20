@@ -43,6 +43,9 @@ def main():
     parser.add_argument("--games", type=int, default=40)
     parser.add_argument("--reuse", action="store_true")
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
 
     data_dir = "C:/ares/data/opp_engine"
     pack = "C:/ares/pack/opp_engine"

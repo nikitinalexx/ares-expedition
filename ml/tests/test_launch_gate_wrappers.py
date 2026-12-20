@@ -84,6 +84,36 @@ class LaunchGateWrappersTest(unittest.TestCase):
             self.assertFalse((t / "data").exists(), "plan_gen must refuse before generating")
             self.assertFalse((t / "pack").exists(), "plan_gen must refuse before packing")
 
+    def test_direct_selfplay_launchers_refuse_without_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            miss = str(t / "missing")
+            cases = {
+                "build_prescreen.py": ["--games", "201", "--out", str(t / "bp.json")],
+                "bundle_vs_network.py": ["--bundle", miss, "--games", "201"],
+                "ensemble_check.py": ["--pack", miss, "--policy", miss, "--games", "201"],
+                "hof.py": ["duel", "--a", miss, "--b", miss, "--games", "201"],
+                "parent_stop_preflight.py": ["--bundle", miss, "--out", miss, "--games", "201"],
+                "phaseq_p0_run.py": ["--games", "201", "--bundle", miss],
+                "head_to_head.py": ["--new", miss, "--old", miss, "--games", "201"],
+                "junk_margin_check.py": ["--games", "201"],
+                "junk_sale_gaps.py": ["--games", "201"],
+                "teacher_divergence.py": ["--games", "201"],
+                "tree_judge_run.py": ["--games", "201"],
+                "round_line_cost.py": ["--games", "101"],
+                "tree_cost.py": ["101"],
+                "audit_player.py": ["--policy", miss, "--critics", miss, "--games", "101"],
+                "opponent_engine.py": ["--games", "201"],
+                "blue_stop_behavior_screen.py": ["--parent", miss, "--candidate", miss,
+                                                 "--out-parent", miss, "--out-candidate", miss,
+                                                 "--out", miss, "--games", "201"],
+                "regret_report.py": ["--run", "--positions", "201", "--policy", miss, "--critics", miss],
+            }
+            for name, flags in cases.items():
+                r = self.run_refused([str(ML / name), *flags])
+                self.assertEqual(2, r.returncode, name + ": " + r.stdout + r.stderr)
+                self.assertIn("[PLAN-GATE] REFUSE", r.stderr, name)
+
     def test_train_adv_policy_refuses_without_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"

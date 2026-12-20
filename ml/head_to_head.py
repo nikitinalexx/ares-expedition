@@ -30,6 +30,9 @@ def main():
     parser.add_argument("--old", default=DEFAULT_OLD, help="bundle root of seat B (a past self)")
     parser.add_argument("--threads", type=int, default=8)
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
 
     new, old = args.new, args.old
     for bundle in (new, old):

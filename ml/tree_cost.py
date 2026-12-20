@@ -48,6 +48,9 @@ def run(tag, extra, games):
 
 def main():
     games = int(sys.argv[1]) if len(sys.argv) > 1 else 60
+    if 2 * games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     # `pairs` and the tree are mutually exclusive on BUILD_CARD (the guard refuses the combination: the tree returns before
     # the pairs block). Both arms therefore drop pairs, so the cost delta is the line's own.
     off = run("off", {"ares.agent.search.pairs": "false"}, games)

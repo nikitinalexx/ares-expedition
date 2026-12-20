@@ -214,6 +214,9 @@ def main():
     parser.add_argument("--out-candidate", required=True)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     try:
         out = common.check_coplan29_path(args.out, SCRIPT)
     except SystemExit as error:

@@ -57,6 +57,9 @@ def main():
     parser.add_argument("--games", type=int, default=200)
     parser.add_argument("--out", default="C:/ares/tmp/junk_margin_check.json")
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     results = {}
     for margin in (50, 117):
         data = f"C:/ares/data/junkmargin_{margin}"

@@ -27,6 +27,9 @@ def main():
                              "SELL_CARDS_LAST_ROUND is the FORCED end-of-round discard (hand above 10)")
     parser.add_argument("--out", default="C:/ares/tmp/junk_sale_gaps.log")
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     flags = json.load(open(os.path.join(CHAMPION, "RUN.json"), encoding="utf-8-sig"))["flags"]
     command = ["java", "-Xmx10g"]
     for key, value in flags.items():

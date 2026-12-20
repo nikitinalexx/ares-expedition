@@ -35,6 +35,9 @@ def main():
     parser.add_argument("--judge-max", type=int, default=60, help="audited decisions")
     parser.add_argument("--worlds", type=int, default=4)
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
 
     data = json.load(open(os.path.join(CHAMPION, "RUN.json"), encoding="utf-8-sig"))
     command = ["java", "-Xmx12g"]

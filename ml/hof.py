@@ -253,6 +253,9 @@ def main():
     promote.set_defaults(func=command_promote)
 
     args = parser.parse_args()
+    if args.command == "duel" and args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     return args.func(args)
 
 

@@ -82,6 +82,9 @@ def main():
     parser.add_argument("--types", default="BUILD_CARD,DRAFT_CARDS,PICK_PHASE")
     parser.add_argument("--out", default="D:/ares/tmp/rollout_report.json")
     args = parser.parse_args()
+    if args.run and args.positions > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
 
     reports = list(args.report)
     if args.run:

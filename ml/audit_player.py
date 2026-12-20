@@ -36,6 +36,9 @@ def main():
     parser.add_argument("--types", default="BUILD_CARD,DRAFT_CARDS,PICK_PHASE")
     parser.add_argument("--opponent", default="SMART")
     args = parser.parse_args()
+    if 2 * args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
 
     work = tempfile.mkdtemp(prefix="census_", dir="C:/ares/tmp" if os.path.isdir("C:/ares/tmp") else None)
     search = ["-Dares.agent.search=oneply", "-Dares.agent.search.symmetric=true",

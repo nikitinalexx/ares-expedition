@@ -66,6 +66,9 @@ def main():
     parser.add_argument("--games", type=int, default=3000)
     parser.add_argument("--out", default="")
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     name = os.path.basename(args.pack.rstrip("/\\"))
     out_dir = args.out or f"D:/ares/tmp/ensemble_{name}"
     os.makedirs(out_dir, exist_ok=True)

@@ -39,6 +39,9 @@ def main():
     parser.add_argument("--log", default=LOG)
     parser.add_argument("--out", default=OUT_DIR)
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
 
     run = json.load(open(os.path.join(args.bundle, "RUN.json"), encoding="utf-8-sig"))
     flags = run.get("flags") or {}

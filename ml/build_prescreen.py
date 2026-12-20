@@ -63,6 +63,9 @@ def main():
     parser.add_argument("--arms", default="0,-400,-800")
     parser.add_argument("--out", default="C:/ares/tmp/build_prescreen.json")
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     results = {}
     for arm in [int(part) for part in args.arms.split(",")]:
         data_dir = f"C:/ares/data/buildscreen_{arm}"

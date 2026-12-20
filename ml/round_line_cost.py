@@ -53,6 +53,9 @@ def main():
     parser.add_argument("--depth", type=int, default=16)
     parser.add_argument("--breadth", type=int, default=3)
     args = parser.parse_args()
+    if 2 * args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     off = run("off", {}, args.games, args.threads)
     on = run("on", {"ares.agent.search.tree": "PICK_PHASE", "ares.agent.search.tree.turn": "true",
                     "ares.agent.search.tree.round": "true",

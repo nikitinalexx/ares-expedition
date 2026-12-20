@@ -41,6 +41,9 @@ def main():
                         help="override or add one -D property for THIS cell (e.g. "
                              "ares.agent.search.phaseBias=4:0.5); the bundle's own flags stay the baseline")
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
 
     import current_champion  # noqa: E402 - local: only the runners need it
     current = current_champion.read()
