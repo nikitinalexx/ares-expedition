@@ -118,6 +118,13 @@ def main():
     parser.add_argument("--rule", default="the treatment pays only if the swapped score clears 50 + 2 SE")
     args = parser.parse_args()
     bundle = resolve_bundle(args.bundle)
+    for item in list(args.flag or []):
+        key = item.split("=", 1)[0].strip()
+        if (key.startswith("ares.agent.valueModel") or key.startswith("ares.agent.models")
+                or key == "ares.obs.layout"):
+            raise SystemExit("[TREAT] --flag %s changes model/observation bricks; treatment_cell's byte-identical "
+                             "copy proof covers bundle files only, not external model-path overrides (use a rebuilt "
+                             "bundle and a declared design)" % key)
     treat = bundle + "_treat"
     treat_models = os.path.join(treat, "models")
     bundle_name = os.path.basename(bundle)
