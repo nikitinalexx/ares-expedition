@@ -734,6 +734,13 @@ public class OnePlySearch {
     private final java.util.concurrent.atomic.AtomicLong determinizationSkips = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong innerDeterminizeHits = new java.util.concurrent.atomic.AtomicLong();
     /**
+     * {@code -Dares.agent.search.legacySim=true}: diagnostic only, treated seat only, restores the pre-L950/L951
+     * simulation behavior (no inner-ranker determinization and duplicated sampled mulligan replacements). Requires
+     * determinize=true; default false keeps the corrected simulation.
+     */
+    private final boolean legacySim;
+    private final java.util.concurrent.atomic.AtomicLong legacySimHits = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * {@code -Dares.agent.search.fullOpponentObs=true}: value the opponent in symmetricScore on its determinized full
      * observation (hand summary included) instead of buildPublic (which zeros private hand features). Legal PIMC: only
      * on determinized worlds, treated seat only; requires symmetric+determinize. Distinct from the rejected unmasked
@@ -906,6 +913,11 @@ public class OnePlySearch {
                     + fullOpponentRaw + "'");
         }
         boolean configuredFullOpponentObs = fullOpponentRaw.equals("true");
+        String legacySimRaw = System.getProperty("ares.agent.search.legacySim", "false").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!legacySimRaw.equals("false") && !legacySimRaw.equals("true")) {
+            throw new IllegalStateException("ares.agent.search.legacySim must be true or false, got '" + legacySimRaw + "'");
+        }
+        boolean configuredLegacySim = legacySimRaw.equals("true");
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
@@ -1271,6 +1283,7 @@ public class OnePlySearch {
             this.liveCompletion = false;
             this.determinizeAfterstate = false;
             this.fullOpponentObs = false;
+            this.legacySim = false;
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1325,6 +1338,7 @@ public class OnePlySearch {
         this.liveCompletion = configuredLiveCompletion;
         this.determinizeAfterstate = Boolean.parseBoolean(System.getProperty("ares.agent.search.determinize", "false"));
         this.fullOpponentObs = configuredFullOpponentObs;
+        this.legacySim = configuredLegacySim;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -1502,6 +1516,10 @@ public class OnePlySearch {
         if (configuredPhaseMatrix && policyChoiceTypes.contains(DecisionType.PICK_PHASE)) {
             dead.add("phaseMatrix=true with PICK_PHASE in policyChoice: the treatment would be reverted to the policy");
         }
+        if (legacySim && !determinizeAfterstate) {
+            dead.add("ares.agent.search.legacySim=true requires ares.agent.search.determinize=true: there is no corrected "
+                    + "inner determinization/mulligan replacement path to bypass without it");
+        }
         if (fullOpponentObs) {
             if (!symmetric) {
                 dead.add("ares.agent.search.fullOpponentObs=true requires ares.agent.search.symmetric=true");
@@ -1543,6 +1561,9 @@ public class OnePlySearch {
         if (liveCompletion) {
             System.out.println("[SEARCH] liveCompletion=true: BUILD_CARD/PERFORM_BLUE_ACTION afterstates use the live "
                     + "value-ranked input/payment completion on the treated seat");
+        }
+        if (legacySim) {
+            System.out.println("[SEARCH] legacySim=true: pre-L950/L951 simulation behavior on treated seat");
         }
         if (fullOpponentObs) {
             System.out.println("[SEARCH] fullOpponentObs=true: symmetric candidate/leaf opponent value uses the "
@@ -1764,6 +1785,17 @@ public class OnePlySearch {
         h = h * 31 + (type == null ? 0 : type.ordinal());
         h = h * 31 + extra;
         return h == 0L ? 1L : h;
+    }
+
+    private boolean legacyInnerSim(Player player) {
+        if (!legacySim || !treatedSeat(player)) {
+            return false;
+        }
+        long n = legacySimHits.incrementAndGet();
+        if (n <= 5 || n % 20000 == 0) {
+            System.out.println("[LEGACY-SIM] hits=" + n);
+        }
+        return true;
     }
 
     private void recordInnerDeterminize(String label) {
@@ -2678,7 +2710,7 @@ public class OnePlySearch {
         currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
-            long seed = determinizeAfterstate
+            long seed = determinizeAfterstate && !legacyInnerSim(player)
                     ? innerMenuSeed(game, player, DecisionType.BUILD_PAYMENT, cardId) : 0L;
             return choosePaymentCore(game, player, cardId, input, plans, seed);
         } finally {
@@ -2856,7 +2888,7 @@ public class OnePlySearch {
         currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
-            long seed = determinizeAfterstate
+            long seed = determinizeAfterstate && !legacyInnerSim(player)
                     ? innerMenuSeed(game, player, DecisionType.BUILD_INPUT, card.getId()) : 0L;
             return rankBuildSlotCore(game, player, card, choices, partial, seed);
         } finally {
@@ -2938,7 +2970,7 @@ public class OnePlySearch {
         currentNets.set(netsFor(player));
         long started = System.nanoTime();
         try {
-            long seed = determinizeAfterstate
+            long seed = determinizeAfterstate && !legacyInnerSim(player)
                     ? innerMenuSeed(game, player, DecisionType.BLUE_INPUT, card.getId()) : 0L;
             return rankBlueSlotCore(game, player, card, choices, partial, seed);
         } finally {
@@ -3054,7 +3086,7 @@ public class OnePlySearch {
                 try {
                     MarsGame copy = new MarsGame(game);
                     Player me = copy.getPlayerByUuid(player.getUuid());
-                    if (determinizeAfterstate) {
+                    if (determinizeAfterstate && !legacyInnerSim(player)) {
                         Determinizer.shuffle(copy, me.getUuid(), menuSeed);
                         recordInnerDeterminize("corporation");
                     }
@@ -3910,7 +3942,7 @@ public class OnePlySearch {
     private MarsGame mulliganStopGame(MarsGame game, Player player, long seed) {
         MarsGame copy = new MarsGame(game);
         Player me = copy.getPlayerByUuid(player.getUuid());
-        if (determinizeAfterstate) {
+        if (determinizeAfterstate && !legacyInnerSim(me)) {
             Determinizer.shuffle(copy, me.getUuid(), seed);
             recordInnerDeterminize("mulliganStop");
         }
@@ -3926,8 +3958,12 @@ public class OnePlySearch {
             if (count > 0) {
                 List<Integer> added = new ArrayList<>(draws.subList(0, count));
                 me.getHand().addCards(added);
-                for (int id : added) {
-                    removeOneFromProjectsDeck(copy, id);
+                if (legacyInnerSim(me)) {
+                    // diagnostic legacy path: duplicated replacement left in deck
+                } else {
+                    for (int id : added) {
+                        removeOneFromProjectsDeck(copy, id);
+                    }
                 }
             } else {
                 me.getHand().addCards(cardService.dealCards(copy, queued.size()));
@@ -3990,8 +4026,12 @@ public class OnePlySearch {
             // decision on the same thread, or a different discard count) must not add extra cards to the hand.
             List<Integer> added = new ArrayList<>(draws.subList(0, queued.size() + 1));
             me.getHand().addCards(added);
-            for (int id : added) {
-                removeOneFromProjectsDeck(copy, id);
+            if (legacyInnerSim(me)) {
+                // diagnostic legacy path: duplicated replacement left in deck
+            } else {
+                for (int id : added) {
+                    removeOneFromProjectsDeck(copy, id);
+                }
             }
         } else {
             // No sampled set (a decision that never went through search): fall back to the engine's own draw.
@@ -4912,6 +4952,14 @@ public class OnePlySearch {
 
     long innerDeterminizeHits() {
         return innerDeterminizeHits.get();
+    }
+
+    boolean legacySimApplies(Player player) {
+        return legacySim && treatedSeat(player);
+    }
+
+    long legacySimHits() {
+        return legacySimHits.get();
     }
 
     boolean fullOpponentObsApplies(Player player) {

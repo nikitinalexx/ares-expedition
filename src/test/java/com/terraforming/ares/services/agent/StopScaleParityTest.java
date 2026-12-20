@@ -61,7 +61,7 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.innerParity", "ares.agent.search.treatPolicy",
             "ares.agent.search.collectIncome", "ares.agent.search.freeBlue", "ares.agent.search.fullTypes",
             "ares.agent.search.phaseMatrix", "ares.agent.search.liveCompletion", "ares.agent.search.fullOpponentObs",
-            "ares.agent.models", "ares.agent.models2"
+            "ares.agent.search.legacySim", "ares.agent.models", "ares.agent.models2"
     };
 
     @Autowired GameService gameService;
@@ -843,6 +843,63 @@ class StopScaleParityTest extends EngineTestBase {
             expectedDeck.subList(0, 1).clear();
             assertEquals(expectedDeck, new ArrayList<>(stop.getProjectsDeck().getCards()),
                     "sampled mulligan replacement must be dealt out of the projects deck, not duplicated in it");
+        });
+    }
+
+    @Test
+    void legacySimRequiresDeterminizeAndHitsOnlyTreatedSeat() throws Exception {
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : PROPS) {
+            before.put(name, System.getProperty(name));
+            System.clearProperty(name);
+        }
+        try {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.valueModel", MODEL.toString());
+            System.setProperty("ares.agent.search.types", "MULLIGAN");
+            System.setProperty("ares.agent.search.determinize", "true");
+            System.setProperty("ares.agent.search.legacySim", "bogus");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "malformed legacySim must fail loudly");
+            System.setProperty("ares.agent.search.legacySim", "true");
+            System.setProperty("ares.agent.search.determinize", "false");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "legacySim without determinize must fail loudly");
+        } finally {
+            for (String name : PROPS) {
+                if (before.get(name) == null) System.clearProperty(name);
+                else System.setProperty(name, before.get(name));
+            }
+        }
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.legacySim", "true",
+                "ares.agent.search.determinize", "true",
+                "ares.agent.search.seat", "AGENT",
+                "ares.agent.search.types", "MULLIGAN"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY).expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            assertTrue(search.legacySimApplies(a), "treated AGENT seat must use legacy simulation path");
+            assertFalse(search.legacySimApplies(b), "control AGENT_V2 seat must keep corrected simulation");
+            search.mulliganContext(List.of());
+            Method stopMethod = OnePlySearch.class.getDeclaredMethod("mulliganStopGame",
+                    MarsGame.class, Player.class, long.class);
+            stopMethod.setAccessible(true);
+            long beforeA = search.legacySimHits();
+            MarsGame stopA = (MarsGame) stopMethod.invoke(search, game, a, 123L);
+            assertNotNull(stopA);
+            assertTrue(search.legacySimHits() > beforeA,
+                    "treated seat must hit the pre-L950/L951 simulation path");
+            long afterA = search.legacySimHits();
+            MarsGame stopB = (MarsGame) stopMethod.invoke(search, game, b, 123L);
+            assertNotNull(stopB);
+            assertEquals(afterA, search.legacySimHits(),
+                    "control seat must not hit the legacy simulation path");
         });
     }
 
