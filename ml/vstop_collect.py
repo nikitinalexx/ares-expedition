@@ -230,6 +230,9 @@ def main():
     parser.add_argument("--threads", type=int, default=14)
     parser.add_argument("--seed", type=int, default=43100)
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     try:
         run_collect(args.bundle, args.preflight, args.out, args.games, args.threads, args.seed)
     except ValueError as error:

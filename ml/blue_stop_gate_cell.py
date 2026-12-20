@@ -1025,6 +1025,9 @@ def main(argv=None):
     group.add_argument("--full", action="store_true")
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
+    if args.full:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     mode = "preflight" if args.preflight else "full"
     try:
         out = validate_out_path(args.out, mode)

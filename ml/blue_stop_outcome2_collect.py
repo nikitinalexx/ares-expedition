@@ -202,6 +202,9 @@ def main():
     parser.add_argument("--threads", type=int, default=None)
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
+    if not args.smoke:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     explicit = [args.stopPositions, args.actPositions, args.worlds, args.seed0, args.minTurn, args.maxTurn,
                 args.threads]
     if args.smoke:

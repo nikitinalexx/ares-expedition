@@ -2192,6 +2192,9 @@ def main(argv=None):
                            help="NEW run only: experiments without their own start_model start from this model folder or from "
                                 "the best model of this earlier run (name or folder)")
     args = parser.parse_args(argv)
+    if args.command == "run":
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     return args.fn(args)
 
 

@@ -179,6 +179,9 @@ def main():
     parser.add_argument("--seed0", type=int, default=3910000)
     parser.add_argument("--seed", type=int, default=39101)
     args = parser.parse_args()
+    if args.positions * args.worlds > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     try:
         run_collect(args.bundle, args.out, args.type, args.force_id, args.positions, args.worlds, args.threads,
                     args.min_turn, args.max_turn, args.seed0, args.seed)

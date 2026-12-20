@@ -115,6 +115,9 @@ def main():
     parser.add_argument("--maxTurn", type=int, default=20)
     parser.add_argument("--threads", type=int, default=14)
     args = parser.parse_args()
+    if args.positions * args.worlds > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     try:
         run_collect(args.bundle, args.out, args.positions, args.worlds, args.seed0, args.minTurn,
                     args.maxTurn, args.threads)

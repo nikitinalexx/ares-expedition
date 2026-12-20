@@ -216,6 +216,8 @@ def main():
     parser.add_argument("--bundle", required=True)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
     try:
         run_replay(args.bundle, args.out)
     except ValueError as error:

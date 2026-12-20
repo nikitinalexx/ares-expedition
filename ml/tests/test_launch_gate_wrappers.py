@@ -114,6 +114,32 @@ class LaunchGateWrappersTest(unittest.TestCase):
                 self.assertEqual(2, r.returncode, name + ": " + r.stdout + r.stderr)
                 self.assertIn("[PLAN-GATE] REFUSE", r.stderr, name)
 
+    def test_collectors_and_pipeline_refuse_without_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            miss = str(t / "missing")
+            out = str(t / "out")
+            cases = {
+                "blue_stop_collect.py": ["--bundle", miss, "--out", miss, "--games", "201"],
+                "vstop_collect.py": ["--bundle", miss, "--preflight", miss, "--out", miss, "--games", "201"],
+                "blue_stop_outcome_collect.py": ["--bundle", miss, "--out", miss,
+                                                 "--positions", "20", "--worlds", "11"],
+                "blue_stop_outcome2_collect.py": ["--bundle", miss, "--out", miss],
+                "stop_label_collect.py": ["--bundle", miss, "--out", miss,
+                                          "--positions", "30", "--worlds", "7"],
+                "adv_label_collect.py": ["--bundle", miss, "--preflight", miss, "--out", miss,
+                                         "--positions", "30", "--worlds", "7"],
+                "stop_outcome_replay_corrected.py": ["--bundle", miss, "--out", miss],
+                "vstop_outcome_replay.py": ["--bundle", miss, "--out", miss],
+                "blue_stop_gate_cell.py": ["--full", "--out", out],
+                "nightly.py": ["run", "--name", "l1024gate"],
+            }
+            for name, flags in cases.items():
+                r = self.run_refused([str(ML / name), *flags])
+                self.assertEqual(2, r.returncode, name + ": " + r.stdout + r.stderr)
+                self.assertIn("[PLAN-GATE] REFUSE", r.stderr, name)
+            self.assertFalse(Path(out).exists(), "blue_stop_gate_cell --full must refuse before output dir")
+
     def test_train_adv_policy_refuses_without_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"
