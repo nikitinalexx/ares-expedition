@@ -56,7 +56,9 @@ def main():
             continue
         obs_blocks.append(np.asarray(data["obs"], dtype=np.float32))
         margin_blocks.append(np.asarray(data["margin"], dtype=np.float32))
-        game_blocks.append(np.asarray(data["game"], dtype=np.int64))
+        # uint64: pack game ids can exceed 2**63; casting to int64 would sort them negative and select a different
+        # "first N" subset than nested_games_subset (the unsigned order documented above, L1031).
+        game_blocks.append(np.asarray(data["game"], dtype=np.uint64))
     if not obs_blocks:
         raise SystemExit(f"{args.pack}: no labelled rows")
     obs = np.concatenate(obs_blocks)
