@@ -63,7 +63,8 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.phaseMatrix", "ares.agent.search.liveCompletion", "ares.agent.search.fullOpponentObs",
             "ares.agent.search.legacySim", "ares.agent.search.legacyStandardInfra",
             "ares.agent.search.legacyPhaseRng", "ares.agent.search.samplesExtra",
-            "ares.agent.search.phasePlayout", "ares.agent.models", "ares.agent.models2"
+            "ares.agent.search.legacyTerminalNoAwards", "ares.agent.search.phasePlayout",
+            "ares.agent.models", "ares.agent.models2"
     };
 
     @Autowired GameService gameService;
@@ -1106,6 +1107,81 @@ class StopScaleParityTest extends EngineTestBase {
             int choiceB = search.choose(pickPhaseDecisions.build(game, b), game, b);
             assertTrue(choiceB >= 0, "control phase search must choose a legal candidate");
             assertEquals(afterA, search.extraSampleHits(), "control seat must not consume extra samples");
+        });
+    }
+
+    @Test
+    void terminalValueRefreshesAwardsForValuation() throws Exception {
+        withProps(new FixedPolicy(0), Map.of("ares.agent.search.legacyTerminalNoAwards", "false"), search -> {
+            MarsGame game = game();
+            game.setMilestones(new ArrayList<>());
+            game.setAwards(new ArrayList<>(List.of(
+                    new com.terraforming.ares.model.awards.IndustrialistAward())));
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            a.setSteelIncome(10);
+            a.setTitaniumIncome(10);
+            b.setSteelIncome(0);
+            b.setTitaniumIncome(0);
+            MarsGame expectedGame = new MarsGame(game);
+            expectedGame.setStateType(StateType.GAME_END, marsContextProvider.provide(expectedGame));
+            Player ea = expectedGame.getPlayerByUuid(a.getUuid());
+            Player eb = expectedGame.getPlayerByUuid(b.getUuid());
+            float expected = (winPointsService.countWinPoints(ea, expectedGame)
+                    - winPointsService.countWinPoints(eb, expectedGame)) / 20f;
+            assertTrue(expected != 0f, "fixture must make the award change the margin");
+            MarsGame copy = new MarsGame(game);
+            Player me = copy.getPlayerByUuid(a.getUuid());
+            Method tv = OnePlySearch.class.getDeclaredMethod("terminalValue", MarsGame.class, Player.class);
+            tv.setAccessible(true);
+            float actual = (float) tv.invoke(search, copy, me);
+            assertEquals(expected, actual, 1e-4f,
+                    "terminal candidate value must refresh awards on the valuation copy");
+        });
+    }
+
+    @Test
+    void legacyTerminalNoAwardsAppliesOnlyToTreatedSeat() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.legacyTerminalNoAwards", "true",
+                "ares.agent.search.seat", "AGENT"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(false)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY)
+                    .expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(false).build());
+            game.setMilestones(new ArrayList<>());
+            game.setAwards(new ArrayList<>(List.of(
+                    new com.terraforming.ares.model.awards.IndustrialistAward())));
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            a.setSteelIncome(10);
+            a.setTitaniumIncome(10);
+            b.setSteelIncome(0);
+            b.setTitaniumIncome(0);
+            Method tv = OnePlySearch.class.getDeclaredMethod("terminalValue", MarsGame.class, Player.class);
+            tv.setAccessible(true);
+            long before = search.terminalAwardRefreshes();
+            MarsGame copyA = new MarsGame(game);
+            float treated = (float) tv.invoke(search, copyA, copyA.getPlayerByUuid(a.getUuid()));
+            assertEquals(0f, treated, 1e-4f,
+                    "treated legacy seat must skip award refresh and see zero award margin");
+            assertEquals(before, search.terminalAwardRefreshes(),
+                    "treated legacy path must not increment corrected award refresh counter");
+            MarsGame expectedGame = new MarsGame(game);
+            expectedGame.setStateType(StateType.GAME_END, marsContextProvider.provide(expectedGame));
+            Player ea = expectedGame.getPlayerByUuid(a.getUuid());
+            Player eb = expectedGame.getPlayerByUuid(b.getUuid());
+            float expectedForB = (winPointsService.countWinPoints(eb, expectedGame)
+                    - winPointsService.countWinPoints(ea, expectedGame)) / 20f;
+            MarsGame copyB = new MarsGame(game);
+            float control = (float) tv.invoke(search, copyB, copyB.getPlayerByUuid(b.getUuid()));
+            assertEquals(expectedForB, control, 1e-4f,
+                    "control seat must refresh awards on the valuation copy");
+            assertTrue(search.terminalAwardRefreshes() > before,
+                    "control seat must hit the corrected terminal award refresh path");
         });
     }
 

@@ -315,6 +315,13 @@ public class MarsGame {
         awards.forEach(award -> award.assignWinners(playerUuidToPlayer.values(), cardService));
     }
 
+    /** Assign award winners on a valuation copy (cf. refreshMilestonesForValuation) without changing stateType. */
+    public void refreshAwardsForValuation(CardService cardService) {
+        if (awards != null && cardService != null) {
+            awards.forEach(award -> award.assignWinners(playerUuidToPlayer.values(), cardService));
+        }
+    }
+
     /**
      * Assigns the milestones that the CURRENT state already satisfies, without waiting for the next state transition.
      *

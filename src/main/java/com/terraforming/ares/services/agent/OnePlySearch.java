@@ -756,6 +756,12 @@ public class OnePlySearch {
     private final boolean legacyPhaseRng;
     private final java.util.concurrent.atomic.AtomicLong legacyPhaseRngHits = new java.util.concurrent.atomic.AtomicLong();
     /**
+     * {@code -Dares.agent.search.legacyTerminalNoAwards=true}: diagnostic only, treated seat only, restores pre-L956
+     * terminal candidate scoring without award assignment.
+     */
+    private final boolean legacyTerminalNoAwards;
+    private final java.util.concurrent.atomic.AtomicLong terminalAwardRefreshes = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * {@code -Dares.agent.search.fullOpponentObs=true}: value the opponent in symmetricScore on its determinized full
      * observation (hand summary included) instead of buildPublic (which zeros private hand features). Legal PIMC: only
      * on determinized worlds, treated seat only; requires symmetric+determinize. Distinct from the rejected unmasked
@@ -943,6 +949,14 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.legacyPhaseRng must be true or false, got '" + legacyPhaseRngRaw + "'");
         }
         boolean configuredLegacyPhaseRng = legacyPhaseRngRaw.equals("true");
+        String legacyTerminalNoAwardsRaw = System.getProperty("ares.agent.search.legacyTerminalNoAwards", "false").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!legacyTerminalNoAwardsRaw.equals("false") && !legacyTerminalNoAwardsRaw.equals("true")) {
+            throw new IllegalStateException("ares.agent.search.legacyTerminalNoAwards must be true or false, got '" + legacyTerminalNoAwardsRaw + "'");
+        }
+        boolean configuredLegacyTerminalNoAwards = legacyTerminalNoAwardsRaw.equals("true");
+        if (configuredLegacyTerminalNoAwards && !"oneply".equalsIgnoreCase(mode)) {
+            throw new IllegalStateException("ares.agent.search.legacyTerminalNoAwards=true requires ares.agent.search=oneply (got " + mode + ")");
+        }
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
@@ -1312,6 +1326,7 @@ public class OnePlySearch {
             this.legacySim = false;
             this.legacyStandardInfra = false;
             this.legacyPhaseRng = false;
+            this.legacyTerminalNoAwards = false;
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1370,6 +1385,7 @@ public class OnePlySearch {
         this.legacySim = configuredLegacySim;
         this.legacyStandardInfra = configuredLegacyStandardInfra;
         this.legacyPhaseRng = configuredLegacyPhaseRng;
+        this.legacyTerminalNoAwards = configuredLegacyTerminalNoAwards;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -1616,6 +1632,9 @@ public class OnePlySearch {
         }
         if (legacyPhaseRng) {
             System.out.println("[SEARCH] legacyPhaseRng=true: unpinned phase-setup RNG on treated seat");
+        }
+        if (legacyTerminalNoAwards) {
+            System.out.println("[SEARCH] legacyTerminalNoAwards=true: terminal candidate scoring skips award assignment on treated seat");
         }
         if (samplesExtra > 0) {
             System.out.println("[SEARCH] samplesExtra=" + samplesExtra + ": extra determinized playout samples on treated seat");
@@ -2595,6 +2614,13 @@ public class OnePlySearch {
 
     /** The end-of-game utility in the current critics' units: margin/20 or the bounded outcome probability advantage. */
     private float terminalValue(MarsGame copy, Player me) {
+        if (!(legacyTerminalNoAwards && treatedSeat(me))) {
+            copy.refreshAwardsForValuation(cardService);
+            long n = terminalAwardRefreshes.incrementAndGet();
+            if (n <= 5 || n % 1000 == 0) {
+                System.out.println("[TERMINAL-AWARDS] hits=" + n);
+            }
+        }
         int minePoints = winPointsService.countWinPoints(me, copy);
         int theirPoints = copy.getPlayerUuidToPlayer().values().stream()
                 .filter(p -> !p.getUuid().equals(me.getUuid()))
@@ -3903,11 +3929,7 @@ public class OnePlySearch {
                 // Use the current critics' units: margin/20 for margin critics, the bounded outcome advantage for
                 // outcome critics (audit L903). Checked before the projection branch: ending the game is terminal, so
                 // there is nothing to project forward.
-                int minePoints = winPointsService.countWinPoints(me, copy);
-                int theirPoints = copy.getPlayerUuidToPlayer().values().stream()
-                        .filter(p -> !p.getUuid().equals(me.getUuid()))
-                        .mapToInt(p -> winPointsService.countWinPoints(p, copy)).max().orElse(0);
-                return Math.round(terminalUtility(minePoints - theirPoints) * 1000f);
+                return Math.round(terminalValue(copy, me) * 1000f);
             }
             if (terminalWindow > 0f && treatedSeat(me)
                     && (type == DecisionType.PICK_PHASE || type == DecisionType.STANDARD_ACTION
@@ -5084,6 +5106,10 @@ public class OnePlySearch {
 
     long extraSampleHits() {
         return extraSampleHits.get();
+    }
+
+    long terminalAwardRefreshes() {
+        return terminalAwardRefreshes.get();
     }
 
     boolean fullOpponentObsApplies(Player player) {
