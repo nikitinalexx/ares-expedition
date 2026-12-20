@@ -29,6 +29,21 @@ def random_params(obs_size=24, hidden=(8, 6), seed=3):
             "b3": np.zeros(1, dtype=np.float32)}
 
 
+class StepLimit(unittest.TestCase):
+    """--steps caps the batches per epoch; 0 keeps a full pass (train_value.fit_value contract)."""
+
+    def test_steps_limits_batches_per_epoch(self):
+        rng = np.random.default_rng(4)
+        obs = rng.normal(size=(400, 12)).astype(np.float32)
+        outcome = (rng.random(400) > 0.5).astype(np.float32)
+        one = train_value.fit_value(obs, outcome, hidden=(8, 6), epochs=1, batch=32, seed=2,
+                                    device="cpu", steps=1, verbose=False)
+        full = train_value.fit_value(obs, outcome, hidden=(8, 6), epochs=1, batch=32, seed=2,
+                                     device="cpu", steps=0, verbose=False)
+        self.assertEqual(one["history"][0]["batches"], 1)
+        self.assertGreater(full["history"][0]["batches"], 1)
+
+
 class BatchSize(unittest.TestCase):
     """The optimiser step count IS the batch size, and it was never asserted.
 

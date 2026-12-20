@@ -1533,6 +1533,7 @@ def run_residual_training(args):
                                                              replace=False)
     fitted = fit_value(pool["obs"], pool["outcome"], hidden=hidden, epochs=args.epochs, lr=args.lr,
                        weight_decay=args.weight_decay, batch=args.batch, seed=args.seed, device=device,
+                       steps=args.steps,
                        train_idx=train_idx, val_idx=val_idx, target=target, target_kind="margin",
                        stats_idx=stats_idx, clip=args.clip, scale=args.scale, optimizer=args.optimizer,
                        momentum=args.momentum, game=pool["game"], batch_probe=args.batch_probe,
@@ -1866,6 +1867,8 @@ def main():
     parser.add_argument("--margin-scale", type=float, default=20.0,
                         help="margin target is margin/scale; only used with --target margin")
     args = parser.parse_args()
+    if args.steps < 0:
+        raise SystemExit("--steps must be >= 0 (got %d)" % args.steps)
     if args.drop_prefix and not args.names:
         raise SystemExit("--drop-prefix needs --names: a masked prefix is named, not numbered; without --names it "
                          "would silently drop 0 columns (the L984 unmasked artifact class)")
@@ -2246,6 +2249,7 @@ def main():
                                                                 replace=False)
     fitted = fit_value(pool["obs"], pool["outcome"], hidden=hidden, epochs=args.epochs, lr=args.lr,
                        weight_decay=args.weight_decay, batch=args.batch, seed=args.seed, device=device,
+                       steps=args.steps,
                        train_idx=train_idx, val_idx=np.flatnonzero(split),
                        fixed_scale=(json.load(open(args.scale_vector)) if args.scale_vector else None),
                        fixed_clip=args.clip,
