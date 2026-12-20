@@ -230,10 +230,7 @@ def validate_gate(gate, command):
     if need_keys(style, ["self_play_only", "champion_behavior_target", "champion_role",
                          "independent_of_champion_statistics", "statement"], "style_boundary", errors):
         if style["self_play_only"] is not True:
-            amendment = style.get("owner_amendment", "")
-            if not nonempty_str(amendment):
-                errors.append("style_boundary.self_play_only: must be true unless style_boundary.owner_amendment records "
-                              "explicit owner approval (champion remains ruler-only; engine opponents only)")
+            errors.append("style_boundary.self_play_only: must be true (training data is own self-play only; no external opponent copying)")
         if style["champion_behavior_target"] is not False:
             errors.append("style_boundary.champion_behavior_target: must be false (champion is ruler only)")
         role = style["champion_role"] if isinstance(style["champion_role"], str) else ""

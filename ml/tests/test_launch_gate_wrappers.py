@@ -164,18 +164,6 @@ class LaunchGateWrappersTest(unittest.TestCase):
         }, "py -3 ml/train_phase.py --unit-fixture")
         self.assertTrue(any("history.hits" in e for e in errors), errors)
 
-    def test_self_play_false_requires_owner_amendment(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = write_gate(tmp, "train_phase.py")
-            gate = json.load(open(path, encoding="utf-8"))
-            gate["style_boundary"]["self_play_only"] = False
-            errors = plan_gate.validate_gate(gate, "py -3 ml/train_phase.py --unit-fixture")
-            self.assertTrue(any("self_play_only" in e and "owner_amendment" in e for e in errors), errors)
-            gate["style_boundary"]["owner_amendment"] = "Owner removed external-corpus constraint; champion remains ruler-only and is never opponent/data/style"
-            gate["style_boundary"]["independent_of_champion_statistics"] = True
-            errors = plan_gate.validate_gate(gate, "py -3 ml/train_phase.py --unit-fixture")
-            self.assertFalse(any("self_play_only" in e for e in errors), errors)
-
     def test_train_adv_policy_refuses_without_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"
