@@ -93,8 +93,10 @@ def evaluate(x_base, x_add, y, game, test_share=0.25, seed=3, bootstrap=200):
     rng = np.random.default_rng(seed)
     games = np.unique(game)
     rng.shuffle(games)
-    test_games = set(games[:max(1, int(len(games) * test_share))].tolist())
-    is_test = np.isin(game, list(test_games))
+    # Keep the game ids in their own integer dtype: Python ints above 2**53 become float64 in np.isin and collapse
+    # many distinct uint64 game ids into one value (the L1027 split-corruption bug).
+    test_games = games[:max(1, int(len(games) * test_share))]
+    is_test = np.isin(game, test_games)
     train, test = ~is_test, is_test
     base = fit_logit(x_base[train], y[train], seed=seed)
     both = fit_logit(np.hstack([x_base, x_add])[train], y[train], seed=seed)
@@ -106,7 +108,6 @@ def evaluate(x_base, x_add, y, game, test_share=0.25, seed=3, bootstrap=200):
     }
     # Game-level bootstrap: the rows of one game are not independent, so the unit is the game.
     gains = []
-    test_games = np.array(sorted(test_games))
     for _ in range(bootstrap):
         pick = rng.choice(test_games, size=len(test_games), replace=True)
         mask = np.isin(game, pick) & is_test
