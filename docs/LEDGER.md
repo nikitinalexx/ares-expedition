@@ -530,3 +530,6 @@ numbers, cause/interpretation, next attempt; never "closed" without a named cont
 
 
 - **L1017** — Tooling edge fix (no games/training/gate/cell): `--drop-prefix ","` (only separators/empty entries) passed L1004's per-prefix loop because `drop_prefixes` was empty and `dropped_columns` returned `[]` silently. Added pre-gate check: if `--drop-prefix` is set and has no non-empty prefix entries, exit loudly `--drop-prefix has no non-empty prefix entries: refusing a silent no-op mask`. Verified with confirmed pack/names: exits 1, no output dir; normal valid `--drop-prefix` control unchanged (gate path exit 2). No strength claim/new mechanism/gate/cell. Next unchanged: owner decision on L966/L975 Option A, L982 Option C, or keep gate/existing-data only. Artifacts `ml/train_value.py`, `dropprefix_comma_l1017.log`.
+
+
+- **L1018** — Verification after L1017 (no games/training/gate/cell): `py -3 ml/tests/test_train_value.py` → **15 tests OK** (exit 0). Confirms the L1017 comma-only drop-prefix guard did not break the trainer unit suite; no additional source change, no strength claim/gate/cell. Next unchanged: owner decision on L966/L975 Option A, L982 Option C, or keep gate/existing-data only.
