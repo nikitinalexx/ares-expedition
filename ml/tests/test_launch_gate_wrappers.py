@@ -154,6 +154,16 @@ class LaunchGateWrappersTest(unittest.TestCase):
             errors = plan_gate.validate_gate(gate, "py -3 ml/train_phase.py --unit-fixture")
             self.assertTrue(any("history.hits" in e for e in errors), errors)
 
+    def test_history_search_includes_archived_ledger(self):
+        archive = plan_gate.docs_text()
+        self.assertIn("target-clip hand-over is a NULL", archive,
+                      "archived pre-compaction closed rows must be searchable by the gate/history queries")
+        errors = plan_gate.validate_gate({
+            **json.load(open(write_gate(tempfile.mkdtemp(prefix="histgate_"), "train_phase.py"), encoding="utf-8")),
+            "history": {"query": "target-clip hand-over", "hits": []},
+        }, "py -3 ml/train_phase.py --unit-fixture")
+        self.assertTrue(any("history.hits" in e for e in errors), errors)
+
     def test_train_adv_policy_refuses_without_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"

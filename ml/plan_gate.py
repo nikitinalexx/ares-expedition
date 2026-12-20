@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -94,6 +95,22 @@ def check_citation(citation, label, errors):
             errors.append(f"{label}: {rel}:{raw_line} is outside file ({len(lines)} lines)")
 
 
+_ARCHIVE_LEDGER = None
+
+
+def archive_ledger_text():
+    """The compact LEDGER starts at L824; earlier closed rows live in the archived ledger (L1045)."""
+    global _ARCHIVE_LEDGER
+    if _ARCHIVE_LEDGER is None:
+        try:
+            _ARCHIVE_LEDGER = subprocess.check_output(
+                ["git", "-C", ROOT, "show", "97199609:docs/LEDGER.md"],
+                stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", timeout=15)
+        except Exception:
+            _ARCHIVE_LEDGER = ""
+    return _ARCHIVE_LEDGER
+
+
 def docs_text():
     chunks = []
     for path in DOC_FILES:
@@ -102,6 +119,9 @@ def docs_text():
                 chunks.append(open(path, encoding="utf-8", errors="replace").read())
             except OSError:
                 pass
+    archive = archive_ledger_text()
+    if archive:
+        chunks.append(archive)
     return "\n".join(chunks)
 
 
