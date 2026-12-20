@@ -66,9 +66,11 @@ def main():
 
     rng = np.random.default_rng(args.seed)
     unique = np.unique(games)
-    val_games = set(unique[rng.choice(len(unique), size=max(1, int(0.15 * len(unique))), replace=False)].tolist())
-    val_idx = np.flatnonzero(np.isin(games, list(val_games)))
-    train_idx = np.flatnonzero(~np.isin(games, list(val_games)))
+    # Keep game ids in their own integer dtype: list(Python int > 2**53) becomes float64 in np.isin (L1027 class).
+    val_games = unique[rng.choice(len(unique), size=max(1, int(0.15 * len(unique))), replace=False)]
+    is_val = np.isin(games, val_games)
+    val_idx = np.flatnonzero(is_val)
+    train_idx = np.flatnonzero(~is_val)
     mean, std = obs[train_idx].mean(axis=0), obs[train_idx].std(axis=0) + 1e-6
     device = "cuda" if torch.cuda.is_available() else "cpu"
     x = torch.as_tensor(obs, device=device)

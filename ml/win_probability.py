@@ -149,8 +149,8 @@ def main():
     margin = logit * args.margin_scale
 
     unique_games = np.unique(games)
-    train_games = set(unique_games[::2].tolist())
-    train = np.isin(games, list(train_games))
+    train_games = unique_games[::2]  # keep the game dtype (L1027 uint64/float64 split class)
+    train = np.isin(games, train_games)
     test = ~train
     if test.sum() < 100 or train.sum() < 100:
         raise SystemExit(f"split too small: {int(train.sum())} train / {int(test.sum())} test rows")

@@ -103,8 +103,8 @@ def main():
     rng = np.random.default_rng(args.seed)
     unique = np.unique(game)
     rng.shuffle(unique)
-    test_games = set(unique[:max(1, len(unique) // 4)].tolist())
-    test = np.isin(game, list(test_games))
+    test_games = unique[:max(1, len(unique) // 4)]  # keep the game dtype (L1027 uint64/float64 split class)
+    test = np.isin(game, test_games)
     train = ~test
     mean = x[train].mean(axis=0)
     std = x[train].std(axis=0)

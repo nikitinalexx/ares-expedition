@@ -48,7 +48,7 @@ def main():
         obs, outcome, margin, games = obs[keep], outcome[keep], margin[keep], games[keep]
 
     unique = np.unique(games)
-    test = ~np.isin(games, unique[::2].tolist())
+    test = ~np.isin(games, unique[::2])  # keep the game dtype (L1027 uint64/float64 split class)
     print(f"{os.path.basename(args.pack)}: {len(outcome)} {args.type} rows, held-out {int(test.sum())} rows "
           f"over {len(unique) - len(unique[::2])} games")
 
