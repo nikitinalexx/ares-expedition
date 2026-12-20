@@ -67,6 +67,7 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.legacyPairUndeterminized", "ares.agent.search.pairs",
             "ares.agent.search.pairsTop", "ares.agent.search.projectBuilds",
             "ares.agent.search.legacyApplyRng", "ares.agent.search.handCritic",
+            "ares.agent.search.policyTieMargin",
             "ares.agent.search.phasePlayout", "ares.obs.layout",
             "ares.agent.models", "ares.agent.models2"
     };
@@ -1453,6 +1454,41 @@ class StopScaleParityTest extends EngineTestBase {
             assertTrue(cb >= 0, "control hand menu must return a legal choice");
             assertEquals(afterA, search.handCriticHits(),
                     "control seat must keep the masked general critic");
+        });
+    }
+
+    @Test
+    void policyTieBreakAppliesWithinMarginOnlyOnTreatedSeat() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.policyTieMargin", "20",
+                "ares.agent.search.seat", "AGENT"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY)
+                    .expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            List<Candidate> options = new ArrayList<>(List.of(
+                    new Candidate(1, new float[0]),
+                    new Candidate(2, new float[0]),
+                    new Candidate(3, new float[0])));
+            float[] near = {100f, 90f, 0f};
+            long before = search.policyTieHits();
+            assertEquals(1, search.policyTieBreak(a, options, near, 0, 1, 3),
+                    "treated seat must take policy candidate within margin");
+            assertTrue(search.policyTieHits() > before, "treated tie break must log liveness");
+            long after = search.policyTieHits();
+            assertEquals(0, search.policyTieBreak(b, options, near, 0, 1, 3),
+                    "control seat must keep value candidate");
+            assertEquals(after, search.policyTieHits(), "control tie break must not increment");
+            float[] far = {100f, 70f, 0f};
+            assertEquals(0, search.policyTieBreak(a, options, far, 0, 1, 3),
+                    "gap above margin must keep value candidate");
+            assertEquals(0, search.policyTieBreak(a, options, near, 0, 2, 3),
+                    "policy stop must not break a card choice");
         });
     }
 

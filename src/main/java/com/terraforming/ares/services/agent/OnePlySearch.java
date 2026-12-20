@@ -790,6 +790,14 @@ public class OnePlySearch {
     private final boolean handCritic;
     private final java.util.concurrent.atomic.AtomicLong handCriticHits = new java.util.concurrent.atomic.AtomicLong();
     /**
+     * {@code -Dares.agent.search.policyTieMargin=N}: near-tie architecture screen, treated seat only; if the best
+     * non-stop value candidate is within N milli-score of the policy's top candidate, take the policy candidate.
+     * Default 0 = off. Threshold 20 milli comes from L711 near-tie noise median (~0.4 points).
+     */
+    private final float policyTieMargin;
+    private final java.util.concurrent.atomic.AtomicLong policyTieHits = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong policyTieChanges = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * {@code -Dares.agent.search.fullOpponentObs=true}: value the opponent in symmetricScore on its determinized full
      * observation (hand summary included) instead of buildPublic (which zeros private hand features). Legal PIMC: only
      * on determinized worlds, treated seat only; requires symmetric+determinize. Distinct from the rejected unmasked
@@ -1002,6 +1010,19 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.handCritic must be true or false, got '" + handCriticRaw + "'");
         }
         boolean configuredHandCritic = handCriticRaw.equals("true");
+        String policyTieRaw = System.getProperty("ares.agent.search.policyTieMargin", "0").trim();
+        float configuredPolicyTieMargin;
+        try {
+            configuredPolicyTieMargin = Float.parseFloat(policyTieRaw);
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException("ares.agent.search.policyTieMargin must be a non-negative number, got '" + policyTieRaw + "'", error);
+        }
+        if (!Float.isFinite(configuredPolicyTieMargin) || configuredPolicyTieMargin < 0f) {
+            throw new IllegalStateException("ares.agent.search.policyTieMargin must be finite and >= 0, got '" + policyTieRaw + "'");
+        }
+        if (configuredPolicyTieMargin > 0f && !"oneply".equalsIgnoreCase(mode)) {
+            throw new IllegalStateException("ares.agent.search.policyTieMargin requires ares.agent.search=oneply (got " + mode + ")");
+        }
         if (configuredLegacyTerminalNoAwards && !"oneply".equalsIgnoreCase(mode)) {
             throw new IllegalStateException("ares.agent.search.legacyTerminalNoAwards=true requires ares.agent.search=oneply (got " + mode + ")");
         }
@@ -1379,6 +1400,7 @@ public class OnePlySearch {
             this.legacyPairUndeterminized = false;
             this.legacyApplyRng = false;
             this.handCritic = false;
+            this.policyTieMargin = 0f;
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1442,6 +1464,7 @@ public class OnePlySearch {
         this.legacyPairUndeterminized = configuredLegacyPairUndeterminized;
         this.legacyApplyRng = configuredLegacyApplyRng;
         this.handCritic = configuredHandCritic;
+        this.policyTieMargin = configuredPolicyTieMargin;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -1735,6 +1758,9 @@ public class OnePlySearch {
         if (handCritic) {
             System.out.println("[SEARCH] handCritic=true: hand menus use the unmasked mulligan critic on treated seat");
         }
+        if (policyTieMargin > 0f) {
+            System.out.println("[SEARCH] policyTieMargin=" + policyTieMargin + ": policy breaks near-tie value rankings on treated seat");
+        }
         if (samplesExtra > 0) {
             System.out.println("[SEARCH] samplesExtra=" + samplesExtra + ": extra determinized playout samples on treated seat");
         }
@@ -1967,6 +1993,25 @@ public class OnePlySearch {
     private static boolean handMenuType(DecisionType type) {
         return type == DecisionType.DRAFT_CARDS || type == DecisionType.DISCARD_CARDS
                 || type == DecisionType.SELL_CARDS || type == DecisionType.SELL_CARDS_LAST_ROUND;
+    }
+
+    int policyTieBreak(Player player, List<Candidate> options, float[] scores, int bestCard, int policy, int stopId) {
+        if (policyTieMargin <= 0f || !treatedSeat(player) || bestCard < 0 || policy < 0
+                || policy >= options.size() || policy == bestCard || options.get(policy).id() == stopId
+                || !Float.isFinite(scores[bestCard])) {
+            return bestCard;
+        }
+        float gap = scores[bestCard] - scores[policy];
+        if (!Float.isFinite(gap) || gap > policyTieMargin) {
+            return bestCard;
+        }
+        long n = policyTieHits.incrementAndGet();
+        policyTieChanges.incrementAndGet();
+        if (n <= 5 || n % 500 == 0) {
+            System.out.println("[POLICY-TIE] hits=" + n + " gap=" + String.format(java.util.Locale.ROOT, "%.1f", gap)
+                    + " best=" + options.get(bestCard).id() + " policy=" + options.get(policy).id());
+        }
+        return policy;
     }
 
     private List<MlpValueModel> handCriticNets(Player player) {
@@ -3613,6 +3658,13 @@ public class OnePlySearch {
             }
         }
         int policy = neuralPolicy.choose(decision, strongAnswer.get());
+        if (rankThis) {
+            int tied = policyTieBreak(player, options, scores, bestCard, policy, stopId);
+            if (tied != bestCard) {
+                bestCard = tied;
+                bestCardScore = scores[tied];
+            }
+        }
         if (blueSingleScores != null) {
             // Actual returned-choice liveness: policy-STOP menus cannot be counted as changed (the policy keeps the
             // action there), so compare through the same rankThis return logic on single-ply vs pair scores.
@@ -5297,6 +5349,14 @@ public class OnePlySearch {
 
     long handCriticHits() {
         return handCriticHits.get();
+    }
+
+    long policyTieHits() {
+        return policyTieHits.get();
+    }
+
+    long policyTieChanges() {
+        return policyTieChanges.get();
     }
 
     boolean fullOpponentObsApplies(Player player) {
