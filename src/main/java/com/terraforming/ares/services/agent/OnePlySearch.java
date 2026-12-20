@@ -795,6 +795,7 @@ public class OnePlySearch {
      * Default 0 = off. Threshold 20 milli comes from L711 near-tie noise median (~0.4 points).
      */
     private final float policyTieMargin;
+    private final java.util.Set<DecisionType> policyTieTypes;
     private final java.util.concurrent.atomic.AtomicLong policyTieHits = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong policyTieChanges = new java.util.concurrent.atomic.AtomicLong();
     /**
@@ -1022,6 +1023,11 @@ public class OnePlySearch {
         }
         if (configuredPolicyTieMargin > 0f && !"oneply".equalsIgnoreCase(mode)) {
             throw new IllegalStateException("ares.agent.search.policyTieMargin requires ares.agent.search=oneply (got " + mode + ")");
+        }
+        java.util.Set<DecisionType> configuredPolicyTieTypes =
+                parseTypes(System.getProperty("ares.agent.search.policyTieTypes", ""));
+        if (!configuredPolicyTieTypes.isEmpty() && configuredPolicyTieMargin <= 0f) {
+            throw new IllegalStateException("ares.agent.search.policyTieTypes requires policyTieMargin > 0");
         }
         if (configuredLegacyTerminalNoAwards && !"oneply".equalsIgnoreCase(mode)) {
             throw new IllegalStateException("ares.agent.search.legacyTerminalNoAwards=true requires ares.agent.search=oneply (got " + mode + ")");
@@ -1401,6 +1407,7 @@ public class OnePlySearch {
             this.legacyApplyRng = false;
             this.handCritic = false;
             this.policyTieMargin = 0f;
+            this.policyTieTypes = java.util.EnumSet.noneOf(DecisionType.class);
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1465,6 +1472,7 @@ public class OnePlySearch {
         this.legacyApplyRng = configuredLegacyApplyRng;
         this.handCritic = configuredHandCritic;
         this.policyTieMargin = configuredPolicyTieMargin;
+        this.policyTieTypes = configuredPolicyTieTypes;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -1759,7 +1767,8 @@ public class OnePlySearch {
             System.out.println("[SEARCH] handCritic=true: hand menus use the unmasked mulligan critic on treated seat");
         }
         if (policyTieMargin > 0f) {
-            System.out.println("[SEARCH] policyTieMargin=" + policyTieMargin + ": policy breaks near-tie value rankings on treated seat");
+            System.out.println("[SEARCH] policyTieMargin=" + policyTieMargin + ": policy breaks near-tie value rankings on treated seat"
+                    + (policyTieTypes.isEmpty() ? "" : " types=" + policyTieTypes));
         }
         if (samplesExtra > 0) {
             System.out.println("[SEARCH] samplesExtra=" + samplesExtra + ": extra determinized playout samples on treated seat");
@@ -1995,8 +2004,10 @@ public class OnePlySearch {
                 || type == DecisionType.SELL_CARDS || type == DecisionType.SELL_CARDS_LAST_ROUND;
     }
 
-    int policyTieBreak(Player player, List<Candidate> options, float[] scores, int bestCard, int policy, int stopId) {
-        if (policyTieMargin <= 0f || !treatedSeat(player) || bestCard < 0 || policy < 0
+    int policyTieBreak(Player player, DecisionType type, List<Candidate> options, float[] scores, int bestCard,
+                       int policy, int stopId) {
+        if (policyTieMargin <= 0f || !treatedSeat(player) || (!policyTieTypes.isEmpty() && !policyTieTypes.contains(type))
+                || bestCard < 0 || policy < 0
                 || policy >= options.size() || policy == bestCard || options.get(policy).id() == stopId
                 || !Float.isFinite(scores[bestCard])) {
             return bestCard;
@@ -3659,7 +3670,7 @@ public class OnePlySearch {
         }
         int policy = neuralPolicy.choose(decision, strongAnswer.get());
         if (rankThis) {
-            int tied = policyTieBreak(player, options, scores, bestCard, policy, stopId);
+            int tied = policyTieBreak(player, decision.type(), options, scores, bestCard, policy, stopId);
             if (tied != bestCard) {
                 bestCard = tied;
                 bestCardScore = scores[tied];
