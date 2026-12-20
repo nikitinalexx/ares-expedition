@@ -24,7 +24,7 @@ def write_gate(directory, tool):
         },
         "history": {
             "query": "unusedunitfixturetokenxyz",
-            "hits": [],
+            "hits": ["unit-test fixture only: synthetic trainer smoke, no research history (not a real launch gate)"],
         },
         "mechanics": [
             {

@@ -4,6 +4,7 @@ The audit found `train_policy_ppo.py`, `train_adv_policy.py` and `train_phase.py
 without a launch gate. These tests invoke each CLI with missing gate and a nonexistent input path: the gate must fire
 before any data read, torch work, or output directory creation.
 """
+import json
 import os
 import subprocess
 import sys
@@ -13,6 +14,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ML = HERE.parent
+sys.path.insert(0, str(ML))
+sys.path.insert(0, str(HERE))
+import plan_gate  # noqa: E402
+from gate_fixture import write_gate  # noqa: E402
 
 
 class LaunchGateWrappersTest(unittest.TestCase):
@@ -140,6 +145,14 @@ class LaunchGateWrappersTest(unittest.TestCase):
                 self.assertEqual(2, r.returncode, name + ": " + r.stdout + r.stderr)
                 self.assertIn("[PLAN-GATE] REFUSE", r.stderr, name)
             self.assertFalse(Path(out).exists(), "blue_stop_gate_cell --full must refuse before output dir")
+
+    def test_gate_with_empty_history_hits_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_gate(tmp, "train_phase.py")
+            gate = json.load(open(path, encoding="utf-8"))
+            gate["history"]["hits"] = []
+            errors = plan_gate.validate_gate(gate, "py -3 ml/train_phase.py --unit-fixture")
+            self.assertTrue(any("history.hits" in e for e in errors), errors)
 
     def test_train_adv_policy_refuses_without_gate(self):
         with tempfile.TemporaryDirectory() as tmp:

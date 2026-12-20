@@ -153,8 +153,10 @@ def validate_gate(gate, command):
                 errors.append("history.hits: each hit must be a non-empty string")
             docs = docs_text()
             count = history_matches(hist["query"], docs)
-            if count > 0 and len(hist["hits"]) == 0:
-                errors.append(f"history.hits: empty, but query words occur in docs ({count} matches) - search docs/LEDGER.md and copy hits")
+            if len(hist["hits"]) == 0:
+                extra = f" (query words occur in docs {count} times)" if count > 0 else ""
+                errors.append("history.hits: must not be empty - copy the matching ledger rows" + extra
+                              + " (AGENTS: empty history hit is a hard refusal)")
         hyp = gate.get("causal_hypothesis") if isinstance(gate.get("causal_hypothesis"), dict) else {}
         scan = " ".join([command or "", str(hyp.get("mechanism", "")), str(hyp.get("prediction", "")),
                          str(gate.get("numbers", ""))])
