@@ -769,6 +769,13 @@ public class OnePlySearch {
     private final boolean terminalContinuation;
     private final java.util.concurrent.atomic.AtomicLong terminalContinuationHits = new java.util.concurrent.atomic.AtomicLong();
     /**
+     * {@code -Dares.agent.search.legacyPairUndeterminized=true}: diagnostic only, treated seat only, restores the
+     * pre-L958 pair path that skipped Determinizer even when determinize=true.
+     */
+    private final boolean legacyPairUndeterminized;
+    private final java.util.concurrent.atomic.AtomicLong pairDeterminizeHits = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong legacyPairHits = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * {@code -Dares.agent.search.fullOpponentObs=true}: value the opponent in symmetricScore on its determinized full
      * observation (hand summary included) instead of buildPublic (which zeros private hand features). Legal PIMC: only
      * on determinized worlds, treated seat only; requires symmetric+determinize. Distinct from the rejected unmasked
@@ -966,6 +973,11 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.terminalContinuation must be true or false, got '" + terminalContinuationRaw + "'");
         }
         boolean configuredTerminalContinuation = terminalContinuationRaw.equals("true");
+        String legacyPairUndeterminizedRaw = System.getProperty("ares.agent.search.legacyPairUndeterminized", "false").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!legacyPairUndeterminizedRaw.equals("false") && !legacyPairUndeterminizedRaw.equals("true")) {
+            throw new IllegalStateException("ares.agent.search.legacyPairUndeterminized must be true or false, got '" + legacyPairUndeterminizedRaw + "'");
+        }
+        boolean configuredLegacyPairUndeterminized = legacyPairUndeterminizedRaw.equals("true");
         if (configuredLegacyTerminalNoAwards && !"oneply".equalsIgnoreCase(mode)) {
             throw new IllegalStateException("ares.agent.search.legacyTerminalNoAwards=true requires ares.agent.search=oneply (got " + mode + ")");
         }
@@ -1340,6 +1352,7 @@ public class OnePlySearch {
             this.legacyPhaseRng = false;
             this.legacyTerminalNoAwards = false;
             this.terminalContinuation = false;
+            this.legacyPairUndeterminized = false;
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1400,6 +1413,7 @@ public class OnePlySearch {
         this.legacyPhaseRng = configuredLegacyPhaseRng;
         this.legacyTerminalNoAwards = configuredLegacyTerminalNoAwards;
         this.terminalContinuation = configuredTerminalContinuation;
+        this.legacyPairUndeterminized = configuredLegacyPairUndeterminized;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -1592,6 +1606,17 @@ public class OnePlySearch {
             dead.add("ares.agent.search.legacyStandardInfra=true requires STANDARD_ACTION in ares.agent.search.types "
                     + "or types2: the diagnostic has no standard-action menu to intercept");
         }
+        if (legacyPairUndeterminized) {
+            if (!configuredPairs) {
+                dead.add("ares.agent.search.legacyPairUndeterminized=true requires pairs=true: there is no pair path to bypass");
+            }
+            if (!determinizeAfterstate) {
+                dead.add("ares.agent.search.legacyPairUndeterminized=true requires determinize=true");
+            }
+            if (configuredFullOpponentObs) {
+                dead.add("ares.agent.search.legacyPairUndeterminized=true with fullOpponentObs=true: full opponent observation requires a determinized pair world");
+            }
+        }
         if (legacySim && !determinizeAfterstate) {
             dead.add("ares.agent.search.legacySim=true requires ares.agent.search.determinize=true: there is no corrected "
                     + "inner determinization/mulligan replacement path to bypass without it");
@@ -1652,6 +1677,9 @@ public class OnePlySearch {
         }
         if (terminalContinuation) {
             System.out.println("[SEARCH] terminalContinuation=true: terminal candidates simulated to GAME_END on treated seat");
+        }
+        if (legacyPairUndeterminized) {
+            System.out.println("[SEARCH] legacyPairUndeterminized=true: pair scoring skips Determinizer on treated seat");
         }
         if (samplesExtra > 0) {
             System.out.println("[SEARCH] samplesExtra=" + samplesExtra + ": extra determinized playout samples on treated seat");
@@ -5143,6 +5171,14 @@ public class OnePlySearch {
         return terminalContinuationHits.get();
     }
 
+    long pairDeterminizeHits() {
+        return pairDeterminizeHits.get();
+    }
+
+    long legacyPairHits() {
+        return legacyPairHits.get();
+    }
+
     boolean fullOpponentObsApplies(Player player) {
         return fullOpponentObs && symmetric && treatedSeat(player);
     }
@@ -5498,11 +5534,30 @@ public class OnePlySearch {
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(player.getUuid());
             boolean sampledPair = fullOpponentObs && symmetric && treatedSeat(player);
-            if (sampledPair) {
+            boolean legacyPair = legacyPairUndeterminized && treatedSeat(player);
+            if (legacyPair) {
+                long n = legacyPairHits.incrementAndGet();
+                if (n <= 5 || n % 5000 == 0) {
+                    System.out.println("[LEGACY-PAIR] hits=" + n);
+                }
+            }
+            if (!legacyPair && (determinizeAfterstate || sampledPair)) {
                 Determinizer.shuffle(copy, me.getUuid(), seed);
+                long n = pairDeterminizeHits.incrementAndGet();
+                if (n <= 5 || n % 5000 == 0) {
+                    System.out.println("[PAIR-DET] hits=" + n);
+                }
             }
             applyBuild(copy, me, firstId);
+            copy.refreshMilestonesForValuation(marsContext(copy, me));
+            if (copy.gameEndCondition()) {
+                return Math.round(terminalValue(copy, me, seed) * 1000f);
+            }
             applyBuild(copy, me, secondId);
+            copy.refreshMilestonesForValuation(marsContext(copy, me));
+            if (copy.gameEndCondition()) {
+                return Math.round(terminalValue(copy, me, seed) * 1000f);
+            }
             return Math.round(valueAt(copy, me, observationBuilder.build(copy, me), sampledPair) * 1000f);
         } catch (RuntimeException e) {
             return null;

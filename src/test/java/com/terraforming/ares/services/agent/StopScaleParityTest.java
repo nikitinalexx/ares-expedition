@@ -64,6 +64,8 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.legacySim", "ares.agent.search.legacyStandardInfra",
             "ares.agent.search.legacyPhaseRng", "ares.agent.search.samplesExtra",
             "ares.agent.search.legacyTerminalNoAwards", "ares.agent.search.terminalContinuation",
+            "ares.agent.search.legacyPairUndeterminized", "ares.agent.search.pairs",
+            "ares.agent.search.pairsTop", "ares.agent.search.projectBuilds",
             "ares.agent.search.phasePlayout", "ares.agent.models", "ares.agent.models2"
     };
 
@@ -1237,6 +1239,113 @@ class StopScaleParityTest extends EngineTestBase {
                     "control seat must not run terminal continuation");
             assertEquals(0f, control, 1e-4f,
                     "control seat must keep current-points terminal value (awards cleared, no forests yet)");
+        });
+    }
+
+    @Test
+    void scorePairDeterminizesHiddenDeckUnderDeterminize() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.pairs", "true",
+                "ares.agent.search.pairsTop", "2",
+                "ares.agent.search.determinize", "true",
+                "ares.agent.search.types", "BUILD_CARD"), search -> {
+            MarsGame game = game();
+            Player a = named(game, "A");
+            a.setMc(200);
+            a.setHeat(100);
+            a.setPlants(100);
+            game.setStateType(StateType.BUILD_GREEN_PROJECTS, marsContextProvider.provide(game));
+            while (a.getNextTurn() != null) {
+                a.removeNextTurn();
+            }
+            a.getBuilds().clear();
+            a.getBuilds().add(new BuildDto(BuildType.GREEN));
+            a.getBuilds().add(new BuildDto(BuildType.GREEN));
+            List<Integer> drawCards = new ArrayList<>();
+            for (String wanted : List.of("AcquiredCompany", "CallistoPenalMines")) {
+                for (int id = 1; id < 700; id++) {
+                    Card c = cardService.getCard(id);
+                    if (c != null && c.getClass().getSimpleName().equals(wanted)) {
+                        drawCards.add(id);
+                        break;
+                    }
+                }
+            }
+            assertEquals(2, drawCards.size(), "fixture draw cards expected");
+            a.getHand().addCard(drawCards.get(0));
+            a.getHand().addCard(drawCards.get(1));
+            Method sp = OnePlySearch.class.getDeclaredMethod("scorePair",
+                    MarsGame.class, Player.class, int.class, int.class, long.class);
+            sp.setAccessible(true);
+            long before = search.pairDeterminizeHits();
+            Object score = sp.invoke(search, game, a, drawCards.get(0), drawCards.get(1), 4242L);
+            assertNotNull(score, "pair score must be finite for buildable draw cards");
+            assertTrue(search.pairDeterminizeHits() > before,
+                    "pair scoring must determinize the hidden deck under determinize=true");
+        });
+    }
+
+    @Test
+    void legacyPairUndeterminizedSkipsDeterminizerOnlyOnTreatedSeat() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.pairs", "true",
+                "ares.agent.search.pairsTop", "2",
+                "ares.agent.search.determinize", "true",
+                "ares.agent.search.legacyPairUndeterminized", "true",
+                "ares.agent.search.seat", "AGENT",
+                "ares.agent.search.types", "BUILD_CARD"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(false)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY)
+                    .expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(false).build());
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            for (Player seat : List.of(a, b)) {
+                seat.setMc(200);
+                seat.setHeat(100);
+                seat.setPlants(100);
+            }
+            game.setStateType(StateType.BUILD_GREEN_PROJECTS, marsContextProvider.provide(game));
+            for (Player seat : List.of(a, b)) {
+                while (seat.getNextTurn() != null) {
+                    seat.removeNextTurn();
+                }
+                seat.getBuilds().clear();
+                seat.getBuilds().add(new BuildDto(BuildType.GREEN));
+                seat.getBuilds().add(new BuildDto(BuildType.GREEN));
+            }
+            List<Integer> drawCards = new ArrayList<>();
+            for (String wanted : List.of("AcquiredCompany", "CallistoPenalMines")) {
+                for (int id = 1; id < 700; id++) {
+                    Card c = cardService.getCard(id);
+                    if (c != null && c.getClass().getSimpleName().equals(wanted)) {
+                        drawCards.add(id);
+                        break;
+                    }
+                }
+            }
+            assertEquals(2, drawCards.size(), "fixture draw cards expected");
+            for (Player seat : List.of(a, b)) {
+                seat.getHand().addCard(drawCards.get(0));
+                seat.getHand().addCard(drawCards.get(1));
+            }
+            Method sp = OnePlySearch.class.getDeclaredMethod("scorePair",
+                    MarsGame.class, Player.class, int.class, int.class, long.class);
+            sp.setAccessible(true);
+            long before = search.pairDeterminizeHits();
+            Object treated = sp.invoke(search, game, a, drawCards.get(0), drawCards.get(1), 4242L);
+            assertNotNull(treated);
+            assertTrue(search.legacyPairHits() > 0,
+                    "treated legacy pair path must hit its diagnostic counter");
+            assertEquals(before, search.pairDeterminizeHits(),
+                    "treated legacy pair path must skip Determinizer");
+            Object control = sp.invoke(search, game, b, drawCards.get(0), drawCards.get(1), 4242L);
+            assertNotNull(control);
+            assertTrue(search.pairDeterminizeHits() > before,
+                    "control seat must keep determinized pair scoring");
         });
     }
 
