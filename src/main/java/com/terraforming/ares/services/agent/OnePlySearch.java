@@ -747,6 +747,12 @@ public class OnePlySearch {
     private final boolean legacyStandardInfra;
     private final java.util.concurrent.atomic.AtomicLong legacyStandardInfraHits = new java.util.concurrent.atomic.AtomicLong();
     /**
+     * {@code -Dares.agent.search.legacyPhaseRng=true}: diagnostic only, treated seat only, restores the pre-L954
+     * unpinned phase-setup random source (dummy hand shuffle per candidate).
+     */
+    private final boolean legacyPhaseRng;
+    private final java.util.concurrent.atomic.AtomicLong legacyPhaseRngHits = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * {@code -Dares.agent.search.fullOpponentObs=true}: value the opponent in symmetricScore on its determinized full
      * observation (hand summary included) instead of buildPublic (which zeros private hand features). Legal PIMC: only
      * on determinized worlds, treated seat only; requires symmetric+determinize. Distinct from the rejected unmasked
@@ -929,6 +935,11 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.legacyStandardInfra must be true or false, got '" + legacyStandardInfraRaw + "'");
         }
         boolean configuredLegacyStandardInfra = legacyStandardInfraRaw.equals("true");
+        String legacyPhaseRngRaw = System.getProperty("ares.agent.search.legacyPhaseRng", "false").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!legacyPhaseRngRaw.equals("false") && !legacyPhaseRngRaw.equals("true")) {
+            throw new IllegalStateException("ares.agent.search.legacyPhaseRng must be true or false, got '" + legacyPhaseRngRaw + "'");
+        }
+        boolean configuredLegacyPhaseRng = legacyPhaseRngRaw.equals("true");
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
@@ -1296,6 +1307,7 @@ public class OnePlySearch {
             this.fullOpponentObs = false;
             this.legacySim = false;
             this.legacyStandardInfra = false;
+            this.legacyPhaseRng = false;
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1352,6 +1364,7 @@ public class OnePlySearch {
         this.fullOpponentObs = configuredFullOpponentObs;
         this.legacySim = configuredLegacySim;
         this.legacyStandardInfra = configuredLegacyStandardInfra;
+        this.legacyPhaseRng = configuredLegacyPhaseRng;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -1529,6 +1542,11 @@ public class OnePlySearch {
         if (configuredPhaseMatrix && policyChoiceTypes.contains(DecisionType.PICK_PHASE)) {
             dead.add("phaseMatrix=true with PICK_PHASE in policyChoice: the treatment would be reverted to the policy");
         }
+        if (legacyPhaseRng && !types.contains(DecisionType.PICK_PHASE)
+                && !strongTypes.contains(DecisionType.PICK_PHASE)) {
+            dead.add("ares.agent.search.legacyPhaseRng=true requires PICK_PHASE in ares.agent.search.types or types2: "
+                    + "the diagnostic has no phase-setup path to intercept");
+        }
         if (legacyStandardInfra && !types.contains(DecisionType.STANDARD_ACTION)
                 && !strongTypes.contains(DecisionType.STANDARD_ACTION)) {
             dead.add("ares.agent.search.legacyStandardInfra=true requires STANDARD_ACTION in ares.agent.search.types "
@@ -1585,6 +1603,9 @@ public class OnePlySearch {
         }
         if (legacyStandardInfra) {
             System.out.println("[SEARCH] legacyStandardInfra=true: pre-L953 unscored infrastructure kinds on treated seat");
+        }
+        if (legacyPhaseRng) {
+            System.out.println("[SEARCH] legacyPhaseRng=true: unpinned phase-setup RNG on treated seat");
         }
         if (fullOpponentObs) {
             System.out.println("[SEARCH] fullOpponentObs=true: symmetric candidate/leaf opponent value uses the "
@@ -1763,6 +1784,8 @@ public class OnePlySearch {
      * (METHOD 26, 29/11 review).
      */
     private static final long PLAYOUT_SALT = 0x7F4A7C159E3779B9L;
+    /** Namespaces the deterministic phase-setup stream (dummy hand shuffle etc.) shared by all candidates of a pick. */
+    private static final long PHASE_SETUP_SALT = 0x5EEDD0B1C0FFEE11L;
 
     /** The seed the tree's allocation used for this decision; a paired evaluation must stay outside `[seed, seed + budget)`. */
     public static long allocationSeed(MarsGame game, Player player, Decision decision) {
@@ -4832,15 +4855,30 @@ public class OnePlySearch {
      * card nor the opponent's hand can enter the value.
      */
     private void applyPhaseChoice(MarsGame copy, Player me, int phaseId, long seed) {
-        pickPhaseProcessor.processTurn(new PhaseChoiceTurn(me.getUuid(), phaseId), copy);
-        Player other = otherPlayer(copy, me);
-        if (other != null && other.getChosenPhase() == null) {
-            int pick = chooseOpponentPhase(copy, me, other, seed);
-            if (pick > 0) {
-                pickPhaseProcessor.processTurn(new PhaseChoiceTurn(other.getUuid(), pick), copy);
+        boolean legacy = legacyPhaseRng && treatedSeat(me);
+        if (legacy) {
+            long n = legacyPhaseRngHits.incrementAndGet();
+            if (n <= 5 || n % 5000 == 0) {
+                System.out.println("[LEGACY-PHASE-RNG] hits=" + n);
             }
         }
-        stateTransitionService.performStateTransferFromPhase(copy, 0);
+        java.util.Random previous = legacy ? null
+                : ScopedRandom.push(new java.util.Random(seed ^ PHASE_SETUP_SALT));
+        try {
+            pickPhaseProcessor.processTurn(new PhaseChoiceTurn(me.getUuid(), phaseId), copy);
+            Player other = otherPlayer(copy, me);
+            if (other != null && other.getChosenPhase() == null) {
+                int pick = chooseOpponentPhase(copy, me, other, seed);
+                if (pick > 0) {
+                    pickPhaseProcessor.processTurn(new PhaseChoiceTurn(other.getUuid(), pick), copy);
+                }
+            }
+            stateTransitionService.performStateTransferFromPhase(copy, 0);
+        } finally {
+            if (!legacy) {
+                ScopedRandom.pop(previous);
+            }
+        }
     }
 
     /**
@@ -5008,6 +5046,10 @@ public class OnePlySearch {
 
     long legacyStandardInfraHits() {
         return legacyStandardInfraHits.get();
+    }
+
+    long legacyPhaseRngHits() {
+        return legacyPhaseRngHits.get();
     }
 
     boolean fullOpponentObsApplies(Player player) {

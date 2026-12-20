@@ -62,7 +62,7 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.collectIncome", "ares.agent.search.freeBlue", "ares.agent.search.fullTypes",
             "ares.agent.search.phaseMatrix", "ares.agent.search.liveCompletion", "ares.agent.search.fullOpponentObs",
             "ares.agent.search.legacySim", "ares.agent.search.legacyStandardInfra",
-            "ares.agent.models", "ares.agent.models2"
+            "ares.agent.search.legacyPhaseRng", "ares.agent.models", "ares.agent.models2"
     };
 
     @Autowired GameService gameService;
@@ -987,6 +987,77 @@ class StopScaleParityTest extends EngineTestBase {
                     "control seat must not hit the legacy infrastructure diagnostic path");
             assertEquals(trB + 1, meB.getTerraformingRating(),
                     "control infrastructure raise must score TR +1");
+        });
+    }
+
+    @Test
+    void pickPhaseApplyOnPinsDummyHandShuffleForSameDecisionSeed() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.determinize", "true",
+                "ares.agent.search.types", "PICK_PHASE"), search -> {
+            MarsGame game = game();
+            Field dummyField = MarsGame.class.getDeclaredField("dummyHand");
+            dummyField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            List<Integer> dummyQueue = (List<Integer>) dummyField.get(game);
+            dummyQueue.clear();
+            Field usedField = MarsGame.class.getDeclaredField("usedDummyHand");
+            usedField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            List<Integer> usedQueue = (List<Integer>) usedField.get(game);
+            usedQueue.clear();
+            Player a = named(game, "A");
+            List<Integer> expected = null;
+            for (int i = 0; i < 6; i++) {
+                MarsGame copy = new MarsGame(game);
+                Player me = copy.getPlayerByUuid(a.getUuid());
+                assertTrue(search.applyOn(copy, me, 1, DecisionType.PICK_PHASE, 4242L));
+                @SuppressWarnings("unchecked")
+                List<Integer> remaining = new ArrayList<>((List<Integer>) dummyField.get(copy));
+                if (expected == null) {
+                    expected = remaining;
+                } else {
+                    assertEquals(expected, remaining,
+                            "phase-setup dummy hand shuffle must be common across candidates with the same seed");
+                }
+            }
+        });
+    }
+
+    @Test
+    void legacyPhaseRngHitsOnlyTreatedSeat() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.determinize", "true",
+                "ares.agent.search.legacyPhaseRng", "true",
+                "ares.agent.search.seat", "AGENT",
+                "ares.agent.search.types", "PICK_PHASE"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY)
+                    .expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            Field dummyField = MarsGame.class.getDeclaredField("dummyHand");
+            dummyField.setAccessible(true);
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            for (Player seat : List.of(a, b)) {
+                @SuppressWarnings("unchecked")
+                List<Integer> dummyQueue = (List<Integer>) dummyField.get(game);
+                dummyQueue.clear();
+            }
+            MarsGame copyA = new MarsGame(game);
+            Player meA = copyA.getPlayerByUuid(a.getUuid());
+            assertTrue(search.applyOn(copyA, meA, 1, DecisionType.PICK_PHASE, 4242L));
+            assertTrue(search.legacyPhaseRngHits() > 0,
+                    "treated seat must hit the legacy unpinned phase-setup RNG path");
+            long afterA = search.legacyPhaseRngHits();
+            MarsGame copyB = new MarsGame(game);
+            Player meB = copyB.getPlayerByUuid(b.getUuid());
+            assertTrue(search.applyOn(copyB, meB, 1, DecisionType.PICK_PHASE, 4242L));
+            assertEquals(afterA, search.legacyPhaseRngHits(),
+                    "control seat must keep the pinned phase-setup RNG path");
         });
     }
 
