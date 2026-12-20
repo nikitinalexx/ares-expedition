@@ -104,7 +104,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", required=True)
     parser.add_argument("--models", required=True, help="comma-separated model directories (an ensemble)")
-    parser.add_argument("--names", default="D:/ares/tmp/names_now.json")
     parser.add_argument("--type", default="PICK_PHASE")
     parser.add_argument("--rounds", default="1,5,10,15,20,25")
     parser.add_argument("--chunks", type=int, default=0)

@@ -85,7 +85,6 @@ def main():
     parser.add_argument("--cell", default="")
     parser.add_argument("--cell-reverse", default="")
     parser.add_argument("--ledger", default="")
-    parser.add_argument("--common-pack", default=brick_gate.DEFAULT_COMMON_PACK)
     parser.add_argument("--write-json", action="store_true",
                         help="also write the measurement into the bundle's RUN.json")
     args = parser.parse_args()

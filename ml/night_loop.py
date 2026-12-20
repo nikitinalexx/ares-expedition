@@ -669,8 +669,6 @@ def main():
                         help="every K iterations run the counterfactual regret report on the phase decision (ml/regret_report.py): "
                              "chosen share against best-by-rollout share, i.e. over- and under-use measured by the engine")
     parser.add_argument("--regret-positions", type=int, default=40)
-    parser.add_argument("--auto-levers", action="store_true", default=True,
-                        help="on a plateau, climb the lever list (docs/archive/AUDIT.md) instead of only enlarging the corpus")
     parser.add_argument("--value-scale", choices=("mean", "max", "max99"), default="max99",
                         help="how the critic scales the observation (ml/train_value.py --scale). Recorded in every ledger "
                              "row, because changing it mid-run silently confounds the comparison")
@@ -678,7 +676,7 @@ def main():
                         help="the clamp for --value-scale mean; ignored by max/max99, which export no clamp")
     parser.add_argument("--entropy", type=float, default=0.01,
                         help="entropy bonus on the policy (0 = off): without it the trainer sharpens the policy onto one "
-                             "option every iteration, which is how phase 5 fell to 2%")
+                             "option every iteration, which is how phase 5 fell to 2%%")
     parser.add_argument("--adv-weight-clip", default="0.2,3.0")
     parser.add_argument("--policy-adv", action="store_true",
                         help="weight the policy's rows by outcome - V(s) of the first new critic (train_policy_ce "
@@ -690,7 +688,7 @@ def main():
     parser.add_argument("--names", default="D:/ares/tmp/names_now.json")
     parser.add_argument("--types", default="BUILD_CARD,DRAFT_CARDS",
                         help="menus the critic ranks. Add PICK_PHASE to let the critic choose the phase - the policy alone "
-                             "never calls phase 5 (0% of its picks, and no phase-5 row exists in the corpus)")
+                             "never calls phase 5 (0%% of its picks, and no phase-5 row exists in the corpus)")
     parser.add_argument("--phase-critic-model", default="",
                         help="a FIXED model for the phase pick, instead of the iteration's first new critic. Measured 19/11: "
                              "the same policy and card critics score 63.5%% with the new phase critic and 66.8%% with the "

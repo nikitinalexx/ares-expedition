@@ -483,12 +483,15 @@ def main():
                          "nowhere and would be silently ignored")
     if not args.card_weights and args.card_weight_alpha != 0.15:
         raise SystemExit("--card-weight-alpha needs --card-weights; otherwise the alpha would be silently ignored")
+    if args.device not in ("auto", "cpu", "cuda"):
+        raise SystemExit("--device must be auto, cpu or cuda, got %r" % args.device)
     from plan_gate import require_launch_gate
     require_launch_gate(" ".join(sys.argv))
 
     started = time.time()
     torch.manual_seed(args.seed)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = (torch.device("cuda" if torch.cuda.is_available() else "cpu")
+              if args.device == "auto" else torch.device(args.device))
     decisions = [t for t in (args.types.split(",") if args.types else CATEGORICAL) if t]
     hidden = [int(x) for x in args.hidden.split(",")]
     low_weight, high_weight = (float(x) for x in args.adv_weight_clip.split(","))

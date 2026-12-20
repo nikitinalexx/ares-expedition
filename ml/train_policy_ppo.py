@@ -111,12 +111,15 @@ def main():
     parser.add_argument("--types", default="")
     parser.add_argument("--device", default="auto")
     args = parser.parse_args()
+    if args.device not in ("auto", "cpu", "cuda"):
+        raise SystemExit("--device must be auto, cpu or cuda, got %r" % args.device)
     from plan_gate import require_launch_gate
     require_launch_gate(" ".join(sys.argv))
 
     started = time.time()
     torch.manual_seed(args.seed)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = (torch.device("cuda" if torch.cuda.is_available() else "cpu")
+              if args.device == "auto" else torch.device(args.device))
     decisions = [t for t in (args.types.split(",") if args.types else CATEGORICAL) if t]
     hidden = [256, 128]
 

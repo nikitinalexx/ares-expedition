@@ -4,7 +4,7 @@ A packed corpus is written with `--max-rows-per-game-type 8`, so counting BUILD_
 sampling, not the play (L387's defect). This reads a RAW corpus written with `--max-rows-per-game-type 0` and counts the real
 build decisions per seat-game against the realised margin.
 
-    py -3 ml/builds_vs_margin.py --raw C:/ares/data/profile200 --games 200
+    py -3 ml/builds_vs_margin_raw.py --raw C:/ares/data/profile200
 """
 import argparse
 import collections
@@ -20,7 +20,6 @@ STOP = 65535
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--raw", required=True, help="a raw corpus directory written with --max-rows-per-game-type 0")
-    parser.add_argument("--games", type=int, default=0, help="games in the corpus (0 = infer from the rows)")
     args = parser.parse_args()
     paths = ares_data.chunk_paths(args.raw, "BUILD_CARD")
     if not paths:
