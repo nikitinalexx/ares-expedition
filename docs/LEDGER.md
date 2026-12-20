@@ -805,3 +805,21 @@ numbers, cause/interpretation, next attempt; never "closed" without a named cont
 
 
 - **L1111** - Diagnostic hybrid2 gate/pilot: fresh rich-seed bricks + confirmed baseline policy vs baseline (`diag_hybrid_basepolicy_bundle_l1111` + prereg `prereg_hybrid_basepolicy_vs_baseline_l1111.json`): gate PASS exit 0 (`gate_hybrid_basepolicy_l1111.log`), built `C:/ares/bundles/fresh_gen0_hybrid_basepolicy` = fresh value_1/2/3+phase+mulligan + `zero_world_cond20k_vp/models/policy`, flags inherited fresh/baseline (sell=false), commit 756ffcea; bundle load/pilot seed 9907 200 games exit 0, **200/200 0 failed, 64.8 s, rounds mean 23.6 (17-31)**. Outcome vs confirmed baseline: **hybrid2 16W / baseline 180L / 4D -> aScore 0.09**, mean margin **-29.52 pts**, total 65.68 vs 95.20. Channels hybrid2/baseline: TR 29.51/33.10, forests 10.40/11.19, cards 6.42/10.21, resourceCards **6.34/23.25**, milestones 4.29/5.04, awards 8.71/12.41. Compared to hybrid1 (old zero_cycle1 policy) vs baseline .20 (L1110), swapping to the converged baseline policy **worsened** (.09 vs .20, total 65.68 vs 69.59); old zero_cycle1 policy remains the better policy pairing for fresh bricks but both remain far below baseline. **Post-mortem:** fresh rich-seed value/phase bricks + any policy tried so far cannot match the converged baseline; the huge resourceCards/cards/TR economy gap persists (~-17/-4/-3.6) and the policy swap confounds with off-distribution policy-value coupling; policy was not the lever toward baseline. No promotion/serving/strength claim. Next named attempt: do not scale hybrid2; either diagnose brick-level economy/decision differences on common states (why fresh value ranking produces fewer resource cards) or treat the enriched-seed gen0 line as weaker-than-old-gen0 vs baseline and return to bounded diagnostics/new mechanism; if continuing fresh lineage, a separate gated full cell is required AND must first show positive signal vs baseline, which is absent.
+
+
+- **L1112** - Cheap existing-data per-type diagnostic fresh gen-0 value trio vs confirmed baseline trio on cond20k 28k sample (read-only; no games/training/gate/cell; `pertype_fresh_vs_baseline_l1112.py`): fresh is uniformly weaker on every decision type (AUC / clipped R2 / bias):
+  - BLUE_INPUT: fresh .904/.605/-3.22 vs baseline .964/.816/+2.61;
+  - BUILD_CARD: fresh .819/.415/-2.21 vs .912/.673/+2.67;
+  - BUILD_INPUT: fresh .875/.558/-4.01 vs .940/.752/+1.78;
+  - BUILD_PAYMENT: fresh .830/.448/-2.49 vs .917/.693/+2.81;
+  - COLLECT_INCOME: fresh .943/.716/+5.32 vs .969/.853/+4.51;
+  - DISCARD_CARDS: fresh .813/.423/-5.16 vs .905/.659/+2.93;
+  - DRAFT_CARDS: fresh .797/.378/-1.82 vs .906/.638/+3.85;
+  - MULLIGAN: fresh .542/.001 vs .638/.086;
+  - PERFORM_BLUE_ACTION: fresh .877/.569/-4.18 vs .946/.776/+2.71;
+  - PICK_CORPORATION: fresh .530/-.008/-2.01 vs .643/.083/+0.71;
+  - PICK_PHASE: fresh .805/.400/-0.19 vs .902/.654/+3.58;
+  - SELL_CARDS_LAST_ROUND: fresh .856/.486/-6.13 vs .933/.743/+3.21;
+  - STANDARD_ACTION: fresh .893/.621/-3.29 vs .950/.811/+2.09;
+  - UNMI_RT: fresh .874/.569/+1.82 vs .936/.775/+2.37.
+  Fresh predictions have lower sd (~0.97-1.23 vs baseline 1.26-1.39), strongly correlated .76-.92 except MULLIGAN .17/PICK_CORPORATION .18, and mean abs difference 6.4-13.8 pts. Reading: the L1110 hybrid's economy deficit is explained by uniformly weaker fresh value ranking on every type (especially BUILD_CARD/PICK_PHASE/DRAFT/DISCARD/PERFORM blue), not by a single bug; fresh gen-0 bricks are far below the converged baseline's value information. No new mechanism/serving claim; next named attempt: either advance the fresh lineage through its own search-driven self-play training iterations (requires separate gates, historical own-play iteration nulls on converged baseline not fresh gen0) or return to bounded diagnostics; do not scale hybrid as candidate.
