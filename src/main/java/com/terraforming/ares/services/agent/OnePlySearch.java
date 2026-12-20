@@ -799,6 +799,12 @@ public class OnePlySearch {
     private final java.util.concurrent.atomic.AtomicLong policyTieHits = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong policyTieChanges = new java.util.concurrent.atomic.AtomicLong();
     /**
+     * {@code -Dares.agent.search.phaseLeafValue=true}: architecture screen, treated seat only; PICK_PHASE round
+     * leaves use the value trio instead of the dedicated phase critic. Default false.
+     */
+    private final boolean phaseLeafValue;
+    private final java.util.concurrent.atomic.AtomicLong phaseLeafValueHits = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * {@code -Dares.agent.search.fullOpponentObs=true}: value the opponent in symmetricScore on its determinized full
      * observation (hand summary included) instead of buildPublic (which zeros private hand features). Legal PIMC: only
      * on determinized worlds, treated seat only; requires symmetric+determinize. Distinct from the rejected unmasked
@@ -1011,6 +1017,11 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.handCritic must be true or false, got '" + handCriticRaw + "'");
         }
         boolean configuredHandCritic = handCriticRaw.equals("true");
+        String phaseLeafValueRaw = System.getProperty("ares.agent.search.phaseLeafValue", "false").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!phaseLeafValueRaw.equals("false") && !phaseLeafValueRaw.equals("true")) {
+            throw new IllegalStateException("ares.agent.search.phaseLeafValue must be true or false, got '" + phaseLeafValueRaw + "'");
+        }
+        boolean configuredPhaseLeafValue = phaseLeafValueRaw.equals("true");
         String policyTieRaw = System.getProperty("ares.agent.search.policyTieMargin", "0").trim();
         float configuredPolicyTieMargin;
         try {
@@ -1406,6 +1417,7 @@ public class OnePlySearch {
             this.legacyPairUndeterminized = false;
             this.legacyApplyRng = false;
             this.handCritic = false;
+            this.phaseLeafValue = false;
             this.policyTieMargin = 0f;
             this.policyTieTypes = java.util.EnumSet.noneOf(DecisionType.class);
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
@@ -1471,6 +1483,7 @@ public class OnePlySearch {
         this.legacyPairUndeterminized = configuredLegacyPairUndeterminized;
         this.legacyApplyRng = configuredLegacyApplyRng;
         this.handCritic = configuredHandCritic;
+        this.phaseLeafValue = configuredPhaseLeafValue;
         this.policyTieMargin = configuredPolicyTieMargin;
         this.policyTieTypes = configuredPolicyTieTypes;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
@@ -1766,6 +1779,9 @@ public class OnePlySearch {
         if (handCritic) {
             System.out.println("[SEARCH] handCritic=true: hand menus use the unmasked mulligan critic on treated seat");
         }
+        if (phaseLeafValue) {
+            System.out.println("[SEARCH] phaseLeafValue=true: PICK_PHASE leaves use value trio instead of phase critic on treated seat");
+        }
         if (policyTieMargin > 0f) {
             System.out.println("[SEARCH] policyTieMargin=" + policyTieMargin + ": policy breaks near-tie value rankings on treated seat"
                     + (policyTieTypes.isEmpty() ? "" : " types=" + policyTieTypes));
@@ -1997,6 +2013,10 @@ public class OnePlySearch {
         h = h * 31 + (type == null ? 0 : type.ordinal());
         h = h * 31 + extra;
         return h == 0L ? 1L : h;
+    }
+
+    boolean phaseLeafValueApplies(Player player) {
+        return phaseLeafValue && treatedSeat(player);
     }
 
     private static boolean handMenuType(DecisionType type) {
@@ -2936,9 +2956,16 @@ public class OnePlySearch {
         strongAnswer.set(player.getDifficulty() != null && player.getDifficulty().isStrongAgent());
         List<MlpValueModel> netsForThis = netsFor(player);
         if (decision.type() == DecisionType.PICK_PHASE) {
-            List<MlpValueModel> phase = phaseNetsFor(player);
-            if (!phase.isEmpty()) {
-                netsForThis = phase;
+            if (phaseLeafValue && treatedSeat(player)) {
+                long n = phaseLeafValueHits.incrementAndGet();
+                if (n <= 5 || n % 1000 == 0) {
+                    System.out.println("[PHASE-LEAF] hits=" + n);
+                }
+            } else {
+                List<MlpValueModel> phase = phaseNetsFor(player);
+                if (!phase.isEmpty()) {
+                    netsForThis = phase;
+                }
             }
         } else if (decision.type() == DecisionType.MULLIGAN) {
             List<MlpValueModel> mulligan = SeatCritics.pick(mulliganModels, mulliganModels2, strongSeat(player));
@@ -3047,9 +3074,16 @@ public class OnePlySearch {
     public double evaluateCandidate(MarsGame game, Player player, int candidateId, DecisionType type, long seed) {
         List<MlpValueModel> netsForThis = netsFor(player);
         if (type == DecisionType.PICK_PHASE) {
-            List<MlpValueModel> phase = phaseNetsFor(player);
-            if (!phase.isEmpty()) {
-                netsForThis = phase;
+            if (phaseLeafValue && treatedSeat(player)) {
+                long n = phaseLeafValueHits.incrementAndGet();
+                if (n <= 5 || n % 1000 == 0) {
+                    System.out.println("[PHASE-LEAF] hits=" + n);
+                }
+            } else {
+                List<MlpValueModel> phase = phaseNetsFor(player);
+                if (!phase.isEmpty()) {
+                    netsForThis = phase;
+                }
             }
         } else if (type == DecisionType.MULLIGAN) {
             List<MlpValueModel> mulligan = SeatCritics.pick(mulliganModels, mulliganModels2, strongSeat(player));
@@ -5368,6 +5402,10 @@ public class OnePlySearch {
 
     long policyTieChanges() {
         return policyTieChanges.get();
+    }
+
+    long phaseLeafValueHits() {
+        return phaseLeafValueHits.get();
     }
 
     boolean fullOpponentObsApplies(Player player) {

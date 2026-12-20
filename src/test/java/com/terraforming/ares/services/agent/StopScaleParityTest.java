@@ -68,6 +68,7 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.pairsTop", "ares.agent.search.projectBuilds",
             "ares.agent.search.legacyApplyRng", "ares.agent.search.handCritic",
             "ares.agent.search.policyTieMargin", "ares.agent.search.policyTieTypes",
+            "ares.agent.search.phaseLeafValue",
             "ares.agent.search.phasePlayout", "ares.obs.layout",
             "ares.agent.models", "ares.agent.models2"
     };
@@ -1509,6 +1510,35 @@ class StopScaleParityTest extends EngineTestBase {
                     "listed hand type must use policy tie-break");
             assertEquals(0, search.policyTieBreak(a, DecisionType.BUILD_CARD, options, near, 0, 1, 3),
                     "unlisted type must keep value choice");
+        });
+    }
+
+    @Test
+    void phaseLeafValueSkipsPhaseCriticOnlyOnTreatedSeat() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.phaseLeafValue", "true",
+                "ares.agent.search.determinize", "true",
+                "ares.agent.search.seat", "AGENT",
+                "ares.agent.search.types", "PICK_PHASE"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY)
+                    .expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            assertTrue(search.phaseLeafValueApplies(a), "treated seat must skip phase critic on phase leaf");
+            assertFalse(search.phaseLeafValueApplies(b), "control seat must keep phase critic");
+            long before = search.phaseLeafValueHits();
+            search.evaluateCandidate(game, a, 1, DecisionType.PICK_PHASE, 7L);
+            assertTrue(search.phaseLeafValueHits() > before,
+                    "treated PICK_PHASE evaluation must hit phase-leaf value path");
+            long afterA = search.phaseLeafValueHits();
+            search.evaluateCandidate(game, b, 1, DecisionType.PICK_PHASE, 7L);
+            assertEquals(afterA, search.phaseLeafValueHits(),
+                    "control PICK_PHASE evaluation must keep phase critic path");
         });
     }
 
