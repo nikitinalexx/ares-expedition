@@ -509,3 +509,6 @@ numbers, cause/interpretation, next attempt; never "closed" without a named cont
 
 
 - **L1010** — Tooling follow-up to L1009 (no games/training/gate/cell): `ml/train_policy_ce.py` accepted `--gae-weight >0` without `--gae`, but the GAE sidecar is loaded only under `if args.gae` (`line 510`) and `adv` is otherwise None, so the weight had no effect (`if adv is not None and args.gae_weight >0`, line 826). Added pre-gate fail-loud check `--gae-weight needs --gae`; verified bad command exits 1 with explicit message, control with `--gae` still reaches plan-gate exit 2 (gate intact). No strength claim/new mechanism/gate/cell. Next unchanged: owner decision on L966/L975 Option A, L982 Option C, or keep gate/existing-data only. Artifacts `ml/train_policy_ce.py`, `policyce_gae_bad_l1010.log`, `policyce_gae_ctrl_l1010.log`.
+
+
+- **L1011** — Verification after L1009/L1010 policy-trainer validations (no games/training/gate/cell): `py -3 ml/tests/test_policy_units.py` → **10 tests OK**; `py -3 ml/tests/test_train_adv_policy.py` → **5 tests OK** (exit 0; ResourceWarnings only). No additional source change; confirms the new `--outcome-weight`/`--card-weights`/`--gae` validations did not break policy-unit/advantaged-policy tests. No strength/gate/cell. Next unchanged: owner decision on L966/L975 Option A, L982 Option C, or keep gate/existing-data only.
