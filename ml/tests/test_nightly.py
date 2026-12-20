@@ -13,6 +13,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _tmp import temp_dir  # noqa: E402
+from gate_fixture import write_gate  # noqa: E402
 from pathlib import Path
 from unittest import mock
 
@@ -57,6 +58,7 @@ class Base(unittest.TestCase):
         self.env.start()
         for key in ("FAKE_MODE", "FAKE_SCORE", "FAKE_GAME_SECONDS", "FAKE_SCORES", "FAKE_BASELINE", "FAKE_ARGS_LOG"):
             os.environ.pop(key, None)
+        os.environ["ARES_PLAN_GATE"] = write_gate(str(self.tmp), "train_stub.py")
 
     def tearDown(self):
         self.env.stop()

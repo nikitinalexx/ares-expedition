@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _tmp import temp_dir  # noqa: E402
+from gate_fixture import write_gate  # noqa: E402
 from pathlib import Path
 
 import numpy as np
@@ -100,6 +101,14 @@ class TrainAllShared(unittest.TestCase):
     def setUp(self):
         self._tmp = temp_dir()
         self.tmp = Path(self._tmp.name)
+        self.gate = write_gate(str(self.tmp), "train_all.py")
+        # train_all --independent spawns train_phase.py under the same ARES_PLAN_GATE; a real wrapped gate command
+        # names the child trainer too (plan_gate accepts any tool overlap, not only the parent).
+        with open(self.gate, encoding="utf-8") as handle:
+            gate = json.load(handle)
+        gate["command"] += " && py -3 ml/train_phase.py --unit-fixture"
+        with open(self.gate, "w", encoding="utf-8") as handle:
+            json.dump(gate, handle, indent=1)
         self.data = self.tmp / "data"
         self.data.mkdir()
         for i in range(2):
@@ -116,7 +125,7 @@ class TrainAllShared(unittest.TestCase):
         out = self.tmp / "model"
         cmd = [sys.executable, str(ML / "train_all.py"), "--data", str(self.data), "--out", str(out),
                "--epochs", "2", "--hidden", "16,8", "--batch", "128", "--device", "cpu", "--lr", "3e-3"]
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, ARES_PLAN_GATE=self.gate))
         self.assertEqual(0, r.returncode, r.stderr + r.stdout)
         self.assertTrue((out / "DONE").exists())
         for decision in ("PICK_PHASE", "MULLIGAN"):
@@ -134,7 +143,7 @@ class TrainAllShared(unittest.TestCase):
         out = self.tmp / "early"
         cmd = [sys.executable, str(ML / "train_all.py"), "--data", str(self.data), "--out", str(out),
                "--epochs", "12", "--patience", "1", "--hidden", "64,32", "--batch", "16", "--device", "cpu", "--lr", "3e-2"]
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, ARES_PLAN_GATE=self.gate))
         self.assertEqual(0, r.returncode, r.stderr + r.stdout)
         metrics = json.loads((out / "PICK_PHASE" / "train_metrics.json").read_text(encoding="utf-8"))
         history = metrics["history"]
@@ -148,7 +157,7 @@ class TrainAllShared(unittest.TestCase):
         out = self.tmp / "seq"
         cmd = [sys.executable, str(ML / "train_all.py"), "--data", str(self.data), "--out", str(out), "--feed", "sequential",
                "--epochs", "2", "--hidden", "16,8", "--batch", "64", "--device", "cpu"]
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, ARES_PLAN_GATE=self.gate))
         self.assertEqual(0, r.returncode, r.stderr + r.stdout)
         metrics = json.loads((out / "PICK_PHASE" / "train_metrics.json").read_text(encoding="utf-8"))
         self.assertEqual("sequential", metrics["pool"]["feed"])
@@ -158,7 +167,7 @@ class TrainAllShared(unittest.TestCase):
         out = self.tmp / "ind"
         cmd = [sys.executable, str(ML / "train_all.py"), "--data", str(self.data), "--out", str(out),
                "--independent", "--epochs", "1", "--hidden", "16,8", "--batch", "128", "--device", "cpu"]
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, ARES_PLAN_GATE=self.gate))
         self.assertEqual(0, r.returncode, r.stderr + r.stdout)
         self.assertTrue((out / "PICK_PHASE" / "DONE").exists())
         self.assertTrue((out / "MULLIGAN" / "DONE").exists())

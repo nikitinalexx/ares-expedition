@@ -203,6 +203,8 @@ def main():
                         help="start from an exported coefficients.bin zip: the incremental recipe (train on one chunk, then "
                              "continue on the next) instead of restarting on the union")
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
 
     torch.manual_seed(args.seed)
     cache = args.csv + ".npz"

@@ -435,6 +435,8 @@ def main():
     parser.add_argument("--batch", type=int, default=LOCKED_BATCH)
     parser.add_argument("--preflight", default="C:/ares/tmp/coplan22/parentstop_preflight.json")
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
     return train_and_export(args)
 
 

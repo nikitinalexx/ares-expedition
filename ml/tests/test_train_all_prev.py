@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ML = os.path.dirname(HERE)
 sys.path.insert(0, ML)
 import train_all  # noqa: E402
+from gate_fixture import write_gate  # noqa: E402
 
 
 def exported_bundle(root):
@@ -63,7 +64,8 @@ class WarmStartCheckTest(unittest.TestCase):
                 [sys.executable, os.path.join(ML, "train_all.py"),
                  "--data", os.path.join(root, "no-data"), "--out", out,
                  "--prev", os.path.join(root, "bundle")],
-                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
+                env=dict(os.environ, ARES_PLAN_GATE=write_gate(root, "train_all.py")))
             self.assertEqual(result.returncode, 2, f"a silent from-scratch run is the defect: {result.stdout[-400:]}")
             self.assertIn("cannot be read by this trainer", result.stderr)
             self.assertIn("train_policy_ce", result.stderr, "the message must name the trainer that CAN read it")

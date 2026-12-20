@@ -374,6 +374,8 @@ def main():
     parser.add_argument("--stop-fraction-min", type=float, default=0.10)
     parser.add_argument("--stop-fraction-max", type=float, default=0.60)
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
     return train_and_export(args)
 
 

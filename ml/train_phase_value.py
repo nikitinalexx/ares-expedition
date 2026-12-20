@@ -59,6 +59,8 @@ def main():
                          "without the encoder hash, and the hash is the same for every 1256-value")
     ap.add_argument("--seed", type=int, default=1)
     args = ap.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
 
     torch.manual_seed(args.seed)
     if args.packed:

@@ -40,6 +40,8 @@ def main():
     parser.add_argument("--margin-scale", type=float, default=20.0)
     parser.add_argument("--seed", type=int, default=1)
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
 
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)

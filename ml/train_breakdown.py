@@ -89,6 +89,8 @@ def main():
     parser.add_argument("--export", default="", help="collapse the seven heads into one value model (V = sum) and write it "
                                                      "in the Java format")
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
 
     import torch
     from torch import nn

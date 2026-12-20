@@ -593,6 +593,8 @@ def main():
     parser.add_argument("--only", default="",
                         help="comma-separated decision types to train (default: every type that has chunks)")
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
 
     global MANIFEST
     started = time.time()

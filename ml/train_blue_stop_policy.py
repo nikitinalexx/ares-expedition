@@ -522,6 +522,8 @@ def main():
     parser.add_argument("--weight-decay", type=float, default=LOCKED_WD)
     parser.add_argument("--batch", type=int, default=LOCKED_BATCH)
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
     return train_and_export(args)
 
 

@@ -40,6 +40,31 @@ class LaunchGateWrappersTest(unittest.TestCase):
             self.assertIn("[PLAN-GATE] REFUSE", r.stderr)
             self.assertFalse(out.exists())
 
+    def test_other_heavy_trainers_refuse_without_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            miss = str(t / "missing")
+            cases = {
+                "train_all.py": ["--data", miss],
+                "train_blue_stop_policy.py": ["--labels", miss, "--probe", miss, "--outcome-report", miss,
+                                              "--parent-policy", miss, "--preflight", miss],
+                "train_breakdown.py": ["--pack", miss],
+                "train_network_v2.py": ["--csv", miss],
+                "train_network_v2_torch.py": ["--csv", miss],
+                "train_pairs.py": ["--rows", miss, "--template", miss],
+                "train_phase_value.py": [],
+                "train_stop_policy.py": ["--labels", miss, "--parent", miss],
+                "train_stub.py": ["--data", miss],
+                "train_subset.py": ["--pack", miss, "--max-game", "5"],
+                "train_vstop_policy.py": ["--labels", miss, "--parent", miss],
+            }
+            for name, flags in cases.items():
+                out = t / ("out_" + name.replace(".py", ""))
+                r = self.run_refused([str(ML / name), *flags, "--out", str(out)])
+                self.assertEqual(2, r.returncode, name + ": " + r.stdout + r.stderr)
+                self.assertIn("[PLAN-GATE] REFUSE", r.stderr, name)
+                self.assertFalse(out.exists(), "gate must refuse before creating the output directory: " + name)
+
     def test_train_adv_policy_refuses_without_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"

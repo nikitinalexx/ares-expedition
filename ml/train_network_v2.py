@@ -281,6 +281,8 @@ def main():
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--limit", type=int, default=0)
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
     train(args.csv, args.out, args.epochs, args.batch, args.lr, args.seed, args.limit)
 
 

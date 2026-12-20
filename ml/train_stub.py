@@ -29,6 +29,8 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--prev", default="")
     args, _ = parser.parse_known_args()  # per-experiment trainer flags (--hidden ...) are for the real trainer
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
 
     started = time.time()
     files = []
