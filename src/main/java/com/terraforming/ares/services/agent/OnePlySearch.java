@@ -741,6 +741,12 @@ public class OnePlySearch {
     private final boolean legacySim;
     private final java.util.concurrent.atomic.AtomicLong legacySimHits = new java.util.concurrent.atomic.AtomicLong();
     /**
+     * {@code -Dares.agent.search.legacyStandardInfra=true}: diagnostic only, treated seat only, restores the pre-L953
+     * standard-action afterstate behavior (infrastructure raise/project kinds were unscorable and returned false).
+     */
+    private final boolean legacyStandardInfra;
+    private final java.util.concurrent.atomic.AtomicLong legacyStandardInfraHits = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * {@code -Dares.agent.search.fullOpponentObs=true}: value the opponent in symmetricScore on its determinized full
      * observation (hand summary included) instead of buildPublic (which zeros private hand features). Legal PIMC: only
      * on determinized worlds, treated seat only; requires symmetric+determinize. Distinct from the rejected unmasked
@@ -918,6 +924,11 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.legacySim must be true or false, got '" + legacySimRaw + "'");
         }
         boolean configuredLegacySim = legacySimRaw.equals("true");
+        String legacyStandardInfraRaw = System.getProperty("ares.agent.search.legacyStandardInfra", "false").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!legacyStandardInfraRaw.equals("false") && !legacyStandardInfraRaw.equals("true")) {
+            throw new IllegalStateException("ares.agent.search.legacyStandardInfra must be true or false, got '" + legacyStandardInfraRaw + "'");
+        }
+        boolean configuredLegacyStandardInfra = legacyStandardInfraRaw.equals("true");
         // One directory, or several separated by a comma: an ensemble averages the readings of every net, which is
         // cheaper than making one net better and has no shared point of failure.
         String spec = System.getProperty("ares.agent.valueModel", "").trim();
@@ -1284,6 +1295,7 @@ public class OnePlySearch {
             this.determinizeAfterstate = false;
             this.fullOpponentObs = false;
             this.legacySim = false;
+            this.legacyStandardInfra = false;
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1339,6 +1351,7 @@ public class OnePlySearch {
         this.determinizeAfterstate = Boolean.parseBoolean(System.getProperty("ares.agent.search.determinize", "false"));
         this.fullOpponentObs = configuredFullOpponentObs;
         this.legacySim = configuredLegacySim;
+        this.legacyStandardInfra = configuredLegacyStandardInfra;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -1516,6 +1529,11 @@ public class OnePlySearch {
         if (configuredPhaseMatrix && policyChoiceTypes.contains(DecisionType.PICK_PHASE)) {
             dead.add("phaseMatrix=true with PICK_PHASE in policyChoice: the treatment would be reverted to the policy");
         }
+        if (legacyStandardInfra && !types.contains(DecisionType.STANDARD_ACTION)
+                && !strongTypes.contains(DecisionType.STANDARD_ACTION)) {
+            dead.add("ares.agent.search.legacyStandardInfra=true requires STANDARD_ACTION in ares.agent.search.types "
+                    + "or types2: the diagnostic has no standard-action menu to intercept");
+        }
         if (legacySim && !determinizeAfterstate) {
             dead.add("ares.agent.search.legacySim=true requires ares.agent.search.determinize=true: there is no corrected "
                     + "inner determinization/mulligan replacement path to bypass without it");
@@ -1564,6 +1582,9 @@ public class OnePlySearch {
         }
         if (legacySim) {
             System.out.println("[SEARCH] legacySim=true: pre-L950/L951 simulation behavior on treated seat");
+        }
+        if (legacyStandardInfra) {
+            System.out.println("[SEARCH] legacyStandardInfra=true: pre-L953 unscored infrastructure kinds on treated seat");
         }
         if (fullOpponentObs) {
             System.out.println("[SEARCH] fullOpponentObs=true: symmetric candidate/leaf opponent value uses the "
@@ -3670,14 +3691,37 @@ public class OnePlySearch {
     public boolean applyOn(MarsGame copy, Player me, int id, DecisionType type, long seed) {
         Card candidate = type == DecisionType.STANDARD_ACTION ? null : cardService.getCard(id);
         if (type == DecisionType.STANDARD_ACTION) {
+            if (legacyStandardInfra && treatedSeat(me)
+                    && (id == StandardActionDecisions.INCREASE_INFRASTRUCTURE_PLANTS
+                        || id == StandardActionDecisions.INCREASE_INFRASTRUCTURE_HEAT
+                        || id == StandardActionDecisions.SP_INFRASTRUCTURE_PLANTS
+                        || id == StandardActionDecisions.SP_INFRASTRUCTURE_HEAT)) {
+                long n = legacyStandardInfraHits.incrementAndGet();
+                if (n <= 5 || n % 20000 == 0) {
+                    System.out.println("[LEGACY-INFRA] hits=" + n);
+                }
+                return false;
+            }
             switch (id) {
                 case StandardActionDecisions.EXCHANGE_ONE_HEAT -> aiTurnService.exchangeHeat(copy, me, 1);
                 case StandardActionDecisions.PLANT_FOREST -> aiTurnService.plantForest(copy, me);
                 case StandardActionDecisions.INCREASE_TEMPERATURE -> aiTurnService.increaseTemperature(copy, me);
+                case StandardActionDecisions.INCREASE_INFRASTRUCTURE_PLANTS ->
+                        aiTurnService.increaseInfrastructure(me, copy, Map.of());
+                case StandardActionDecisions.INCREASE_INFRASTRUCTURE_HEAT ->
+                        aiTurnService.increaseInfrastructure(me, copy,
+                                Map.of(com.terraforming.ares.model.InputFlag.CARGO_SHIPS.getId(),
+                                        List.of(com.terraforming.ares.model.InputFlag.CARGO_SHIPS_HEAT.getId())));
                 case StandardActionDecisions.SP_OCEAN -> aiTurnService.standardProjectTurn(copy, me, StandardProjectType.OCEAN);
                 case StandardActionDecisions.SP_FOREST -> aiTurnService.standardProjectTurn(copy, me, StandardProjectType.FOREST);
                 case StandardActionDecisions.SP_TEMPERATURE ->
                         aiTurnService.standardProjectTurn(copy, me, StandardProjectType.TEMPERATURE);
+                case StandardActionDecisions.SP_INFRASTRUCTURE_PLANTS ->
+                        aiTurnService.standardProjectTurn(copy, me, StandardProjectType.INFRASTRUCTURE, Map.of());
+                case StandardActionDecisions.SP_INFRASTRUCTURE_HEAT ->
+                        aiTurnService.standardProjectTurn(copy, me, StandardProjectType.INFRASTRUCTURE,
+                                Map.of(com.terraforming.ares.model.InputFlag.CARGO_SHIPS.getId(),
+                                        List.of(com.terraforming.ares.model.InputFlag.CARGO_SHIPS_HEAT.getId())));
                 default -> {
                     return false;
                 }
@@ -4960,6 +5004,10 @@ public class OnePlySearch {
 
     long legacySimHits() {
         return legacySimHits.get();
+    }
+
+    long legacyStandardInfraHits() {
+        return legacyStandardInfraHits.get();
     }
 
     boolean fullOpponentObsApplies(Player player) {

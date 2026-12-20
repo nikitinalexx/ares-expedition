@@ -61,7 +61,8 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.innerParity", "ares.agent.search.treatPolicy",
             "ares.agent.search.collectIncome", "ares.agent.search.freeBlue", "ares.agent.search.fullTypes",
             "ares.agent.search.phaseMatrix", "ares.agent.search.liveCompletion", "ares.agent.search.fullOpponentObs",
-            "ares.agent.search.legacySim", "ares.agent.models", "ares.agent.models2"
+            "ares.agent.search.legacySim", "ares.agent.search.legacyStandardInfra",
+            "ares.agent.models", "ares.agent.models2"
     };
 
     @Autowired GameService gameService;
@@ -900,6 +901,92 @@ class StopScaleParityTest extends EngineTestBase {
             assertNotNull(stopB);
             assertEquals(afterA, search.legacySimHits(),
                     "control seat must not hit the legacy simulation path");
+        });
+    }
+
+    @Test
+    void standardActionApplyOnScoresInfrastructureSpends() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.determinize", "true",
+                "ares.agent.search.types", "STANDARD_ACTION"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT))
+                    .mulligan(false)
+                    .expansion(Expansion.BASE).expansion(Expansion.INFRASTRUCTURE)
+                    .dummyHand(false).build());
+            assertFalse(game.getPlanet().isInfrastructureMax(),
+                    "infrastructure fixture must allow an infrastructure raise");
+            int[] kinds = {
+                    StandardActionDecisions.INCREASE_INFRASTRUCTURE_PLANTS,
+                    StandardActionDecisions.INCREASE_INFRASTRUCTURE_HEAT,
+                    StandardActionDecisions.SP_INFRASTRUCTURE_PLANTS,
+                    StandardActionDecisions.SP_INFRASTRUCTURE_HEAT
+            };
+            for (int kind : kinds) {
+                MarsGame state = gameService.createNewSimulation(GameParameters.builder()
+                        .playerNames(new ArrayList<>(List.of("A", "B")))
+                        .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT))
+                        .mulligan(false)
+                        .expansion(Expansion.BASE).expansion(Expansion.INFRASTRUCTURE)
+                        .dummyHand(false).build());
+                Player a = named(state, "A");
+                a.setHeat(30);
+                a.setPlants(30);
+                a.setMc(80);
+                int tr = a.getTerraformingRating();
+                int hand = a.getHand().size();
+                MarsGame copy = new MarsGame(state);
+                Player me = copy.getPlayerByUuid(a.getUuid());
+                assertTrue(search.applyOn(copy, me, kind, DecisionType.STANDARD_ACTION, 7L),
+                        "standard action kind " + kind + " must apply to a search afterstate");
+                assertEquals(tr + 1, me.getTerraformingRating(),
+                        "infrastructure kind " + kind + " must raise TR by 1");
+                assertEquals(hand + 1, me.getHand().size(),
+                        "infrastructure kind " + kind + " must draw one card");
+            }
+        });
+    }
+
+    @Test
+    void legacyStandardInfraSkipsInfrastructureOnlyOnTreatedSeat() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.legacyStandardInfra", "true",
+                "ares.agent.search.seat", "AGENT",
+                "ares.agent.search.types", "STANDARD_ACTION"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(false)
+                    .expansion(Expansion.BASE).expansion(Expansion.INFRASTRUCTURE)
+                    .dummyHand(false).build());
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            for (Player seat : List.of(a, b)) {
+                seat.setHeat(30);
+                seat.setPlants(30);
+                seat.setMc(80);
+            }
+            MarsGame copyA = new MarsGame(game);
+            Player meA = copyA.getPlayerByUuid(a.getUuid());
+            assertFalse(search.applyOn(copyA, meA,
+                            StandardActionDecisions.INCREASE_INFRASTRUCTURE_PLANTS,
+                            DecisionType.STANDARD_ACTION, 7L),
+                    "treated seat must use the pre-L953 unscored infrastructure path");
+            assertTrue(search.legacyStandardInfraHits() > 0,
+                    "treated seat must hit the legacy infrastructure diagnostic path");
+            long afterA = search.legacyStandardInfraHits();
+            int trB = b.getTerraformingRating();
+            MarsGame copyB = new MarsGame(game);
+            Player meB = copyB.getPlayerByUuid(b.getUuid());
+            assertTrue(search.applyOn(copyB, meB,
+                            StandardActionDecisions.INCREASE_INFRASTRUCTURE_PLANTS,
+                            DecisionType.STANDARD_ACTION, 7L),
+                    "control seat must keep the corrected infrastructure afterstate");
+            assertEquals(afterA, search.legacyStandardInfraHits(),
+                    "control seat must not hit the legacy infrastructure diagnostic path");
+            assertEquals(trB + 1, meB.getTerraformingRating(),
+                    "control infrastructure raise must score TR +1");
         });
     }
 
