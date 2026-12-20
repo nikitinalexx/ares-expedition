@@ -527,3 +527,6 @@ numbers, cause/interpretation, next attempt; never "closed" without a named cont
 
 
 - **L1016** — Verification around L1015 treatment guard (no games/training/gate/cell): `ml/tests/test_cell_design.py` **13 tests OK**, `ml/tests/test_treatment_check.py` **6 tests OK**, `ml/tests/test_swap_guard.py` **3 tests OK** (all exit 0; ResourceWarnings only). No additional source change; treatment-cell/design/swap-guard tooling intact after the model-path override refusal. No strength/gate/cell. Next unchanged: owner decision on L966/L975 Option A, L982 Option C, or keep gate/existing-data only.
+
+
+- **L1017** — Tooling edge fix (no games/training/gate/cell): `--drop-prefix ","` (only separators/empty entries) passed L1004's per-prefix loop because `drop_prefixes` was empty and `dropped_columns` returned `[]` silently. Added pre-gate check: if `--drop-prefix` is set and has no non-empty prefix entries, exit loudly `--drop-prefix has no non-empty prefix entries: refusing a silent no-op mask`. Verified with confirmed pack/names: exits 1, no output dir; normal valid `--drop-prefix` control unchanged (gate path exit 2). No strength claim/new mechanism/gate/cell. Next unchanged: owner decision on L966/L975 Option A, L982 Option C, or keep gate/existing-data only. Artifacts `ml/train_value.py`, `dropprefix_comma_l1017.log`.

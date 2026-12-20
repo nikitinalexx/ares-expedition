@@ -1871,7 +1871,10 @@ def main():
                          "would silently drop 0 columns (the L984 unmasked artifact class)")
     if args.drop_prefix and args.names:
         drop_names = json.load(open(args.names, encoding="utf-8"))
-        for prefix in [p for p in str(args.drop_prefix).split(",") if p]:
+        drop_prefixes = [p for p in str(args.drop_prefix).split(",") if p]
+        if not drop_prefixes:
+            raise SystemExit("--drop-prefix has no non-empty prefix entries: refusing a silent no-op mask")
+        for prefix in drop_prefixes:
             if not any(str(name).startswith(prefix) for name in drop_names):
                 raise SystemExit("--drop-prefix %r matches 0 columns in %s: refusing a silent no-op mask"
                                  % (prefix, args.names))
