@@ -230,14 +230,14 @@ class OutcomeCriticUnitsTest extends EngineTestBase {
             assertEquals(expected, actual, 1e-5f);
             assertTrue(actual >= -0.5f && actual <= 0.5f, "outcome symmetric advantage is bounded to [-0.5, 0.5]");
 
-            Method terminalValue = OnePlySearch.class.getDeclaredMethod("terminalValue", MarsGame.class, Player.class);
+            Method terminalValue = OnePlySearch.class.getDeclaredMethod("terminalValue", MarsGame.class, Player.class, long.class);
             terminalValue.setAccessible(true);
             MarsGame game = game();
             Player a = named(game, "A");
             Player b = named(game, "B");
             a.setTerraformingRating(25);
             b.setTerraformingRating(5);
-            assertEquals(0.5f, (Float) terminalValue.invoke(search, game, a), 1e-6f,
+            assertEquals(0.5f, (Float) terminalValue.invoke(search, game, a, 4242L), 1e-6f,
                     "terminalValue must use outcome units for an outcome critic, not margin/20=1.0");
 
             float[] observation = observationBuilder.build(game, a);

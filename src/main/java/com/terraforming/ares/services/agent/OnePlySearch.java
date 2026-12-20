@@ -762,6 +762,13 @@ public class OnePlySearch {
     private final boolean legacyTerminalNoAwards;
     private final java.util.concurrent.atomic.AtomicLong terminalAwardRefreshes = new java.util.concurrent.atomic.AtomicLong();
     /**
+     * {@code -Dares.agent.search.terminalContinuation=true}: evaluate a game-ending candidate by a full endgame
+     * simulation to GAME_END (selling hand, buying remaining standard projects, final awards) instead of current
+     * points; treated seat only, default false.
+     */
+    private final boolean terminalContinuation;
+    private final java.util.concurrent.atomic.AtomicLong terminalContinuationHits = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * {@code -Dares.agent.search.fullOpponentObs=true}: value the opponent in symmetricScore on its determinized full
      * observation (hand summary included) instead of buildPublic (which zeros private hand features). Legal PIMC: only
      * on determinized worlds, treated seat only; requires symmetric+determinize. Distinct from the rejected unmasked
@@ -954,6 +961,11 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.legacyTerminalNoAwards must be true or false, got '" + legacyTerminalNoAwardsRaw + "'");
         }
         boolean configuredLegacyTerminalNoAwards = legacyTerminalNoAwardsRaw.equals("true");
+        String terminalContinuationRaw = System.getProperty("ares.agent.search.terminalContinuation", "false").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!terminalContinuationRaw.equals("false") && !terminalContinuationRaw.equals("true")) {
+            throw new IllegalStateException("ares.agent.search.terminalContinuation must be true or false, got '" + terminalContinuationRaw + "'");
+        }
+        boolean configuredTerminalContinuation = terminalContinuationRaw.equals("true");
         if (configuredLegacyTerminalNoAwards && !"oneply".equalsIgnoreCase(mode)) {
             throw new IllegalStateException("ares.agent.search.legacyTerminalNoAwards=true requires ares.agent.search=oneply (got " + mode + ")");
         }
@@ -1327,6 +1339,7 @@ public class OnePlySearch {
             this.legacyStandardInfra = false;
             this.legacyPhaseRng = false;
             this.legacyTerminalNoAwards = false;
+            this.terminalContinuation = false;
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1386,6 +1399,7 @@ public class OnePlySearch {
         this.legacyStandardInfra = configuredLegacyStandardInfra;
         this.legacyPhaseRng = configuredLegacyPhaseRng;
         this.legacyTerminalNoAwards = configuredLegacyTerminalNoAwards;
+        this.terminalContinuation = configuredTerminalContinuation;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -1635,6 +1649,9 @@ public class OnePlySearch {
         }
         if (legacyTerminalNoAwards) {
             System.out.println("[SEARCH] legacyTerminalNoAwards=true: terminal candidate scoring skips award assignment on treated seat");
+        }
+        if (terminalContinuation) {
+            System.out.println("[SEARCH] terminalContinuation=true: terminal candidates simulated to GAME_END on treated seat");
         }
         if (samplesExtra > 0) {
             System.out.println("[SEARCH] samplesExtra=" + samplesExtra + ": extra determinized playout samples on treated seat");
@@ -2581,7 +2598,7 @@ public class OnePlySearch {
     /** The value of a played-out position in the critics' units: the terminal margin when the game has ended, V otherwise. */
     private float leafValue(MarsGame copy, Player me, long seed) {
         if (copy.gameEndCondition()) {
-            return terminalValue(copy, me);
+            return terminalValue(copy, me, seed);
         }
         return projectToNextDecision(copy, me, seed);
     }
@@ -2613,7 +2630,17 @@ public class OnePlySearch {
             new java.util.concurrent.atomic.AtomicLong();
 
     /** The end-of-game utility in the current critics' units: margin/20 or the bounded outcome probability advantage. */
-    private float terminalValue(MarsGame copy, Player me) {
+    private float terminalValue(MarsGame copy, Player me, long seed) {
+        if (terminalContinuation && treatedSeat(me)) {
+            float margin = endMargin(copy, me.getUuid(), seed);
+            if (Float.isFinite(margin)) {
+                long n = terminalContinuationHits.incrementAndGet();
+                if (n <= 5 || n % 1000 == 0) {
+                    System.out.println("[TERMINAL-CONT] hits=" + n + " margin=" + margin);
+                }
+                return terminalUtility(margin);
+            }
+        }
         if (!(legacyTerminalNoAwards && treatedSeat(me))) {
             copy.refreshAwardsForValuation(cardService);
             long n = terminalAwardRefreshes.incrementAndGet();
@@ -3929,7 +3956,7 @@ public class OnePlySearch {
                 // Use the current critics' units: margin/20 for margin critics, the bounded outcome advantage for
                 // outcome critics (audit L903). Checked before the projection branch: ending the game is terminal, so
                 // there is nothing to project forward.
-                return Math.round(terminalValue(copy, me) * 1000f);
+                return Math.round(terminalValue(copy, me, seed) * 1000f);
             }
             if (terminalWindow > 0f && treatedSeat(me)
                     && (type == DecisionType.PICK_PHASE || type == DecisionType.STANDARD_ACTION
@@ -5112,6 +5139,10 @@ public class OnePlySearch {
         return terminalAwardRefreshes.get();
     }
 
+    long terminalContinuationHits() {
+        return terminalContinuationHits.get();
+    }
+
     boolean fullOpponentObsApplies(Player player) {
         return fullOpponentObs && symmetric && treatedSeat(player);
     }
@@ -5348,7 +5379,7 @@ public class OnePlySearch {
             secondCopy.refreshMilestonesForValuation(marsContext(secondCopy, me2));
             float value;
             if (secondCopy.gameEndCondition()) {
-                value = terminalValue(secondCopy, me2);
+                value = terminalValue(secondCopy, me2, seed);
             } else {
                 if (secondCopy.getStateType() != StateType.PERFORM_BLUE_ACTION
                         || secondCopy.getCurrentPhase() != game.getCurrentPhase()) {

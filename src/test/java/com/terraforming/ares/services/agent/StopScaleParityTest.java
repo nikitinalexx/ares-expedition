@@ -63,8 +63,8 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.phaseMatrix", "ares.agent.search.liveCompletion", "ares.agent.search.fullOpponentObs",
             "ares.agent.search.legacySim", "ares.agent.search.legacyStandardInfra",
             "ares.agent.search.legacyPhaseRng", "ares.agent.search.samplesExtra",
-            "ares.agent.search.legacyTerminalNoAwards", "ares.agent.search.phasePlayout",
-            "ares.agent.models", "ares.agent.models2"
+            "ares.agent.search.legacyTerminalNoAwards", "ares.agent.search.terminalContinuation",
+            "ares.agent.search.phasePlayout", "ares.agent.models", "ares.agent.models2"
     };
 
     @Autowired GameService gameService;
@@ -1132,9 +1132,9 @@ class StopScaleParityTest extends EngineTestBase {
             assertTrue(expected != 0f, "fixture must make the award change the margin");
             MarsGame copy = new MarsGame(game);
             Player me = copy.getPlayerByUuid(a.getUuid());
-            Method tv = OnePlySearch.class.getDeclaredMethod("terminalValue", MarsGame.class, Player.class);
+            Method tv = OnePlySearch.class.getDeclaredMethod("terminalValue", MarsGame.class, Player.class, long.class);
             tv.setAccessible(true);
-            float actual = (float) tv.invoke(search, copy, me);
+            float actual = (float) tv.invoke(search, copy, me, 4242L);
             assertEquals(expected, actual, 1e-4f,
                     "terminal candidate value must refresh awards on the valuation copy");
         });
@@ -1161,11 +1161,11 @@ class StopScaleParityTest extends EngineTestBase {
             a.setTitaniumIncome(10);
             b.setSteelIncome(0);
             b.setTitaniumIncome(0);
-            Method tv = OnePlySearch.class.getDeclaredMethod("terminalValue", MarsGame.class, Player.class);
+            Method tv = OnePlySearch.class.getDeclaredMethod("terminalValue", MarsGame.class, Player.class, long.class);
             tv.setAccessible(true);
             long before = search.terminalAwardRefreshes();
             MarsGame copyA = new MarsGame(game);
-            float treated = (float) tv.invoke(search, copyA, copyA.getPlayerByUuid(a.getUuid()));
+            float treated = (float) tv.invoke(search, copyA, copyA.getPlayerByUuid(a.getUuid()), 4242L);
             assertEquals(0f, treated, 1e-4f,
                     "treated legacy seat must skip award refresh and see zero award margin");
             assertEquals(before, search.terminalAwardRefreshes(),
@@ -1177,11 +1177,66 @@ class StopScaleParityTest extends EngineTestBase {
             float expectedForB = (winPointsService.countWinPoints(eb, expectedGame)
                     - winPointsService.countWinPoints(ea, expectedGame)) / 20f;
             MarsGame copyB = new MarsGame(game);
-            float control = (float) tv.invoke(search, copyB, copyB.getPlayerByUuid(b.getUuid()));
+            float control = (float) tv.invoke(search, copyB, copyB.getPlayerByUuid(b.getUuid()), 4242L);
             assertEquals(expectedForB, control, 1e-4f,
                     "control seat must refresh awards on the valuation copy");
             assertTrue(search.terminalAwardRefreshes() > before,
                     "control seat must hit the corrected terminal award refresh path");
+        });
+    }
+
+    @Test
+    void terminalContinuationSimulatesEndgameOnlyOnTreatedSeat() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.terminalContinuation", "true",
+                "ares.agent.search.seat", "AGENT",
+                "ares.agent.search.types", "DRAFT_CARDS"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY)
+                    .expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            com.terraforming.ares.model.Planet planet = game.getPlanet();
+            while (!planet.isOceansMax()) {
+                planet.revealOcean();
+            }
+            while (!planet.isTemperatureMax()) {
+                planet.increaseTemperature();
+            }
+            while (!planet.isOxygenMax()) {
+                planet.increaseOxygen();
+            }
+            game.setMilestones(new ArrayList<>());
+            game.setAwards(new ArrayList<>());
+            game.setStateType(StateType.PERFORM_BLUE_ACTION, marsContextProvider.provide(game));
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            for (Player seat : List.of(a, b)) {
+                while (seat.getNextTurn() != null) {
+                    seat.removeNextTurn();
+                }
+            }
+            assertTrue(a.getHand().size() > 0, "A must hold cards to sell in endgame");
+            b.getHand().getCards().clear();
+            b.setMc(0);
+            a.setMc(15);
+            Method tv = OnePlySearch.class.getDeclaredMethod("terminalValue", MarsGame.class, Player.class, long.class);
+            tv.setAccessible(true);
+            long before = search.terminalContinuationHits();
+            MarsGame copyA = new MarsGame(game);
+            float cont = (float) tv.invoke(search, copyA, copyA.getPlayerByUuid(a.getUuid()), 77L);
+            assertTrue(search.terminalContinuationHits() > before,
+                    "treated seat must simulate terminal continuation");
+            assertTrue(cont > 0f, "continuation must price endgame forest purchases, got " + cont);
+            long after = search.terminalContinuationHits();
+            MarsGame copyB = new MarsGame(game);
+            float control = (float) tv.invoke(search, copyB, copyB.getPlayerByUuid(b.getUuid()), 77L);
+            assertEquals(after, search.terminalContinuationHits(),
+                    "control seat must not run terminal continuation");
+            assertEquals(0f, control, 1e-4f,
+                    "control seat must keep current-points terminal value (awards cleared, no forests yet)");
         });
     }
 
