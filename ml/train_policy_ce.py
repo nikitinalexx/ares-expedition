@@ -468,6 +468,13 @@ def main():
                              "block (real candidates only) instead of the padded raw chunks")
     parser.add_argument("--device", default="auto")
     args = parser.parse_args()
+    if args.objective != "ce":
+        if args.outcome_weight > 0:
+            raise SystemExit("--outcome-weight only applies to the CE objective; with --objective %s it would be "
+                             "silently ignored" % args.objective)
+        if args.card_weights.strip():
+            raise SystemExit("--card-weights only apply to the CE objective; with --objective %s they would be "
+                             "silently ignored" % args.objective)
     from plan_gate import require_launch_gate
     require_launch_gate(" ".join(sys.argv))
 
