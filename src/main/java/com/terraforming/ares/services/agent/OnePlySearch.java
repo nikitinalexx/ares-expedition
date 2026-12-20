@@ -776,6 +776,13 @@ public class OnePlySearch {
     private final java.util.concurrent.atomic.AtomicLong pairDeterminizeHits = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong legacyPairHits = new java.util.concurrent.atomic.AtomicLong();
     /**
+     * {@code -Dares.agent.search.legacyApplyRng=true}: diagnostic only, treated seat only, restores the pre-L959
+     * unpinned candidate-application random source (applyBuild/deck-refill/draw helpers).
+     */
+    private final boolean legacyApplyRng;
+    private final java.util.concurrent.atomic.AtomicLong applyRngHits = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong legacyApplyRngHits = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * {@code -Dares.agent.search.fullOpponentObs=true}: value the opponent in symmetricScore on its determinized full
      * observation (hand summary included) instead of buildPublic (which zeros private hand features). Legal PIMC: only
      * on determinized worlds, treated seat only; requires symmetric+determinize. Distinct from the rejected unmasked
@@ -978,6 +985,11 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.legacyPairUndeterminized must be true or false, got '" + legacyPairUndeterminizedRaw + "'");
         }
         boolean configuredLegacyPairUndeterminized = legacyPairUndeterminizedRaw.equals("true");
+        String legacyApplyRngRaw = System.getProperty("ares.agent.search.legacyApplyRng", "false").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!legacyApplyRngRaw.equals("false") && !legacyApplyRngRaw.equals("true")) {
+            throw new IllegalStateException("ares.agent.search.legacyApplyRng must be true or false, got '" + legacyApplyRngRaw + "'");
+        }
+        boolean configuredLegacyApplyRng = legacyApplyRngRaw.equals("true");
         if (configuredLegacyTerminalNoAwards && !"oneply".equalsIgnoreCase(mode)) {
             throw new IllegalStateException("ares.agent.search.legacyTerminalNoAwards=true requires ares.agent.search=oneply (got " + mode + ")");
         }
@@ -1353,6 +1365,7 @@ public class OnePlySearch {
             this.legacyTerminalNoAwards = false;
             this.terminalContinuation = false;
             this.legacyPairUndeterminized = false;
+            this.legacyApplyRng = false;
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1414,6 +1427,7 @@ public class OnePlySearch {
         this.legacyTerminalNoAwards = configuredLegacyTerminalNoAwards;
         this.terminalContinuation = configuredTerminalContinuation;
         this.legacyPairUndeterminized = configuredLegacyPairUndeterminized;
+        this.legacyApplyRng = configuredLegacyApplyRng;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -1606,6 +1620,10 @@ public class OnePlySearch {
             dead.add("ares.agent.search.legacyStandardInfra=true requires STANDARD_ACTION in ares.agent.search.types "
                     + "or types2: the diagnostic has no standard-action menu to intercept");
         }
+        if (legacyApplyRng && !determinizeAfterstate) {
+            dead.add("ares.agent.search.legacyApplyRng=true requires determinize=true: there is no pinned candidate "
+                    + "application RNG to bypass without it");
+        }
         if (legacyPairUndeterminized) {
             if (!configuredPairs) {
                 dead.add("ares.agent.search.legacyPairUndeterminized=true requires pairs=true: there is no pair path to bypass");
@@ -1680,6 +1698,9 @@ public class OnePlySearch {
         }
         if (legacyPairUndeterminized) {
             System.out.println("[SEARCH] legacyPairUndeterminized=true: pair scoring skips Determinizer on treated seat");
+        }
+        if (legacyApplyRng) {
+            System.out.println("[SEARCH] legacyApplyRng=true: candidate application RNG unpinned on treated seat");
         }
         if (samplesExtra > 0) {
             System.out.println("[SEARCH] samplesExtra=" + samplesExtra + ": extra determinized playout samples on treated seat");
@@ -1863,6 +1884,8 @@ public class OnePlySearch {
     private static final long PLAYOUT_SALT = 0x7F4A7C159E3779B9L;
     /** Namespaces the deterministic phase-setup stream (dummy hand shuffle etc.) shared by all candidates of a pick. */
     private static final long PHASE_SETUP_SALT = 0x5EEDD0B1C0FFEE11L;
+    /** Namespaces candidate-application randomization (helper choices, deck refill, card random effects). */
+    private static final long APPLY_RNG_SALT = 0xA9911C0DE5EED11L;
 
     /** The seed the tree's allocation used for this decision; a paired evaluation must stay outside `[seed, seed + budget)`. */
     public static long allocationSeed(MarsGame game, Player player, Decision decision) {
@@ -3817,6 +3840,33 @@ public class OnePlySearch {
     /** Applies one candidate's effect to a copy. Divided out of {@link #score} so the batch path can reuse it. */
     /** Public for the counterfactual tools (`selfplay`): the same application the search uses to score a candidate. */
     public boolean applyOn(MarsGame copy, Player me, int id, DecisionType type, long seed) {
+        boolean legacy = legacyApplyRng && treatedSeat(me);
+        if (legacy) {
+            long n = legacyApplyRngHits.incrementAndGet();
+            if (n <= 5 || n % 20000 == 0) {
+                System.out.println("[LEGACY-APPLY-RNG] hits=" + n);
+            }
+        }
+        boolean pinned = !legacy && determinizeAfterstate;
+        java.util.Random previous = pinned
+                ? ScopedRandom.push(new java.util.Random(seed ^ APPLY_RNG_SALT)) : null;
+        if (pinned) {
+            long n = applyRngHits.incrementAndGet();
+            if (n <= 5 || n % 20000 == 0) {
+                System.out.println("[APPLY-RNG] hits=" + n);
+            }
+        }
+        try {
+            return applyOnCore(copy, me, id, type, seed);
+        } finally {
+            if (pinned) {
+                ScopedRandom.pop(previous);
+            }
+        }
+    }
+
+    /** Candidate application implementation; the public wrapper pins ScopedRandom under determinize. */
+    private boolean applyOnCore(MarsGame copy, Player me, int id, DecisionType type, long seed) {
         Card candidate = type == DecisionType.STANDARD_ACTION ? null : cardService.getCard(id);
         if (type == DecisionType.STANDARD_ACTION) {
             if (legacyStandardInfra && treatedSeat(me)
@@ -5179,6 +5229,14 @@ public class OnePlySearch {
         return legacyPairHits.get();
     }
 
+    long applyRngHits() {
+        return applyRngHits.get();
+    }
+
+    long legacyApplyRngHits() {
+        return legacyApplyRngHits.get();
+    }
+
     boolean fullOpponentObsApplies(Player player) {
         return fullOpponentObs && symmetric && treatedSeat(player);
     }
@@ -5548,17 +5606,27 @@ public class OnePlySearch {
                     System.out.println("[PAIR-DET] hits=" + n);
                 }
             }
-            applyBuild(copy, me, firstId);
-            copy.refreshMilestonesForValuation(marsContext(copy, me));
-            if (copy.gameEndCondition()) {
-                return Math.round(terminalValue(copy, me, seed) * 1000f);
+            boolean legacyApply = legacyApplyRng && treatedSeat(player);
+            boolean pinned = !legacyApply && determinizeAfterstate;
+            java.util.Random previous = pinned
+                    ? ScopedRandom.push(new java.util.Random(seed ^ APPLY_RNG_SALT)) : null;
+            try {
+                applyBuild(copy, me, firstId);
+                copy.refreshMilestonesForValuation(marsContext(copy, me));
+                if (copy.gameEndCondition()) {
+                    return Math.round(terminalValue(copy, me, seed) * 1000f);
+                }
+                applyBuild(copy, me, secondId);
+                copy.refreshMilestonesForValuation(marsContext(copy, me));
+                if (copy.gameEndCondition()) {
+                    return Math.round(terminalValue(copy, me, seed) * 1000f);
+                }
+                return Math.round(valueAt(copy, me, observationBuilder.build(copy, me), sampledPair) * 1000f);
+            } finally {
+                if (pinned) {
+                    ScopedRandom.pop(previous);
+                }
             }
-            applyBuild(copy, me, secondId);
-            copy.refreshMilestonesForValuation(marsContext(copy, me));
-            if (copy.gameEndCondition()) {
-                return Math.round(terminalValue(copy, me, seed) * 1000f);
-            }
-            return Math.round(valueAt(copy, me, observationBuilder.build(copy, me), sampledPair) * 1000f);
         } catch (RuntimeException e) {
             return null;
         }

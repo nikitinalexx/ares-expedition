@@ -66,7 +66,8 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.legacyTerminalNoAwards", "ares.agent.search.terminalContinuation",
             "ares.agent.search.legacyPairUndeterminized", "ares.agent.search.pairs",
             "ares.agent.search.pairsTop", "ares.agent.search.projectBuilds",
-            "ares.agent.search.phasePlayout", "ares.agent.models", "ares.agent.models2"
+            "ares.agent.search.legacyApplyRng", "ares.agent.search.phasePlayout",
+            "ares.agent.models", "ares.agent.models2"
     };
 
     @Autowired GameService gameService;
@@ -1346,6 +1347,78 @@ class StopScaleParityTest extends EngineTestBase {
             assertNotNull(control);
             assertTrue(search.pairDeterminizeHits() > before,
                     "control seat must keep determinized pair scoring");
+        });
+    }
+
+    @Test
+    void applyOnPinsCandidateRandomnessForDeckRefill() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.determinize", "true",
+                "ares.agent.search.types", "STANDARD_ACTION"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT))
+                    .mulligan(false)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY)
+                    .expansion(Expansion.BUFFED_CORPORATION).expansion(Expansion.INFRASTRUCTURE)
+                    .dummyHand(false).build());
+            Player a = named(game, "A");
+            a.setHeat(30);
+            a.setPlants(30);
+            game.getProjectsDeck().getCards().clear();
+            long before = search.applyRngHits();
+            MarsGame copy1 = new MarsGame(game);
+            Player me1 = copy1.getPlayerByUuid(a.getUuid());
+            MarsGame copy2 = new MarsGame(game);
+            Player me2 = copy2.getPlayerByUuid(a.getUuid());
+            assertTrue(search.applyOn(copy1, me1, StandardActionDecisions.INCREASE_INFRASTRUCTURE_PLANTS,
+                    DecisionType.STANDARD_ACTION, 4242L));
+            assertTrue(search.applyOn(copy2, me2, StandardActionDecisions.INCREASE_INFRASTRUCTURE_PLANTS,
+                    DecisionType.STANDARD_ACTION, 4242L));
+            assertTrue(search.applyRngHits() > before,
+                    "applyOn must pin candidate-application RNG under determinize");
+            assertEquals(new ArrayList<>(copy1.getProjectsDeck().getCards()),
+                    new ArrayList<>(copy2.getProjectsDeck().getCards()),
+                    "same seed must produce the same deck-refill shuffle for both candidate copies");
+        });
+    }
+
+    @Test
+    void legacyApplyRngSkipsPinningOnlyOnTreatedSeat() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.determinize", "true",
+                "ares.agent.search.legacyApplyRng", "true",
+                "ares.agent.search.seat", "AGENT",
+                "ares.agent.search.types", "STANDARD_ACTION"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(false)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY)
+                    .expansion(Expansion.BUFFED_CORPORATION).expansion(Expansion.INFRASTRUCTURE)
+                    .dummyHand(false).build());
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            for (Player seat : List.of(a, b)) {
+                seat.setHeat(30);
+                seat.setPlants(30);
+            }
+            game.getProjectsDeck().getCards().clear();
+            long fixedBefore = search.applyRngHits();
+            MarsGame copyA = new MarsGame(game);
+            assertTrue(search.applyOn(copyA, copyA.getPlayerByUuid(a.getUuid()),
+                    StandardActionDecisions.INCREASE_INFRASTRUCTURE_PLANTS,
+                    DecisionType.STANDARD_ACTION, 4242L));
+            assertTrue(search.legacyApplyRngHits() > 0,
+                    "treated seat must hit the legacy unpinned application RNG path");
+            assertEquals(fixedBefore, search.applyRngHits(),
+                    "treated legacy path must not hit the pinned path");
+            MarsGame copyB = new MarsGame(game);
+            assertTrue(search.applyOn(copyB, copyB.getPlayerByUuid(b.getUuid()),
+                    StandardActionDecisions.INCREASE_INFRASTRUCTURE_PLANTS,
+                    DecisionType.STANDARD_ACTION, 4242L));
+            assertTrue(search.applyRngHits() > fixedBefore,
+                    "control seat must keep the pinned application RNG path");
         });
     }
 
