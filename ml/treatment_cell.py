@@ -117,6 +117,9 @@ def main():
     parser.add_argument("--question", default="")
     parser.add_argument("--rule", default="the treatment pays only if the swapped score clears 50 + 2 SE")
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
     bundle = resolve_bundle(args.bundle)
     for item in list(args.flag or []):
         key = item.split("=", 1)[0].strip()

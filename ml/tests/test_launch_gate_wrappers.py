@@ -65,6 +65,25 @@ class LaunchGateWrappersTest(unittest.TestCase):
                 self.assertIn("[PLAN-GATE] REFUSE", r.stderr, name)
                 self.assertFalse(out.exists(), "gate must refuse before creating the output directory: " + name)
 
+    def test_named_instruments_refuse_without_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            miss = str(t / "missing")
+            cases = {
+                "check_player.py": ["--model", miss, "--games", "201"],
+                "night_loop.py": [],
+                "treatment_cell.py": ["--name", "pilot", "--bundle", miss, "--games", "2500"],
+                "world_run.py": ["--policy", miss, "--value", miss, "--pack", miss, "--games", "2500"],
+                "plan_gen.py": ["--games", "300", "--arms", "1", "--data-root", str(t / "data"),
+                                 "--pack-root", str(t / "pack")],
+            }
+            for name, flags in cases.items():
+                r = self.run_refused([str(ML / name), *flags])
+                self.assertEqual(2, r.returncode, name + ": " + r.stdout + r.stderr)
+                self.assertIn("[PLAN-GATE] REFUSE", r.stderr, name)
+            self.assertFalse((t / "data").exists(), "plan_gen must refuse before generating")
+            self.assertFalse((t / "pack").exists(), "plan_gen must refuse before packing")
+
     def test_train_adv_policy_refuses_without_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"

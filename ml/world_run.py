@@ -99,6 +99,9 @@ def main():
     parser.add_argument("--champion", default=CHAMPION)
     parser.add_argument("--out", default="C:/ares/tmp/world")
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
 
     os.makedirs(args.out, exist_ok=True)
     if not args.phase and not args.allow_champion_phase:

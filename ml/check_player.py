@@ -97,6 +97,9 @@ def main():
                         help="add one -D property (e.g. ares.agent.search.phaseBias=4:0.5); used to CALIBRATE a "
                              "treatment before it is put into a cell")
     args = parser.parse_args()
+    if args.games > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
 
     directory = args.keep or tempfile.mkdtemp(prefix="check_player_")
     os.makedirs(directory, exist_ok=True)

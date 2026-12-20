@@ -724,6 +724,8 @@ def main():
                         help="skip the final cell (for a night that is stopped early by hand)")
     parser.add_argument("--smoke", action="store_true", help="one tiny iteration, to check the plumbing")
     args = parser.parse_args()
+    from plan_gate import require_launch_gate
+    require_launch_gate(" ".join(sys.argv))
     if args.phase_playout:
         # SEARCH is the list every play/measure call builds its flags from, so one append reaches generation, the profile
         # check, the benchmarks and the regret report without threading a parameter through five signatures.

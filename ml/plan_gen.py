@@ -59,6 +59,9 @@ def main():
     parser.add_argument("--keep-raw", action="store_true",
                         help="keep the raw chunks after the pack (deleted by default: the pack is the dataset)")
     args = parser.parse_args()
+    if args.games * max(1, args.arms) > 200:
+        from plan_gate import require_launch_gate
+        require_launch_gate(" ".join(sys.argv))
 
     for index in range(args.arms):
         out = os.path.join(args.data_root, f"{args.tag}{index}")
