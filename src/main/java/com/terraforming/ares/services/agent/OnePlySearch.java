@@ -491,6 +491,9 @@ public class OnePlySearch {
     private final int horizonTurns;
     /** Determinized playouts per candidate at the horizon (1 = one fair sample). */
     private final int samples;
+    /** {@code -Dares.agent.search.samplesExtra=N}: extra determinized playout samples on the TREATED seat only (L955). */
+    private final int samplesExtra;
+    private final java.util.concurrent.atomic.AtomicLong extraSampleHits = new java.util.concurrent.atomic.AtomicLong();
     /**
      * Phase pick scored by PLAYING THE ROUND OUT (until the next pick) instead of by the start of the phase
      * ({@code -Dares.agent.search.phasePlayout=true}). The start of a phase is not a comparable position: entering phase 1
@@ -1305,6 +1308,7 @@ public class OnePlySearch {
             this.liveCompletion = false;
             this.determinizeAfterstate = false;
             this.fullOpponentObs = false;
+            this.samplesExtra = 0;
             this.legacySim = false;
             this.legacyStandardInfra = false;
             this.legacyPhaseRng = false;
@@ -1362,6 +1366,7 @@ public class OnePlySearch {
         this.liveCompletion = configuredLiveCompletion;
         this.determinizeAfterstate = Boolean.parseBoolean(System.getProperty("ares.agent.search.determinize", "false"));
         this.fullOpponentObs = configuredFullOpponentObs;
+        this.samplesExtra = Math.max(0, Integer.parseInt(System.getProperty("ares.agent.search.samplesExtra", "0")));
         this.legacySim = configuredLegacySim;
         this.legacyStandardInfra = configuredLegacyStandardInfra;
         this.legacyPhaseRng = configuredLegacyPhaseRng;
@@ -1542,6 +1547,11 @@ public class OnePlySearch {
         if (configuredPhaseMatrix && policyChoiceTypes.contains(DecisionType.PICK_PHASE)) {
             dead.add("phaseMatrix=true with PICK_PHASE in policyChoice: the treatment would be reverted to the policy");
         }
+        if (samplesExtra > 0 && !phasePlayout && playoutTypes.isEmpty() && playoutExtraTypes.isEmpty()
+                && !corpPlayout && horizonTurns <= 0) {
+            dead.add("ares.agent.search.samplesExtra=" + samplesExtra + " would do nothing: no playout, playoutExtra, "
+                    + "phasePlayout, corpPlayout or horizon is enabled");
+        }
         if (legacyPhaseRng && !types.contains(DecisionType.PICK_PHASE)
                 && !strongTypes.contains(DecisionType.PICK_PHASE)) {
             dead.add("ares.agent.search.legacyPhaseRng=true requires PICK_PHASE in ares.agent.search.types or types2: "
@@ -1606,6 +1616,9 @@ public class OnePlySearch {
         }
         if (legacyPhaseRng) {
             System.out.println("[SEARCH] legacyPhaseRng=true: unpinned phase-setup RNG on treated seat");
+        }
+        if (samplesExtra > 0) {
+            System.out.println("[SEARCH] samplesExtra=" + samplesExtra + ": extra determinized playout samples on treated seat");
         }
         if (fullOpponentObs) {
             System.out.println("[SEARCH] fullOpponentObs=true: symmetric candidate/leaf opponent value uses the "
@@ -1829,6 +1842,17 @@ public class OnePlySearch {
         h = h * 31 + (type == null ? 0 : type.ordinal());
         h = h * 31 + extra;
         return h == 0L ? 1L : h;
+    }
+
+    int samplesFor(Player player) {
+        if (samplesExtra > 0 && treatedSeat(player)) {
+            long n = extraSampleHits.incrementAndGet();
+            if (n <= 5 || n % 500 == 0) {
+                System.out.println("[EXTRA-SAMPLES] hits=" + n + " samples=" + (samples + samplesExtra));
+            }
+            return samples + samplesExtra;
+        }
+        return samples;
     }
 
     private boolean legacyInnerSim(Player player) {
@@ -4217,7 +4241,8 @@ public class OnePlySearch {
         String uuid = me.getUuid();
         float sum = 0f;
         int ok = 0;
-        for (int k = 0; k < samples; k++) {
+        int n = samplesFor(me);
+        for (int k = 0; k < n; k++) {
             MarsGame sim = k == 0 ? copy : new MarsGame(copy);
             // Common random numbers: the seed depends on the decision and the sample index, never on the candidate, so
             // every candidate is judged on the SAME determinization. Without it the comparison is dominated by which
@@ -4256,7 +4281,8 @@ public class OnePlySearch {
         }
         float sum = 0f;
         int ok = 0;
-        for (int k = 0; k < samples; k++) {
+        int n = samplesFor(me);
+        for (int k = 0; k < n; k++) {
             MarsGame sim = k == 0 ? copy : new MarsGame(copy);
             if (!skipDeterminizationDiagnostic.get()) {
                 Determinizer.shuffle(sim, uuid, seed + k);
@@ -5050,6 +5076,14 @@ public class OnePlySearch {
 
     long legacyPhaseRngHits() {
         return legacyPhaseRngHits.get();
+    }
+
+    int samplesForTest(Player player) {
+        return samplesExtra > 0 && treatedSeat(player) ? samples + samplesExtra : samples;
+    }
+
+    long extraSampleHits() {
+        return extraSampleHits.get();
     }
 
     boolean fullOpponentObsApplies(Player player) {

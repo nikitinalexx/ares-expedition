@@ -62,7 +62,8 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.collectIncome", "ares.agent.search.freeBlue", "ares.agent.search.fullTypes",
             "ares.agent.search.phaseMatrix", "ares.agent.search.liveCompletion", "ares.agent.search.fullOpponentObs",
             "ares.agent.search.legacySim", "ares.agent.search.legacyStandardInfra",
-            "ares.agent.search.legacyPhaseRng", "ares.agent.models", "ares.agent.models2"
+            "ares.agent.search.legacyPhaseRng", "ares.agent.search.samplesExtra",
+            "ares.agent.search.phasePlayout", "ares.agent.models", "ares.agent.models2"
     };
 
     @Autowired GameService gameService;
@@ -1058,6 +1059,53 @@ class StopScaleParityTest extends EngineTestBase {
             assertTrue(search.applyOn(copyB, meB, 1, DecisionType.PICK_PHASE, 4242L));
             assertEquals(afterA, search.legacyPhaseRngHits(),
                     "control seat must keep the pinned phase-setup RNG path");
+        });
+    }
+
+    @Test
+    void samplesExtraRequiresPlayoutAndAppliesOnlyToTreatedSeat() throws Exception {
+        Map<String, String> before = new LinkedHashMap<>();
+        for (String name : PROPS) {
+            before.put(name, System.getProperty(name));
+            System.clearProperty(name);
+        }
+        try {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.valueModel", MODEL.toString());
+            System.setProperty("ares.agent.search.types", "PICK_PHASE");
+            System.setProperty("ares.agent.search.samplesExtra", "1");
+            assertThrows(IllegalStateException.class, () -> searchWith(new FixedPolicy(0)),
+                    "samplesExtra without a playout path must fail loudly");
+        } finally {
+            for (String name : PROPS) {
+                if (before.get(name) == null) System.clearProperty(name);
+                else System.setProperty(name, before.get(name));
+            }
+        }
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.search.samplesExtra", "1",
+                "ares.agent.search.phasePlayout", "true",
+                "ares.agent.search.determinize", "true",
+                "ares.agent.search.seat", "AGENT",
+                "ares.agent.search.types", "PICK_PHASE"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY)
+                    .expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            assertEquals(2, search.samplesForTest(a), "treated seat must run samples + samplesExtra");
+            assertEquals(1, search.samplesForTest(b), "control seat must keep the base samples");
+            int choiceA = search.choose(pickPhaseDecisions.build(game, a), game, a);
+            assertTrue(choiceA >= 0, "treated phase search must choose a legal candidate");
+            assertTrue(search.extraSampleHits() > 0, "treated phase playout must consume extra samples");
+            long afterA = search.extraSampleHits();
+            int choiceB = search.choose(pickPhaseDecisions.build(game, b), game, b);
+            assertTrue(choiceB >= 0, "control phase search must choose a legal candidate");
+            assertEquals(afterA, search.extraSampleHits(), "control seat must not consume extra samples");
         });
     }
 
