@@ -1869,6 +1869,12 @@ def main():
     if args.drop_prefix and not args.names:
         raise SystemExit("--drop-prefix needs --names: a masked prefix is named, not numbered; without --names it "
                          "would silently drop 0 columns (the L984 unmasked artifact class)")
+    if args.drop_prefix and args.names:
+        drop_names = json.load(open(args.names, encoding="utf-8"))
+        for prefix in [p for p in str(args.drop_prefix).split(",") if p]:
+            if not any(str(name).startswith(prefix) for name in drop_names):
+                raise SystemExit("--drop-prefix %r matches 0 columns in %s: refusing a silent no-op mask"
+                                 % (prefix, args.names))
     from plan_gate import require_launch_gate
     require_launch_gate(" ".join(sys.argv))
     if args.residual_score:
