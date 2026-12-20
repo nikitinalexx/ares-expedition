@@ -475,6 +475,9 @@ def main():
         if args.card_weights.strip():
             raise SystemExit("--card-weights only apply to the CE objective; with --objective %s they would be "
                              "silently ignored" % args.objective)
+    if args.gae_weight > 0 and not args.gae:
+        raise SystemExit("--gae-weight needs --gae (the per-decision advantage sidecar); without it the weight "
+                         "would be silently ignored")
     from plan_gate import require_launch_gate
     require_launch_gate(" ".join(sys.argv))
 
