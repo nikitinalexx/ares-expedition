@@ -24,6 +24,7 @@ import torch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ares_data  # noqa: E402
+import rank_metrics  # noqa: E402
 from train_policy_ce import load_value_params, value_of  # noqa: E402
 
 
@@ -71,13 +72,14 @@ def main():
             total += value_of(batch, value, raw=True)
         logits[start:start + len(block)] = (total / len(params)).numpy()
 
-    labels = (margin[index] > 0).astype(np.int32)
+    # ordinal labels: win=1, draw=0.5, loss=0 (L911 draw-aware rank_metrics AUC; old binary labels counted draws as losses)
+    labels = np.where(margin[index] > 0, 1.0, np.where(margin[index] < 0, 0.0, 0.5))
     print(f"{args.pack}: {len(index)} {args.type} rows ({len(obs)} available)")
-    print(f"  AUC(V -> win) overall: {auc(logits, labels):.3f}")
+    print(f"  AUC(V -> win) overall: {rank_metrics.auc(logits, labels):.3f}")
     for seat_id in (0, 1):
         mask = seat[index] == seat_id
         if mask.sum() > 100:
-            print(f"  seat {seat_id}: n={int(mask.sum()):6d}  AUC {auc(logits[mask], labels[mask]):.3f}  "
+            print(f"  seat {seat_id}: n={int(mask.sum()):6d}  AUC {rank_metrics.auc(logits[mask], labels[mask]):.3f}  "
                   f"mean V {logits[mask].mean():+.2f}  mean margin {margin[index][mask].mean():+.2f}")
     print("  mean V by round:")
     for low, high in ((1, 5), (6, 10), (11, 15), (16, 20), (21, 99)):
