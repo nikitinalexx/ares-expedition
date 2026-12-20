@@ -122,6 +122,16 @@ why it actually worked or failed in practice**. Required in the row:
 If the failed link is not yet known, run the cheapest diagnostic that distinguishes the competing causes before any new
 heavy job; do not launch another dose/variant on top of an undiagnosed failure.
 
+## Gate-deadlock protocol (self-audit L976)
+
+When every self-play-only lever inside the owner constraints is closed and no honest positive <=200-game cheap test can be
+produced (pilot win-rate SE ~3.5-4 pp vs sub-1-2 pt effects; training/model changes themselves require a gate), stop
+burning cycles on null micro-pilots of closed flags. Write/refresh the gate refusal and the constraint-change proposal
+(e.g. L966/L975 bounded own-label external-opponent VALUE coverage), and limit work until an owner decision to existing-data
+diagnostics/tooling or a genuinely new self-play-only mechanism with a pre-registered independent decision-level cheap test.
+This is not the end of the search: the named next attempt is the owner-decided constraint change or a new mechanism that
+passes the pre-registered bar.
+
 ## Continuous work loop (owner, 18/12; gate-corrected 19/12)
 
 A turn never ends on a status summary alone, but **a launch is not the unit of progress**. End every turn with one of:
