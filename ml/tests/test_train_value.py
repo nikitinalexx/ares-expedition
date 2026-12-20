@@ -232,6 +232,21 @@ class WarmStart(unittest.TestCase):
         np.testing.assert_allclose(fitted["params"]["mean"], params["mean"], atol=1e-6)
         np.testing.assert_allclose(fitted["params"]["std"], params["std"], atol=1e-6)
 
+    def test_same_seed_is_reproducible_within_one_process(self):
+        # L1072 found fit_value(seed=1) left torch's global RNG unseeded, so repeated calls in one process drifted.
+        rng = np.random.default_rng(123)
+        obs = rng.normal(0, 1, (128, 16)).astype(np.float32)
+        outcome = rng.integers(0, 2, 128).astype(np.float32)
+        a = train_value.fit_value(obs, outcome, hidden=(8, 6), epochs=1, batch=64, seed=1, verbose=False,
+                                  device="cpu")
+        b = train_value.fit_value(obs, outcome, hidden=(8, 6), epochs=1, batch=64, seed=1, verbose=False,
+                                  device="cpu")
+        c = train_value.fit_value(obs, outcome, hidden=(8, 6), epochs=1, batch=64, seed=2, verbose=False,
+                                  device="cpu")
+        np.testing.assert_allclose(a["params"]["w1"], b["params"]["w1"], rtol=0, atol=0)
+        np.testing.assert_allclose(a["params"]["w3"], b["params"]["w3"], rtol=0, atol=0)
+        self.assertFalse(np.allclose(a["params"]["w1"], c["params"]["w1"], rtol=0, atol=1e-7))
+
 
 if __name__ == "__main__":
     unittest.main()

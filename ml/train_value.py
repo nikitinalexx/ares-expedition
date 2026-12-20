@@ -438,6 +438,7 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
     express it before, so every "batch size does not help" measurement was made with Adam, a different update rule.
     """
     rng = np.random.default_rng(seed)
+    torch.manual_seed(int(seed))  # L1072: weight init/operations must be reproducible for a repeated seed in one process
     device = torch.device(device)
     target = outcome if target is None else target
     if scale == "fixed":
@@ -770,6 +771,7 @@ def fit_stream(data_dirs, rows_per_game, hidden, epochs, lr, weight_decay, batch
     order. Peak memory is one chunk plus the model.
     """
     rng = np.random.default_rng(seed)
+    torch.manual_seed(int(seed))  # L1072: same-seed reproducibility for stream training too
     device = torch.device(device)
     by_type = {}
     for decision in decisions_of(data_dirs):
