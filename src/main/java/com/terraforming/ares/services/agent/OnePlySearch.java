@@ -783,6 +783,13 @@ public class OnePlySearch {
     private final java.util.concurrent.atomic.AtomicLong applyRngHits = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong legacyApplyRngHits = new java.util.concurrent.atomic.AtomicLong();
     /**
+     * {@code -Dares.agent.search.handCritic=true}: diagnostic/architecture screen, treated seat only; hand-identity
+     * menus (DRAFT_CARDS/DISCARD_CARDS/SELL_CARDS/SELL_CARDS_LAST_ROUND) use the unmasked mulligan critic instead of
+     * the masked general trio. Default false.
+     */
+    private final boolean handCritic;
+    private final java.util.concurrent.atomic.AtomicLong handCriticHits = new java.util.concurrent.atomic.AtomicLong();
+    /**
      * {@code -Dares.agent.search.fullOpponentObs=true}: value the opponent in symmetricScore on its determinized full
      * observation (hand summary included) instead of buildPublic (which zeros private hand features). Legal PIMC: only
      * on determinized worlds, treated seat only; requires symmetric+determinize. Distinct from the rejected unmasked
@@ -990,6 +997,11 @@ public class OnePlySearch {
             throw new IllegalStateException("ares.agent.search.legacyApplyRng must be true or false, got '" + legacyApplyRngRaw + "'");
         }
         boolean configuredLegacyApplyRng = legacyApplyRngRaw.equals("true");
+        String handCriticRaw = System.getProperty("ares.agent.search.handCritic", "false").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!handCriticRaw.equals("false") && !handCriticRaw.equals("true")) {
+            throw new IllegalStateException("ares.agent.search.handCritic must be true or false, got '" + handCriticRaw + "'");
+        }
+        boolean configuredHandCritic = handCriticRaw.equals("true");
         if (configuredLegacyTerminalNoAwards && !"oneply".equalsIgnoreCase(mode)) {
             throw new IllegalStateException("ares.agent.search.legacyTerminalNoAwards=true requires ares.agent.search=oneply (got " + mode + ")");
         }
@@ -1366,6 +1378,7 @@ public class OnePlySearch {
             this.terminalContinuation = false;
             this.legacyPairUndeterminized = false;
             this.legacyApplyRng = false;
+            this.handCritic = false;
             this.playoutTypes = EnumSet.noneOf(DecisionType.class);
             this.playoutExtraTypes = EnumSet.noneOf(DecisionType.class);
             this.corpPlayout = false;
@@ -1428,6 +1441,7 @@ public class OnePlySearch {
         this.terminalContinuation = configuredTerminalContinuation;
         this.legacyPairUndeterminized = configuredLegacyPairUndeterminized;
         this.legacyApplyRng = configuredLegacyApplyRng;
+        this.handCritic = configuredHandCritic;
         this.playoutTypes = parseTypes(System.getProperty("ares.agent.search.playout", ""));
         this.playoutExtraTypes = earlyPlayoutExtra;
         this.corpPlayout = configuredCorpPlayout;
@@ -1620,6 +1634,22 @@ public class OnePlySearch {
             dead.add("ares.agent.search.legacyStandardInfra=true requires STANDARD_ACTION in ares.agent.search.types "
                     + "or types2: the diagnostic has no standard-action menu to intercept");
         }
+        if (handCritic) {
+            List<MlpValueModel> anyMulligan = mulliganModels.isEmpty() ? mulliganModels2 : mulliganModels;
+            if (anyMulligan.isEmpty()) {
+                dead.add("ares.agent.search.handCritic=true requires a loaded mulligan critic (valueModel.mulligan) to transfer");
+            }
+            boolean anyHandType = false;
+            for (DecisionType t : DecisionType.values()) {
+                if (handMenuType(t) && (types.contains(t) || strongTypes.contains(t))) {
+                    anyHandType = true;
+                    break;
+                }
+            }
+            if (!anyHandType) {
+                dead.add("ares.agent.search.handCritic=true requires a hand menu type in ares.agent.search.types/strongTypes");
+            }
+        }
         if (legacyApplyRng && !determinizeAfterstate) {
             dead.add("ares.agent.search.legacyApplyRng=true requires determinize=true: there is no pinned candidate "
                     + "application RNG to bypass without it");
@@ -1701,6 +1731,9 @@ public class OnePlySearch {
         }
         if (legacyApplyRng) {
             System.out.println("[SEARCH] legacyApplyRng=true: candidate application RNG unpinned on treated seat");
+        }
+        if (handCritic) {
+            System.out.println("[SEARCH] handCritic=true: hand menus use the unmasked mulligan critic on treated seat");
         }
         if (samplesExtra > 0) {
             System.out.println("[SEARCH] samplesExtra=" + samplesExtra + ": extra determinized playout samples on treated seat");
@@ -1929,6 +1962,25 @@ public class OnePlySearch {
         h = h * 31 + (type == null ? 0 : type.ordinal());
         h = h * 31 + extra;
         return h == 0L ? 1L : h;
+    }
+
+    private static boolean handMenuType(DecisionType type) {
+        return type == DecisionType.DRAFT_CARDS || type == DecisionType.DISCARD_CARDS
+                || type == DecisionType.SELL_CARDS || type == DecisionType.SELL_CARDS_LAST_ROUND;
+    }
+
+    private List<MlpValueModel> handCriticNets(Player player) {
+        if (!handCritic || !treatedSeat(player)) {
+            return List.of();
+        }
+        List<MlpValueModel> mulligan = SeatCritics.pick(mulliganModels, mulliganModels2, strongSeat(player));
+        if (!mulligan.isEmpty()) {
+            long n = handCriticHits.incrementAndGet();
+            if (n <= 5 || n % 1000 == 0) {
+                System.out.println("[HAND-CRITIC] hits=" + n);
+            }
+        }
+        return mulligan;
     }
 
     int samplesFor(Player player) {
@@ -2838,7 +2890,10 @@ public class OnePlySearch {
                 netsForThis = mulligan;
             }
         } else {
-            List<MlpValueModel> dedicated = typeModels.get(decision.type());
+            List<MlpValueModel> dedicated = handMenuType(decision.type()) ? handCriticNets(player) : List.of();
+            if (dedicated.isEmpty()) {
+                dedicated = typeModels.get(decision.type());
+            }
             if (dedicated != null && !dedicated.isEmpty()) {
                 netsForThis = dedicated;
             }
@@ -2946,7 +3001,10 @@ public class OnePlySearch {
                 netsForThis = mulligan;
             }
         } else {
-            List<MlpValueModel> dedicated = typeModels.get(type);
+            List<MlpValueModel> dedicated = handMenuType(type) ? handCriticNets(player) : List.of();
+            if (dedicated.isEmpty()) {
+                dedicated = typeModels.get(type);
+            }
             if (dedicated != null && !dedicated.isEmpty()) {
                 netsForThis = dedicated;
             }
@@ -5235,6 +5293,10 @@ public class OnePlySearch {
 
     long legacyApplyRngHits() {
         return legacyApplyRngHits.get();
+    }
+
+    long handCriticHits() {
+        return handCriticHits.get();
     }
 
     boolean fullOpponentObsApplies(Player player) {

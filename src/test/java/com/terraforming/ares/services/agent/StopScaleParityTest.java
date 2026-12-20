@@ -66,7 +66,8 @@ class StopScaleParityTest extends EngineTestBase {
             "ares.agent.search.legacyTerminalNoAwards", "ares.agent.search.terminalContinuation",
             "ares.agent.search.legacyPairUndeterminized", "ares.agent.search.pairs",
             "ares.agent.search.pairsTop", "ares.agent.search.projectBuilds",
-            "ares.agent.search.legacyApplyRng", "ares.agent.search.phasePlayout",
+            "ares.agent.search.legacyApplyRng", "ares.agent.search.handCritic",
+            "ares.agent.search.phasePlayout", "ares.obs.layout",
             "ares.agent.models", "ares.agent.models2"
     };
 
@@ -1419,6 +1420,39 @@ class StopScaleParityTest extends EngineTestBase {
                     DecisionType.STANDARD_ACTION, 4242L));
             assertTrue(search.applyRngHits() > fixedBefore,
                     "control seat must keep the pinned application RNG path");
+        });
+    }
+
+    @Test
+    void handCriticRoutesHandMenusToMulliganCriticOnlyOnTreatedSeat() throws Exception {
+        withProps(new FixedPolicy(0), Map.of(
+                "ares.agent.valueModel.mulligan", "C:/ares/runs/value/w1_mulligan",
+                "ares.agent.search.handCritic", "true",
+                "ares.agent.search.seat", "AGENT",
+                "ares.agent.search.types", "DRAFT_CARDS"), search -> {
+            MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                    .playerNames(new ArrayList<>(List.of("A", "B")))
+                    .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT_V2))
+                    .mulligan(true)
+                    .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY)
+                    .expansion(Expansion.BUFFED_CORPORATION)
+                    .dummyHand(true).build());
+            Player a = named(game, "A");
+            Player b = named(game, "B");
+            Decision da = handCardDecisions.build(DecisionType.DRAFT_CARDS, game, a,
+                    a.getHand().getCards(), List.of(), false);
+            Decision db = handCardDecisions.build(DecisionType.DRAFT_CARDS, game, b,
+                    b.getHand().getCards(), List.of(), false);
+            long before = search.handCriticHits();
+            int ca = search.choose(da, game, a);
+            assertTrue(ca >= 0, "treated hand menu must return a legal choice");
+            assertTrue(search.handCriticHits() > before,
+                    "treated hand menu must use the unmasked mulligan critic");
+            long afterA = search.handCriticHits();
+            int cb = search.choose(db, game, b);
+            assertTrue(cb >= 0, "control hand menu must return a legal choice");
+            assertEquals(afterA, search.handCriticHits(),
+                    "control seat must keep the masked general critic");
         });
     }
 
