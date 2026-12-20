@@ -478,6 +478,11 @@ def main():
     if args.gae_weight > 0 and not args.gae:
         raise SystemExit("--gae-weight needs --gae (the per-decision advantage sidecar); without it the weight "
                          "would be silently ignored")
+    if (args.anchor or args.anchor_code >= 0) and args.anchor_weight <= 0:
+        raise SystemExit("--anchor/--anchor-code need --anchor-weight > 0; otherwise the anchor is loaded/read "
+                         "nowhere and would be silently ignored")
+    if not args.card_weights and args.card_weight_alpha != 0.15:
+        raise SystemExit("--card-weight-alpha needs --card-weights; otherwise the alpha would be silently ignored")
     from plan_gate import require_launch_gate
     require_launch_gate(" ".join(sys.argv))
 
