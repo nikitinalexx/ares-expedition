@@ -46,14 +46,10 @@ def load_rows(pack, names, types, limit, seed):
 
 
 def auc(scores, labels):
-    order = np.argsort(scores)
-    ranks = np.empty(len(scores))
-    ranks[order] = np.arange(1, len(scores) + 1)
-    positive = labels > 0.5
-    n_pos, n_neg = int(positive.sum()), int((~positive & (labels < 0.5)).sum())
-    if not n_pos or not n_neg:
-        return float("nan")
-    return float((ranks[positive].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
+    # Shared draw-aware tie-averaged ordinal AUC (L911/L1006); the old local sequential-rank formula counted
+    # 0.5-labelled draw rows inside ranks while excluding them from n_pos/n_neg.
+    import rank_metrics
+    return rank_metrics.auc(scores, labels)
 
 
 def fit_logit(x_train, y_train, epochs=60, lr=0.05, l2=1e-3, seed=0):
