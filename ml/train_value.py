@@ -1866,6 +1866,9 @@ def main():
     parser.add_argument("--margin-scale", type=float, default=20.0,
                         help="margin target is margin/scale; only used with --target margin")
     args = parser.parse_args()
+    if args.drop_prefix and not args.names:
+        raise SystemExit("--drop-prefix needs --names: a masked prefix is named, not numbered; without --names it "
+                         "would silently drop 0 columns (the L984 unmasked artifact class)")
     from plan_gate import require_launch_gate
     require_launch_gate(" ".join(sys.argv))
     if args.residual_score:
