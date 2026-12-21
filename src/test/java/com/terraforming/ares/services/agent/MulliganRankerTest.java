@@ -1,0 +1,93 @@
+package com.terraforming.ares.services.agent;
+
+import com.terraforming.ares.model.Deck;
+import com.terraforming.ares.model.Player;
+import com.terraforming.ares.model.PlayerDifficulty;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.LinkedList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The own-lineage opening-hand ranker: weights load, worst cards go first, cap and threshold stop it. */
+class MulliganRankerTest {
+
+    private static Decision decision(List<Integer> remaining) {
+        List<Candidate> candidates = new ArrayList<>();
+        for (Integer id : remaining) {
+            candidates.add(new Candidate(id, new float[1]));
+        }
+        candidates.add(new Candidate(MulliganDecisions.STOP, new float[1]));
+        return new Decision(DecisionType.MULLIGAN, "player", new float[0], candidates);
+    }
+
+    private static Player playerWithHand(List<Integer> hand, PlayerDifficulty difficulty) {
+        return Player.builder()
+                .hand(Deck.builder().cards(new LinkedList<>(hand)).build())
+                .difficulty(difficulty)
+                .build();
+    }
+
+    @Test
+    void weightsLoadAndWorstCardsAreDiscardedUpToTheCap() {
+        MulliganRanker ranker = new MulliganRanker();
+        assertEquals(268, ranker.size());
+        assertEquals(-0.3027, ranker.weightOf(317), 1e-3, "Imported Construction Crews is strongly negative");
+        assertTrue(ranker.weightOf(317) < ranker.threshold());
+
+        List<Integer> hand = new ArrayList<>(List.of(317, 307, 198, 45, 42, 177, 204, 200));
+        Player player = playerWithHand(hand, PlayerDifficulty.AGENT);
+        List<Integer> remaining = new ArrayList<>(hand);
+        while (remaining.size() > hand.size() - ranker.maxDiscards()) {
+            Decision d = decision(remaining);
+            int index = ranker.chooseIndex(d, player);
+            int chosen = d.candidates().get(index).id();
+            assertNotEquals(MulliganDecisions.STOP, chosen, "a card below threshold must still be discarded");
+            double min = remaining.stream().mapToDouble(ranker::weightOf).min().orElseThrow();
+            assertEquals(min, ranker.weightOf(chosen), 1e-9, "the worst remaining card goes first");
+            remaining.remove(Integer.valueOf(chosen));
+        }
+        Decision capped = decision(remaining);
+        assertEquals(MulliganDecisions.STOP, capped.candidates().get(ranker.chooseIndex(capped, player)).id(),
+                "the per-hand cap must stop the mulligan");
+    }
+
+    @Test
+    void aGoodHandStopsWithoutDiscarding() {
+        MulliganRanker ranker = new MulliganRanker();
+        int good = 3; // Advanced Screening Technology, weight +0.9858
+        assertTrue(ranker.weightOf(good) > 0);
+        Decision d = decision(List.of(good));
+        Player player = playerWithHand(List.of(good), PlayerDifficulty.AGENT);
+        assertEquals(MulliganDecisions.STOP, d.candidates().get(ranker.chooseIndex(d, player)).id());
+    }
+
+    @Test
+    void secondSeatOverrideCanDisableRankerForPairedPilot() {
+        MulliganRanker ranker = new MulliganRanker();
+        Player agent = playerWithHand(List.of(317), PlayerDifficulty.AGENT);
+        Player agentV2 = playerWithHand(List.of(317), PlayerDifficulty.AGENT_V2);
+        String previous = System.getProperty("ares.agent.mulligan.ranker2");
+        try {
+            System.clearProperty("ares.agent.mulligan.ranker");
+            System.clearProperty("ares.agent.mulligan.ranker2");
+            assertTrue(ranker.enabled(agent));
+            assertTrue(ranker.enabled(agentV2));
+            System.setProperty("ares.agent.mulligan.ranker2", "false");
+            assertTrue(ranker.enabled(agent), "global ranker remains active for AGENT");
+            assertFalse(ranker.enabled(agentV2), "ranker2=false gives the paired STOP control");
+        } finally {
+            if (previous == null) {
+                System.clearProperty("ares.agent.mulligan.ranker2");
+            } else {
+                System.setProperty("ares.agent.mulligan.ranker2", previous);
+            }
+            System.clearProperty("ares.agent.mulligan.ranker");
+        }
+    }
+}

@@ -49,6 +49,7 @@ public class AgentDecisionService {
     private final PickPhaseDecisions pickPhaseDecisions;
     private final CorporationDecisions corporationDecisions;
     private final MulliganDecisions mulliganDecisions;
+    private final MulliganRanker mulliganRanker;
     private final HandCardDecisions handCardDecisions;
     private final StandardActionDecisions standardActionDecisions;
     private final BuildCardDecisions buildCardDecisions;
@@ -1737,6 +1738,18 @@ public class AgentDecisionService {
                     }
                 } catch (RuntimeException ignored) {
                     // the engine's projection can refuse a hand; the search decides then
+                }
+            }
+            if (index < 0) {
+                // Own-lineage opening-hand ranker: a rule on the player (weights fitted on own self-play) that
+                // replaces the worst cards below threshold, capped per hand. Active only when the bundle actually
+                // loaded a MULLIGAN policy head, so model-free tests/legacy seats keep their random/fallback path.
+                boolean strong = player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2;
+                if (decision.type() == DecisionType.MULLIGAN
+                        && !onePlySearch.isBusy()
+                        && mulliganRanker.enabled(player)
+                        && neuralPolicy.hasAnsweringModel(DecisionType.MULLIGAN, strong)) {
+                    index = mulliganRanker.chooseIndex(decision, player);
                 }
             }
             if (index < 0) {

@@ -122,6 +122,11 @@ public class NeuralPolicy {
         return models.containsKey(type);
     }
 
+    /** The model set that would actually answer a decision for this player (strong set when present and requested). */
+    public boolean hasAnsweringModel(DecisionType type, boolean strongAnswer) {
+        return (strongAnswer && !strongModels.isEmpty() ? strongModels : models).containsKey(type);
+    }
+
     public boolean hasStrongModel(DecisionType type) {
         return strongModels.containsKey(type);
     }
