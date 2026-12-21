@@ -216,6 +216,39 @@ class ComplexCardsTest extends EngineTestBase {
         assertEquals(mcIncomeBefore + 2, player.getMcIncome(), "Eos Chasma produces 2 MC per production phase");
     }
 
+    /** Martian Studies grants the actual upgraded phase-2 bonus for each branch. */
+    @Test
+    void martianStudiesGrantsTheUpgradedPhaseTwoBonus() {
+        MarsGame game = phaseOne();
+        Player player = named(game, "A");
+        Card studies = byAction(CardAction.UPDATE_PHASE_2_CARD);
+        player.getBuilds().clear();
+        int handBefore = player.getHand().getCards().size();
+
+        studies.postProjectBuiltEffect(marsContextProvider.provide(game, player),
+                studies, Map.of(InputFlag.PHASE_UPGRADE_CARD.getId(), List.of(3)));
+
+        assertEquals(true, player.hasPhaseUpgrade(com.terraforming.ares.model.Constants.PHASE_2_UPGRADE_PROJECT_AND_CARD));
+        assertEquals(handBefore + 1, player.getHand().getCards().size(),
+                "PROJECT_AND_CARD branch draws one card");
+        assertEquals(1, player.getBuilds().size());
+        assertEquals(BuildType.BLUE_RED, player.getBuilds().get(0).getType(),
+                "PROJECT_AND_CARD branch grants an extra blue/red build, not draw-or-build");
+
+        MarsGame otherGame = phaseOne();
+        Player other = named(otherGame, "B");
+        other.getBuilds().clear();
+        int otherHandBefore = other.getHand().getCards().size();
+        studies.postProjectBuiltEffect(marsContextProvider.provide(otherGame, other),
+                studies, Map.of(InputFlag.PHASE_UPGRADE_CARD.getId(), List.of(2)));
+
+        assertEquals(otherHandBefore, other.getHand().getCards().size(),
+                "PROJECT_AND_MC branch draws no card");
+        assertEquals(1, other.getBuilds().size());
+        assertEquals(BuildType.BLUE_RED_OR_MC, other.getBuilds().get(0).getType(),
+                "PROJECT_AND_MC branch grants extra blue/red build OR 6 MC");
+    }
+
     /** GHG Production Bacteria: one temperature step triggers temperature effects exactly once. */
     @Test
     void ghgProductionBacteriaTriggersTemperatureEffectsOnce() {

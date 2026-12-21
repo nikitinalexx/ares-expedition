@@ -39,7 +39,8 @@ public class MartianStudiesScholarship implements DiscoveryExpansionRedCard {
         UpgradePhaseHelper.upgradePhase(player, cardInput.get(0));
 
         if (player.hasPhaseUpgrade(Constants.PHASE_2_UPGRADE_PROJECT_AND_CARD)) {
-            player.getBuilds().add(new BuildDto(BuildType.BLUE_RED_OR_CARD));
+            player.getHand().addCards(marsContext.getCardService().dealCards(game, 1));
+            player.getBuilds().add(new BuildDto(BuildType.BLUE_RED));
         } else {
             player.getBuilds().add(new BuildDto(BuildType.BLUE_RED_OR_MC));
         }
