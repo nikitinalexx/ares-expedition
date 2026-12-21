@@ -22,7 +22,7 @@ public class CelestiorCorporation implements CorporationCard {
         this.id = id;
         this.cardMetadata = CardMetadata.builder()
                 .name("Celestior Corporation")
-                .description("50 Mc. Blue action bonus that is not implemented yet")
+                .description("50 Mc. Action: Reveal 3 cards from the deck. Take all cards with an Event or Dynamic tag into your hand; discard the rest.")
                 .cardAction(CardAction.CELESTIOR_CORPORATION)
                 .build();
     }

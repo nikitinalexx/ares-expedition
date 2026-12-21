@@ -22,7 +22,7 @@ public class MayNiProductionsCorporation implements CorporationCard {
     public MayNiProductionsCorporation(int id) {
         this.id = id;
         this.cardMetadata = CardMetadata.builder()
-                .name("Teractor Corporation")
+                .name("MayNi Productions")
                 .description("48 Mc. You may play a card from hand that costs 12 MC or less. Whenever you play a Green card, take a card and discard a card.")
                 .cardAction(CardAction.MAY_NI_PRODUCTIONS_CORPORATION)
                 .build();

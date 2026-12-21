@@ -68,6 +68,46 @@ class MulliganRankerTest {
     }
 
     @Test
+    void secondSeatOverrideCanChangeThresholdForPairedMulliganPilots() {
+        MulliganRanker ranker = new MulliganRanker();
+        List<Integer> hand = new ArrayList<>(List.of(317));
+        Player agent = playerWithHand(hand, PlayerDifficulty.AGENT);
+        Player agentV2 = playerWithHand(hand, PlayerDifficulty.AGENT_V2);
+        String prevT = System.getProperty("ares.agent.mulligan.rankerThreshold");
+        String prevT2 = System.getProperty("ares.agent.mulligan.rankerThreshold2");
+        String prevC = System.getProperty("ares.agent.mulligan.rankerMaxDiscards");
+        String prevC2 = System.getProperty("ares.agent.mulligan.rankerMaxDiscards2");
+        try {
+            System.clearProperty("ares.agent.mulligan.rankerThreshold");
+            System.clearProperty("ares.agent.mulligan.rankerMaxDiscards");
+            System.setProperty("ares.agent.mulligan.rankerThreshold2", "-1.0");
+            System.setProperty("ares.agent.mulligan.rankerMaxDiscards2", "5");
+            assertEquals(-0.10, ranker.threshold(agent), 1e-9);
+            assertEquals(-1.0, ranker.threshold(agentV2), 1e-9);
+            assertEquals(3, ranker.maxDiscards(agent));
+            assertEquals(5, ranker.maxDiscards(agentV2));
+            Decision d = decision(List.of(317));
+            assertEquals(317, d.candidates().get(ranker.chooseIndex(d, agent)).id(),
+                    "AGENT with default threshold discards the strongly negative card");
+            assertEquals(MulliganDecisions.STOP, d.candidates().get(ranker.chooseIndex(d, agentV2)).id(),
+                    "AGENT_V2 threshold override -1.0 keeps the same card");
+        } finally {
+            restore("ares.agent.mulligan.rankerThreshold", prevT);
+            restore("ares.agent.mulligan.rankerThreshold2", prevT2);
+            restore("ares.agent.mulligan.rankerMaxDiscards", prevC);
+            restore("ares.agent.mulligan.rankerMaxDiscards2", prevC2);
+        }
+    }
+
+    private static void restore(String key, String value) {
+        if (value == null) {
+            System.clearProperty(key);
+        } else {
+            System.setProperty(key, value);
+        }
+    }
+
+    @Test
     void secondSeatOverrideCanDisableRankerForPairedPilot() {
         MulliganRanker ranker = new MulliganRanker();
         Player agent = playerWithHand(List.of(317), PlayerDifficulty.AGENT);

@@ -31,7 +31,7 @@ public class Trees implements BaseExpansionGreenCard {
                 .name("Trees")
                 .description("Requires yellow temperature or warmer. Gain 1 plant. During the production phase, this produces 3 plants.")
                 .incomes(List.of(Gain.of(GainType.PLANT, 3)))
-                .bonuses(List.of(Gain.of(GainType.PLANT, 3)))
+                .bonuses(List.of(Gain.of(GainType.PLANT, 1)))
                 .build();
     }
 

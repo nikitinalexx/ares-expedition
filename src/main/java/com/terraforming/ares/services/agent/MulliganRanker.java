@@ -30,6 +30,8 @@ import java.util.TreeSet;
  *   <li>{@code ares.agent.mulligan.rankerThreshold} (default -0.10): discard a card when its centred weight is below
  *       this value.</li>
  *   <li>{@code ares.agent.mulligan.rankerMaxDiscards} (default 3): maximum cards discarded per opening hand.</li>
+ *   <li>{@code ares.agent.mulligan.rankerThreshold2} / {@code ares.agent.mulligan.rankerMaxDiscards2} (blank =
+ *       inherit): optional per-AGENT_V2 overrides, paired pilots of alternative mulligan aggression.</li>
  * </ul>
  */
 @Service
@@ -116,11 +118,33 @@ public class MulliganRanker {
     }
 
     public double threshold() {
-        return Double.parseDouble(System.getProperty("ares.agent.mulligan.rankerThreshold", "-0.10"));
+        return threshold(null);
+    }
+
+    public double threshold(Player player) {
+        String override = player != null
+                && player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2
+                ? System.getProperty("ares.agent.mulligan.rankerThreshold2", "").trim()
+                : "";
+        String value = override.isEmpty()
+                ? System.getProperty("ares.agent.mulligan.rankerThreshold", "-0.10")
+                : override;
+        return Double.parseDouble(value);
     }
 
     public int maxDiscards() {
-        int max = Integer.parseInt(System.getProperty("ares.agent.mulligan.rankerMaxDiscards", "3"));
+        return maxDiscards(null);
+    }
+
+    public int maxDiscards(Player player) {
+        String override = player != null
+                && player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2
+                ? System.getProperty("ares.agent.mulligan.rankerMaxDiscards2", "").trim()
+                : "";
+        String value = override.isEmpty()
+                ? System.getProperty("ares.agent.mulligan.rankerMaxDiscards", "3")
+                : override;
+        int max = Integer.parseInt(value);
         if (max < 0 || max > 8) {
             throw new IllegalArgumentException("ares.agent.mulligan.rankerMaxDiscards must be 0..8, got " + max);
         }
@@ -156,9 +180,9 @@ public class MulliganRanker {
         }
         int alreadyDiscarded = Math.max(0, player.getHand().getCards().size() - remainingCards);
         int chosen;
-        if (alreadyDiscarded >= maxDiscards()) {
+        if (alreadyDiscarded >= maxDiscards(player)) {
             chosen = stopIndex;
-        } else if (worstIndex >= 0 && worstWeight < threshold()) {
+        } else if (worstIndex >= 0 && worstWeight < threshold(player)) {
             chosen = worstIndex;
         } else {
             chosen = stopIndex;
@@ -167,7 +191,7 @@ public class MulliganRanker {
             int chosenId = decision.candidates().get(chosen).id();
             double chosenWeight = chosenId == MulliganDecisions.STOP ? Double.NaN : weightOf(chosenId);
             System.out.println("[MULLRANK] diff=" + player.getDifficulty() + " remaining=" + remainingCards
-                    + " already=" + alreadyDiscarded + " threshold=" + threshold()
+                    + " already=" + alreadyDiscarded + " threshold=" + threshold(player)
                     + " chosen=" + chosenId + " weight=" + String.format(java.util.Locale.ROOT, "%.4f", chosenWeight));
         }
         return chosen;
