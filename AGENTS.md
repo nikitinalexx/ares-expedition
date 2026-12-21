@@ -34,10 +34,12 @@ browse them.
 Do not put ND4J/DL4J/CUDA back into `pom.xml` (inference is pure Java: `NNService` -> `PureJavaValueNetwork`). Do not push
 to `main` or change `system.properties`/pom without an explicit ask.
 
-## LAUNCH GATE (replaces "HOW A PLAN IS MADE"; owner audit 19/12; applies to every heavy job)
+## LAUNCH GATE / PRE-REGISTRATION (agent-instituted research hygiene, NOT an owner restriction; owner audit 19/12)
 
-A heavy job — `gen_corpus.py` with >200 games, any `train_*.py`, `make_bundle.py`, `league_run.py` with >200 games/direction, or any cell — starts ONLY after
-`C:/ares/tmp/gates/<id>.json` passes the executable gate:
+**This gate is self-imposed process, not an owner restriction**; the owner has explicitly said we may loosen or change it. The owner constraints that stay fixed: self-play-only training data/worlds/opponents grown from the own random-start lineage (no imitating/copying SMART, NETWORK, champion or external players; champion/baselines are rulers/diagnostics only, no champion training); C:-only / no D: writes; no main/served edits; no model/bundle deletion; no subagents unless the owner explicitly asks. SMART/NETWORK are old dumb heuristics — the owner sees no point in touching them (21/12).
+
+A heavy job — `gen_corpus.py` with >200 games, any `train_*.py`, `make_bundle.py`, `league_run.py` with >200 games/direction, or any cell — pre-registers a plan in
+`C:/ares/tmp/gates/<id>.json` checked by `ml/plan_gate.py`:
 
     py -3 ml/plan_gate.py --gate C:/ares/tmp/gates/<id>.json --command "<full heavy command>"
 
@@ -48,10 +50,10 @@ Wrappers (`gen_corpus.py >200 games`, `train_value.py`, `train_policy_ce.py`, `m
 3. **`mechanics`** — list each game rule the lever uses with real `file:line` citations and what happens to BOTH seats. Phase picks are a shared simultaneous round call (a caller triggers the phase for both seats and gets the bonus; the previous phase is illegal; viability depends on hand/income/opponent engine/endgame: `StateTransitionService.java`, `PickPhaseDecisions.java`, `DraftCardsService.java`, `CollectIncomeTurnProcessor.java`, `AgentDecisionService.java`). Never design a phase/plan rule before reading the phase code.
 4. **`numbers`** — every weight/profile/threshold names its source (pack row, state table, or predeclared one-dimensional pilot grid); no invented constants; if the job tunes no constant, `numbers: []` plus `numbers_note`. A round/time schedule that reads no state is a fixed schedule, never called "adaptive".
 5. **`style_boundary`** — training data, worlds, opponent scripts, rewards and policy/value targets are own self-play only. Champion/non-self statistics may diagnose our loss or serve as ruler measurement only; they never define a behavior target, opponent script or world condition. No champion training. (L842, L864-L866)
-6. **`cheap_test`** — run and attach the <=200-game / <=15-min pilot first: liveness passed, intended intermediate direction observed, predeclared threshold passed. A treatment that cannot show a live intermediate in the pilot is not scaled to 4000 games. (L829/L832 had the veto data; it was ignored.)
+6. **`cheap_test`** — for scaling a behavior treatment to a new corpus/play cell/promotion, attach the cheap pre-screen (<=200 games / <=15 min) or existing evidence: liveness/dose, intended intermediate direction, predeclared threshold. For **offline diagnostic training or `make_bundle` on existing own-lineage packs**, set top-level `"diagnostic_only": true` and document available diagnostics in `cheap_test`; no prior passed pilot is required (this removes the old training-vs-cheap-test deadlock). Promotion still requires a separate matched play test. A treatment that cannot show a live intermediate should not be scaled to a powered adoption cell (L829/L832 had the veto data; it was ignored).
 7. **`adversarial_review`** — list >=2 alternatives and why they lose; write the strongest skeptic objection (arbitrary / already closed / copies champion / confounded / pack metric not play evidence), answer it with raw code/data, and record `reviewer_verdict: PASS` (a fresh-context critic subagent only if the owner has explicitly allowed one for that gate; otherwise a written self-red-team is allowed, but the mechanical fields and honest history/mechanics citations are still mandatory). "Pre-registered" is not a review; pack/calibration metrics are not play evidence (rule 9). If the objection stands, verdict is REJECT and nothing launches.
 
-**Enforcement:** a heavy job launched without a gate is killed immediately, its partial raw data is deleted, no evidence row is credited, and the ledger records `GATE_SKIPPED` with the command. Subagents remain default-off unless the owner explicitly asks (as on 19/12 diagnosis); the owner is not the reviewer of first resort — the gate fails before a job runs. After a plan is exhausted, write a fresh plan from current facts instead of continuing on an empty queue.
+**Enforcement:** a heavy job launched without a gate file is killed immediately, its partial raw data is deleted, no evidence row is credited, and the ledger records `GATE_SKIPPED` with the command. A `diagnostic_only: true` gate is valid for offline `train_*.py`/`make_bundle.py` on existing own packs without a prior cheap-test pass; it is refused for corpus generation/play cells. Subagents remain default-off unless the owner explicitly asks (as on 19/12 diagnosis); the owner is not the reviewer of first resort. After a plan is exhausted, write a fresh plan from current facts instead of continuing on an empty queue.
 
 ## RULE ZERO: THE SEARCH NEVER ENDS (owner, 13/12)
 
@@ -89,7 +91,7 @@ What this means for every reply that contains a closure:
 8. **Measure before you build:** standard cell is 4k swapped A/B (2k games/direction, SE ~0.79); 1k screens are noisy; fresh 8k confirm resolves ~1 pt. Historical 2k-cell ±2.5 / trio spread numbers are in archived ledger (L173/L204).
 9. **Pack-row critic metrics are not play evidence (L833-L836):** VALUE is policy/opponent-dependent; a member can improve pack R2/calibration and still hurt afterstate ranking in search (2/3 VALUE refresh lost 2.3 pts, L836). Do not license a cell from snapshot-row calibration alone; test value changes as single-brick isolation or a coherent co-evolution, and train critics on the learner's own seat only (`--seats 0,1` for league corpora; mixed-seat labels can cost points).
 10. **The ruler is never a behavior target.** Champion and other non-self opponents are win-rate rulers only; never derive training data, worlds, opponent scripts, plans/profiles or targets from their play style (L842, L864-L866). A trace may show which of OUR decisions convert to losses; the mechanism test must stand without the champion's profile.
-11. **The launch gate is executable.** A heavy job needs `C:/ares/tmp/gates/<id>.json` passing `ml/plan_gate.py` and the matching `ARES_PLAN_GATE`; skipped gate = kill, delete partial raw, record `GATE_SKIPPED`, no evidence credit. A missing JSON field, empty history hit, invented number, missing `file:line`, failed/unrun pilot, or non-PASS review is a hard refusal, not a warning.
+11. **The launch gate is an agent-instituted executable pre-registration.** A heavy job needs `C:/ares/tmp/gates/<id>.json` passing `ml/plan_gate.py` and the matching `ARES_PLAN_GATE`; skipped gate = kill, delete partial raw, record `GATE_SKIPPED`, no evidence credit. A missing JSON field, empty history hit, invented number, missing `file:line`, or non-PASS review remains a refusal; `diagnostic_only: true` offline `train_*`/`make_bundle` jobs (existing own packs) need only documented diagnostics, not a prior passed pilot. Play adoption still requires a matched play evaluation.
 
 ## Research self-audit loop (mandatory, from the owner's research mandate)
 
@@ -122,15 +124,18 @@ why it actually worked or failed in practice**. Required in the row:
 If the failed link is not yet known, run the cheapest diagnostic that distinguishes the competing causes before any new
 heavy job; do not launch another dose/variant on top of an undiagnosed failure.
 
-## Gate-deadlock protocol (self-audit L976)
+## Gate-deadlock protocol (self-audit L976; relaxed by owner 21/12)
 
-When every self-play-only lever inside the owner constraints is closed and no honest positive <=200-game cheap test can be
-produced (pilot win-rate SE ~3.5-4 pp vs sub-1-2 pt effects; training/model changes themselves require a gate), stop
-burning cycles on null micro-pilots of closed flags. Write/refresh the gate refusal and the constraint-change proposal
-(e.g. L966/L975 bounded own-label external-opponent VALUE coverage), and limit work until an owner decision to existing-data
-diagnostics/tooling or a genuinely new self-play-only mechanism with a pre-registered independent decision-level cheap test.
-This is not the end of the search: the named next attempt is the owner-decided constraint change or a new mechanism that
-passes the pre-registered bar.
+The owner has clarified that the launch-gate/cheap-test restriction is self-imposed, not an owner
+restriction; the agent may loosen it. When a training/model change has no prior cheap test, use a
+`diagnostic_only: true` offline run on existing own-lineage packs (bounded, fail-loud, no promotion
+without a separate play test) instead of deadlocking. If the self-play-only levers inside the owner
+constraints are exhausted, name the next self-play-only mechanism (rule changes/card audits, new
+white-box rules like the mulligan ranker, replay diversity/data engineering, architecture/objective
+changes) and keep searching. Do **not** propose external-opponent/champion data as a loophole:
+SMART/NETWORK are old dumb heuristics and the owner sees no point touching them (21/12); champion is
+ruler-only and never a data/world/target source. If a genuine constraint change is ever needed, state
+it explicitly to the owner with its cost and why it is not cheating, and do not apply it without approval.
 
 ## Continuous work loop (owner, 18/12; gate-corrected 19/12)
 

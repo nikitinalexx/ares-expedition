@@ -7,8 +7,12 @@ Usage:
 Heavy wrappers (gen_corpus.py >200 games, train_value.py, train_policy_ce.py, train_policy_ppo.py,
 train_adv_policy.py, train_phase.py, make_bundle.py, league_run.py >200 games/direction) call
 require_launch_gate(), which reads ARES_PLAN_GATE.
-A missing/invalid gate is a hard refusal (exit 2). There is no bypass flag: use a cheap diagnostic
-(<=200 games / <=15 min) instead when the gate cannot be honestly satisfied.
+A missing/invalid gate is a hard refusal (exit 2). This gate is an agent-instituted research-hygiene
+contract, NOT an owner restriction; the owner constraints are the style_boundary, C:-only, no
+main/served edits and no model/bundle deletion. For offline diagnostic training/builds on existing
+own-lineage packs, set top-level `diagnostic_only: true`: the job may run without a prior cheap_test
+(cheap_test only documents what diagnostic evidence exists); it cannot be used for gen_corpus/play
+cells, and adoption still requires separate play evidence and gates.
 
 Why this exists (owner audit, 19/12): the agent invented an arbitrary round-band phase profile
 (called "adaptive" although it read no state) and launched 4000 games without checking mechanics,
@@ -146,6 +150,7 @@ def validate_gate(gate, command):
     if gate["written_before_data"] is not True:
         errors.append("gate.written_before_data: must be true")
     gate_command = gate["command"] if nonempty_str(gate["command"]) else ""
+    diagnostic_only = gate.get("diagnostic_only") is True
     if not gate_command:
         errors.append("gate.command: must be non-empty")
     else:
@@ -153,6 +158,15 @@ def validate_gate(gate, command):
         gate_tools = set(TOOL_RE.findall(gate_command))
         if actual_tools and not (actual_tools & gate_tools):
             errors.append(f"gate.command: tool mismatch (gate {sorted(gate_tools)}, launch {sorted(actual_tools)})")
+        if diagnostic_only:
+            tools = actual_tools | gate_tools
+            forbidden = sorted(t for t in tools if t in {
+                "gen_corpus.py", "league_run.py", "bundle_accept.py", "treatment_cell.py",
+                "plan_run.py", "world_run.py", "night_loop.py"})
+            if forbidden:
+                errors.append("diagnostic_only: only for offline train_*/make_bundle on existing own packs, not corpus/cell tools %s" % forbidden)
+            if not any(t.startswith("train_") or t == "make_bundle.py" for t in tools):
+                errors.append("diagnostic_only: command must be an offline train_*.py or make_bundle.py job")
 
     # 1. Causal hypothesis
     hyp = gate["causal_hypothesis"]
@@ -241,9 +255,17 @@ def validate_gate(gate, command):
         if not nonempty_str(style["statement"]):
             errors.append("style_boundary.statement: must be non-empty")
 
-    # 6. Cheap test first
+    # 6. Cheap test first (for corpus/play scaling); offline diagnostic train_*/make_bundle on existing own
+    # packs may set diagnostic_only:true and only document available diagnostics (no deadlock).
     test = gate["cheap_test"]
-    if need_keys(test, ["kind", "description", "cost_games", "cost_minutes", "result", "liveness_passed",
+    if diagnostic_only:
+        if not isinstance(test, dict):
+            errors.append("cheap_test: diagnostic_only gate must include a cheap_test object documenting available diagnostics")
+        else:
+            for key in ("description", "result"):
+                if not nonempty_str(test.get(key, "")):
+                    errors.append(f"cheap_test.{key}: must be non-empty even for diagnostic_only")
+    elif need_keys(test, ["kind", "description", "cost_games", "cost_minutes", "result", "liveness_passed",
                         "intermediate_metric", "observed", "threshold", "passed"], "cheap_test", errors):
         for key in ("kind", "description", "result", "intermediate_metric", "observed", "threshold"):
             if not nonempty_str(test[key]):
