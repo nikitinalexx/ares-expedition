@@ -85,5 +85,7 @@
  "zero_world_worldmask",
  "zw_donor_phase",
  "zw_donor_policy",
- "zw_donor_value"
+ "zw_donor_value",
+ "fresh_exploremix_values_gen1_phase_policy_hybrid",
+ "fresh_worldmix_values_gen1_phase_policy_hybrid"
 ]
