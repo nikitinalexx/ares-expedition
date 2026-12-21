@@ -1,6 +1,7 @@
 package com.terraforming.ares;
 
 import com.terraforming.ares.cards.blue.FilterFeeders;
+import com.terraforming.ares.cards.blue.Livestock;
 import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.BuildDto;
 import com.terraforming.ares.model.BuildType;
@@ -202,6 +203,28 @@ class ComplexCardsTest extends EngineTestBase {
                 "with one microbe the -10 is not legal");
     }
 
+    /** GHG Production Bacteria: one temperature step triggers temperature effects exactly once. */
+    @Test
+    void ghgProductionBacteriaTriggersTemperatureEffectsOnce() {
+        MarsGame game = phaseOne();
+        Player player = named(game, "A");
+        Card ghg = byAction(CardAction.GHG_PRODUCTION);
+        Card livestock = byClass(Livestock.class);
+        player.getPlayed().addCard(ghg.getId());
+        player.getPlayed().addCard(livestock.getId());
+        player.getCardResourcesCount().put(ghg.getClass(), 2);
+        player.getCardResourcesCount().put(Livestock.class, 0);
+        int temperatureLeftBefore = game.getPlanet().temperatureLeft();
+
+        aiTurnService.performBlueAction(game, player, ghg.getId(),
+                Map.of(InputFlag.ADD_DISCARD_MICROBE.getId(), List.of(2)));
+
+        assertEquals(temperatureLeftBefore - 1, game.getPlanet().temperatureLeft(),
+                "two microbes raise the temperature one step");
+        assertEquals(1, player.getCardResourcesCount().get(Livestock.class).intValue(),
+                "one temperature step triggers Livestock exactly once, not twice");
+    }
+
     /** Fibrous Composite Material asks a phase upgrade only when all three microbes are taken. */
     @Test
     void fibrousAsksForAPhaseUpgradeOnlyForThreeMicrobes() {
@@ -374,6 +397,16 @@ class ComplexCardsTest extends EngineTestBase {
             }
         }
         throw new IllegalStateException("no card with action " + action);
+    }
+
+    private Card byClass(Class<? extends Card> type) {
+        for (int id = 1; id < 600; id++) {
+            Card card = cardService.getCard(id);
+            if (card != null && card.getClass() == type) {
+                return card;
+            }
+        }
+        throw new IllegalStateException("no card of class " + type.getSimpleName());
     }
 
     private Card firstWithResource(CardCollectableResource resource, int excludeId) {

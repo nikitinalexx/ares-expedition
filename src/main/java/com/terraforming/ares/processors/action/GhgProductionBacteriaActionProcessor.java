@@ -7,7 +7,6 @@ import com.terraforming.ares.model.InputFlag;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.TurnResponse;
 import com.terraforming.ares.services.CardResourceService;
-import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.MarsContextProvider;
 import com.terraforming.ares.services.TerraformingService;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +22,6 @@ import java.util.Map;
 @Component
 @RequiredArgsConstructor
 public class GhgProductionBacteriaActionProcessor implements BlueActionCardProcessor<GhgProductionBacteria> {
-    private final CardService cardService;
     private final TerraformingService terraformingService;
     private final MarsContextProvider marsContextProvider;
     private final CardResourceService cardResourceService;
@@ -43,10 +41,6 @@ public class GhgProductionBacteriaActionProcessor implements BlueActionCardProce
             player.removeResources(actionCard, 2);
 
             terraformingService.increaseTemperature(marsContextProvider.provide(game, player));
-
-            player.getPlayed().getCards().stream().map(cardService::getCard).forEach(
-                    projectCard -> projectCard.onTemperatureChangedEffect(marsContextProvider.provide(game, player))
-            );
         }
 
         return null;
