@@ -15,9 +15,9 @@ raw bytes for most decision types):
     <out>/<TYPE>.cids.u2     uint16  [sum(count) + 1]                     (the last id is 0, for padding)
     <out>/<TYPE>.cand.npz    count, chosen, offset [n+1]
 
-`keep` is the cross-type de-duplication mask over (game, step): the same decision can be recorded by more than one
-decision type, and the old loader dropped the duplicates in arrival order. Doing it here once means the trainer does not
-have to hold a 12-million-key Python set per run.
+`keep` is the cross-type de-duplication mask over (game, seat, step): the same decision can be recorded by more than one
+decision type, while the two seats of one game have different observations at the same per-player step. Doing it here
+once means the trainer does not have to hold a 12-million-key Python set per run.
 
 Usage:
     py -3 ml/pack_dataset.py --data D:/ares/data/scale1090 --out C:/ares/pack/scale1090
@@ -37,6 +37,31 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ares_data import read_decisions  # noqa: E402
 
 LABEL_FIELDS = ("outcome", "margin", "seat", "context", "round", "game", "step")
+
+
+def dedup_keep_mask(labels, dedup_order):
+    """Cross-type de-duplication mask keyed by (game, seat, step), first arrival kept.
+
+    DecisionLogs assigns `step` from a per-player counter (DecisionLogs.java:358), so both seats in one game share the
+    same step values. The old key (game, step) therefore treated the two seats' distinct decisions as duplicates and
+    dropped ~7% of rows (half of MULLIGAN, etc.) from every pack (L1298). Include `seat` and avoid packing game ids into
+    a shifted uint64 (which overflowed for high id values); lexsort handles the uint64 game ids exactly.
+    """
+    if not dedup_order:
+        return np.zeros(0, dtype=bool)
+    games = np.concatenate([np.asarray(labels[t]["game"], dtype=np.uint64) for t in dedup_order])
+    seats = np.concatenate([np.asarray(labels[t]["seat"], dtype=np.uint8) for t in dedup_order])
+    steps = np.concatenate([np.asarray(labels[t]["step"], dtype=np.int64) for t in dedup_order])
+    n = len(games)
+    if n == 0:
+        return np.zeros(0, dtype=bool)
+    order = np.lexsort((np.arange(n, dtype=np.int64), steps, seats, games))
+    gs, ss, ts = games[order], seats[order], steps[order]
+    first = np.ones(n, dtype=bool)
+    first[1:] = (gs[1:] != gs[:-1]) | (ss[1:] != ss[:-1]) | (ts[1:] != ts[:-1])
+    keep = np.zeros(n, dtype=bool)
+    keep[order[first]] = True
+    return keep
 
 
 def chunks_of(directory, decision):
@@ -210,19 +235,7 @@ def pack(data_dirs, out, limit_chunks=0, types=None, candidates=False, verbose=T
     # de-duplication - either they would delete real decision rows, or a decision would delete them.
     order = [t for t in manifest["types"]]
     dedup_order = [t for t in order if t != "AFTERSTATE"]
-    if dedup_order:
-        keys = [labels[t]["game"].astype(np.uint64) * np.uint64(1 << 16) + labels[t]["step"].astype(np.uint64)
-                for t in dedup_order]
-        all_keys = np.concatenate(keys)
-        stable = np.argsort(all_keys, kind="stable")
-        ordered = all_keys[stable]
-        first = np.empty(len(ordered), dtype=bool)
-        first[0] = True
-        first[1:] = ordered[1:] != ordered[:-1]
-        dedup_keep = np.zeros(len(ordered), dtype=bool)
-        dedup_keep[stable[first]] = True
-    else:
-        dedup_keep = np.zeros(0, dtype=bool)
+    dedup_keep = dedup_keep_mask(labels, dedup_order)
     dropped = int(len(dedup_keep) - dedup_keep.sum())
     offset = 0
     dedup_offset = 0
