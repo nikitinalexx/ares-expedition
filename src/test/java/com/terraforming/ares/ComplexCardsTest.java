@@ -225,6 +225,35 @@ class ComplexCardsTest extends EngineTestBase {
                 "one temperature step triggers Livestock exactly once, not twice");
     }
 
+    /**
+     * Owner rule: once temperature is maxed during the current phase, bonuses for raising it still apply until the phase
+     * ends (the engine reads planetAtTheStartOfThePhase). GHG must still pay TR + trigger Livestock once, not twice.
+     */
+    @Test
+    void ghgProductionBacteriaStillPaysOnceWhenTemperatureReachesMaxMidPhase() {
+        MarsGame game = phaseOne();
+        Player player = named(game, "A");
+        Card ghg = byAction(CardAction.GHG_PRODUCTION);
+        Card livestock = byClass(Livestock.class);
+        while (game.getPlanet().temperatureLeft() > 0) {
+            game.getPlanet().increaseTemperature();
+        }
+        player.getPlayed().addCard(ghg.getId());
+        player.getPlayed().addCard(livestock.getId());
+        player.getCardResourcesCount().put(ghg.getClass(), 2);
+        player.getCardResourcesCount().put(Livestock.class, 0);
+        int trBefore = player.getTerraformingRating();
+
+        aiTurnService.performBlueAction(game, player, ghg.getId(),
+                Map.of(InputFlag.ADD_DISCARD_MICROBE.getId(), List.of(2)));
+
+        assertEquals(0, game.getPlanet().temperatureLeft(), "temperature is already maxed mid-phase");
+        assertEquals(trBefore + 1, player.getTerraformingRating(),
+                "TR and temperature bonuses still apply until the phase ends");
+        assertEquals(1, player.getCardResourcesCount().get(Livestock.class).intValue(),
+                "Livestock gets one animal, not two, when temp maxes mid-phase");
+    }
+
     /** Fibrous Composite Material asks a phase upgrade only when all three microbes are taken. */
     @Test
     void fibrousAsksForAPhaseUpgradeOnlyForThreeMicrobes() {
