@@ -83,6 +83,7 @@ public class EosChasmaNationalPark implements BaseExpansionGreenCard {
         Player player = marsContext.getPlayer();
 
         player.setPlants(player.getPlants() + 3);
+        player.setMcIncome(player.getMcIncome() + 2);
 
         return null;
     }

@@ -203,6 +203,19 @@ class ComplexCardsTest extends EngineTestBase {
                 "with one microbe the -10 is not legal");
     }
 
+    /** Eos Chasma National Park: the printed +2 MC production must be added by buildProject. */
+    @Test
+    void eosChasmaNationalParkAddsTwoMcIncome() {
+        MarsGame game = phaseOne();
+        Player player = named(game, "A");
+        Card eos = byAction(CardAction.EOS_CHASMA);
+        int mcIncomeBefore = player.getMcIncome();
+
+        eos.buildProject(marsContextProvider.provide(game, player));
+
+        assertEquals(mcIncomeBefore + 2, player.getMcIncome(), "Eos Chasma produces 2 MC per production phase");
+    }
+
     /** GHG Production Bacteria: one temperature step triggers temperature effects exactly once. */
     @Test
     void ghgProductionBacteriaTriggersTemperatureEffectsOnce() {
