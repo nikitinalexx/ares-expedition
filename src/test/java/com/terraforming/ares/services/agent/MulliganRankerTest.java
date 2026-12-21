@@ -81,14 +81,14 @@ class MulliganRankerTest {
             System.clearProperty("ares.agent.mulligan.rankerThreshold");
             System.clearProperty("ares.agent.mulligan.rankerMaxDiscards");
             System.setProperty("ares.agent.mulligan.rankerThreshold2", "-1.0");
-            System.setProperty("ares.agent.mulligan.rankerMaxDiscards2", "5");
-            assertEquals(-0.10, ranker.threshold(agent), 1e-9);
+            System.setProperty("ares.agent.mulligan.rankerMaxDiscards2", "2");
+            assertEquals(0.0, ranker.threshold(agent), 1e-9);
             assertEquals(-1.0, ranker.threshold(agentV2), 1e-9);
-            assertEquals(3, ranker.maxDiscards(agent));
-            assertEquals(5, ranker.maxDiscards(agentV2));
+            assertEquals(5, ranker.maxDiscards(agent));
+            assertEquals(2, ranker.maxDiscards(agentV2));
             Decision d = decision(List.of(317));
             assertEquals(317, d.candidates().get(ranker.chooseIndex(d, agent)).id(),
-                    "AGENT with default threshold discards the strongly negative card");
+                    "AGENT with default threshold 0.0 discards the negative-weight card");
             assertEquals(MulliganDecisions.STOP, d.candidates().get(ranker.chooseIndex(d, agentV2)).id(),
                     "AGENT_V2 threshold override -1.0 keeps the same card");
         } finally {

@@ -19,7 +19,7 @@ import java.util.TreeSet;
  * hands from {@code triple_parent_selfplay_18k_l1288}: 36,000 seats, target game win (margin>0), features the 268
  * project-card hand-presence columns. Weights are centred to deck mean zero, so an average replacement card has weight
  * zero. The ranker is a RULE on the player, not a learned neural head: it removes the worst cards below a threshold,
- * capped at three per hand. The neural MULLIGAN policy/critic remain untouched and still receive the recorded rows.
+ * capped at five per hand (adopted via L1359 powered cell, threshold 0.0/cap5). The neural MULLIGAN policy/critic remain untouched and still receive the recorded rows.
  *
  * <p>Properties (read per call so tests/cells can vary them):
  * <ul>
@@ -27,9 +27,9 @@ import java.util.TreeSet;
  *       a MULLIGAN policy head; a model-free test/legacy seat keeps its old path.</li>
  *   <li>{@code ares.agent.mulligan.ranker2} (blank = inherit): optional per-AGENT_V2 override, used for paired
  *       ranker-vs-STOP pilots.</li>
- *   <li>{@code ares.agent.mulligan.rankerThreshold} (default -0.10): discard a card when its centred weight is below
+ *   <li>{@code ares.agent.mulligan.rankerThreshold} (default 0.0): discard a card when its centred weight is below
  *       this value.</li>
- *   <li>{@code ares.agent.mulligan.rankerMaxDiscards} (default 3): maximum cards discarded per opening hand.</li>
+ *   <li>{@code ares.agent.mulligan.rankerMaxDiscards} (default 5): maximum cards discarded per opening hand.</li>
  *   <li>{@code ares.agent.mulligan.rankerThreshold2} / {@code ares.agent.mulligan.rankerMaxDiscards2} (blank =
  *       inherit): optional per-AGENT_V2 overrides, paired pilots of alternative mulligan aggression.</li>
  * </ul>
@@ -127,7 +127,7 @@ public class MulliganRanker {
                 ? System.getProperty("ares.agent.mulligan.rankerThreshold2", "").trim()
                 : "";
         String value = override.isEmpty()
-                ? System.getProperty("ares.agent.mulligan.rankerThreshold", "-0.10")
+                ? System.getProperty("ares.agent.mulligan.rankerThreshold", "0.0")
                 : override;
         return Double.parseDouble(value);
     }
@@ -142,7 +142,7 @@ public class MulliganRanker {
                 ? System.getProperty("ares.agent.mulligan.rankerMaxDiscards2", "").trim()
                 : "";
         String value = override.isEmpty()
-                ? System.getProperty("ares.agent.mulligan.rankerMaxDiscards", "3")
+                ? System.getProperty("ares.agent.mulligan.rankerMaxDiscards", "5")
                 : override;
         int max = Integer.parseInt(value);
         if (max < 0 || max > 8) {
