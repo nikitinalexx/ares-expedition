@@ -249,6 +249,24 @@ class ComplexCardsTest extends EngineTestBase {
                 "PROJECT_AND_MC branch grants extra blue/red build OR 6 MC");
     }
 
+    /** Aquifer Pumping cost clamps at zero instead of adding MC when steel income is >= 6. */
+    @Test
+    void aquiferPumpingNeverAddsMoneyWithHighSteelIncome() {
+        MarsGame game = phaseOne();
+        Player player = named(game, "A");
+        Card aquifer = byAction(CardAction.AQUIFER_PUMPING);
+        player.getPlayed().addCard(aquifer.getId());
+        player.setMc(10);
+        player.setSteelIncome(6);
+        int oceansBefore = game.getPlanet().oceansLeft();
+
+        aiTurnService.performBlueAction(game, player, aquifer.getId(), new java.util.HashMap<>());
+
+        assertEquals(10, player.getMc(),
+                "10 - 6*2 = -2 would add 2 MC before the clamp; the clamped cost is 0");
+        assertEquals(oceansBefore - 1, game.getPlanet().oceansLeft(), "the ocean is still flipped");
+    }
+
     /** GHG Production Bacteria: one temperature step triggers temperature effects exactly once. */
     @Test
     void ghgProductionBacteriaTriggersTemperatureEffectsOnce() {

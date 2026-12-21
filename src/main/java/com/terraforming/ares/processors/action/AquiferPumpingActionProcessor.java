@@ -27,7 +27,8 @@ public class AquiferPumpingActionProcessor implements BlueActionCardProcessor<Aq
 
     @Override
     public TurnResponse process(MarsGame game, Player player, Card actionCard) {
-        player.setMc(player.getMc() - (10 - player.getSteelIncome() * 2));
+        int flipPrice = Math.max(0, 10 - player.getSteelIncome() * 2);
+        player.setMc(player.getMc() - flipPrice);
 
         terraformingService.revealOcean(marsContextProvider.provide(game, player));
 
