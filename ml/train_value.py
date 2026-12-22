@@ -424,7 +424,8 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
               clip=40.0, scale="mean", optimizer="adam", momentum=0.9, game=None, batch_probe=0,
               shuffle=True, train_eval_rows=0, train_eval_games=200,
               dropout_first=0.0, dropout_second=0.0, fixed_scale=None, fixed_clip=1e6, init_from=None,
-              train_columns=None, sample_weights=None, cue_twin=None, cue_preserve=None):
+              train_columns=None, sample_weights=None, cue_twin=None, cue_preserve=None,
+              public_zero_columns=None, public_hand_weight=0.0):
     """Trains V on (obs f16/f32 [n, obsSize], outcome f32 [n]). Returns the best epoch as numpy parameters.
 
     The split is by game (`train_idx` / `val_idx` from the caller, or a hash of the row's game id), so the same game
@@ -441,6 +442,20 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
     torch.manual_seed(int(seed))  # L1072: weight init/operations must be reproducible for a repeated seed in one process
     device = torch.device(device)
     target = outcome if target is None else target
+    public_idx = None
+    if public_zero_columns is not None:
+        pub_cols = np.asarray(sorted(set(int(c) for c in public_zero_columns)), dtype=np.int64)
+        if len(pub_cols) == 0 or pub_cols.min() < 0 or pub_cols.max() >= int(obs.shape[1]):
+            raise SystemExit("public-hand-twin: zero column list is empty or out of range")
+        if not np.isfinite(public_hand_weight) or not (0.0 < float(public_hand_weight) < 1.0):
+            raise SystemExit("public-hand-twin: --public-hand-weight must be strictly between 0 and 1, got %r"
+                             % (public_hand_weight,))
+        public_idx = torch.as_tensor(pub_cols, dtype=torch.long, device=device)
+        if verbose:
+            print("  public-hand-twin: %d public-zeroed columns, loss weight %.3f"
+                  % (len(pub_cols), float(public_hand_weight)), flush=True)
+    elif float(public_hand_weight) != 0.0:
+        raise SystemExit("public-hand-twin: weight set without columns (would silently do nothing)")
     if scale == "fixed":
         # A FROZEN scale vector (ml/frozen_scale.py): the same column is divided by the same number in every corpus, so a
         # cross-corpus comparison no longer re-scales the representation (L388). mean 0, and the clip is the caller's.
@@ -567,12 +582,16 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
     def tensor(array, idx):
         return torch.from_numpy(array[idx].astype(np.float32)).to(device)
 
-    def evaluate(idx):
+    def evaluate(idx, zero_public=False):
         model.eval()
         logits = []
         with torch.no_grad():
             for s in range(0, len(idx), BLOCK_ROWS):
-                logits.append(model(tensor(obs, idx[s:s + BLOCK_ROWS])).float().cpu().numpy())
+                xb = tensor(obs, idx[s:s + BLOCK_ROWS])
+                if zero_public:
+                    xb = xb.clone()
+                    xb[:, public_idx] = 0.0
+                logits.append(model(xb).float().cpu().numpy())
         model.train()
         return np.concatenate(logits)
 
@@ -591,10 +610,10 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
             batches += 1
             xb = tensor(obs, slice_)
             logits = model(xb)
+            yb = tensor(target, slice_)
             if sample_weights is None:
-                loss = loss_fn(logits, tensor(target, slice_))
+                loss = loss_fn(logits, yb)
             else:
-                yb = tensor(target, slice_)
                 if regression:
                     per_example = nn.functional.mse_loss(logits, yb, reduction="none")
                 else:
@@ -602,6 +621,20 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
                 wb = torch.from_numpy(np.asarray(sample_weights, dtype=np.float32)[slice_]).to(device)
                 wb = wb / wb.mean().clamp_min(1e-12)
                 loss = (per_example * wb).mean()
+            if public_idx is not None:
+                xb_public = xb.clone()
+                xb_public[:, public_idx] = 0.0
+                logits_public = model(xb_public)
+                if sample_weights is None:
+                    loss_public = loss_fn(logits_public, yb)
+                else:
+                    if regression:
+                        per_example_public = nn.functional.mse_loss(logits_public, yb, reduction="none")
+                    else:
+                        per_example_public = nn.functional.binary_cross_entropy_with_logits(
+                            logits_public, yb, reduction="none")
+                    loss_public = (per_example_public * wb).mean()
+                loss = (1.0 - float(public_hand_weight)) * loss + float(public_hand_weight) * loss_public
             twin_value = 0.0
             if cue_twin is not None:
                 own_col = int(cue_twin["own_col"])
@@ -715,6 +748,19 @@ def fit_value(obs, outcome, hidden=(256, 128), epochs=6, lr=1e-3, weight_decay=1
                "constant_val_loss": constant, "auc": auc(val_logits, outcome[val_idx]),
                "brier": float(np.mean((1 / (1 + np.exp(-val_logits)) - outcome[val_idx]) ** 2)),
                "batches": batches}
+        if public_idx is not None:
+            val_logits_public = evaluate(val_idx, zero_public=True)
+            if regression:
+                val_loss_public = float(nn.functional.mse_loss(
+                    torch.from_numpy(val_logits_public), torch.from_numpy(target[val_idx].astype(np.float32))))
+            else:
+                val_loss_public = float(nn.functional.binary_cross_entropy_with_logits(
+                    torch.from_numpy(val_logits_public), torch.from_numpy(outcome[val_idx].astype(np.float32))))
+            row["val_loss_full"] = val_loss
+            row["val_loss_public"] = val_loss_public
+            row["auc_public"] = auc(val_logits_public, outcome[val_idx])
+            val_loss = (1.0 - float(public_hand_weight)) * val_loss + float(public_hand_weight) * val_loss_public
+            row["val_loss"] = val_loss
         if cue_twin is not None:
             row["twin_loss"] = running_twin / max(seen, 1)
             row["twin_weight"] = float(cue_twin["weight"])
@@ -1838,6 +1884,13 @@ def main():
     parser.add_argument("--drop-hand-all", action="store_true",
                         help="--drop-hand-identity plus the 20 hand summary columns 1236..1255 (556 columns): identity "
                              "and summary; own-vs-public hand parity diagnostic. Packed path only.")
+    parser.add_argument("--public-hand-twin", action="store_true",
+                        help="train each row both as the full private observation and as the buildPublic view (zero all "
+                             "hand/plan columns) with the same label, so V is calibrated on the hand-zeroed opponent "
+                             "observation the symmetric search actually evaluates. Requires --names.")
+    parser.add_argument("--public-hand-weight", type=float, default=0.0,
+                        help="loss weight of the public-view copy when --public-hand-twin is set (must be in (0,1)); "
+                             "the full private copy gets 1 minus this weight")
     parser.add_argument("--score-scale", type=float, default=30.0,
                         help="the divisor for --target myscore (a typical final score, so the regression is ~O(1))")
     parser.add_argument("--target", default="outcome", choices=["outcome", "margin", "myscore"],
@@ -1883,6 +1936,18 @@ def main():
             if not any(str(name).startswith(prefix) for name in drop_names):
                 raise SystemExit("--drop-prefix %r matches 0 columns in %s: refusing a silent no-op mask"
                                  % (prefix, args.names))
+    if args.public_hand_twin:
+        if not args.names:
+            raise SystemExit("--public-hand-twin needs --names to identify the private hand/plan columns")
+        if not np.isfinite(args.public_hand_weight) or not (0.0 < float(args.public_hand_weight) < 1.0):
+            raise SystemExit("--public-hand-twin requires --public-hand-weight strictly between 0 and 1, got %r"
+                             % (args.public_hand_weight,))
+        if args.cue_twins or args.cue_preserve_a2:
+            raise SystemExit("--public-hand-twin cannot be combined with --cue-twins/--cue-preserve-a2")
+        if args.residual_score:
+            raise SystemExit("--public-hand-twin is not supported on the residual-score path")
+    elif float(args.public_hand_weight) != 0.0:
+        raise SystemExit("--public-hand-weight requires --public-hand-twin (otherwise it is a silent no-op)")
     from plan_gate import require_launch_gate
     require_launch_gate(" ".join(sys.argv))
     if args.residual_score:
@@ -2065,6 +2130,18 @@ def main():
             raise SystemExit("--drop-unprefixed needs --names")
         names_for_drop = json.load(open(args.names, encoding="utf-8"))
         drop = sorted(set(drop) | {i for i, name in enumerate(names_for_drop) if ":" not in name})
+    public_zero_columns = None
+    if args.public_hand_twin:
+        public_names = json.load(open(args.names, encoding="utf-8"))
+        public_zero_columns = sorted(
+            i for i, name in enumerate(public_names)
+            if str(name).startswith("hand:") or str(name).startswith("cards:in_my_hand_")
+            or str(name).startswith("plan:my_code_bit_"))
+        if not public_zero_columns or len(public_zero_columns) >= len(public_names):
+            raise SystemExit("--public-hand-twin matched %d of %d columns; refusing a malformed mask"
+                             % (len(public_zero_columns), len(public_names)))
+        print("public-hand-twin: zeroing %d private hand/plan columns in the public copy, weight %.3f"
+              % (len(public_zero_columns), float(args.public_hand_weight)), flush=True)
     score_columns = None
     if args.names:
         names = json.load(open(args.names, encoding="utf-8"))
@@ -2263,7 +2340,9 @@ def main():
                        dropout_first=args.dropout_first, dropout_second=args.dropout_second,
                        init_from=(args.init_from or None),
                        train_columns=column_indices(args.names, args.train_columns),
-                       sample_weights=sample_weights, cue_twin=cue_twin_arg, cue_preserve=cue_preserve_arg)
+                       sample_weights=sample_weights, cue_twin=cue_twin_arg, cue_preserve=cue_preserve_arg,
+                       public_zero_columns=public_zero_columns,
+                       public_hand_weight=(float(args.public_hand_weight) if public_zero_columns is not None else 0.0))
     params, history = fitted["params"], fitted["history"]
     cue_preserve_metrics = None
     if cue_preserve_arg is not None:
@@ -2313,6 +2392,43 @@ def main():
             torch.from_numpy(predicted), torch.from_numpy((pool["margin"][split] / args.margin_scale)
                                                           .astype(np.float32))))
     auc_of_prediction = auc(predicted, y_val)
+    public_metrics = None
+    if public_zero_columns is not None:
+        val_public = val.copy()
+        val_public[:, public_zero_columns] = 0.0
+        predicted_public = predict(params, val_public, squash=args.target == "outcome", clip=args.clip)
+        if args.target == "outcome":
+            pub_loss = float(nn.functional.binary_cross_entropy_with_logits(
+                torch.from_numpy(np.log(np.clip(predicted_public, 1e-9, 1 - 1e-9)
+                                         / np.clip(1 - predicted_public, 1e-9, 1))),
+                torch.from_numpy(y_val.astype(np.float32))))
+            pub_r2 = (round(1.0 - float(np.mean((predicted_public - y_val) ** 2)) / float(np.var(y_val)), 4)
+                      if float(np.var(y_val)) > 0 else None)
+        elif args.target == "myscore":
+            pub_loss = float(nn.functional.mse_loss(
+                torch.from_numpy(predicted_public), torch.from_numpy(target[split].astype(np.float32))))
+            pub_r2 = (round(1.0 - pub_loss / fitted["constant_loss"], 4)
+                      if fitted["constant_loss"] else None)
+        else:
+            pub_loss = float(nn.functional.mse_loss(
+                torch.from_numpy(predicted_public),
+                torch.from_numpy((pool["margin"][split] / args.margin_scale).astype(np.float32))))
+            pub_r2 = (round(1.0 - pub_loss / fitted["constant_loss"], 4)
+                      if fitted["constant_loss"] else None)
+        pub_bias = (round(float(np.mean(predicted_public * args.margin_scale - pool["margin"][split])), 3)
+                    if args.target == "margin" else None)
+        pub_mae = (round(float(np.mean(np.abs(predicted_public * args.margin_scale - pool["margin"][split]))), 3)
+                   if args.target == "margin" else None)
+        public_metrics = {
+            "public_hand_twin": True,
+            "public_hand_weight": float(args.public_hand_weight),
+            "public_hand_columns": int(len(public_zero_columns)),
+            "public_val_loss": round(pub_loss, 4),
+            "public_val_r2": pub_r2,
+            "public_auc": round(float(auc(predicted_public, y_val)), 4),
+            "public_bias_pts": pub_bias,
+            "public_mae_pts": pub_mae,
+        }
     if args.target == "outcome":
         # Proper probability R2 on the ordinal outcome (0/0.5/1): Brier skill against the validation variance.
         outcome_var = float(np.var(y_val))
@@ -2412,6 +2528,8 @@ def main():
         metrics["config"]["cue_preserve_a2"] = True
         metrics["config"]["cue_preserve_weight"] = float(args.cue_preserve_weight)
     metrics["cue_twins"] = cue_twin_metrics
+    if public_metrics is not None:
+        metrics.update(public_metrics)
     if args.cue_preserve_a2:
         metrics["cue_preserve"] = cue_preserve_metrics
     # THE INTERVENTION IS PART OF THE ARTEFACT (review 31): without these three fields a 2 000-game minimal fine-tune is
