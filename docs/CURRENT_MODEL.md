@@ -125,3 +125,8 @@ On a Linux/macOS new machine, implement equivalent cron/systemd timers invoking 
 - `src/main/resources/agent/mulligan_ranker.tsv`
 - key source files changed in this work under `src/...`, `ml/...`
 - `SHA256SUMS.txt` — SHA256 of every file in the archive (except itself)
+
+
+## ADDENDUM L1444 (new host, 2026-12-22) - new current best bundle
+
+C:/ares/bundles/fresh_local_replay6_anchored_values_replay5_bricks_hybrid replaces the value trio only (policy/phase/mulligan same as replay5; 16 flags non-model equal). Value_1/2/3 trained from replay5 values (--init-from) with lr 1e-4, 1 epoch, on the local 4-pack own-lineage mixture (L1386 18k + local purepolicy/phase/hybridpolicy 4k packs; 2,580,037 rows); shas 137cd5152a65096c/8db6c46b9076f325/2527c89d02ca9326. Adoption: fresh 8k swapped confirm 4057W/3877L/66D = aScore .51125, 95% CI [.500296,.522204], avg margin +0.846 (L1444); prior 4k cell .513875 CI [.498386,.529364] (L1442); pilot .5825/+6.49 (L1441). Local packs live in C:/ares/pack/local_replay6_*_4k_l1438; recipe/ledger rows L1438-L1444.
