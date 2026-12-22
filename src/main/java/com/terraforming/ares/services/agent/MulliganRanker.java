@@ -32,74 +32,137 @@ import java.util.TreeSet;
  *   <li>{@code ares.agent.mulligan.rankerMaxDiscards} (default 5): maximum cards discarded per opening hand.</li>
  *   <li>{@code ares.agent.mulligan.rankerThreshold2} / {@code ares.agent.mulligan.rankerMaxDiscards2} (blank =
  *       inherit): optional per-AGENT_V2 overrides, paired pilots of alternative mulligan aggression.</li>
+ *   <li>{@code ares.agent.mulligan.rankerWeights} / {@code ares.agent.mulligan.rankerWeights2} (blank = inherit):
+ *       optional filesystem path to an alternative ranker TSV in the bundled format (268 card weights plus an
+ *       intercept in a comment line), with the same per-AGENT_V2 override contract as the other ranker properties.
+ *       Default blank uses the bundled own-lineage weights resource; fail-loud if a supplied file is missing/malformed.</li>
  * </ul>
  */
 @Service
 public class MulliganRanker {
     private static final String RESOURCE = "/agent/mulligan_ranker.tsv";
 
-    private final Map<Integer, Double> weights = new HashMap<>();
-    private final double intercept;
-    private final int expectedCards;
+    private static final class WeightSet {
+        final Map<Integer, Double> weights;
+        final double intercept;
+        final int cards;
+
+        WeightSet(Map<Integer, Double> weights, double intercept, int cards) {
+            this.weights = weights;
+            this.intercept = intercept;
+            this.cards = cards;
+        }
+    }
+
+    private final WeightSet bundled;
+    private final Map<String, WeightSet> externalSets = new java.util.concurrent.ConcurrentHashMap<>();
 
     public MulliganRanker() {
-        double fittedIntercept = Double.NaN;
-        int cards = 0;
+        this.bundled = loadBundled();
+    }
+
+    private WeightSet loadBundled() {
         try (InputStream in = MulliganRanker.class.getResourceAsStream(RESOURCE)) {
             if (in == null) {
                 throw new IllegalStateException("Mulligan ranker resource is missing: " + RESOURCE);
             }
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    if (line.isBlank()) {
-                        continue;
-                    }
-                    if (line.startsWith("#")) {
-                        int marker = line.indexOf("intercept ");
-                        if (marker >= 0) {
-                            fittedIntercept = Double.parseDouble(line.substring(marker + "intercept ".length()).trim());
-                        }
-                        continue;
-                    }
-                    String[] parts = line.split("\t");
-                    if (parts.length != 3) {
-                        throw new IllegalStateException("Malformed mulligan ranker line: " + line);
-                    }
-                    int id = Integer.parseInt(parts[0]);
-                    double weight = Double.parseDouble(parts[2]);
-                    if (!Double.isFinite(weight)) {
-                        throw new IllegalStateException("Non-finite mulligan weight for card " + id);
-                    }
-                    if (weights.put(id, weight) != null) {
-                        throw new IllegalStateException("Duplicate mulligan weight for card " + id);
-                    }
-                    cards++;
-                }
+                return parse(reader, RESOURCE);
             }
         } catch (IOException | NumberFormatException e) {
             throw new IllegalStateException("Cannot load mulligan ranker " + RESOURCE, e);
         }
+    }
+
+    private WeightSet loadExternal(String path) {
+        WeightSet cached = externalSets.get(path);
+        if (cached != null) {
+            return cached;
+        }
+        try (BufferedReader reader = java.nio.file.Files.newBufferedReader(java.nio.file.Path.of(path), StandardCharsets.UTF_8)) {
+            WeightSet parsed = parse(reader, path);
+            externalSets.put(path, parsed);
+            return parsed;
+        } catch (IOException | NumberFormatException e) {
+            throw new IllegalStateException("Cannot load mulligan ranker weights file " + path, e);
+        }
+    }
+
+    private static WeightSet parse(BufferedReader reader, String source) throws IOException {
+        Map<Integer, Double> weights = new HashMap<>();
+        double fittedIntercept = Double.NaN;
+        int cards = 0;
+        String line;
+        while ((line = reader.readLine()) != null) {
+            if (line.isBlank()) {
+                continue;
+            }
+            if (line.startsWith("#")) {
+                int marker = line.indexOf("intercept ");
+                if (marker >= 0) {
+                    fittedIntercept = Double.parseDouble(line.substring(marker + "intercept ".length()).trim());
+                }
+                continue;
+            }
+            String[] parts = line.split("\t");
+            if (parts.length != 3) {
+                throw new IllegalStateException("Malformed mulligan ranker line in " + source + ": " + line);
+            }
+            int id = Integer.parseInt(parts[0]);
+            double weight = Double.parseDouble(parts[2]);
+            if (!Double.isFinite(weight)) {
+                throw new IllegalStateException("Non-finite mulligan weight for card " + id + " in " + source);
+            }
+            if (weights.put(id, weight) != null) {
+                throw new IllegalStateException("Duplicate mulligan weight for card " + id + " in " + source);
+            }
+            cards++;
+        }
         if (cards != 268) {
-            throw new IllegalStateException("Mulligan ranker expects 268 card weights, loaded " + cards);
+            throw new IllegalStateException("Mulligan ranker expects 268 card weights, loaded " + cards + " from " + source);
         }
         if (!Double.isFinite(fittedIntercept)) {
-            throw new IllegalStateException("Mulligan ranker resource has no fitted intercept");
+            throw new IllegalStateException("Mulligan ranker " + source + " has no fitted intercept");
         }
-        this.intercept = fittedIntercept;
-        this.expectedCards = cards;
+        return new WeightSet(weights, fittedIntercept, cards);
+    }
+
+    private String weightsPath(Player player) {
+        String override = player != null
+                && player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2
+                ? System.getProperty("ares.agent.mulligan.rankerWeights2", "").trim()
+                : "";
+        String value = override.isEmpty()
+                ? System.getProperty("ares.agent.mulligan.rankerWeights", "").trim()
+                : override;
+        return value;
+    }
+
+    private WeightSet weightSet(Player player) {
+        String path = weightsPath(player);
+        return path.isEmpty() ? bundled : loadExternal(path);
     }
 
     public int size() {
-        return expectedCards;
+        return bundled.cards;
     }
 
     public double intercept() {
-        return intercept;
+        return bundled.intercept;
     }
 
+    /** Bundled weights (diagnostics/tests); decision paths use {@link #weightOf(int, Player)} for per-seat overrides. */
     public double weightOf(int cardId) {
-        Double weight = weights.get(cardId);
+        Double weight = bundled.weights.get(cardId);
+        if (weight == null) {
+            throw new IllegalStateException("Mulligan ranker has no weight for card id " + cardId);
+        }
+        return weight;
+    }
+
+    /** Weight for the given seat, honouring rankerWeights/rankerWeights2 path overrides (blank = bundled). */
+    public double weightOf(int cardId, Player player) {
+        Double weight = weightSet(player).weights.get(cardId);
         if (weight == null) {
             throw new IllegalStateException("Mulligan ranker has no weight for card id " + cardId);
         }
@@ -167,7 +230,7 @@ public class MulliganRanker {
             if (id == CardFeatures.STOP_ID) {
                 continue;
             }
-            double weight = weightOf(id);
+            double weight = weightOf(id, player);
             if (weight < worstWeight) {
                 worstWeight = weight;
                 worstIndex = i;
@@ -237,7 +300,7 @@ public class MulliganRanker {
                 continue;
             }
             remainingCards++;
-            double weight = weightOf(id);
+            double weight = weightOf(id, player);
             if (weight < worstWeight) {
                 worstWeight = weight;
                 worstIndex = i;
@@ -257,7 +320,7 @@ public class MulliganRanker {
         }
         if (Boolean.parseBoolean(System.getProperty("ares.seed.debug", "false"))) {
             int chosenId = decision.candidates().get(chosen).id();
-            double chosenWeight = chosenId == MulliganDecisions.STOP ? Double.NaN : weightOf(chosenId);
+            double chosenWeight = chosenId == MulliganDecisions.STOP ? Double.NaN : weightOf(chosenId, player);
             System.out.println("[MULLRANK] diff=" + player.getDifficulty() + " remaining=" + remainingCards
                     + " already=" + alreadyDiscarded + " threshold=" + threshold(player)
                     + " chosen=" + chosenId + " weight=" + String.format(java.util.Locale.ROOT, "%.4f", chosenWeight));
@@ -268,7 +331,7 @@ public class MulliganRanker {
     /** Exposed for diagnostics/tests: sorted card ids (ascending) whose weight is below the given threshold. */
     public TreeSet<Integer> cardsBelow(double threshold) {
         TreeSet<Integer> ids = new TreeSet<>();
-        for (Map.Entry<Integer, Double> entry : weights.entrySet()) {
+        for (Map.Entry<Integer, Double> entry : bundled.weights.entrySet()) {
             if (entry.getValue() < threshold) {
                 ids.add(entry.getKey());
             }

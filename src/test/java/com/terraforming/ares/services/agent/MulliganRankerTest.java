@@ -5,6 +5,8 @@ import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.PlayerDifficulty;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
@@ -12,6 +14,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The own-lineage opening-hand ranker: weights load, worst cards go first, cap and threshold stop it. */
@@ -138,6 +141,38 @@ class MulliganRankerTest {
             restore("ares.agent.discard.ranker2", pSecond);
             restore("ares.agent.draft.ranker", pDraft);
             restore("ares.agent.draft.ranker2", pDraft2);
+        }
+    }
+
+    @Test
+    void secondSeatCanUseAlternateRankerWeightsFile() throws Exception {
+        Path file = Files.createTempFile("ranker-alt-", ".tsv");
+        StringBuilder text = new StringBuilder("# test alt weights intercept -0.010000\n");
+        for (int id = 1; id <= 268; id++) {
+            double weight = id == 1 ? -2.0 : (id == 2 ? 1.0 : 0.0);
+            text.append(id).append("\tCard").append(id).append("\t")
+                    .append(String.format(java.util.Locale.ROOT, "%.8f", weight)).append("\n");
+        }
+        Files.writeString(file, text.toString());
+        MulliganRanker ranker = new MulliganRanker();
+        Player agent = playerWithHand(List.of(1, 2), PlayerDifficulty.AGENT);
+        Player agentV2 = playerWithHand(List.of(1, 2), PlayerDifficulty.AGENT_V2);
+        String previous = System.getProperty("ares.agent.mulligan.rankerWeights2");
+        try {
+            System.clearProperty("ares.agent.mulligan.rankerWeights");
+            System.setProperty("ares.agent.mulligan.rankerWeights2", file.toString());
+            assertEquals(-2.0, ranker.weightOf(1, agentV2), 1e-9, "alt file weight reaches AGENT_V2");
+            assertEquals(ranker.weightOf(1), ranker.weightOf(1, agent), 1e-12, "AGENT keeps bundled weights");
+            Decision d = decision(List.of(1, 2));
+            assertEquals(1, d.candidates().get(ranker.chooseIndex(d, agentV2)).id(),
+                    "alt file marks card 1 as the worst card");
+            System.setProperty("ares.agent.mulligan.rankerWeights2", file + ".missing");
+            assertThrows(IllegalStateException.class, () -> ranker.weightOf(1, agentV2),
+                    "a missing weights file must fail loud");
+        } finally {
+            restore("ares.agent.mulligan.rankerWeights2", previous);
+            System.clearProperty("ares.agent.mulligan.rankerWeights");
+            Files.deleteIfExists(file);
         }
     }
 
