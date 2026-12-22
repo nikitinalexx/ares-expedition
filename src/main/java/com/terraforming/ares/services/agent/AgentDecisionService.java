@@ -1124,12 +1124,17 @@ public class AgentDecisionService {
         for (int i = 0; i < turn.getSize(); i++) {
             Decision decision = handCardDecisions.build(type, game, player, pool, chosen, false);
             int pick;
-            if (type == DecisionType.DISCARD_CARDS
-                    && !onePlySearch.isBusy()
+            boolean discardRuleReady = !onePlySearch.isBusy()
                     && mulliganRanker.enabled(player)
-                    && mulliganRanker.discardRankerEnabled(player)
-                    && neuralPolicy.hasAnsweringModel(DecisionType.MULLIGAN, strongDiscard)) {
+                    && neuralPolicy.hasAnsweringModel(DecisionType.MULLIGAN, strongDiscard);
+            if (type == DecisionType.DISCARD_CARDS
+                    && discardRuleReady
+                    && mulliganRanker.discardRankerEnabled(player)) {
                 pick = mulliganRanker.chooseDiscardIndex(decision, player);
+            } else if (type == DecisionType.DRAFT_CARDS
+                    && discardRuleReady
+                    && mulliganRanker.draftRankerEnabled(player)) {
+                pick = mulliganRanker.chooseDraftIndex(decision, player);
             } else {
                 pick = choose(game, player, decision);
             }

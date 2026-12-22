@@ -111,9 +111,13 @@ class MulliganRankerTest {
         Player agentV2 = playerWithHand(List.of(3, 317, 5), PlayerDifficulty.AGENT_V2);
         String pGlobal = System.getProperty("ares.agent.discard.ranker");
         String pSecond = System.getProperty("ares.agent.discard.ranker2");
+        String pDraft = System.getProperty("ares.agent.draft.ranker");
+        String pDraft2 = System.getProperty("ares.agent.draft.ranker2");
         try {
             System.clearProperty("ares.agent.discard.ranker");
             System.clearProperty("ares.agent.discard.ranker2");
+            System.clearProperty("ares.agent.draft.ranker");
+            System.clearProperty("ares.agent.draft.ranker2");
             assertFalse(ranker.discardRankerEnabled(agent), "discard ranker is default OFF");
             System.setProperty("ares.agent.discard.ranker", "true");
             assertTrue(ranker.discardRankerEnabled(agent));
@@ -122,9 +126,18 @@ class MulliganRankerTest {
             assertFalse(ranker.discardRankerEnabled(agentV2), "ranker2=false is the paired control");
             assertEquals(317, d.candidates().get(ranker.chooseDiscardIndex(d, agent)).id(),
                     "worst remaining card is discarded first");
+            assertFalse(ranker.draftRankerEnabled(agent), "draft ranker is default OFF");
+            System.setProperty("ares.agent.draft.ranker", "true");
+            System.setProperty("ares.agent.draft.ranker2", "false");
+            assertTrue(ranker.draftRankerEnabled(agent));
+            assertFalse(ranker.draftRankerEnabled(agentV2));
+            Decision draft = new Decision(DecisionType.DRAFT_CARDS, "player", new float[0], candidates);
+            assertEquals(317, draft.candidates().get(ranker.chooseDraftIndex(draft, agent)).id());
         } finally {
             restore("ares.agent.discard.ranker", pGlobal);
             restore("ares.agent.discard.ranker2", pSecond);
+            restore("ares.agent.draft.ranker", pDraft);
+            restore("ares.agent.draft.ranker2", pDraft2);
         }
     }
 

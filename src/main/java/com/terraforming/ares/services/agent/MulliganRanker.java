@@ -133,12 +133,33 @@ public class MulliganRanker {
         return global;
     }
 
+    /** Forced/revealed card-set discard rule (DRAFT_CARDS only), same default-OFF and AGENT_V2 override contract. */
+    public boolean draftRankerEnabled(Player player) {
+        boolean global = Boolean.parseBoolean(System.getProperty("ares.agent.draft.ranker", "false"));
+        if (player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2) {
+            String second = System.getProperty("ares.agent.draft.ranker2", "").trim();
+            if (!second.isEmpty()) {
+                return Boolean.parseBoolean(second);
+            }
+        }
+        return global;
+    }
+
     /**
      * Picks the lowest-weight card candidate of a DISCARD_CARDS decision (no STOP candidate exists for a forced
      * discard). The decision's candidates are the remaining cards of the hand/pool, so repeated calls drop the
      * worst card, then the next worst, up to the number the engine requires.
      */
     public int chooseDiscardIndex(Decision decision, Player player) {
+        return chooseLowestWeightIndex(decision, player, "DISCARDRANK");
+    }
+
+    /** Same lowest-weight rule for DRAFT_CARDS (discard the worst revealed cards first). */
+    public int chooseDraftIndex(Decision decision, Player player) {
+        return chooseLowestWeightIndex(decision, player, "DRAFTRANK");
+    }
+
+    private int chooseLowestWeightIndex(Decision decision, Player player, String tag) {
         int worstIndex = -1;
         double worstWeight = Double.POSITIVE_INFINITY;
         for (int i = 0; i < decision.candidates().size(); i++) {
@@ -153,10 +174,10 @@ public class MulliganRanker {
             }
         }
         if (worstIndex < 0) {
-            throw new IllegalStateException("DISCARD_CARDS decision has no card candidate");
+            throw new IllegalStateException(decision.type() + " decision has no card candidate");
         }
         if (Boolean.parseBoolean(System.getProperty("ares.seed.debug", "false"))) {
-            System.out.println("[DISCARDRANK] diff=" + player.getDifficulty()
+            System.out.println("[" + tag + "] diff=" + player.getDifficulty()
                     + " candidates=" + decision.candidates().size()
                     + " chosen=" + decision.candidates().get(worstIndex).id()
                     + " weight=" + String.format(java.util.Locale.ROOT, "%.4f", worstWeight));
