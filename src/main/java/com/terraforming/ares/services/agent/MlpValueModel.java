@@ -60,6 +60,9 @@ public final class MlpValueModel {
     /** Per-thread forward scratch (no per-call 2KB+1KB arrays); logit arithmetic/order unchanged. */
     private final ThreadLocal<float[]> scratchA;
     private final ThreadLocal<float[]> scratchH2;
+    /** Per-thread sparse index/value buffers for the 4-way feature-blocked forward pass (same per-element arithmetic order). */
+    private final ThreadLocal<int[]> scratchIdx;
+    private final ThreadLocal<float[]> scratchDelta;
 
     private MlpValueModel(JsonNode meta, ByteBuffer weights) {
         this.observationHash = meta.get("observationHash").asText();
@@ -69,6 +72,8 @@ public final class MlpValueModel {
         this.clip = (float) meta.get("clip").asDouble();
         this.scratchA = ThreadLocal.withInitial(() -> new float[this.h1]);
         this.scratchH2 = ThreadLocal.withInitial(() -> new float[this.h2]);
+        this.scratchIdx = ThreadLocal.withInitial(() -> new int[Math.max(trainedOn, this.h1)]);
+        this.scratchDelta = ThreadLocal.withInitial(() -> new float[Math.max(trainedOn, this.h1)]);
         String kind = meta.path("kind").asText();
         if (!"value_mlp".equals(kind) && !"value_mlp_residual".equals(kind)) {
             throw new IllegalArgumentException("Unsupported value model kind: " + kind);
@@ -272,6 +277,9 @@ public final class MlpValueModel {
         }
         float[] a = scratchA.get();
         System.arraycopy(aBase, 0, a, 0, h1);
+        int[] idx = scratchIdx.get();
+        float[] del = scratchDelta.get();
+        int n = 0;
         for (int i = 0; i < obsSize; i++) {
             float raw = obs[i];
             if (raw == 0f) {
@@ -285,24 +293,71 @@ public final class MlpValueModel {
             if (delta == 0f) {
                 continue;
             }
-            int offset = i * h1;
+            idx[n] = i;
+            del[n] = delta;
+            n++;
+        }
+        int p = 0;
+        for (; p + 3 < n; p += 4) {
+            int o0 = idx[p] * h1;
+            int o1 = idx[p + 1] * h1;
+            int o2 = idx[p + 2] * h1;
+            int o3 = idx[p + 3] * h1;
+            float d0 = del[p];
+            float d1 = del[p + 1];
+            float d2 = del[p + 2];
+            float d3 = del[p + 3];
+            for (int j = 0; j < h1; j++) {
+                a[j] += w1T[o0 + j] * d0;
+                a[j] += w1T[o1 + j] * d1;
+                a[j] += w1T[o2 + j] * d2;
+                a[j] += w1T[o3 + j] * d3;
+            }
+        }
+        for (; p < n; p++) {
+            int offset = idx[p] * h1;
+            float delta = del[p];
             for (int j = 0; j < h1; j++) {
                 a[j] += w1T[offset + j] * delta;
             }
         }
         float[] hidden2 = scratchH2.get();
         Arrays.fill(hidden2, 0f);
-        float logit = b3;
+        int n2 = 0;
         for (int i = 0; i < h1; i++) {
             float hi = a[i];
             if (hi <= 0f) {
                 continue;
             }
-            int offset = i * h2;
+            idx[n2] = i;
+            del[n2] = hi;
+            n2++;
+        }
+        int q = 0;
+        for (; q + 3 < n2; q += 4) {
+            int o0 = idx[q] * h2;
+            int o1 = idx[q + 1] * h2;
+            int o2 = idx[q + 2] * h2;
+            int o3 = idx[q + 3] * h2;
+            float h0 = del[q];
+            float h1v = del[q + 1];
+            float h2v = del[q + 2];
+            float h3 = del[q + 3];
+            for (int j = 0; j < h2; j++) {
+                hidden2[j] += w2T[o0 + j] * h0;
+                hidden2[j] += w2T[o1 + j] * h1v;
+                hidden2[j] += w2T[o2 + j] * h2v;
+                hidden2[j] += w2T[o3 + j] * h3;
+            }
+        }
+        for (; q < n2; q++) {
+            int offset = idx[q] * h2;
+            float hi = del[q];
             for (int j = 0; j < h2; j++) {
                 hidden2[j] += w2T[offset + j] * hi;
             }
         }
+        float logit = b3;
         for (int j = 0; j < h2; j++) {
             float pre = hidden2[j] + b2[j];
             if (pre > 0f) {
