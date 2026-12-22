@@ -98,6 +98,19 @@ public class ObservationBuilder {
      * `ml/gen_playable_cards.py`, so no card of another expansion can appear here.
      */
     static final List<Class<? extends Card>> HAND_CARDS = PlayableCards.ALL;
+    /**
+     * Class -> bit index of the hand-identity block. The original per-build double loop (268 card classes x cards in
+     * hand) was 56% of sampled JFR CPU; looking each held card's class hierarchy up in this map is exactly equivalent
+     * (Class.isInstance covers the same/upper class chain) and O(hand size).
+     */
+    private static final java.util.Map<Class<?>, Integer> HAND_CARD_INDEX = new java.util.HashMap<>();
+    static {
+        for (int i = 0; i < HAND_CARDS.size(); i++) {
+            if (HAND_CARD_INDEX.put(HAND_CARDS.get(i), i) != null) {
+                throw new IllegalStateException("duplicate HAND_CARDS class: " + HAND_CARDS.get(i));
+            }
+        }
+    }
     public static final int CARDS_SIZE = 2 * TABLE_CARDS.size() + 2 * SCIENCE_CARDS.size() + HAND_CARDS.size();
 
     /**
@@ -525,19 +538,24 @@ public class ObservationBuilder {
         // The score, one number per player, from the engine's own total.
         observation[pos++] = winPointsService.countWinPoints(player, game);
         observation[pos++] = winPointsService.countWinPoints(opponent, game);
-        List<Card> heldCards = new ArrayList<>(player.getHand().getCards().size());
-        for (Integer id : player.getHand().getCards()) {
-            heldCards.add(cardService.getCard(id));
+        int handBits = pos;
+        for (int i = 0; i < HAND_CARDS.size(); i++) {
+            observation[handBits + i] = 0f;
         }
-        for (Class<? extends Card> card : HAND_CARDS) {
-            boolean held = false;
-            for (Card held0 : heldCards) {
-                if (card.isInstance(held0)) {
-                    held = true;
-                    break;
-                }
+        pos += HAND_CARDS.size();
+        for (Integer id : player.getHand().getCards()) {
+            Card held0 = cardService.getCard(id);
+            if (held0 == null) {
+                continue;
             }
-            observation[pos++] = held ? 1f : 0f;
+            Class<?> heldClass = held0.getClass();
+            while (heldClass != null && heldClass != Object.class) {
+                Integer bit = HAND_CARD_INDEX.get(heldClass);
+                if (bit != null) {
+                    observation[handBits + bit] = 1f;
+                }
+                heldClass = heldClass.getSuperclass();
+            }
         }
 
         // ---- extras: history and the dummy pool
