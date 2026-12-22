@@ -248,6 +248,13 @@ public class OnePlySearch {
      */
     private final float opponentWeight;
     /**
+     * {@code -Dares.agent.search.opponentWeight2=W}: per-strong-seat (AGENT_V2) override of
+     * {@link #opponentWeight}; absent inherits the global value. Allows a one-seat A/B of the
+     * opponent-value weight in a same-bundle mirror (AGENT vs AGENT_V2). Used only by the search
+     * score path via {@link #currentOpponentWeight()}.
+     */
+    private final float opponentWeightStrong;
+    /**
      * {@code -Dares.agent.search.phaseBias=1:0.3,5:-0.1}: a measurement handicap added to a PHASE candidate's score, in
      * logits. It is not a rule of the player - it is the instrument for "is the phase picked too rarely", the same way
      * {@code ares.agent.mulligan.cards} measures the mulligan count: push the phase's share up and read the win rate. The
@@ -1451,6 +1458,7 @@ public class OnePlySearch {
             this.stopExplore = false;
             this.stopExploreP = 0.0;
             this.opponentWeight = 1f;
+            this.opponentWeightStrong = 1f;
             this.phaseBias = java.util.Map.of();
             this.planProbe = false;
             this.pairs = false;
@@ -1516,6 +1524,8 @@ public class OnePlySearch {
         this.treeTurnRound = Boolean.parseBoolean(System.getProperty("ares.agent.search.tree.round", "false"));
         this.junkMargin = configuredJunkMargin;
         this.opponentWeight = Float.parseFloat(System.getProperty("ares.agent.search.opponentWeight", "1"));
+        String opponentWeight2Raw = System.getProperty("ares.agent.search.opponentWeight2", "").trim();
+        this.opponentWeightStrong = opponentWeight2Raw.isEmpty() ? opponentWeight : Float.parseFloat(opponentWeight2Raw);
         this.phaseBias = parsePhaseBias(System.getProperty("ares.agent.search.phaseBias", ""));
         this.planProbe = Boolean.parseBoolean(System.getProperty("ares.agent.search.planProbe", "false"));
         this.pairs = configuredPairs;
@@ -2224,7 +2234,12 @@ public class OnePlySearch {
      * in [-0.5, 0.5].
      */
     private float symmetricScore(float[] mine, float[] opponent) {
-        return symmetricScore(nets(), mine, opponent, opponentWeight);
+        return symmetricScore(nets(), mine, opponent, currentOpponentWeight());
+    }
+
+    /** Per-seat opponent value weight: AGENT_V2 may use opponentWeight2, AGENT uses the global value. */
+    private float currentOpponentWeight() {
+        return Boolean.TRUE.equals(strongAnswer.get()) ? opponentWeightStrong : opponentWeight;
     }
 
     private float symmetricScore(List<MlpValueModel> nets, float[] mine, float[] opponent,
@@ -2303,16 +2318,16 @@ public class OnePlySearch {
         if (outcomeUtility()) {
             if (outcomeLogitUtility) {
                 if (margin > 0f) {
-                    return OUTCOME_TERMINAL_LOGIT * (1f + opponentWeight) * 0.5f;
+                    return OUTCOME_TERMINAL_LOGIT * (1f + currentOpponentWeight()) * 0.5f;
                 }
                 if (margin < 0f) {
-                    return -OUTCOME_TERMINAL_LOGIT * (1f + opponentWeight) * 0.5f;
+                    return -OUTCOME_TERMINAL_LOGIT * (1f + currentOpponentWeight()) * 0.5f;
                 }
                 return 0f;
             }
             float p = margin > 0f ? 1f : (margin < 0f ? 0f : 0.5f);
             float q = 1f - p;
-            return (p - opponentWeight * q) * 0.5f;
+            return (p - currentOpponentWeight() * q) * 0.5f;
         }
         return margin / 20f;
     }
@@ -4008,7 +4023,7 @@ public class OnePlySearch {
                 otherLogits = model.batchLogits(compactOther, count);
             }
             for (int k = 0; k < count; k++) {
-                float value = needOther ? (mineLogits[k] - opponentWeight * otherLogits[k]) * 0.5f : mineLogits[k];
+                float value = needOther ? (mineLogits[k] - currentOpponentWeight() * otherLogits[k]) * 0.5f : mineLogits[k];
                 // The one-candidate path returns Math.round(V * 1000) and the pair logic compares raw numbers, so the
                 // batch path must use the same scale - mixing them silently made every pair outrank every batch score
                 // (measured: 8.4% instead of 44%, 2026-11-16).
@@ -4963,9 +4978,9 @@ public class OnePlySearch {
             float mineValue = meanLogit(leafModels, observation);
             float otherValue = meanLogit(leafModels, observationBuilder.build(sim, other));
             if ("outcome".equals(criticTarget(leafModels))) {
-                return ((float) sigmoid(mineValue) - opponentWeight * (float) sigmoid(otherValue)) * 0.5f;
+                return ((float) sigmoid(mineValue) - currentOpponentWeight() * (float) sigmoid(otherValue)) * 0.5f;
             }
-            return (mineValue - opponentWeight * otherValue) * 0.5f;
+            return (mineValue - currentOpponentWeight() * otherValue) * 0.5f;
         }
         if (!symmetric || other == null) {
             return logit(observation);
