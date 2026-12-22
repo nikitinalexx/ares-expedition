@@ -1120,9 +1120,20 @@ public class AgentDecisionService {
         List<Integer> pool = turn.isOnlyFromSelectedCards() ? turn.getCards() : player.getHand().getCards();
         DecisionType type = turn.isOnlyFromSelectedCards() ? DecisionType.DRAFT_CARDS : DecisionType.DISCARD_CARDS;
         List<Integer> chosen = new ArrayList<>();
+        boolean strongDiscard = player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2;
         for (int i = 0; i < turn.getSize(); i++) {
             Decision decision = handCardDecisions.build(type, game, player, pool, chosen, false);
-            chosen.add(decision.candidates().get(choose(game, player, decision)).id());
+            int pick;
+            if (type == DecisionType.DISCARD_CARDS
+                    && !onePlySearch.isBusy()
+                    && mulliganRanker.enabled(player)
+                    && mulliganRanker.discardRankerEnabled(player)
+                    && neuralPolicy.hasAnsweringModel(DecisionType.MULLIGAN, strongDiscard)) {
+                pick = mulliganRanker.chooseDiscardIndex(decision, player);
+            } else {
+                pick = choose(game, player, decision);
+            }
+            chosen.add(decision.candidates().get(pick).id());
         }
         return chosen;
     }

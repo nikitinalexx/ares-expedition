@@ -99,6 +99,35 @@ class MulliganRankerTest {
         }
     }
 
+    @Test
+    void discardRankerPicksLowestWeightCardAndHonoursSecondSeatOverride() {
+        MulliganRanker ranker = new MulliganRanker();
+        List<Candidate> candidates = new ArrayList<>();
+        for (int id : new int[]{3, 317, 5}) { // +0.986, -0.303, +0.184
+            candidates.add(new Candidate(id, new float[1]));
+        }
+        Decision d = new Decision(DecisionType.DISCARD_CARDS, "player", new float[0], candidates);
+        Player agent = playerWithHand(List.of(3, 317, 5), PlayerDifficulty.AGENT);
+        Player agentV2 = playerWithHand(List.of(3, 317, 5), PlayerDifficulty.AGENT_V2);
+        String pGlobal = System.getProperty("ares.agent.discard.ranker");
+        String pSecond = System.getProperty("ares.agent.discard.ranker2");
+        try {
+            System.clearProperty("ares.agent.discard.ranker");
+            System.clearProperty("ares.agent.discard.ranker2");
+            assertFalse(ranker.discardRankerEnabled(agent), "discard ranker is default OFF");
+            System.setProperty("ares.agent.discard.ranker", "true");
+            assertTrue(ranker.discardRankerEnabled(agent));
+            System.setProperty("ares.agent.discard.ranker2", "false");
+            assertTrue(ranker.discardRankerEnabled(agent), "global stays ON for AGENT");
+            assertFalse(ranker.discardRankerEnabled(agentV2), "ranker2=false is the paired control");
+            assertEquals(317, d.candidates().get(ranker.chooseDiscardIndex(d, agent)).id(),
+                    "worst remaining card is discarded first");
+        } finally {
+            restore("ares.agent.discard.ranker", pGlobal);
+            restore("ares.agent.discard.ranker2", pSecond);
+        }
+    }
+
     private static void restore(String key, String value) {
         if (value == null) {
             System.clearProperty(key);

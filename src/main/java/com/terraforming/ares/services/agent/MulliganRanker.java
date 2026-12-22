@@ -117,6 +117,53 @@ public class MulliganRanker {
         return global;
     }
 
+    /**
+     * Forced discard rule (DISCARD_CARDS only): drop the lowest-ranked remaining card first, using the same
+     * own-lineage card weights as the opening-hand ranker. Default OFF; {@code -Dares.agent.mulligan.ranker} still
+     * gates the loaded-bundle path, and {@code ares.agent.discard.ranker2} is the optional AGENT_V2 paired control.
+     */
+    public boolean discardRankerEnabled(Player player) {
+        boolean global = Boolean.parseBoolean(System.getProperty("ares.agent.discard.ranker", "false"));
+        if (player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2) {
+            String second = System.getProperty("ares.agent.discard.ranker2", "").trim();
+            if (!second.isEmpty()) {
+                return Boolean.parseBoolean(second);
+            }
+        }
+        return global;
+    }
+
+    /**
+     * Picks the lowest-weight card candidate of a DISCARD_CARDS decision (no STOP candidate exists for a forced
+     * discard). The decision's candidates are the remaining cards of the hand/pool, so repeated calls drop the
+     * worst card, then the next worst, up to the number the engine requires.
+     */
+    public int chooseDiscardIndex(Decision decision, Player player) {
+        int worstIndex = -1;
+        double worstWeight = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < decision.candidates().size(); i++) {
+            int id = decision.candidates().get(i).id();
+            if (id == CardFeatures.STOP_ID) {
+                continue;
+            }
+            double weight = weightOf(id);
+            if (weight < worstWeight) {
+                worstWeight = weight;
+                worstIndex = i;
+            }
+        }
+        if (worstIndex < 0) {
+            throw new IllegalStateException("DISCARD_CARDS decision has no card candidate");
+        }
+        if (Boolean.parseBoolean(System.getProperty("ares.seed.debug", "false"))) {
+            System.out.println("[DISCARDRANK] diff=" + player.getDifficulty()
+                    + " candidates=" + decision.candidates().size()
+                    + " chosen=" + decision.candidates().get(worstIndex).id()
+                    + " weight=" + String.format(java.util.Locale.ROOT, "%.4f", worstWeight));
+        }
+        return worstIndex;
+    }
+
     public double threshold() {
         return threshold(null);
     }
