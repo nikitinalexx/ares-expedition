@@ -57,6 +57,9 @@ public final class MlpValueModel {
     private final float residualMarginScale;
     /** Training target recorded by the exporter (`margin` default for legacy models, or `outcome`/`myscore`). */
     private final String target;
+    /** Per-thread forward scratch (no per-call 2KB+1KB arrays); logit arithmetic/order unchanged. */
+    private final ThreadLocal<float[]> scratchA;
+    private final ThreadLocal<float[]> scratchH2;
 
     private MlpValueModel(JsonNode meta, ByteBuffer weights) {
         this.observationHash = meta.get("observationHash").asText();
@@ -64,6 +67,8 @@ public final class MlpValueModel {
         this.h1 = meta.get("hidden").get(0).asInt();
         this.h2 = meta.get("hidden").get(1).asInt();
         this.clip = (float) meta.get("clip").asDouble();
+        this.scratchA = ThreadLocal.withInitial(() -> new float[this.h1]);
+        this.scratchH2 = ThreadLocal.withInitial(() -> new float[this.h2]);
         String kind = meta.path("kind").asText();
         if (!"value_mlp".equals(kind) && !"value_mlp_residual".equals(kind)) {
             throw new IllegalArgumentException("Unsupported value model kind: " + kind);
@@ -265,7 +270,8 @@ public final class MlpValueModel {
         if (obs.length != obsSize) {
             throw new IllegalArgumentException("Observation has " + obs.length + " values, the model expects " + obsSize);
         }
-        float[] a = Arrays.copyOf(aBase, h1);
+        float[] a = scratchA.get();
+        System.arraycopy(aBase, 0, a, 0, h1);
         for (int i = 0; i < obsSize; i++) {
             float raw = obs[i];
             if (raw == 0f) {
@@ -284,15 +290,11 @@ public final class MlpValueModel {
                 a[j] += w1T[offset + j] * delta;
             }
         }
-        float[] hidden1 = new float[h1];
-        for (int i = 0; i < h1; i++) {
-            float pre = a[i];
-            hidden1[i] = pre > 0f ? pre : 0f;
-        }
-        float[] hidden2 = new float[h2];
+        float[] hidden2 = scratchH2.get();
+        Arrays.fill(hidden2, 0f);
         float logit = b3;
         for (int i = 0; i < h1; i++) {
-            float hi = hidden1[i];
+            float hi = a[i];
             if (hi <= 0f) {
                 continue;
             }
