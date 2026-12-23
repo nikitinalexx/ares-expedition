@@ -269,6 +269,49 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
     }
 
     @Test
+    void plannerUsesCardDrawnByEarlierPhaseActionInLaterPhase() {
+        MarsGame game = newGame();
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        pick(pickPhaseProcessor, game, me, 2);   // phases {1,2}; I act first in phase1? opponent triggered phase1 first
+        pick(pickPhaseProcessor, game, opp, 1);
+        Card drawGreen = byClass(com.terraforming.ares.cards.green.SolarTrapping.class);
+        Card strongBlue = byClass(ResearchOutpost.class);
+        me.getHand().getCards().clear();
+        me.getHand().addCard(drawGreen.getId());
+        me.setMc(16);
+        me.setHeat(10);
+        me.setPlants(0);
+        me.getPlayed().getCards().clear();
+        me.setSteelIncome(0);
+        me.setTitaniumIncome(0);
+        // Put the target blue card on top of the projects deck: SolarTrapping draws it on build.
+        game.getProjectsDeck().getCards().removeIf(id -> id.equals(drawGreen.getId()) || id.equals(strongBlue.getId()));
+        game.getProjectsDeck().getCards().add(0, strongBlue.getId());
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.BUILD_GREEN_PROJECTS, game.getStateType());
+        String uuid = me.getUuid();
+
+        probe.setLeafEvaluator(g -> {
+            Player a = g.getPlayerByUuid(uuid);
+            double v = a.getMc() * 0.1 + a.getPlayed().getCards().size() * 10.0;
+            if (a.getPlayed().getCards().contains(strongBlue.getId())) v += 1000.0;
+            return v;
+        });
+        try {
+            FullRoundPlanProbe.RoundOut plan = probe.diagnosticPlan(game, uuid, 1595L, 2);
+            assertNotNull(plan);
+            assertTrue(plan.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + drawGreen.getId())),
+                    "planner must play the draw card in phase 1: " + plan.actions());
+            assertTrue(plan.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + strongBlue.getId())),
+                    "planner must use the drawn card in phase 2: " + plan.actions());
+            assertTrue(plan.finalState().getPlayerByUuid(uuid).getPlayed().getCards().contains(strongBlue.getId()));
+        } finally {
+            probe.setLeafEvaluator(null);
+        }
+    }
+
+    @Test
     void plannerEnforcesEndOfRoundHandLimit() {
         MarsGame game = newGame();
         Player me = named(game, "A");

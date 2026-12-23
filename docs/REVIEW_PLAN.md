@@ -725,7 +725,7 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
 | S4 | Both seats modeled with real continuation, no hidden-info peeking; simultaneous phase pick marginalized | PARTIAL | opponent interleaves policy turns; outcome replay determinizes (L1563); live-state snapshots no phantom opponent entry (L1570); live phase planner marginalizes over legal opponent phases with CRN and determinizes before setup (L1575); remaining: opponent policy model one deterministic path, outcome replay still normalizes pending turn timing |
 | S5 | Terminate only at true round/game boundary (PICK_PHASE/GAME_END) with consistent leaf and endgame paths | DONE | planner/replay stops at next PICK_PHASE or GAME_END; terminal margin/20; endgame mid-phase asymmetry documented A6 |
 | S6 | Recursion/branch guards + measured counters (expansions, skips, bonus conversions, draws, prunings) | PARTIAL | maxActions=2 depth guard exists; no expansion/pruning/dose counters yet; need budget and logging |
-| S7 | Correctness suite must run planner on owner cases (synergy, skip/abandon, draw-open, phase2 slots, phase3 repeat, dummy, endgame, hand limit) and match real engine | PARTIAL | 6/6 fixtures green (green->blue same round; skip phase1 for phase2; phase2 bonus conversion; L1579 reverse; L1580 phase2 BONUS+regular build; L1590 phase4/end-of-round hand limit); still need dummy-triggered, phase3 repeat, endgame cleanup, end-to-end plan execution equality |
+| S7 | Correctness suite must run planner on owner cases (synergy, skip/abandon, draw-open, phase2 slots, phase3 repeat, dummy, endgame, hand limit) and match real engine | PARTIAL | 8/8 fixtures green (incl. L1603 draw-open SolarTrapping->drawn ResearchOutpost, L1592 reentrancy timeout guard, L1590 hand limit); still need dummy-triggered, phase3 repeat/extra activation, endgame cleanup, live-vs-plan execution equality, payment/input shifts, hidden-nextTurn sentinel |
 | S8 | Decision-level quality before any cell: action change rate/type, execution validity, paired round/game outcome, strata, time/nodes | PARTIAL (4k null + terminal-rerank harm) | L1558-L1588: pending leak fixed L1575b; phase replacement harm L1577; 4k gap-gate swapped cell null .501375; terminal-policy rerank paired n110 positive yet live .3875/-10.38 (one-round paired probe invalid for deep leaf); need full-game/terminal validation and stronger continuation before live escalation |
 | C1 | Close only tested treatment, never mechanism; mechanism stays OPEN without A/B/C impossibility proof | DONE | AGENTS rules 6-7, REVIEW_PLAN 0 rules 8-9/0a, prompts rewritten L1556 |
 | C2 | Every research turn advances locked bet; audits/tests/card fixes are side tasks | DONE | prompts + L1557-L1560 turns all bet work |
@@ -1137,3 +1137,10 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   +.0652 SE .0652 CI[-.0626,.1930], margin +7.739 SE4.849 CI[-1.77,17.24]; flips row12 L->W, row18 L->W, row17
   W->D; other20 same outcome. Too small/CI crosses 0, but observed direction matches L1597 seed55681 .5725 and
   paired predictor; no 4k/adoption. Next S7 completeness fixtures + larger predeclared validation. Mechanism OPEN.
+
+
+### 0a-progress L1603: draw-open fixture 8/8 green
+
+- Added phase1 SolarTrapping draw -> phase2 ResearchOutpost build fixture through real engine; suite 8/8 green.
+  Closes S7 draw-open gap; remaining dummy/repeat/endgame/live-vs-plan/payment-input/hidden-nextTurn sentinel.
+  Correctness only; mechanism OPEN.
