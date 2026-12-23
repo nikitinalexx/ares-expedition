@@ -199,6 +199,39 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
     }
 
     @Test
+    void plannerEnforcesEndOfRoundHandLimit() {
+        MarsGame game = newGame();
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        pick(pickPhaseProcessor, game, me, 4);
+        pick(pickPhaseProcessor, game, opp, 4);
+        me.getHand().getCards().clear();
+        int added = 0;
+        for (int id = 1; id < 900 && me.getHand().getCards().size() < 13; id++) {
+            Card card = cardService.getCard(id);
+            if (card != null) {
+                me.getHand().addCard(id);
+                added++;
+            }
+        }
+        assertTrue(added >= 10, "fixture needs enough cards");
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.COLLECT_INCOME, game.getStateType());
+        String uuid = me.getUuid();
+        probe.setLeafEvaluator(g -> g.getPlayerByUuid(uuid).getHand().size());
+        try {
+            FullRoundPlanProbe.RoundOut plan = probe.diagnosticPlan(game, uuid, 1582L, 1);
+            assertNotNull(plan);
+            assertTrue(plan.finalState().getPlayerByUuid(uuid).getHand().size()
+                            <= com.terraforming.ares.model.Constants.MAX_HAND_SIZE_LAST_ROUND,
+                    "planner must sell down to the end-of-round hand limit: "
+                            + plan.finalState().getPlayerByUuid(uuid).getHand().size());
+        } finally {
+            probe.setLeafEvaluator(null);
+        }
+    }
+
+    @Test
     void plannerTakesPhaseTwoBonusMcThenBuildsRegularSlotInSamePhase() {
         MarsGame game = newGame();
         Player me = named(game, "A");
