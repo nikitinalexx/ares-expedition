@@ -179,6 +179,12 @@ public class FullRoundPlanProbe {
     private static boolean toGame() {
         return Boolean.parseBoolean(System.getProperty("ares.fullround.toGame", "false"));
     }
+    private static boolean firstOnly() {
+        return Boolean.parseBoolean(System.getProperty("ares.fullround.firstOnly", "false"));
+    }
+    private static boolean changedOnly() {
+        return Boolean.parseBoolean(System.getProperty("ares.fullround.changedOnly", "false"));
+    }
 
     private final GameService gameService;
     private final SimulationProcessorService simulation;
@@ -1117,6 +1123,9 @@ public class FullRoundPlanProbe {
                                 break;
                             }
                         }
+                        if (changedOnly() && plannerKey.equals(actualKey)) {
+                            return;
+                        }
                         // In phase 1/2 BUILD_CARD a STOP choice leads the live turn processor straight to skipTurn
                         // (clear builds, convert phase-2 bonus), which is exactly the planner's ADV/abandon phase.
                         if ((!"ADV".equals(plannerKey) || t == DecisionType.BUILD_CARD) && plannerIndex >= 0) {
@@ -1195,6 +1204,27 @@ public class FullRoundPlanProbe {
                         worldPlan.actions());
                 ReplayResult ar = replayWithHook(snap, new MarsGame(world), new ForcedFirst(snap, d.actualIndex), seed);
                 ReplayResult fr = replayWithHook(snap, new MarsGame(world), new ForcedFirst(snap, idx), seed);
+                if (firstOnly()) {
+                    if (!ar.ok() || !fr.ok()) continue;
+                    double a = ar.leaf(), f = fr.leaf();
+                    ok++;
+                    sumA += a;
+                    sumP += a;
+                    sumFirst += f;
+                    sumPred += worldPlan.score();
+                    sumAPol += a;
+                    sumPPol += a;
+                    sumPolStart += a;
+                    sumAMargin += ar.pointMargin();
+                    sumPMargin += ar.pointMargin();
+                    sumFMargin += fr.pointMargin();
+                    sumRepeated += a;
+                    if (f > a + 1e-9) firstBetter++;
+                    if (fr.pointMargin() > ar.pointMargin()) pMarginBetter++;
+                    lastPlan = worldPlan.actions();
+                    lastFirst = first;
+                    continue;
+                }
                 ReplayResult pr = replayWithHook(worldSnap, new MarsGame(world), new PlanHook(worldSnap), seed);
                 RepeatedPlannerHook repeatedHook = new RepeatedPlannerHook(snap);
                 ReplayResult rr = replayWithHook(snap, new MarsGame(world), repeatedHook, seed);

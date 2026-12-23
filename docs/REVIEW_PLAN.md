@@ -1118,3 +1118,13 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
 - Following mentor L1598: implement independent full-game forced-first-action conversion diagnostic (observed
   win/draw/loss/aScore, same continuation both arms, game-level clustering) and S7 fixtures; predictor leaf alone
   never licenses scaling. Mechanism OPEN.
+
+
+### 0a-progress L1601: observed full-game forced-first-action diagnostic implemented; small calibration + 24-changed run
+
+- Added firstOnly/changedOnly to fullroundout toGame: actual vs planner first action to GAME_END with same live-search
+  continuation, observed margins/win utility, dense changed-decision capture. Fixtures 7/7 green.
+- gameconv12 12 decisions/10 compared (184s, toGame): only 3 changed (row1 BUILD win+11 -> ADV loss-37; rows6/10
+  same win sign, margins +39->+15, +17->+18); actual 7/10 wins vs planner 6/10; firstMeanDelta -.10,
+  firstMarginDelta -7.1. Too small; pipeline verified. 24 changed-decision run running background.
+- No strength claim; mechanism OPEN.
