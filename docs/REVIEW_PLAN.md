@@ -844,3 +844,6 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   ADV-only -0.0125; skipFirst -0.0058; all CI cross 0 -> no scope rescue; later overrides still flat/negative.
 - Note: first filter run had PowerShell argv split at dot -> invalid (properties not passed); reran quoted valid.
 - Depth probe depth2 vs depth3 small sample (18 decisions): similar (+.0305 vs +.0336), 36-decision depth2/3/4 running.
+- Depth probe 36/18/1 done (L1573): d2 beats 16/36 mean +.0362 52.8s; d3 18/36 +.0362 98.4s; d4 18/36 +.0304
+  356s valueCalls19613 -> depth not the missing link; keep default 2. Next test planner action-application live-completion
+  parity and PICK_PHASE planner dose/impact.
