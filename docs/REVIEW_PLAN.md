@@ -1350,3 +1350,13 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   no harm unlike depth6/K2 root-exhaustive -> suspect deeper immediate-eval branchK pruning. Next: policy-prior
   ranking for branchK using NeuralPolicy.probabilities; test depth6/K2/root-exhaustive policy-pruned. No scale/4k.
   Mechanism OPEN.
+
+
+### 0a-progress L1633: policy-prior branchK pruning clearly negative on 37 independent games (-13.51pp aScore, cluster CI[-.243,-.027], all 5 flips W->L); stop policy pruning; test margin-critic branch ordering next
+
+- gameconv_depth6k2rootxpol_pg1_40 seed424281 perGame=1: 37 rows/37 games; actual 21W/16L .5676/+4.54 ->
+  planner 16W/21L .4324/-5.43; aScore -.1351 CI[-.2468,-.0235], cluster CI[-.2432,-.0270]; margin -9.97
+  cluster CI[-15.784,-4.811]; 5 flips all W->L (2 ADV, 3 build->build); ADV 3/37 mean -.667, non-ADV -.088. Policy
+  prior pruning does not fix and worsens harm; deeper K=2 pruning distorts search. Next: margin-critic
+  (`stateSymmetricValue`) branch ordering in pruneActionCandidates (outcome critic only terminal leaf), then
+  independent perGame=1 conversion. No adoption/4k; REDUCED config; mechanism OPEN.
