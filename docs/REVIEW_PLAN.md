@@ -1128,3 +1128,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   same win sign, margins +39->+15, +17->+18); actual 7/10 wins vs planner 6/10; firstMeanDelta -.10,
   firstMarginDelta -7.1. Too small; pipeline verified. 24 changed-decision run running background.
 - No strength claim; mechanism OPEN.
+
+
+### 0a-progress L1602: independent full-game forced-first-action diagnostic (n23): positive direction, 3 flips, underpowered
+
+- gameconv_changed24 seed424271 toGame firstOnly+changedOnly outcomeLeaf/plannerOutcomeModel, 30 games, 359s:
+  actual 13W/10L aScore .5652 margin +7.609; planner 14W/1D/8L aScore .6304 margin +15.348; paired aScore
+  +.0652 SE .0652 CI[-.0626,.1930], margin +7.739 SE4.849 CI[-1.77,17.24]; flips row12 L->W, row18 L->W, row17
+  W->D; other20 same outcome. Too small/CI crosses 0, but observed direction matches L1597 seed55681 .5725 and
+  paired predictor; no 4k/adoption. Next S7 completeness fixtures + larger predeclared validation. Mechanism OPEN.
