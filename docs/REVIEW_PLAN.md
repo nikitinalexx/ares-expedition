@@ -1109,3 +1109,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
 - Paired outcomeleaf64 n56 direction positive (pointFull +.1786 CI[.0278,.3293], 10/13 firstChanged better).
 - Mentor L1598: not enough for adoption/4k; single seed/critic. Fresh seed55682 replication running; next full-game
   forced-first-action conversion diagnostic + S7 completeness fixtures. Mechanism OPEN.
+
+
+### 0a-progress L1600: outcome-leaf replication .49; pooled 400 .53125 unconfirmed; pivot to observed full-game conversion diagnostic
+
+- seed55682 200g 458s 0 failed: 97W/101L/2D .49 CI[.4216,.5588], avg 88.965 vs 91.33 (-2.365). Pooled with L1599:
+  210W/185L/5D .53125 CI~[.482,.580], avg +1.52pt; heterogeneous seeds, underpowered; no 4k/adoption.
+- Following mentor L1598: implement independent full-game forced-first-action conversion diagnostic (observed
+  win/draw/loss/aScore, same continuation both arms, game-level clustering) and S7 fixtures; predictor leaf alone
+  never licenses scaling. Mechanism OPEN.
