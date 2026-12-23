@@ -978,3 +978,15 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   same-bundle margin critic proxy (maxActions2/policy opponent/one world), local plan gains noisy. Closes exact tested
   gated live treatment at powered 4k; mechanism OPEN per rule 6. Next must change ranking/outcome-aligned
   leaf/continuation (use paired point/terminal outcome or independent intermediate), not scope/threshold/depth retune.
+
+
+### 0a-progress L1587: outcome-aligned terminal policy rollout rerank of top-3 root plans
+
+- `rerankSecondRound` negative (seed424251 n56 first -.0424/full -.0095) -> off.
+- `rerankTerminal` (top-3 root plan branches reranked by policy-play-to-GAME_END terminal margin/20):
+  term64 seed424252 first +.0252/full +.0311, repeat +.0365, first-changed n14 +.1024; term64b seed424253
+  first +.0179/full +.0421, BUILD full +.0567; pooled n110 first +.0217 CI[.0031,.0402], full +.0364
+  CI[.0112,.0616], BUILD n79 first +.0268/repeat +.0355/full +.0450 all CI>0, first-changed n29 +.0822/+ .1026
+  (17/29 better); point margins +.0818 CI crosses 0; pma +.0341.
+- Live BUILD_CARD per-decision + rerankTerminal smoke 10g 36.2s 8/2, 0 failed; 200g fair pilot seed55641 running.
+  Mechanism OPEN.

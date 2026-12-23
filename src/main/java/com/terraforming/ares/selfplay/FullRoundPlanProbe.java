@@ -137,6 +137,17 @@ public class FullRoundPlanProbe {
     }
 
     private static final int DEFAULT_MAX_ACTIONS = 2;
+    private static boolean rerankSecondRound() {
+        return Boolean.parseBoolean(System.getProperty("ares.fullround.rerankSecondRound", "false"));
+    }
+    private static boolean rerankTerminal() {
+        return Boolean.parseBoolean(System.getProperty("ares.fullround.rerankTerminal", "false"));
+    }
+    private static int rerankTopK() {
+        int v = Integer.parseInt(System.getProperty("ares.fullround.rerankTopK", "3").trim());
+        if (v < 1 || v > 5) throw new IllegalArgumentException("ares.fullround.rerankTopK must be 1..5, got " + v);
+        return v;
+    }
     private static int maxRoundActions() {
         int v = Integer.parseInt(System.getProperty("ares.fullround.maxActions", "2").trim());
         if (v < 1 || v > 6) {
@@ -1536,8 +1547,40 @@ public class FullRoundPlanProbe {
                                boolean prepareOpponentEntry, List<Turn> pendingOpponentTurns) {
         Random prevRng = ScopedRandom.push(new Random(seed ^ PLAN_RNG_SALT));
         try {
-            Best best = new Best();
             MarsGame start = prepareOpponentEntry ? preparePhase(setup, uuid, seed) : setup;
+            if ((rerankSecondRound() || rerankTerminal()) && leafEvaluator == null
+                    && pendingOpponentTurns.isEmpty() && isActionPhase(start.getStateType())) {
+                List<RootBranch> branches = planRootBranches(start, uuid, seed, maxActions);
+                if (!branches.isEmpty()) {
+                    branches.sort((a, b) -> Double.compare(b.score, a.score));
+                    int k = Math.min(rerankTopK(), branches.size());
+                    RootBranch chosen = branches.get(0);
+                    double bestSecondary = Double.NEGATIVE_INFINITY;
+                    for (int i = 0; i < k; i++) {
+                        RootBranch br = branches.get(i);
+                        double sec = rerankTerminal()
+                                ? terminalPolicyValue(br.finalState, uuid, seed)
+                                : secondRoundValue(br.finalState, uuid, seed);
+                        if (Double.isFinite(sec) && sec > bestSecondary) {
+                            bestSecondary = sec;
+                            chosen = br;
+                        }
+                    }
+                    double spread = 0.0, min = 0.0, max = 0.0;
+                    if (chosen.finalState != null && chosen.finalState.getStateType() != StateType.GAME_END) {
+                        Player me = chosen.finalState.getPlayerByUuid(uuid);
+                        if (me != null) {
+                            OnePlySearch.SymmetricStats stats = search.stateSymmetricStats(chosen.finalState, me);
+                            spread = stats.spread();
+                            min = stats.min();
+                            max = stats.max();
+                        }
+                    }
+                    double score = Double.isFinite(bestSecondary) ? bestSecondary : chosen.score;
+                    return new RoundOut(score, chosen.actions, chosen.finalState, spread, min, max);
+                }
+            }
+            Best best = new Best();
             List<String> trail = new ArrayList<>();
             boolean pendingBeforeOwn = !pendingOpponentTurns.isEmpty()
                     && opponentActsBefore(setup, uuid);
@@ -1560,6 +1603,149 @@ public class FullRoundPlanProbe {
             return new RoundOut(best.score, best.actions, best.finalState, spread, min, max);
         } finally {
             ScopedRandom.pop(prevRng);
+        }
+    }
+
+    private static boolean isActionPhase(StateType st) {
+        return st == StateType.BUILD_GREEN_PROJECTS || st == StateType.BUILD_BLUE_RED_PROJECTS
+                || st == StateType.PERFORM_BLUE_ACTION;
+    }
+
+    private static final class RootBranch {
+        final String key;
+        final double score;
+        final List<String> actions;
+        final MarsGame finalState;
+        RootBranch(String key, double score, List<String> actions, MarsGame finalState) {
+            this.key = key;
+            this.score = score;
+            this.actions = actions;
+            this.finalState = finalState;
+        }
+    }
+
+    /** One root action/ADV branch of the round planner: best continuation after each possible first action. */
+    private List<RootBranch> planRootBranches(MarsGame start, String uuid, long seed, int maxActions) {
+        List<RootBranch> out = new ArrayList<>();
+        StateType st = start.getStateType();
+        MarsGame leave = advancePhase(new MarsGame(start), uuid, st, seed);
+        if (leave != null) {
+            Best best = new Best();
+            List<String> trail = new ArrayList<>();
+            trail.add("ADV:" + st);
+            solvePlanner(preparePhase(leave, uuid, seed), uuid, seed, maxActions, trail, best);
+            if (best.score != Double.NEGATIVE_INFINITY) {
+                out.add(new RootBranch("ADV:" + st, best.score, best.actions, best.finalState));
+            }
+        }
+        Player me = start.getPlayerByUuid(uuid);
+        if (me == null) return out;
+        for (ActionCandidate ac : actionCandidates(start, me, st)) {
+            MarsGame copy = new MarsGame(start);
+            Player me2 = copy.getPlayerByUuid(uuid);
+            try {
+                if (ac.type() == null) {
+                    if (!"BONUS".equals(ac.label())) continue;
+                    pickExtraBonusTurnProcessor.processTurn(new PickExtraBonusSecondPhase(uuid), copy);
+                } else if (!search.applyOn(copy, me2, ac.id, ac.type, seed)) {
+                    continue;
+                }
+            } catch (RuntimeException ignored) {
+                continue;
+            }
+            MarsGame afterOpp = opponentOnePolicyAction(copy, uuid, seed);
+            Best best = new Best();
+            List<String> trail = new ArrayList<>();
+            trail.add(ac.label);
+            solvePlanner(afterOpp, uuid, seed, maxActions - 1, trail, best);
+            if (best.score != Double.NEGATIVE_INFINITY) {
+                out.add(new RootBranch(ac.label, best.score, best.actions, best.finalState));
+            }
+        }
+        return out;
+    }
+
+    /** Outcome-aligned terminal leaf: continue from finalState to GAME_END with policy play for both seats; terminal margin/20. */
+    private double terminalPolicyValue(MarsGame start, String uuid, long seed) {
+        if (start == null) return Double.NaN;
+        Random prev = ScopedRandom.push(new Random(seed ^ (PLAN_RNG_SALT + 11)));
+        try {
+            MarsGame cur = new MarsGame(start);
+            for (int guard = 0; guard < 80; guard++) {
+                StateType st = cur.getStateType();
+                if (st == StateType.GAME_END) {
+                    return eval(cur, uuid);
+                }
+                if (st == StateType.PICK_PHASE) {
+                    clearNextTurns(cur);
+                    List<PhaseChoiceTurn> picks = new ArrayList<>();
+                    for (Player p : cur.getPlayerUuidToPlayer().values()) {
+                        Decision dec = pickPhaseDecisions.build(cur, p);
+                        int idx = neuralPolicy.choose(dec, false);
+                        int phaseId;
+                        if (idx >= 0 && idx < dec.candidates().size()) {
+                            phaseId = dec.candidates().get(idx).id();
+                        } else {
+                            List<Integer> legal = PickPhaseDecisions.legalPhases(p);
+                            if (legal.isEmpty()) continue;
+                            phaseId = legal.get(0);
+                        }
+                        picks.add(new PhaseChoiceTurn(p.getUuid(), phaseId));
+                    }
+                    for (PhaseChoiceTurn pick : picks) {
+                        pickPhaseProcessor.processTurn(pick, cur);
+                    }
+                    stateTransitionService.performStateTransferFromPhase(cur, 0);
+                    clearNextTurns(cur);
+                    continue;
+                }
+                Rollout r = finishRoundWithPolicyPinned(cur, uuid, seed);
+                if (r == null) return Double.NaN;
+                cur = r.finalState;
+            }
+            return Double.NaN;
+        } catch (RuntimeException e) {
+            return Double.NaN;
+        } finally {
+            ScopedRandom.pop(prev);
+        }
+    }
+
+    /** Outcome-aligned longer-horizon leaf: pick phases by policy for both seats, play one more policy round, critic leaf. */
+    private double secondRoundValue(MarsGame start, String uuid, long seed) {
+        if (start == null) return Double.NaN;
+        if (start.getStateType() == StateType.GAME_END) return eval(start, uuid);
+        if (start.getStateType() != StateType.PICK_PHASE) return eval(start, uuid);
+        Random prev = ScopedRandom.push(new Random(seed ^ (PLAN_RNG_SALT + 7)));
+        try {
+            MarsGame copy = new MarsGame(start);
+            clearNextTurns(copy);
+            List<PhaseChoiceTurn> picks = new ArrayList<>();
+            for (Player p : copy.getPlayerUuidToPlayer().values()) {
+                Decision dec = pickPhaseDecisions.build(copy, p);
+                int idx = neuralPolicy.choose(dec, false);
+                int phaseId;
+                if (idx >= 0 && idx < dec.candidates().size()) {
+                    phaseId = dec.candidates().get(idx).id();
+                } else {
+                    List<Integer> legal = PickPhaseDecisions.legalPhases(p);
+                    if (legal.isEmpty()) continue;
+                    phaseId = legal.get(0);
+                }
+                picks.add(new PhaseChoiceTurn(p.getUuid(), phaseId));
+            }
+            for (PhaseChoiceTurn pick : picks) {
+                pickPhaseProcessor.processTurn(pick, copy);
+            }
+            stateTransitionService.performStateTransferFromPhase(copy, 0);
+            clearNextTurns(copy);
+            if (copy.getStateType() == StateType.PICK_PHASE) return eval(copy, uuid);
+            Rollout r = finishRoundWithPolicyPinned(copy, uuid, seed);
+            return r == null ? Double.NaN : r.score();
+        } catch (RuntimeException e) {
+            return Double.NaN;
+        } finally {
+            ScopedRandom.pop(prev);
         }
     }
 
