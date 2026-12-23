@@ -11,6 +11,7 @@ import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.PlayerDifficulty;
 import com.terraforming.ares.model.StateType;
 import com.terraforming.ares.model.turn.PhaseChoiceTurn;
+import com.terraforming.ares.model.turn.SkipTurn;
 import com.terraforming.ares.processors.turn.PickPhaseProcessor;
 import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.GameService;
@@ -343,6 +344,61 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
                     "two CityCouncil activations must draw two cards: " + plan.actions());
         } finally {
             probe.setLeafEvaluator(null);
+        }
+    }
+
+    @Test
+    void plannerNormalizesOpponentPendingNextTurnOutOfVisiblePlanningWorld() {
+        MarsGame game = newGame();
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        me.setDifficulty(PlayerDifficulty.AGENT);
+        opp.setDifficulty(PlayerDifficulty.AGENT);
+        pick(pickPhaseProcessor, game, me, 2);
+        pick(pickPhaseProcessor, game, opp, 1);
+        Card green = byClass(BuildingIndustries.class);
+        Card blue = byClass(ResearchOutpost.class);
+        me.getHand().getCards().clear();
+        me.getHand().addCard(green.getId());
+        me.getHand().addCard(blue.getId());
+        me.setMc(8);
+        me.setHeat(10);
+        me.setPlants(0);
+        me.getPlayed().getCards().clear();
+        me.setSteelIncome(0);
+        me.setTitaniumIncome(0);
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.BUILD_GREEN_PROJECTS, game.getStateType());
+        Decision decision = buildCardDecisions.build(game, me);
+        assertTrue(decision.candidates().size() >= 2);
+        // Hidden async state: opponent has already queued a SkipTurn; planner must not see/apply it.
+        opp.addNextTurn(new SkipTurn(opp.getUuid()));
+        assertNotNull(opp.getNextTurn());
+
+        String prevRoundPlanner = System.getProperty("ares.agent.search.roundPlanner");
+        String prevSeat = System.getProperty("ares.agent.search.seat");
+        String prevTypes = System.getProperty("ares.agent.search.roundPlannerTypes");
+        System.setProperty("ares.agent.search.roundPlanner", "true");
+        System.setProperty("ares.agent.search.seat", "AGENT");
+        System.setProperty("ares.agent.search.roundPlannerTypes", "BUILD_CARD");
+        boolean[] sawWorld = {false};
+        probe.setLeafEvaluator(g -> 0.0);
+        probe.setPlannerWorldObserverForTest(w -> {
+            sawWorld[0] = true;
+            for (Player p : w.getPlayerUuidToPlayer().values()) {
+                assertTrue(p.getNextTurn() == null, "planner world must have all nextTurns cleared");
+            }
+        });
+        try {
+            probe.chooseIndex(game, me, decision);
+            assertTrue(sawWorld[0], "planner world observer must have been invoked");
+            assertNotNull(opp.getNextTurn(), "observing/planning must not mutate the live game pending turn");
+        } finally {
+            probe.setPlannerWorldObserverForTest(null);
+            probe.setLeafEvaluator(null);
+            restoreProperty("ares.agent.search.roundPlanner", prevRoundPlanner);
+            restoreProperty("ares.agent.search.seat", prevSeat);
+            restoreProperty("ares.agent.search.roundPlannerTypes", prevTypes);
         }
     }
 

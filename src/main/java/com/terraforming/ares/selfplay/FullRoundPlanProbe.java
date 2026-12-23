@@ -215,6 +215,13 @@ public class FullRoundPlanProbe {
         this.leafEvaluator = evaluator;
     }
 
+    /** Test-only observer of the normalized world handed to the planner (hidden-nextTurn sentinel). */
+    private java.util.function.Consumer<MarsGame> plannerWorldObserverForTest;
+
+    void setPlannerWorldObserverForTest(java.util.function.Consumer<MarsGame> observer) {
+        this.plannerWorldObserverForTest = observer;
+    }
+
     private static final java.util.concurrent.atomic.AtomicLong LIVE_HITS =
             new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong LIVE_PENDING_HITS =
@@ -494,6 +501,9 @@ public class FullRoundPlanProbe {
         MarsGame state = new MarsGame(game);
         clearNextTurns(state);
         MarsGame world = determinized(state, player.getUuid(), seed);
+        if (plannerWorldObserverForTest != null) {
+            plannerWorldObserverForTest.accept(world);
+        }
         RoundOut plan = planRound(world, player.getUuid(), seed, maxRoundActions(), false);
         if (plan == null || plan.actions().isEmpty()) {
             return new PlannerPick(-1, "");
