@@ -491,3 +491,16 @@ Read-only ablation of the L1527 phase critic (`models/phase`) on replay7 validat
 Conclusion: no hand-blindness bug; phase critic uses canonical hand and table features, duplicate block is redundant
 dead weight (268 columns) and plan block is inactive in self-play; potential observation cleanup only, not a strength
 lever by itself. Next: Workstream E structural learning-objective plan or further C block audits.
+
+
+### C2 Value critic feature-usage ablation (L1546)
+
+L1527 `value_1` ablation on replay7 validation rows (14,392 each for PICK_PHASE/BUILD_CARD):
+- PICK_PHASE baseline R2 .6642/AUC .9153/bias 1.95; zero canonical hand 268 -> R2 .5776 (-.0866), AUC .9033
+  (-.0120), bias -8.31; zero duplicate 268 -> unchanged; zero hand summary 20 -> .6485/.9134; zero plan 4 ->
+  unchanged; zero opponent public 178 -> R2 -2.40/AUC .7906.
+- BUILD_CARD baseline R2 .6826/AUC .9220/bias 1.74; zero canonical hand -> .6026/.9119 (-.0800/-.0101); zero duplicate ->
+  unchanged; zero hand summary -> .6669/.9201; zero plan -> unchanged; zero opponent public -> R2 -2.33/AUC .8021.
+Confirms value trio uses canonical own-hand identities materially and opponent public table heavily; duplicate
+`cards:in_my_hand_` block is dead weight (268 cols); plan block inactive. No hand-blindness or duplicate-leak bug; C
+observation cleanup candidate only, not strength lever. Next: Workstream E structural learning-objective plan.
