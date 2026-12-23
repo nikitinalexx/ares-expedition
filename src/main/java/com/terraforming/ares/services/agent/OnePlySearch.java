@@ -2260,6 +2260,48 @@ public class OnePlySearch {
         return symmetricScore(mine, opponent);
     }
 
+    /** Per-ensemble-member symmetric leaf reading: mean is stateSymmetricValue, spread measures critic disagreement. */
+    public record SymmetricStats(float mean, float min, float max) {
+        public float spread() {
+            return max - min;
+        }
+    }
+
+    /** Ensemble leaf diagnostics (P5): same observation and members as stateSymmetricValue, plus min/max readings. */
+    public SymmetricStats stateSymmetricStats(MarsGame game, Player player) {
+        float[] mine = observationBuilder.build(game, player);
+        Player other = otherPlayer(game, player);
+        List<MlpValueModel> nets = nets();
+        if (other == null) {
+            float[] readings = new float[nets.size()];
+            for (int i = 0; i < nets.size(); i++) readings[i] = nets.get(i).logit(mine);
+            return statsOf(readings);
+        }
+        float[] opponent = observationBuilder.buildPublic(game, other);
+        boolean outcome = "outcome".equals(criticTarget(nets));
+        float weight = currentOpponentWeight();
+        float[] readings = new float[nets.size()];
+        for (int i = 0; i < nets.size(); i++) {
+            MlpValueModel net = nets.get(i);
+            if (outcome) {
+                readings[i] = outcomePairScore(net, mine, opponent, weight) * 0.5f;
+            } else {
+                readings[i] = (net.logit(mine) - weight * net.logit(opponent)) * 0.5f;
+            }
+        }
+        return statsOf(readings);
+    }
+
+    private static SymmetricStats statsOf(float[] readings) {
+        if (readings.length == 0) return new SymmetricStats(0f, 0f, 0f);
+        float min = readings[0], max = readings[0];
+        for (float v : readings) {
+            if (v < min) min = v;
+            if (v > max) max = v;
+        }
+        return new SymmetricStats(aggregate(readings), min, max);
+    }
+
     /** Will this phase execute in the round? Chosen by either player or the current dummy hand phase. */
     private static boolean phaseExecutes(MarsGame game, int phase) {
         for (Player p : game.getPlayerUuidToPlayer().values()) {

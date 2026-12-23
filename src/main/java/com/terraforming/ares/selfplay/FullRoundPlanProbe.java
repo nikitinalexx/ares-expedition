@@ -104,7 +104,9 @@ public class FullRoundPlanProbe {
                          double pointMarginDelta, int plannerBetterPointsWorlds,
                          double firstPointMarginDelta,
                          double repeatedLeafMean, double repeatedMeanDelta, int repeatedBetterWorlds,
-                         int worldsValid, List<String> plannerActions) {
+                         int worldsValid, List<String> plannerActions,
+                         double plannerScore, double plannerSpread, double plannerLeafMin, double plannerLeafMax,
+                         double plannerMinusMyopic, double myopicScore) {
     }
 
     public record OutReport(int decisions, int matchedAction, int compared, int plannerBetter,
@@ -404,6 +406,11 @@ public class FullRoundPlanProbe {
         return allowed.contains(type);
     }
 
+    private static boolean gapGateEnabled() {
+        return Boolean.parseBoolean(System.getProperty("ares.fullround.gateGap", "false"))
+                || Boolean.parseBoolean(System.getProperty("ares.agent.search.roundPlannerGateGap", "false"));
+    }
+
     private record PlannerPick(int index, String key) {
     }
 
@@ -434,6 +441,12 @@ public class FullRoundPlanProbe {
         RoundOut plan = planRound(world, player.getUuid(), seed, maxRoundActions(), false);
         if (plan == null || plan.actions().isEmpty()) {
             return new PlannerPick(-1, "");
+        }
+        if (gapGateEnabled()) {
+            RoundOut myopic = myopicRound(new MarsGame(world), player.getUuid(), seed, maxRoundActions(), false);
+            if (myopic == null || plan.score() <= myopic.score() + 1e-12) {
+                return new PlannerPick(-1, "");
+            }
         }
         String key = firstActionKey(plan.actions());
         int idx = -1;
@@ -943,10 +956,18 @@ public class FullRoundPlanProbe {
         final String plannerKey;
         final String later;
         final List<String> plannerActions;
+        final double plannerScore;
+        final double plannerSpread;
+        final double plannerLeafMin;
+        final double plannerLeafMax;
+        final double plannerMinusMyopic;
+        final double myopicScore;
 
         SnapDraft(MarsGame game, String uuid, DecisionType type, int turn, int phase,
                   List<Integer> ids, int actualIndex, int plannerIndex,
-                  String actualKey, String plannerKey, String later, List<String> plannerActions) {
+                  String actualKey, String plannerKey, String later, List<String> plannerActions,
+                  double plannerScore, double plannerSpread, double plannerLeafMin, double plannerLeafMax,
+                  double plannerMinusMyopic, double myopicScore) {
             this.game = game;
             this.uuid = uuid;
             this.type = type;
@@ -959,6 +980,12 @@ public class FullRoundPlanProbe {
             this.plannerKey = plannerKey;
             this.later = later;
             this.plannerActions = plannerActions;
+            this.plannerScore = plannerScore;
+            this.plannerSpread = plannerSpread;
+            this.plannerLeafMin = plannerLeafMin;
+            this.plannerLeafMax = plannerLeafMax;
+            this.plannerMinusMyopic = plannerMinusMyopic;
+            this.myopicScore = myopicScore;
         }
     }
 
@@ -1020,7 +1047,13 @@ public class FullRoundPlanProbe {
                         long planSeed = 0x9E3779B97F4A7C15L ^ (drafts.size() * 0x9E3779B97F4A7C15L);
                         MarsGame planWorld = determinized(state, player.getUuid(), planSeed);
                         RoundOut planner = planRound(planWorld, player.getUuid(), planSeed, maxRoundActions(), false);
+                        RoundOut myopic = myopicRound(new MarsGame(planWorld), player.getUuid(), planSeed,
+                                maxRoundActions(), false);
                         if (planner == null) {
+                            return;
+                        }
+                        if (Boolean.parseBoolean(System.getProperty("ares.fullround.gateGap", "false"))
+                                && (myopic == null || planner.score() <= myopic.score() + 1e-12)) {
                             return;
                         }
                         String plannerKey = firstActionKey(planner.actions());
@@ -1047,7 +1080,10 @@ public class FullRoundPlanProbe {
                             for (var c : decision.candidates()) candIds.add(c.id());
                             drafts.add(new SnapDraft(state, player.getUuid(), t, current.getTurns(), phase,
                                     candIds, index, plannerIndex, actualKey, plannerKey, later,
-                                    new ArrayList<>(planner.actions())));
+                                    new ArrayList<>(planner.actions()),
+                                    planner.score(), planner.leafSpread(), planner.leafMin(), planner.leafMax(),
+                                    myopic == null ? 0.0 : planner.score() - myopic.score(),
+                                    myopic == null ? 0.0 : myopic.score()));
                             perPhase[phase]++;
                         }
                     } catch (RuntimeException e) {
@@ -1151,7 +1187,8 @@ public class FullRoundPlanProbe {
                         sumAMargin / ok, sumPMargin / ok, (sumPMargin - sumAMargin) / ok, pMarginBetter,
                         (sumFMargin - sumAMargin) / ok,
                         sumRepeated / ok, (sumRepeated - sumA) / ok, rBetter,
-                        ok, lastPlan));
+                        ok, lastPlan, d.plannerScore, d.plannerSpread, d.plannerLeafMin, d.plannerLeafMax,
+                        d.plannerMinusMyopic, d.myopicScore));
             }
         }
         if (out.getParent() != null) {
@@ -1468,7 +1505,11 @@ public class FullRoundPlanProbe {
                            List<String> plannerActions, List<String> myopicActions) {
     }
 
-    public record RoundOut(double score, List<String> actions, MarsGame finalState) {
+    public record RoundOut(double score, List<String> actions, MarsGame finalState,
+                           double leafSpread, double leafMin, double leafMax) {
+        public RoundOut(double score, List<String> actions, MarsGame finalState) {
+            this(score, actions, finalState, 0.0, 0.0, 0.0);
+        }
     }
 
     private static final class Best {
@@ -1505,7 +1546,18 @@ public class FullRoundPlanProbe {
             if (best.score == Double.NEGATIVE_INFINITY) {
                 return null;
             }
-            return new RoundOut(best.score, best.actions, best.finalState);
+            double spread = 0.0, min = 0.0, max = 0.0;
+            if (leafEvaluator == null && best.finalState != null
+                    && best.finalState.getStateType() != StateType.GAME_END) {
+                Player me = best.finalState.getPlayerByUuid(uuid);
+                if (me != null) {
+                    OnePlySearch.SymmetricStats stats = search.stateSymmetricStats(best.finalState, me);
+                    spread = stats.spread();
+                    min = stats.min();
+                    max = stats.max();
+                }
+            }
+            return new RoundOut(best.score, best.actions, best.finalState, spread, min, max);
         } finally {
             ScopedRandom.pop(prevRng);
         }
