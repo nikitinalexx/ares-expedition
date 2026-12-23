@@ -676,3 +676,15 @@ outcome validation before any null or live treatment. Mechanism remains OPEN per
   picked for phase-2 Anaerobic Microorganisms combo (+0.2999), phase-2 Artificial Jungle vs actual blue (+0.1584).
 - Still v1: own PICK_PHASE under uniform mixture 0/24, opponent acts before us at phase entry, hidden phase pick still
   uniform, no UNMI/double-income expansion, leaf = current critic not paired game outcome, sample small. Mechanism OPEN.
+
+
+### 0a-progress L1559: planner v2 interleaved opponent + UNMI/double-income + phase-stratified sample
+
+- Opponent policy now interleaves: one turn at phase entry, one after each own action, then policy turns until
+  stop/skip before phase leave (mirrors `AiService.makeAiTurns` alternating seats). `UNMI_RT` added as action candidate;
+  phase-4 double-produce resolved by `CollectIncomeDecisions` policy for both seats.
+- `fullroundact` per-phase capture cap; 36 decisions / 18 games / 63.4s: plannerChangesActual 11/36,
+  plannerChangesMyopic 15/36, plannerBeatsMyopic 19/36, meanDelta +0.0700. Phase1 BUILD_CARD n=14 (diffActual 4,
+  beats 9, +0.0747), phase2 BUILD_CARD n=19 (diffActual 6, beats 10, +0.0775), phase3 n=3 only.
+- Remaining completeness gaps: small phase3/4/5 decision coverage, critic leaf vs paired round/game outcome, hidden
+  opponent phase pick still uniform mixture, and live-treatment wiring not yet built. Mechanism OPEN.

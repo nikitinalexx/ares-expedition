@@ -25,6 +25,7 @@ import com.terraforming.ares.services.WinPointsService;
 import com.terraforming.ares.services.agent.AgentDecisionService;
 import com.terraforming.ares.services.agent.BlueActionDecisions;
 import com.terraforming.ares.services.agent.BuildCardDecisions;
+import com.terraforming.ares.services.agent.CollectIncomeDecisions;
 import com.terraforming.ares.services.agent.Decision;
 import com.terraforming.ares.services.agent.DecisionProbe;
 import com.terraforming.ares.services.agent.DecisionType;
@@ -80,7 +81,7 @@ public class FullRoundPlanProbe {
                          double plannerScore, double myopicScore, double delta, List<String> actions) {
     }
 
-    public record ActReport(int states, int games, int decisions, int plannerChangesActual,
+    public record ActReport(int decisions, int games, int capturedGames, int plannerChangesActual,
                             int plannerChangesMyopic, int plannerBeatsMyopic, double meanDelta,
                             int valueCalls, long elapsedSeconds, String out) {
     }
@@ -112,6 +113,7 @@ public class FullRoundPlanProbe {
     private final StandardActionDecisions standardActionDecisions;
     private final BlueActionDecisions blueActionDecisions;
     private final HandCardDecisions handCardDecisions;
+    private final CollectIncomeDecisions collectIncomeDecisions;
     private final NeuralPolicy neuralPolicy;
     private final OnePlySearch search;
     private final CardService cardService;
@@ -215,7 +217,8 @@ public class FullRoundPlanProbe {
             games++;
             final int gameIndex = games;
             MarsGame game = newGame();
-            int[] perGame = {0};
+            int[] perPhase = new int[7];
+            int[] capturedHere = {0};
             DecisionProbe.Hook hook = new DecisionProbe.Hook() {
                 @Override
                 public int beforeChoice(Decision decision, MarsGame current, Player player) {
@@ -224,12 +227,16 @@ public class FullRoundPlanProbe {
 
                 @Override
                 public void afterChoice(Decision decision, MarsGame current, Player player, int index) {
-                    if (agent.inSearch() || rows.size() >= statesWanted || perGame[0] >= maxPerGame) {
+                    if (agent.inSearch() || rows.size() >= statesWanted) {
                         return;
                     }
                     DecisionType t = decision.type();
                     if (t != DecisionType.BUILD_CARD && t != DecisionType.STANDARD_ACTION
                             && t != DecisionType.PERFORM_BLUE_ACTION) {
+                        return;
+                    }
+                    int phase = current.getCurrentPhase();
+                    if (phase < 1 || phase > 5 || perPhase[phase] >= maxPerGame) {
                         return;
                     }
                     if (decision.candidates().size() < 2 || index < 0 || index >= decision.candidates().size()) {
@@ -249,7 +256,8 @@ public class FullRoundPlanProbe {
                         ActRow row = probeAction(gameIndex, current, player, decision, index, t, later);
                         if (row != null) {
                             rows.add(row);
-                            perGame[0]++;
+                            perPhase[phase]++;
+                            capturedHere[0]++;
                         }
                     } catch (RuntimeException e) {
                         if (failureCount[0]++ == 0) {
@@ -265,7 +273,7 @@ public class FullRoundPlanProbe {
             } finally {
                 DecisionProbe.set(previous);
             }
-            if (perGame[0] > 0) capturedGames++;
+            if (capturedHere[0] > 0) capturedGames++;
         }
         if (out.getParent() != null) {
             Files.createDirectories(out.getParent());
@@ -280,9 +288,9 @@ public class FullRoundPlanProbe {
                 beats, meanDelta, valueCalls[0], (System.currentTimeMillis() - start) / 1000L,
                 out.toString());
         System.out.printf(Locale.ROOT,
-                "[FULLROUNDACT] states=%d games=%d decisions=%d plannerChangesActual=%d plannerChangesMyopic=%d "
-                        + "plannerBeatsMyopic=%d meanDelta=%.4f valueCalls=%d elapsed=%ds%n",
-                report.states(), report.games(), report.decisions(), report.plannerChangesActual(),
+                "[FULLROUNDACT] decisions=%d games=%d capturedGames=%d plannerChangesActual=%d "
+                        + "plannerChangesMyopic=%d plannerBeatsMyopic=%d meanDelta=%.4f valueCalls=%d elapsed=%ds%n",
+                report.decisions(), report.games(), report.capturedGames(), report.plannerChangesActual(),
                 report.plannerChangesMyopic(), report.plannerBeatsMyopic(), report.meanDelta(),
                 report.valueCalls(), report.elapsedSeconds());
         System.out.println("[FULLROUNDACT] " + new ObjectMapper().writeValueAsString(report));
@@ -530,8 +538,10 @@ public class FullRoundPlanProbe {
             } catch (RuntimeException ignored) {
                 continue;
             }
+            // Real engine alternates seats inside a phase loop: give the opponent one policy turn after our action.
+            MarsGame afterOpp = opponentOnePolicyAction(copy, uuid, seed);
             trail.add(ac.label);
-            solvePlanner(copy, uuid, seed, remaining - 1, trail, best);
+            solvePlanner(afterOpp, uuid, seed, remaining - 1, trail, best);
             trail.remove(trail.size() - 1);
         }
     }
@@ -550,6 +560,7 @@ public class FullRoundPlanProbe {
                             "BUILD:" + c.id() + ":" + (card == null ? "?" : card.getCardMetadata().getName())));
                 }
             }
+            addUnmiCandidate(state, me, out);
             return out;
         }
         if (st == StateType.PERFORM_BLUE_ACTION) {
@@ -569,8 +580,15 @@ public class FullRoundPlanProbe {
                             "BLUE:" + c.id() + ":" + (card == null ? "?" : card.getCardMetadata().getName())));
                 }
             }
+            addUnmiCandidate(state, me, out);
         }
         return out;
+    }
+
+    private static void addUnmiCandidate(MarsGame state, Player me, List<ActionCandidate> out) {
+        if (me.isUnmiCorporation() && me.isHasUnmiAction() && me.getMc() >= 6) {
+            out.add(new ActionCandidate(DecisionType.UNMI_RT, 0, "UNMI"));
+        }
     }
 
     /** Myopic baseline through the exact same round machine: take best immediate action only (no later-phase lookahead). */
@@ -613,7 +631,7 @@ public class FullRoundPlanProbe {
                     }
                 }
                 if (bestGame != null) {
-                    state = bestGame;
+                    state = opponentOnePolicyAction(bestGame, uuid, seed);
                     trail.add(bestAction.label);
                     used++;
                     acted = true;
@@ -629,8 +647,22 @@ public class FullRoundPlanProbe {
         return null;
     }
 
-    /** Opponent acts at the entry of each triggered action phase using the deployed policy head. */
+    /** Opponent acts once at the entry of each triggered action phase using the deployed policy head. */
     private MarsGame preparePhase(MarsGame state, String uuid, long seed) {
+        StateType st = state.getStateType();
+        if (st != StateType.BUILD_GREEN_PROJECTS && st != StateType.BUILD_BLUE_RED_PROJECTS
+                && st != StateType.PERFORM_BLUE_ACTION) {
+            return state;
+        }
+        return opponentOnePolicyAction(state, uuid, seed);
+    }
+
+    /**
+     * One policy turn for the opponent in the current action phase (returns the same state reference when no legal
+     * improving/available move is taken). Real engine alternates seats in a shuffled per-cycle order; the planner gives
+     * the opponent one turn at phase entry, after each of our actions, and until policy stop before leaving a phase.
+     */
+    private MarsGame opponentOnePolicyAction(MarsGame state, String uuid, long seed) {
         StateType st = state.getStateType();
         if (st != StateType.BUILD_GREEN_PROJECTS && st != StateType.BUILD_BLUE_RED_PROJECTS
                 && st != StateType.PERFORM_BLUE_ACTION) {
@@ -638,65 +670,62 @@ public class FullRoundPlanProbe {
         }
         Player me = state.getPlayerByUuid(uuid);
         Player opp = other(state, me);
-        MarsGame copy = new MarsGame(state);
-        Player o = copy.getPlayerByUuid(opp.getUuid());
+        Player o = state.getPlayerByUuid(opp.getUuid());
         if (st == StateType.BUILD_GREEN_PROJECTS || st == StateType.BUILD_BLUE_RED_PROJECTS) {
-            for (int step = 0; step < 2; step++) {
-                Decision decision = buildCardDecisions.build(copy, o);
-                int idx = neuralPolicy.choose(decision, false);
-                if (idx < 0 || idx >= decision.candidates().size()) break;
-                int id = decision.candidates().get(idx).id();
-                if (id == BuildCardDecisions.STOP) break;
-                MarsGame next = new MarsGame(copy);
-                Player o2 = next.getPlayerByUuid(opp.getUuid());
-                try {
-                    if (!search.applyOn(next, o2, id, DecisionType.BUILD_CARD, seed)) break;
-                } catch (RuntimeException e) {
-                    break;
+            Decision decision = buildCardDecisions.build(state, o);
+            int idx = neuralPolicy.choose(decision, false);
+            if (idx < 0 || idx >= decision.candidates().size()) return state;
+            int id = decision.candidates().get(idx).id();
+            if (id == BuildCardDecisions.STOP) return state;
+            MarsGame next = new MarsGame(state);
+            clearNextTurns(next);
+            try {
+                if (search.applyOn(next, next.getPlayerByUuid(opp.getUuid()), id, DecisionType.BUILD_CARD, seed)) {
+                    return next;
                 }
-                copy = next;
-                o = copy.getPlayerByUuid(opp.getUuid());
+            } catch (RuntimeException ignored) {
             }
-        } else {
-            for (int step = 0; step < 2; step++) {
-                List<TurnType> turns = gameService.getPossibleTurns(copy, opp.getUuid());
-                List<StandardActionChoice> choices = standardActionDecisions.options(copy, o, turns);
-                if (choices.size() <= 1) break;
-                Decision decision = standardActionDecisions.decision(copy, o, choices);
-                int idx = neuralPolicy.choose(decision, false);
-                if (idx < 0 || idx >= choices.size()) break;
+            return state;
+        }
+        List<TurnType> turns = gameService.getPossibleTurns(state, opp.getUuid());
+        List<StandardActionChoice> choices = standardActionDecisions.options(state, o, turns);
+        if (choices.size() > 1) {
+            Decision decision = standardActionDecisions.decision(state, o, choices);
+            int idx = neuralPolicy.choose(decision, false);
+            if (idx >= 0 && idx < choices.size()) {
                 StandardActionChoice choice = choices.get(idx);
-                if (choice.kind() == StandardActionDecisions.STOP) break;
-                MarsGame next = new MarsGame(copy);
-                Player o2 = next.getPlayerByUuid(opp.getUuid());
-                try {
-                    if (!search.applyOn(next, o2, choice.kind(), DecisionType.STANDARD_ACTION, seed)) break;
-                } catch (RuntimeException e) {
-                    break;
-                }
-                copy = next;
-                o = copy.getPlayerByUuid(opp.getUuid());
-            }
-            Decision blue = blueActionDecisions.build(copy, o);
-            if (blue.candidates().size() > 1) {
-                int idx = neuralPolicy.choose(blue, false);
-                if (idx >= 0 && idx < blue.candidates().size()) {
-                    int id = blue.candidates().get(idx).id();
-                    if (id != BlueActionDecisions.STOP) {
-                        MarsGame next = new MarsGame(copy);
-                        Player o2 = next.getPlayerByUuid(opp.getUuid());
-                        try {
-                            if (search.applyOn(next, o2, id, DecisionType.PERFORM_BLUE_ACTION, seed)) {
-                                copy = next;
-                            }
-                        } catch (RuntimeException ignored) {
+                if (choice.kind() != StandardActionDecisions.STOP) {
+                    MarsGame next = new MarsGame(state);
+                    clearNextTurns(next);
+                    try {
+                        if (search.applyOn(next, next.getPlayerByUuid(opp.getUuid()),
+                                choice.kind(), DecisionType.STANDARD_ACTION, seed)) {
+                            return next;
                         }
+                    } catch (RuntimeException ignored) {
                     }
                 }
             }
         }
-        clearNextTurns(copy);
-        return copy;
+        Decision blue = blueActionDecisions.build(state, o);
+        if (blue.candidates().size() > 1) {
+            int idx = neuralPolicy.choose(blue, false);
+            if (idx >= 0 && idx < blue.candidates().size()) {
+                int id = blue.candidates().get(idx).id();
+                if (id != BlueActionDecisions.STOP) {
+                    MarsGame next = new MarsGame(state);
+                    clearNextTurns(next);
+                    try {
+                        if (search.applyOn(next, next.getPlayerByUuid(opp.getUuid()),
+                                id, DecisionType.PERFORM_BLUE_ACTION, seed)) {
+                            return next;
+                        }
+                    } catch (RuntimeException ignored) {
+                    }
+                }
+            }
+        }
+        return state;
     }
 
     /** Advances the round machine from the current phase state; applies income/draft/hand limit where mandatory. */
@@ -706,6 +735,12 @@ public class FullRoundPlanProbe {
         try {
             if (st == StateType.BUILD_GREEN_PROJECTS || st == StateType.BUILD_BLUE_RED_PROJECTS
                     || st == StateType.PERFORM_BLUE_ACTION) {
+                // Opponent finishes its policy turns before the phase ends, then both seats skip remaining slots.
+                for (int i = 0; i < 2; i++) {
+                    MarsGame after = opponentOnePolicyAction(copy, uuid, seed);
+                    if (after == copy) break;
+                    copy = after;
+                }
                 // Leave the phase for both seats: converts BLUE_RED_OR_MC/CARD bonuses and clears slots/activations.
                 for (Player p : copy.getPlayerUuidToPlayer().values()) {
                     skipTurnProcessor.processTurn(new SkipTurn(p.getUuid()), copy);
@@ -718,7 +753,18 @@ public class FullRoundPlanProbe {
             }
             if (st == StateType.COLLECT_INCOME) {
                 for (Player p : new ArrayList<>(copy.getPlayerUuidToPlayer().values())) {
-                    collectIncomeTurnProcessor.processTurn(new CollectIncomeTurn(p.getUuid(), null), copy);
+                    Integer doubleCardId = null;
+                    if (collectIncomeDecisions.needsChoice(p)) {
+                        Decision choice = collectIncomeDecisions.build(copy, p);
+                        int idx = neuralPolicy.choose(choice, false);
+                        if (idx >= 0 && idx < choice.candidates().size()) {
+                            int id = choice.candidates().get(idx).id();
+                            if (id != CollectIncomeDecisions.STOP) {
+                                doubleCardId = id;
+                            }
+                        }
+                    }
+                    collectIncomeTurnProcessor.processTurn(new CollectIncomeTurn(p.getUuid(), doubleCardId), copy);
                 }
                 clearNextTurns(copy);
                 stateTransitionService.performStateTransferFromPhase(copy, 5);
