@@ -3979,6 +3979,9 @@ public class OnePlySearch {
                 Determinizer.shuffle(copy, me.getUuid(), seed);
             }
             if (!applyOn(copy, me, cardId, type, seed)) {
+                if (DEBUG_UNUSABLE && DEBUG_UNUSABLE_SEEN.incrementAndGet() <= 500) {
+                    System.out.println("[UNUSABLE-FALSE] " + type + " id=" + cardId);
+                }
                 return null;
             }
             copy.refreshMilestonesForValuation(marsContext(copy, me));
@@ -4253,6 +4256,9 @@ public class OnePlySearch {
             // UNMI_RT / COLLECT_INCOME were missing here for the same reason. The batch path was slower and is off by
             // default, so this one is the live one - it must not be the less complete one.
             if (!applyOn(copy, me, cardId, type, seed)) {
+                if (DEBUG_UNUSABLE && DEBUG_UNUSABLE_SEEN.incrementAndGet() <= 500) {
+                    System.out.println("[UNUSABLE-FALSE] " + type + " id=" + cardId);
+                }
                 return null;
             }
             // The milestone the candidate just completed must be VISIBLE to the critic (owner, 09/12): the engine assigns
