@@ -1053,3 +1053,11 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   point margins cross 0 (win-aligned objective not margin).
 - Fair 200g live pilot seed55671 (same outcome model both seats, BUILD_CARD per-decision) running background.
   No adoption/bundle change; mechanism OPEN.
+
+
+### 0a-progress L1595: outcome-planner live pilot .465 CI crosses; fresh seed running
+
+- Outcome model both seats + BUILD_CARD planner per-decision seed55671 200g 267s 0 failed: 93W/107L .465
+  CI[.397,.534], avg 85.68 vs 89.265 (-3.585), hits ~17.5/game, 0 errors. Paired outcome n110 positive (first+.0057,
+  full+.0078, BUILD+.008/+.0106, firstChanged 21/28) but live unconfirmed; fresh seed55672 running.
+  No adoption/bundle change; mechanism OPEN.
