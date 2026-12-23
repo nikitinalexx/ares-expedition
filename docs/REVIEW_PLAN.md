@@ -458,3 +458,17 @@ pilot seed55411 treated AGENT(A) vs AGENT_V2(B) exit0 90.9s 0 failed: **109W/88L
 search.seat=AGENT 2000 games seed55412, dir2 search.seat=AGENT_V2 2000 games seed55413, concurrency20, L1527 flags/models2
 copies + roundPlan=true). Predeclared: pooled candidate CI95 low > .50 -> candidate bundle/flag + separate fresh 8k
 confirm; CI <= .50 -> close line, keep L1527. Default/bundle unchanged.
+
+
+### A1-17 roundPlan 4k result: NULL, line closed (L1544)
+
+L1543 4k swapped cell completed exit0 (1887.5s, concurrency20, 0 failed): dir1 seed55412 treated A
+1000W/979L/21D = .50525, avg points 91.876 vs 91.438 (+0.438); dir2 seed55413 treated B
+995W/987L/18D = candidate .4980 (aScore .498, control A 987), avg points 92.1605 vs 91.871 (+0.2895 for treated);
+**pooled candidate 1995W/1966L/39D = .503625 CI95 [.48813,.51912], mean margin +0.364** -> predeclared
+CI-low>.50 discovery bar FAILED -> NOT adopted, default remains `roundPlan=false`, line CLOSED. The 200-game pilot
++.5525/+4.79 was noise (SE ~3.5pp); decision-level planner leaf gain (~+0.2-0.4 pts) and build-plan differences (~30%)
+did not convert into wins; prototype scope was narrow (phase1->phase2 when both execute, one green + one blue
+lookahead) and leaf ignores opponent actions/dummy/rest of round. Next: switch family away from rules-model micro-tweaks;
+Workstream E structural learning-objective plan (win-aligned outcome/policy-gradient) or Workstream C observation
+audit, with a decision-level intermediate that is paired-world validated before any cell.
