@@ -1061,3 +1061,11 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   CI[.397,.534], avg 85.68 vs 89.265 (-3.585), hits ~17.5/game, 0 errors. Paired outcome n110 positive (first+.0057,
   full+.0078, BUILD+.008/+.0106, firstChanged 21/28) but live unconfirmed; fresh seed55672 running.
   No adoption/bundle change; mechanism OPEN.
+
+
+### 0a-progress L1596: outcome-planner 2 seeds pooled .4875; isolate planner-only outcome leaf next
+
+- seed55672 101W/97L/2D .51 CI[.441,.578], avg 88.17 vs 86.19 (+1.98); pooled with seed55671 194W/204L/2D .4875
+  CI~[.4385,.5365], avg -0.80pt. Paired outcome n110 positive but live unconfirmed at 400g.
+- Confound noted: single outcome model replaced L1527 margin trio on both seats, changing baseline search critic;
+  exact treatment closed. Next load outcome critic as planner-only leaf (normal search stays L1527 margin trio).
