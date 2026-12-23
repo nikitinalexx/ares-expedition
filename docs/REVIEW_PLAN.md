@@ -948,3 +948,14 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   (+6.09), both seat directions positive, 0 failed 267s, hits ~8/game. Pooled with seed55620 (.47/-1.04):
   210W/188L/2D .5275, avg points +2.53; CI crosses .5, seed heterogeneity high (.115).
 - Third seed55622 running. Gate64 paired intermediate positive agrees in direction. Mechanism OPEN.
+
+
+### 0a-progress L1584: three seeds .515 pooled; fresh paired gate64b replicates; 4k gate prep
+
+- Seed55622 98W/102L .49 CI [.4216,.5589], avg points 90.95 vs 93.005 (-2.055). 3-seed pool 308W/290L/2D
+  .515 CI [.475,.555], avg +1.0pt, near-neutral/unpowered.
+- Fresh paired gate64b seed424250 n54 first +.0156 CI[-.0128,.0439], full +.0218 CI[-.010,.0536], repeat +.0245;
+  combined n109 gate64+gate64b first +.0187 CI[.002,.0354], full +.0237 CI[.0054,.042], BUILD n81 +.024/+ .025,
+  first-changed n41 +.0496/+ .0533 (31/41 better); point margins cross 0.
+- Next: pre-registered gated 4k swapped cell (2000/2000 seat order) to resolve 1-2pp effect; no adoption without
+  fresh confirmation. Mechanism OPEN.
