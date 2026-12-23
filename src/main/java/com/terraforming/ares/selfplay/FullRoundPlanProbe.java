@@ -96,6 +96,9 @@ public class FullRoundPlanProbe {
                          double policyActualLeafMean, double policyPlannerLeafMean,
                          double policyMeanDelta, int policyPlannerBetterWorlds,
                          double policyStartLeafMean, double policyStartMinusActual,
+                         double actualPointMarginMean, double plannerPointMarginMean,
+                         double pointMarginDelta, int plannerBetterPointsWorlds,
+                         double firstPointMarginDelta,
                          int worldsValid, List<String> plannerActions) {
     }
 
@@ -105,6 +108,8 @@ public class FullRoundPlanProbe {
                             int predictedBetterActualButReplayWorse,
                             int policyBetterRows, double policyMeanDelta, int policyBetterWorlds,
                             double policyStartMinusActualMean,
+                            int pointMarginBetterRows, double pointMarginMeanDelta, int pointMarginBetterWorlds,
+                            double firstPointMarginMeanDelta,
                             int valueCalls, long elapsedSeconds, String out) {
     }
 
@@ -125,6 +130,14 @@ public class FullRoundPlanProbe {
     private static final int DEFAULT_MAX_ACTIONS = 2;
     private static final long BASE_SEED = 0x5EED1234L;
     private static final long PLAN_RNG_SALT = 0xBADC0FFEL;
+
+    private static long baseSeed() {
+        return Long.parseLong(System.getProperty("ares.fullround.seed", Long.toString(BASE_SEED)));
+    }
+
+    private static boolean toGame() {
+        return Boolean.parseBoolean(System.getProperty("ares.fullround.toGame", "false"));
+    }
 
     private final GameService gameService;
     private final SimulationProcessorService simulation;
@@ -162,7 +175,7 @@ public class FullRoundPlanProbe {
         while (rows.size() < statesWanted && games < maxGames) {
             games++;
             final int gameIndex = games;
-            Random outerRng = ScopedRandom.push(new Random(BASE_SEED ^ (gameIndex * 0x9E3779B97F4A7C15L)));
+            Random outerRng = ScopedRandom.push(new Random(baseSeed() ^ (gameIndex * 0x9E3779B97F4A7C15L)));
             MarsGame game = newGame();
             int[] perGame = {0};
             DecisionProbe.Hook hook = new DecisionProbe.Hook() {
@@ -242,7 +255,7 @@ public class FullRoundPlanProbe {
         while (rows.size() < statesWanted && games < maxGames) {
             games++;
             final int gameIndex = games;
-            Random outerRng = ScopedRandom.push(new Random(BASE_SEED ^ (gameIndex * 0x9E3779B97F4A7C15L)));
+            Random outerRng = ScopedRandom.push(new Random(baseSeed() ^ (gameIndex * 0x9E3779B97F4A7C15L)));
             MarsGame game = newGame();
             int[] perPhase = new int[7];
             int[] capturedHere = {0};
@@ -586,7 +599,7 @@ public class FullRoundPlanProbe {
         while (drafts.size() < decisionsWanted && games < maxGames) {
             games++;
             final int gameIndex = games;
-            Random outerRng = ScopedRandom.push(new Random(BASE_SEED ^ (gameIndex * 0x9E3779B97F4A7C15L)));
+            Random outerRng = ScopedRandom.push(new Random(baseSeed() ^ (gameIndex * 0x9E3779B97F4A7C15L)));
             MarsGame game = newGame();
             int[] perPhase = new int[7];
             DecisionProbe.Hook hook = new DecisionProbe.Hook() {
@@ -675,7 +688,8 @@ public class FullRoundPlanProbe {
                     d.actualIndex, d.plannerIndex, d.actualKey, d.plannerKey, d.later, d.plannerActions);
             matched++;
             double sumA = 0, sumP = 0, sumFirst = 0, sumPred = 0, sumAPol = 0, sumPPol = 0, sumPolStart = 0;
-            int ok = 0, pBetter = 0, firstBetter = 0, polBetter = 0;
+            double sumAMargin = 0, sumPMargin = 0, sumFMargin = 0;
+            int ok = 0, pBetter = 0, firstBetter = 0, polBetter = 0, pMarginBetter = 0;
             List<String> lastPlan = List.of();
             String lastFirst = d.plannerKey;
             for (int w = 0; w < worlds; w++) {
@@ -703,14 +717,15 @@ public class FullRoundPlanProbe {
                 Snap worldSnap = new Snap(snap.id, world, snap.uuid, snap.type, snap.turn, snap.phase,
                         snap.ids, snap.actualIndex, idx, snap.actualKey, first, snap.laterPhases,
                         worldPlan.actions());
-                double a = replayWithHook(snap, new MarsGame(world), new ForcedFirst(snap, d.actualIndex));
-                double f = replayWithHook(snap, new MarsGame(world), new ForcedFirst(snap, idx));
-                double p = replayWithHook(worldSnap, new MarsGame(world), new PlanHook(worldSnap));
+                ReplayResult ar = replayWithHook(snap, new MarsGame(world), new ForcedFirst(snap, d.actualIndex), seed);
+                ReplayResult fr = replayWithHook(snap, new MarsGame(world), new ForcedFirst(snap, idx), seed);
+                ReplayResult pr = replayWithHook(worldSnap, new MarsGame(world), new PlanHook(worldSnap), seed);
                 Rollout ap = applyFirstAndPolicyRollout(snap, world, d.actualIndex, seed);
                 Rollout pp = applyFirstAndPolicyRollout(snap, world, idx, seed);
                 Rollout polStart = finishRoundWithPolicy(new MarsGame(world), snap.uuid, seed);
-                if (Double.isNaN(a) || Double.isNaN(p) || Double.isNaN(f)
+                if (!ar.ok() || !pr.ok() || !fr.ok()
                         || ap == null || pp == null || polStart == null) continue;
+                double a = ar.leaf(), f = fr.leaf(), p = pr.leaf();
                 ok++;
                 sumA += a;
                 sumP += p;
@@ -719,9 +734,13 @@ public class FullRoundPlanProbe {
                 sumAPol += ap.score();
                 sumPPol += pp.score();
                 sumPolStart += polStart.score();
+                sumAMargin += ar.pointMargin();
+                sumPMargin += pr.pointMargin();
+                sumFMargin += fr.pointMargin();
                 if (p > a + 1e-9) pBetter++;
                 if (f > a + 1e-9) firstBetter++;
                 if (pp.score() > ap.score() + 1e-9) polBetter++;
+                if (pr.pointMargin() > ar.pointMargin()) pMarginBetter++;
                 lastPlan = worldPlan.actions();
                 lastFirst = first;
             }
@@ -735,6 +754,8 @@ public class FullRoundPlanProbe {
                         pred, pred - act, pred - full,
                         sumAPol / ok, sumPPol / ok, (sumPPol - sumAPol) / ok, polBetter,
                         sumPolStart / ok, (sumPolStart - sumA) / ok,
+                        sumAMargin / ok, sumPMargin / ok, (sumPMargin - sumAMargin) / ok, pMarginBetter,
+                        (sumFMargin - sumAMargin) / ok,
                         ok, lastPlan));
             }
         }
@@ -761,22 +782,33 @@ public class FullRoundPlanProbe {
         int policyWorldsBetter = rows.stream().mapToInt(OutRow::policyPlannerBetterWorlds).sum();
         double policyStartMinusActual = rows.stream().filter(r -> r.worldsValid() > 0)
                 .mapToDouble(OutRow::policyStartMinusActual).average().orElse(0);
+        double pointMarginDelta = rows.stream().filter(r -> r.worldsValid() > 0)
+                .mapToDouble(OutRow::pointMarginDelta).average().orElse(0);
+        double firstPointMarginDelta = rows.stream().filter(r -> r.worldsValid() > 0)
+                .mapToDouble(OutRow::firstPointMarginDelta).average().orElse(0);
+        int pointMarginBetterRows = (int) rows.stream().filter(r -> r.worldsValid() > 0
+                && r.pointMarginDelta() > 1e-9).count();
+        int pointMarginBetterWorlds = rows.stream().mapToInt(OutRow::plannerBetterPointsWorlds).sum();
         OutReport report = new OutReport(drafts.size(), matched, compared, better, meanDelta,
                 firstBetter, firstMeanDelta, predMinusAct, predMinusFull, overopt,
-                policyRowsBetter, policyMean, policyWorldsBetter, policyStartMinusActual, valueCalls[0],
-                (System.currentTimeMillis() - start) / 1000L, out.toString());
+                policyRowsBetter, policyMean, policyWorldsBetter, policyStartMinusActual,
+                pointMarginBetterRows, pointMarginDelta, pointMarginBetterWorlds, firstPointMarginDelta,
+                valueCalls[0], (System.currentTimeMillis() - start) / 1000L, out.toString());
         System.out.printf(Locale.ROOT,
                 "[FULLROUNDOUT] decisions=%d matched=%d compared=%d plannerBetter=%d meanDelta=%.4f "
                         + "firstBetterWorlds=%d firstMeanDelta=%.4f fullBetterWorlds=%d "
                         + "predMinusActual=%.4f predMinusReplayFull=%.4f overopt=%d "
                         + "policyBetterRows=%d policyMeanDelta=%.4f policyBetterWorlds=%d "
-                        + "policyStartMinusActual=%.4f valueCalls=%d elapsed=%ds%n",
+                        + "policyStartMinusActual=%.4f pointMarginBetterRows=%d pointMarginDelta=%.4f "
+                        + "pointMarginBetterWorlds=%d firstPointMarginDelta=%.4f valueCalls=%d elapsed=%ds%n",
                 report.decisions(), report.matchedAction(), report.compared(), report.plannerBetter(),
                 report.meanDelta(), firstBetter, firstMeanDelta, fullBetterWorlds,
                 report.predictedMinusActualMean(), report.predictedMinusReplayMean(),
                 report.predictedBetterActualButReplayWorse(),
                 report.policyBetterRows(), report.policyMeanDelta(), report.policyBetterWorlds(),
                 report.policyStartMinusActualMean(),
+                report.pointMarginBetterRows(), report.pointMarginMeanDelta(),
+                report.pointMarginBetterWorlds(), report.firstPointMarginMeanDelta(),
                 report.valueCalls(), report.elapsedSeconds());
         System.out.println("[FULLROUNDOUT] " + new ObjectMapper().writeValueAsString(report));
         return report;
@@ -813,31 +845,45 @@ public class FullRoundPlanProbe {
         return finishRoundWithPolicy(state, snap.uuid, seed);
     }
 
-    private double replayWithHook(Snap snap, MarsGame start, DecisionProbe.Hook hook) {
+    private record ReplayResult(boolean ok, double leaf, int pointMargin) {
+        static ReplayResult fail() {
+            return new ReplayResult(false, Double.NaN, 0);
+        }
+    }
+
+    private ReplayResult replayWithHook(Snap snap, MarsGame start, DecisionProbe.Hook hook, long seed) {
         MarsGame sim = new MarsGame(start);
         clearNextTurns(sim);
         int startTurns = sim.getTurns();
         DecisionProbe.Hook prev = DecisionProbe.set(hook);
+        Random prevRng = ScopedRandom.push(new Random(seed ^ 0x5A17C0DEL));
         try {
             simulation.processSimulation(sim, g -> {
                 if (g.getStateType() == StateType.GAME_END
-                        || (g.getTurns() > startTurns && g.getStateType() == StateType.PICK_PHASE)) {
+                        || (!toGame() && g.getTurns() > startTurns
+                        && g.getStateType() == StateType.PICK_PHASE)) {
                     throw new StopRound();
                 }
             });
         } catch (StopRound stop) {
             // reached end of round or game end
         } catch (RuntimeException e) {
-            return Double.NaN;
+            return ReplayResult.fail();
         } finally {
+            ScopedRandom.pop(prevRng);
             DecisionProbe.set(prev);
         }
         if (hook instanceof ForcedFirst ff) {
-            if (!ff.used) return Double.NaN;
+            if (!ff.used) return ReplayResult.fail();
         } else if (hook instanceof PlanHook ph) {
-            if (!ph.used || ph.failed) return Double.NaN;
+            if (!ph.used || ph.failed) return ReplayResult.fail();
         }
-        return eval(sim, snap.uuid);
+        Player me = sim.getPlayerByUuid(snap.uuid);
+        int mine = winPointsService.countWinPoints(me, sim);
+        int theirs = sim.getPlayerUuidToPlayer().values().stream()
+                .filter(p -> !p.getUuid().equals(snap.uuid))
+                .mapToInt(p -> winPointsService.countWinPoints(p, sim)).max().orElse(0);
+        return new ReplayResult(true, eval(sim, snap.uuid), mine - theirs);
     }
 
     private ActRow probeAction(int gameIndex, MarsGame current, Player player, Decision decision, int index,

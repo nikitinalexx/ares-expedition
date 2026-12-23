@@ -770,3 +770,16 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
 - Positive decision-level intermediate on paired live-continuation critic leaf; still proxy/2 worlds/n28 first-change
   rows; need critic-independent end-of-round point margin + fresh seed replication, then default-off live treatment
   (per-decision recommitment) and 200-game pilot before any 4k. Mechanism OPEN.
+
+
+### 0a-progress L1566: RNG-pinned outcome + point-margin diagnostics + split-deck idea
+
+- Replay arms now pin ScopedRandom (`seed ^ 0x5A17C0DEL`) after the unpinned toGame run was invalidated by ±100 point
+  swings even for same first action. 128 decisions/80 games/2 worlds: leaf full +0.0133 CI [-.0009,.0274], first
+  +0.0179 CI [.0041,.0318], policy +0.0140 CI [.0012,.0267]; first-key-different n27: full +0.0647 CI [.0208,.1086],
+  first +0.0807 CI [.0277,.1336], policy +0.0590 CI [.0080,.1100]. End-of-round point margin is ~noise/negative on
+  early economic actions (full -0.125 CI [-.2805,.0305]; first-diff n27 -0.278 CI [-.645,.090]) because early MC/income
+  investments do not show in immediate points; full-game toGame-after-pin is the needed outcome check.
+- Owner proposal I1 (TODO): split-deck training-only coupling, default-off flag on a separate branch (two random
+  halves, own-half draw, fallback from other half end, split again at exhaustion); marginals 1/N identical to shared
+  deck, only pathwise coupling improves for paired worlds/training; never used as ruler or served rule.
