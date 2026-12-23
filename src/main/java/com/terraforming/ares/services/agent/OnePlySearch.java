@@ -446,6 +446,8 @@ public class OnePlySearch {
     /** Correctness fix: fall back to BlueInputDecisions when the SMART helper cannot build a required blue-action input. */
     private final boolean blueInputFallback = Boolean.parseBoolean(System.getProperty("ares.agent.search.blueInputFallback", "false"));
     private final String blueInputFallback2 = System.getProperty("ares.agent.search.blueInputFallback2", "").trim();
+    /** Per-seat SEARCH-ONLY override of the global pairs flag for A/B cells (blank = inherit global). */
+    private final String pairsOverride2 = System.getProperty("ares.agent.search.pairs2", "").trim();
     /** Diagnostic only: report candidate application exceptions that silently become unusable (-inf) scores. */
     private static final boolean DEBUG_UNUSABLE = Boolean.parseBoolean(System.getProperty("ares.agent.search.debugUnusable", "false"));
     private static final java.util.concurrent.atomic.AtomicLong DEBUG_UNUSABLE_SEEN = new java.util.concurrent.atomic.AtomicLong();
@@ -3696,7 +3698,12 @@ public class OnePlySearch {
         // card B" and keep the better of the two readings. A pair is a better estimate of a card's value than the card
         // alone when its worth is the chain it enables (one microbe that unlocks the next card), and every candidate is
         // still compared through the same quantity: the value of the position after the builds.
-        if (pairs && !projectBuilds && rankThis && decision.type() == DecisionType.BUILD_CARD && options.size() > 2) {
+        boolean pairsHere = pairs;
+        if (pairs && player != null && player.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2
+                && !pairsOverride2.isEmpty()) {
+            pairsHere = Boolean.parseBoolean(pairsOverride2);
+        }
+        if (pairsHere && !projectBuilds && rankThis && decision.type() == DecisionType.BUILD_CARD && options.size() > 2) {
             int pairsK = treatedSeat(player) ? pairsTop : 2;
             boolean probeHere = pairsProbe && treatedSeat(player);
             float[] prePair = probeHere ? scores.clone() : null;
