@@ -1099,3 +1099,13 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
 - Checklist: P0 PARTIAL/OPEN; P1 PARTIAL; P2 PARTIAL; P3 TODO; P4 PARTIAL (L1597 outcome leaf open diagnostic);
   P5 DONE negative; P6 TODO; P7 PARTIAL; S1/S2/S5 DONE (with caveats); S3/S4/S6/S7/S8 PARTIAL; C1-C3 DONE with
   strict separation of predictor leaf vs actual margin vs observed aScore.
+
+
+### 0a-progress L1599: planner-only outcome leaf live pilot .5725 positive (one seed); replicate
+
+- seed55681 fair 200g 404s 0 failed: 113W/84L/3D .5725 CI[.5032,.6391], avg 93.875 vs 88.48 (+5.395), seats
+  60/100 first, 53/100 second, hits ~17.5/game, 0 errors. L1527 margin trio normal search both seats preserved;
+  only planner leaf/terminal uses outcome critic.
+- Paired outcomeleaf64 n56 direction positive (pointFull +.1786 CI[.0278,.3293], 10/13 firstChanged better).
+- Mentor L1598: not enough for adoption/4k; single seed/critic. Fresh seed55682 replication running; next full-game
+  forced-first-action conversion diagnostic + S7 completeness fixtures. Mechanism OPEN.
