@@ -661,3 +661,18 @@ meanPairDelta +0.0223. Live but small; v1 is not complete yet: need intra-phase 
 decision-level intermediate, fixture correctness on owner cases 1-4 vs real engine, interleaved opponent/dummy
 continuation, UNMI_RT/double-income/phase3-endgame expansion, strata by triggered phase set, and paired round/game
 outcome validation before any null or live treatment. Mechanism remains OPEN per rule 6/9.
+
+
+### 0a-progress L1558: owner-case fixtures + intra-phase decision intermediate
+
+- `FullRoundPlanProbeFixtureTest` (3 green tests): planner uses phase-1 BuildingIndustries to open same-round
+  phase-2 ResearchOutpost two-build plan through the real engine; planner skips a weak triggered phase-1 card to keep
+  money for a better phase-2 card while immediate-greedy myopic takes the weak card; leaving phase 2 converts the caller
+  BLUE_RED_OR_CARD bonus slot into a dealt card (+1 hand).
+- New mode `fullroundact` captures real intra-phase decisions (BUILD_CARD / STANDARD_ACTION / PERFORM_BLUE_ACTION with
+  >=2 candidates) when a later triggered phase (> current) still executes; runs full-round planner vs same-round myopic
+  on the exact state with paired seed. 24 games / 24 decisions (81.9s): plannerChangesActual 5/24, plannerChangesMyopic
+  11/24, plannerBeatsMyopic 12/24, meanDelta +0.0716, valueCalls 1607. Concrete lookahead examples: phase-1 Lunar Beam
+  picked for phase-2 Anaerobic Microorganisms combo (+0.2999), phase-2 Artificial Jungle vs actual blue (+0.1584).
+- Still v1: own PICK_PHASE under uniform mixture 0/24, opponent acts before us at phase entry, hidden phase pick still
+  uniform, no UNMI/double-income expansion, leaf = current critic not paired game outcome, sample small. Mechanism OPEN.

@@ -74,6 +74,17 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public class FullRoundPlanProbe {
 
+    public record ActRow(int state, int turn, int phase, String type, int candidates, String laterPhases,
+                         String actualKey, String plannerKey, String myopicKey,
+                         boolean plannerDiffActual, boolean plannerDiffMyopic,
+                         double plannerScore, double myopicScore, double delta, List<String> actions) {
+    }
+
+    public record ActReport(int states, int games, int decisions, int plannerChangesActual,
+                            int plannerChangesMyopic, int plannerBeatsMyopic, double meanDelta,
+                            int valueCalls, long elapsedSeconds, String out) {
+    }
+
     public record Row(int state, int turn, int ownChoices, int oppChoices, int pairs,
                       int plannerBestOwn, int myopicBestOwn, boolean ownPickDiffers,
                       double ownDelta, int canonicalCases, int canonicalDiffers,
@@ -109,6 +120,12 @@ public class FullRoundPlanProbe {
     private final int[] valueCalls = {0};
     private final int[] failureCount = {0};
     private long seedCounter = 0x5EEDL;
+    /** Test-only leaf override; production diagnostic uses the critic / terminal margin. */
+    private java.util.function.ToDoubleFunction<MarsGame> leafEvaluator;
+
+    void setLeafEvaluator(java.util.function.ToDoubleFunction<MarsGame> evaluator) {
+        this.leafEvaluator = evaluator;
+    }
 
     public Report run(Path out, int statesWanted, int maxGames, int maxPerGame) throws Exception {
         List<Row> rows = new ArrayList<>();
@@ -185,6 +202,174 @@ public class FullRoundPlanProbe {
                 report.myopicTwoBuilds(), report.canonicalDelta(), report.plannerBeatsMyopic(),
                 report.meanPairDelta(), report.valueCalls(), report.elapsedSeconds());
         return report;
+    }
+
+    /** Intra-phase decision intermediate: real action menus with at least one later triggered phase still to execute. */
+    public ActReport runActionDecisions(Path out, int statesWanted, int maxGames, int maxPerGame) throws Exception {
+        List<ActRow> rows = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        int games = 0;
+        int capturedGames = 0;
+        long start = System.currentTimeMillis();
+        while (rows.size() < statesWanted && games < maxGames) {
+            games++;
+            final int gameIndex = games;
+            MarsGame game = newGame();
+            int[] perGame = {0};
+            DecisionProbe.Hook hook = new DecisionProbe.Hook() {
+                @Override
+                public int beforeChoice(Decision decision, MarsGame current, Player player) {
+                    return -1;
+                }
+
+                @Override
+                public void afterChoice(Decision decision, MarsGame current, Player player, int index) {
+                    if (agent.inSearch() || rows.size() >= statesWanted || perGame[0] >= maxPerGame) {
+                        return;
+                    }
+                    DecisionType t = decision.type();
+                    if (t != DecisionType.BUILD_CARD && t != DecisionType.STANDARD_ACTION
+                            && t != DecisionType.PERFORM_BLUE_ACTION) {
+                        return;
+                    }
+                    if (decision.candidates().size() < 2 || index < 0 || index >= decision.candidates().size()) {
+                        return;
+                    }
+                    String later = laterTriggeredPhases(current);
+                    if (later.isEmpty()) {
+                        return;
+                    }
+                    String key = current.getTurns() + ":" + player.getUuid() + ":" + t + ":"
+                            + current.getCurrentPhase() + ":" + java.util.Arrays.hashCode(decision.observation())
+                            + ":" + ids(decision) + ":" + index;
+                    if (!seen.add(key)) {
+                        return;
+                    }
+                    try {
+                        ActRow row = probeAction(gameIndex, current, player, decision, index, t, later);
+                        if (row != null) {
+                            rows.add(row);
+                            perGame[0]++;
+                        }
+                    } catch (RuntimeException e) {
+                        if (failureCount[0]++ == 0) {
+                            System.out.println("[FULLROUNDACT-FAIL] " + e);
+                            e.printStackTrace(System.out);
+                        }
+                    }
+                }
+            };
+            DecisionProbe.Hook previous = DecisionProbe.set(hook);
+            try {
+                simulation.processSimulation(game);
+            } finally {
+                DecisionProbe.set(previous);
+            }
+            if (perGame[0] > 0) capturedGames++;
+        }
+        if (out.getParent() != null) {
+            Files.createDirectories(out.getParent());
+        }
+        new ObjectMapper().writeValue(out.toFile(), rows);
+        int changesActual = (int) rows.stream().filter(ActRow::plannerDiffActual).count();
+        int changesMyopic = (int) rows.stream().filter(ActRow::plannerDiffMyopic).count();
+        int beats = (int) rows.stream().filter(r -> r.delta() > 1e-6).count();
+        double meanDelta = rows.stream().filter(r -> r.plannerScore() > Double.NEGATIVE_INFINITY)
+                .mapToDouble(ActRow::delta).average().orElse(0);
+        ActReport report = new ActReport(rows.size(), games, capturedGames, changesActual, changesMyopic,
+                beats, meanDelta, valueCalls[0], (System.currentTimeMillis() - start) / 1000L,
+                out.toString());
+        System.out.printf(Locale.ROOT,
+                "[FULLROUNDACT] states=%d games=%d decisions=%d plannerChangesActual=%d plannerChangesMyopic=%d "
+                        + "plannerBeatsMyopic=%d meanDelta=%.4f valueCalls=%d elapsed=%ds%n",
+                report.states(), report.games(), report.decisions(), report.plannerChangesActual(),
+                report.plannerChangesMyopic(), report.plannerBeatsMyopic(), report.meanDelta(),
+                report.valueCalls(), report.elapsedSeconds());
+        System.out.println("[FULLROUNDACT] " + new ObjectMapper().writeValueAsString(report));
+        return report;
+    }
+
+    private ActRow probeAction(int gameIndex, MarsGame current, Player player, Decision decision, int index,
+                               DecisionType type, String later) {
+        MarsGame state = new MarsGame(current);
+        clearNextTurns(state);
+        Player me = state.getPlayerByUuid(player.getUuid());
+        leafEvaluator = null;
+        RoundOut planner = planRound(state, player.getUuid(), seedCounter++, DEFAULT_MAX_ACTIONS);
+        RoundOut myopic = myopicRound(new MarsGame(state), player.getUuid(), seedCounter++, DEFAULT_MAX_ACTIONS);
+        if (planner == null || myopic == null) {
+            return null;
+        }
+        String actual = actualActionKey(decision, index, type);
+        String plannerKey = firstActionKey(planner.actions);
+        String myopicKey = firstActionKey(myopic.actions);
+        double delta = planner.score() - myopic.score();
+        return new ActRow(gameIndex, current.getTurns(), current.getCurrentPhase(), type.name(),
+                decision.candidates().size(), later, actual, plannerKey, myopicKey,
+                !actual.equals(plannerKey), !plannerKey.equals(myopicKey),
+                planner.score(), myopic.score(), delta, planner.actions);
+    }
+
+    private static String laterTriggeredPhases(MarsGame game) {
+        int current = game.getCurrentPhase();
+        if (current < 1 || current > 5) {
+            return "";
+        }
+        Set<Integer> phases = new java.util.TreeSet<>();
+        for (Player p : game.getPlayerUuidToPlayer().values()) {
+            Integer cp = p.getChosenPhase();
+            if (cp != null && cp > current && cp <= 5) {
+                phases.add(cp);
+            }
+        }
+        if (game.isDummyHandMode()) {
+            try {
+                int d = game.getCurrentDummyHand();
+                if (d > current && d <= 5) {
+                    phases.add(d);
+                }
+            } catch (RuntimeException ignored) {
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int p : phases) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(p);
+        }
+        return sb.toString();
+    }
+
+    private static String actualActionKey(Decision decision, int index, DecisionType type) {
+        int id = decision.candidates().get(index).id();
+        if (type == DecisionType.BUILD_CARD) {
+            return id == BuildCardDecisions.STOP ? "ADV" : "BUILD:" + id;
+        }
+        if (type == DecisionType.STANDARD_ACTION) {
+            return id == StandardActionDecisions.STOP ? "ADV" : "STD:" + id;
+        }
+        if (type == DecisionType.PERFORM_BLUE_ACTION) {
+            return id == BlueActionDecisions.STOP ? "ADV" : "BLUE:" + id;
+        }
+        return "?";
+    }
+
+    private static String firstActionKey(List<String> actions) {
+        for (String a : actions) {
+            if (a.startsWith("ADV")) return "ADV";
+            if (a.startsWith("BUILD:")) {
+                String[] parts = a.split(":");
+                return parts[0] + ":" + parts[1];
+            }
+            if (a.startsWith("BLUE:")) {
+                String[] parts = a.split(":");
+                return parts[0] + ":" + parts[1];
+            }
+            if (a.startsWith("STD:")) {
+                String[] parts = a.split(":");
+                return parts[0] + ":" + parts[1];
+            }
+        }
+        return "ADV";
     }
 
     private Row probeState(int gameIndex, MarsGame current, Player player, Decision decision) {
@@ -274,12 +459,22 @@ public class FullRoundPlanProbe {
                            List<String> plannerActions, List<String> myopicActions) {
     }
 
-    private record RoundOut(double score, List<String> actions) {
+    public record RoundOut(double score, List<String> actions, MarsGame finalState) {
     }
 
     private static final class Best {
         double score = Double.NEGATIVE_INFINITY;
         List<String> actions = List.of();
+        MarsGame finalState;
+    }
+
+    /** Package-visible hooks for the owner-case correctness fixtures. */
+    RoundOut diagnosticPlan(MarsGame state, String uuid, long seed, int maxActions) {
+        return planRound(state, uuid, seed, maxActions);
+    }
+
+    RoundOut diagnosticMyopic(MarsGame state, String uuid, long seed, int maxActions) {
+        return myopicRound(new MarsGame(state), uuid, seed, maxActions);
     }
 
     /** Full recursive planner over the rest of the round from a setup state (opponent already acted at phase entry). */
@@ -291,7 +486,7 @@ public class FullRoundPlanProbe {
         if (best.score == Double.NEGATIVE_INFINITY) {
             return null;
         }
-        return new RoundOut(best.score, best.actions);
+        return new RoundOut(best.score, best.actions, best.finalState);
     }
 
     private void solvePlanner(MarsGame state, String uuid, long seed, int remaining,
@@ -302,6 +497,7 @@ public class FullRoundPlanProbe {
             if (v > best.score) {
                 best.score = v;
                 best.actions = new ArrayList<>(trail);
+                best.finalState = new MarsGame(state);
             }
             return;
         }
@@ -385,7 +581,7 @@ public class FullRoundPlanProbe {
         for (int guard = 0; guard < 30; guard++) {
             StateType st = state.getStateType();
             if (st == StateType.GAME_END || st == StateType.PICK_PHASE) {
-                return new RoundOut(eval(state, uuid), trail);
+                return new RoundOut(eval(state, uuid), trail, new MarsGame(state));
             }
             if (st == StateType.COLLECT_INCOME || st == StateType.DRAFT_CARDS
                     || st == StateType.SELL_EXTRA_CARDS) {
@@ -587,6 +783,9 @@ public class FullRoundPlanProbe {
 
     private double eval(MarsGame state, String uuid) {
         valueCalls[0]++;
+        if (leafEvaluator != null) {
+            return leafEvaluator.applyAsDouble(state);
+        }
         Player me = state.getPlayerByUuid(uuid);
         if (state.getStateType() == StateType.GAME_END) {
             int mine = winPointsService.countWinPoints(me, state);

@@ -259,6 +259,8 @@ public final class SelfPlayMain {
                     return roundPlan(context, arguments);
                 case "fullround":
                     return fullRound(context, arguments);
+                case "fullroundact":
+                    return fullRoundAct(context, arguments);
                 case "phasebelief":
                     return phaseBelief(context, arguments);
                 case "hiddenhandoracle":
@@ -935,6 +937,15 @@ public final class SelfPlayMain {
                 Integer.parseInt(a.getOrDefault("perGame", "4")));
         System.out.println("[FULLROUND] " + new ObjectMapper().writeValueAsString(report));
         return report.states() == 0 ? 1 : 0;
+    }
+
+    private static int fullRoundAct(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        FullRoundPlanProbe.ActReport report = context.getBean(FullRoundPlanProbe.class).runActionDecisions(
+                Path.of(required(a, "out")),
+                Integer.parseInt(a.getOrDefault("states", "12")),
+                Integer.parseInt(a.getOrDefault("games", "12")),
+                Integer.parseInt(a.getOrDefault("perGame", "1")));
+        return report.decisions() == 0 ? 1 : 0;
     }
 
     private static int phaseBelief(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {

@@ -1,0 +1,189 @@
+package com.terraforming.ares.selfplay;
+
+import com.terraforming.ares.EngineTestBase;
+import com.terraforming.ares.cards.blue.ResearchOutpost;
+import com.terraforming.ares.cards.green.BuildingIndustries;
+import com.terraforming.ares.mars.MarsGame;
+import com.terraforming.ares.model.Card;
+import com.terraforming.ares.model.Expansion;
+import com.terraforming.ares.model.GameParameters;
+import com.terraforming.ares.model.Player;
+import com.terraforming.ares.model.PlayerDifficulty;
+import com.terraforming.ares.model.StateType;
+import com.terraforming.ares.model.turn.PhaseChoiceTurn;
+import com.terraforming.ares.processors.turn.PickPhaseProcessor;
+import com.terraforming.ares.services.CardService;
+import com.terraforming.ares.services.GameService;
+import com.terraforming.ares.services.StateTransitionService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Locked structural bet owner-case correctness fixtures (REVIEW_PLAN §0a, L1557/L1558): the full sequential one-round
+ * planner must find the real cross-phase plans through the actual engine, not just an afterstate heuristic.
+ */
+class FullRoundPlanProbeFixtureTest extends EngineTestBase {
+
+    @Autowired GameService gameService;
+    @Autowired PickPhaseProcessor pickPhaseProcessor;
+    @Autowired StateTransitionService stateTransitionService;
+    @Autowired CardService cardService;
+    @Autowired FullRoundPlanProbe probe;
+
+    private MarsGame newGame() {
+        MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                .playerNames(new ArrayList<>(List.of("A", "B")))
+                .computers(List.of(PlayerDifficulty.RANDOM, PlayerDifficulty.RANDOM))
+                .mulligan(true)
+                .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY).expansion(Expansion.BUFFED_CORPORATION)
+                .dummyHand(false)
+                .beginner(true).build());
+        for (Player p : game.getPlayerUuidToPlayer().values()) {
+            p.setNextTurns(null);
+            p.setPreviousChosenPhase(null);
+            p.getBuilds().clear();
+        }
+        return game;
+    }
+
+    private static Player named(MarsGame game, String name) {
+        return game.getPlayerUuidToPlayer().values().stream()
+                .filter(p -> p.getName().equals(name)).findFirst().orElseThrow();
+    }
+
+    private Card byClass(Class<? extends Card> type) {
+        for (int id = 1; id < 900; id++) {
+            Card card = cardService.getCard(id);
+            if (card != null && card.getClass() == type) return card;
+        }
+        throw new IllegalStateException("no card " + type.getSimpleName());
+    }
+
+    private static void pick(PickPhaseProcessor processor, MarsGame game, Player p, int phase) {
+        processor.processTurn(new PhaseChoiceTurn(p.getUuid(), phase), game);
+    }
+
+    @Test
+    void plannerBuildsPhaseOneGreenCardToEnablePhaseTwoBlueCardInSameRound() {
+        MarsGame game = newGame();
+        List<Player> p = new ArrayList<>(game.getPlayerUuidToPlayer().values());
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        pick(pickPhaseProcessor, game, me, 2);   // I chose phase 2
+        pick(pickPhaseProcessor, game, opp, 1);  // opponent triggered phase 1 first
+        Card green = byClass(BuildingIndustries.class);
+        Card blue = byClass(ResearchOutpost.class);
+        me.getHand().getCards().clear();
+        me.getHand().addCard(green.getId());
+        me.getHand().addCard(blue.getId());
+        me.setMc(8);
+        me.setHeat(10);
+        me.setPlants(0);
+        me.getPlayed().getCards().clear();
+        me.setSteelIncome(0);
+        me.setTitaniumIncome(0);
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.BUILD_GREEN_PROJECTS, game.getStateType());
+        String uuid = me.getUuid();
+
+        probe.setLeafEvaluator(g -> {
+            Player a = g.getPlayerByUuid(uuid);
+            return a.getPlayed().getCards().size() * 100.0 - a.getMc() * 0.01;
+        });
+        try {
+            FullRoundPlanProbe.RoundOut plan = probe.diagnosticPlan(game, uuid, 1557L, 2);
+            assertNotNull(plan);
+            assertTrue(plan.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + green.getId())),
+                    "planner must play the phase-1 green card: " + plan.actions());
+            assertTrue(plan.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + blue.getId())),
+                    "planner must continue into the same-round phase-2 blue card opened by the phase-1 discount: "
+                            + plan.actions());
+            assertTrue(plan.finalState().getPlayerByUuid(uuid).getPlayed().getCards().contains(green.getId()));
+            assertTrue(plan.finalState().getPlayerByUuid(uuid).getPlayed().getCards().contains(blue.getId()));
+        } finally {
+            probe.setLeafEvaluator(null);
+        }
+    }
+
+    @Test
+    void plannerSkipsEarlierTriggeredPhaseToKeepMoneyForBetterLaterPhaseCard() {
+        MarsGame game = newGame();
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        pick(pickPhaseProcessor, game, me, 2);   // I chose phase 2 (caller bonus goes to phase 2, not phase 1)
+        pick(pickPhaseProcessor, game, opp, 1);  // opponent triggers full-price phase 1 first
+        Card weakGreen = byClass(BuildingIndustries.class);
+        Card strongBlue = byClass(ResearchOutpost.class);
+        me.getHand().getCards().clear();
+        me.getHand().addCard(weakGreen.getId());
+        me.getHand().addCard(strongBlue.getId());
+        me.setMc(6);
+        me.setHeat(10);
+        me.setPlants(0);
+        me.getPlayed().getCards().clear();
+        me.setSteelIncome(0);
+        me.setTitaniumIncome(0);
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.BUILD_GREEN_PROJECTS, game.getStateType());
+        String uuid = me.getUuid();
+
+        probe.setLeafEvaluator(g -> {
+            Player a = g.getPlayerByUuid(uuid);
+            double v = a.getMc() * 0.1 + a.getPlayed().getCards().size() * 10.0;
+            if (a.getPlayed().getCards().contains(strongBlue.getId())) v += 1000.0;
+            return v;
+        });
+        try {
+            FullRoundPlanProbe.RoundOut plan = probe.diagnosticPlan(game, uuid, 1558L, 2);
+            FullRoundPlanProbe.RoundOut myopic = probe.diagnosticMyopic(game, uuid, 1558L, 2);
+            assertNotNull(plan);
+            assertNotNull(myopic);
+            assertFalse(plan.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + weakGreen.getId())),
+                    "planner must skip the weak phase-1 card to keep the money for phase 2: " + plan.actions());
+            assertTrue(plan.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + strongBlue.getId())),
+                    "planner must build the better phase-2 card: " + plan.actions());
+            assertTrue(plan.score() > myopic.score(),
+                    "planner must beat immediate-greedy here: planner=" + plan.score() + " myopic=" + myopic.score());
+            assertTrue(myopic.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + weakGreen.getId())),
+                    "myopic baseline takes the immediately improving weak card: " + myopic.actions());
+        } finally {
+            probe.setLeafEvaluator(null);
+        }
+    }
+
+    @Test
+    void plannerReceivesConvertedPhaseTwoBonusCardWhenLeavingPhase() {
+        MarsGame game = newGame();
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        pick(pickPhaseProcessor, game, me, 2);   // phase-2 caller
+        pick(pickPhaseProcessor, game, opp, 3);  // phases {2,3}, no phase1 and no phase5 draft
+        me.getHand().getCards().clear();
+        me.setMc(0);
+        me.setHeat(0);
+        me.setPlants(0);
+        me.getPlayed().getCards().clear();
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.BUILD_BLUE_RED_PROJECTS, game.getStateType());
+        int handBefore = me.getHand().size();
+        String uuid = me.getUuid();
+        probe.setLeafEvaluator(g -> g.getPlayerByUuid(uuid).getHand().size() * 10.0
+                + g.getPlayerByUuid(uuid).getMc() * 0.01);
+        try {
+            FullRoundPlanProbe.RoundOut plan = probe.diagnosticPlan(game, uuid, 1559L, 2);
+            assertNotNull(plan);
+            assertEquals(handBefore + 1, plan.finalState().getPlayerByUuid(uuid).getHand().size(),
+                    "leaving phase 2 must convert the caller BLUE_RED_OR_CARD bonus slot to a dealt card");
+        } finally {
+            probe.setLeafEvaluator(null);
+        }
+    }
+}
