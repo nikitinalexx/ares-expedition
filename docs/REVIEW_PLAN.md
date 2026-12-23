@@ -758,3 +758,15 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
 - Mechanism OPEN: neutral not positive yet; need powered fair sample, targeted synergy snapshots, and diagnosis of
   the +0.02 optimism (opponent continuation vs live search, applyOn legacy input/payment vs live completion, leaf
   noise).
+
+
+### 0a-progress L1565: seeded fair probe, policy-consistency arms, first positive decision-level intermediate
+
+- Instrumentation fixes: per-game pinned ScopedRandom (deterministic reproducible games), planner/myopic/policy-rollout
+  RNG pinned and isolated from outer live simulation; policy-start bias and policy-model first-action arms added.
+- 128 decisions / 80 games / 2 worlds (117 compared): full-plan +0.0273 CI [.0094,.0453]; first-only +0.0253 CI
+  [.0098,.0409]; policy-model first +0.0140 CI [.0014,.0267]; first-key-different n28 full +0.0940 CI [.046,.142],
+  first +0.1016 CI [.053,.150], policy +0.0575 CI [.008,.107]. pred-act +.0484; policyStart-act -0.0299.
+- Positive decision-level intermediate on paired live-continuation critic leaf; still proxy/2 worlds/n28 first-change
+  rows; need critic-independent end-of-round point margin + fresh seed replication, then default-off live treatment
+  (per-decision recommitment) and 200-game pilot before any 4k. Mechanism OPEN.
