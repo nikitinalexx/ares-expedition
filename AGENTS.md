@@ -3,12 +3,41 @@
 Online port of *Terraforming Mars: Expedition Ares* (Spring Boot 3 + PostgreSQL, Angular in `frontend/`), with computer
 players of different strength. Production is Heroku (auto-deploy from `main`).
 
-**Where to go first**: `docs/WHAT_IS_TRUE.md` (current state, every claim with its ledger row) ->
+**Where to go first**: `docs/REVIEW_PLAN.md` (binding Grand Review Plan + anti-loop rules, owner mandate 23/12) ->
+`docs/WHAT_IS_TRUE.md` (current state, every claim with its ledger row) ->
 `docs/LEDGER.md` (compact evidence; new rows from L824; full pre-compaction L1-L823 at
 `C:/ares/tmp/LEDGER_full_97199609.md` and recover with `git show 97199609:docs/LEDGER.md`). Everything else was removed from `docs/` to
-keep the live documentation tiny (only `docs/WHAT_IS_TRUE.md` and `docs/LEDGER.md`). Removed historical docs are in
+keep the live documentation tiny (except the owner-ordered `docs/REVIEW_PLAN.md`). Removed historical docs are in
 `C:/ares/tmp/docs_removed_5a69381c.zip` (entries are `docs/<name>`) and git `5a69381c` (`git show 5a69381c:docs/<path>`); recover one only if its exact path is needed, never
 browse them.
+
+## GRAND REVIEW / ANTI-LOOP (binding, owner mandate 23/12)
+
+The owner's diagnosis: hundreds of rows re-tested the same decision abstraction with flags, bricks and
+statistical screens instead of challenging the abstraction itself (example: multi-phase round sequence where an
+opponent-triggered phase, optional actions, card discounts/synergy and hand identity change what the optimal move
+is; the old decision model never represented that). Read `docs/REVIEW_PLAN.md` before choosing any action.
+
+Persistent rules:
+1. **Model audit before lever tuning.** Before any experiment, name the decision/model gap it changes (or state it
+   is only a brick refresh with a named mechanism); Workstream A (rules <-> decision-model audit, gap matrix) is
+   priority 0 until its queue is complete.
+2. **Family rotation.** Tag every experiment/ledger row `FAMILY:<name>`. Do not run two consecutive experiments in
+   the same family unless the first gave a live positive intermediate; after two nulls in a family, close it until a
+   named new causal mechanism exists. Never reopen a closed line by seed/scale/flag/threshold; a reopen needs a
+   written `reopen_mechanism` with file:line mechanics and a different decision-level intermediate.
+3. **No idle micro-pilots.** If no structural mechanism/backlog item is ready, advance the highest-priority review
+   audit (rules/decision sequence/card effects/information-set/opponent model) or write an honest gate refusal; do
+   not substitute another flag or tiny brick tweak to satisfy the loop.
+4. **Portfolio requirement.** Work one multi-day structural/model/learning/engineering bet alongside cheap screens
+   (e.g. round-sequence planner, outcome/policy-gradient objective, native search throughput only if a named
+   mechanism needs it). Cheap screens test mechanism liveness/decision-level intermediate, not 4k cell fishing.
+5. **Prompt discipline.** Automation prompts must instruct: read `docs/REVIEW_PLAN.md` + current backlog, state the
+   family and gap, refuse same-family repeats, and advance the backlog instead of launching another micro-lever.
+6. Fixed owner constraints unchanged: own-lineage self-play only; no copying/using SMART/NETWORK/champion/external
+   as data/style/targets (champion ruler/diagnostic only); C:-only/no D:; no main/served edits; no model/bundle
+   deletion; no subagents unless owner explicitly asks. Everything else (methods, portfolio, docs, tooling, gate
+   design, budget) is ours to redesign.
 
 ## Build and run
 

@@ -1,0 +1,194 @@
+# GRAND REVIEW PLAN (owner mandate, 2026-12-23)
+
+Owner diagnosis: the agent spent hundreds of rows re-testing the same decision abstraction with flags, bricks and
+statistical screens instead of challenging the abstraction itself. The phase/sequence example (a card in an
+opponent-triggered phase can change affordability/legality of a later phase in the same round; the best plan can
+abandon the phase the agent chose) shows a hole no amount of win-rate screening would find: the agent was optimizing
+inside the wrong model of the game's decisions.
+
+This plan is binding until replaced. Prompts (automation auto-continuation, watchdog, daily self-audit) must point
+here and must force family rotation and model audits instead of launching another micro-lever.
+
+## 0. Non-negotiable anti-loop rules
+
+1. **Audit the decision model before tuning it.** Every lever must name the decision/model gap it changes; if the
+   game has an action/timing/information/joint-decision feature the agent model does not represent, the review
+   backlog takes priority over any flag/brick experiment.
+2. **Family rotation.** Tag every experiment with a `FAMILY:` (`rules-model`, `phase-sequence`, `card-effects`,
+   `information`, `opponent-model`, `observation`, `value-objective`, `policy-learning`, `search-architecture`,
+   `evaluation`, `engineering`, `brick-refresh`, ...). Never run two consecutive experiments in the same family
+   unless the first produced a live positive intermediate and the second tests a distinct mechanism hypothesis.
+   After two nulls in one family, close the family until a named new causal mechanism exists (not a seed/scale/flag).
+3. **No reopening by parameter.** A closed line can only reopen with a written `reopen_mechanism`: a specific new
+   causal mechanism with file:line mechanics and a decision-level intermediate that differs from the closed design.
+   "More games", "another seed", "new weights", "different threshold" are not reopen mechanisms.
+4. **Cheap screens must test a mechanism, not just a score.** For every candidate: state what decision/intermediate
+   changes live (dose), what theory predicts, and what observation kills it. Pack R2/AUC/calibration is diagnostic,
+   never play evidence; a win-rate pilot without a mechanism intermediate is only a screen.
+5. **At least one multi-day structural bet per week.** Do not spend a full week only on sub-1pp pilots and brick
+   tweaks. Portfolio must contain one rules/model/architecture/learning-objective bet worked in parallel with cheap
+   checks. Engineering is a first-class bet only when it unlocks a named mechanism (e.g. round-sequence planner or
+   deeper search after noise audit).
+6. **No optional stopping / goalpost lowering.** Predeclare discovery and confirm bars; if a discovery bar misses,
+   either close or run exactly one fresh independent confirm at the SAME bar with explicit disclosure (L1443/L1524
+   precedent). Never tweak thresholds after seeing data.
+7. **Fixed owner constraints stay fixed:** own-lineage self-play only for data/worlds/opponents; no imitating or
+   using SMART/NETWORK/champion/external players as data, targets or styles (champion = ruler/diagnostic only);
+   C:-only / no D: writes; no main/served edits; no model/bundle deletion; no subagents unless the owner explicitly
+   asks. Everything else (methods, portfolio, docs, gates, tooling, budget allocation) is ours to redesign.
+
+## 1. Workstream A — Rules <-> decision-model audit (PRIORITY 0)
+
+Goal: a complete, mechanically verified map of what the game actually asks the player to decide, when, with what
+information and what future consequences, compared against what the learned agent represents. Deliverable: a
+`gap matrix` in `docs/WHAT_IS_TRUE.md` (or a linked audit table) with columns:
+ID | rule/decision feature | engine citation | agent current behavior | gap/severity | frequency | cheap diagnostic | status.
+
+A1. **Round phase-sequence model.**
+- Read the engine processors end-to-end: phase choice submission (`PickPhaseProcessor`), phase resolution order and
+  triggering (`StateTransitionService`), phase bonuses/caller rules, multiple chosen phases in one round, dummy
+  choices, previous-phase illegality, phase upgrades/extra activations, what happens when both players pick phases
+  and when a phase is triggered for the other seat.
+- Determine exactly: which phases execute, in what order, which player may act/skip in each, who gets phase bonus,
+  what information is visible when. Check whether the agent's `PICK_PHASE` decision (one candidate phase, scored by
+  one round playout) and in-round actions (`BUILD_CARD`, `STANDARD_ACTION`, `PERFORM_BLUE_ACTION`, ...) model this
+  sequence, optional actions, and cross-phase planning.
+- Owner's concrete cases to encode as test fixtures:
+  1. I pick phase 2 for a great card; opponent picks 1; phase 1 executes; can/should I act in phase 1, or skip to
+     preserve money for phase 2? If my phase-1 card is better, playing it and abandoning phase 2 is correct.
+  2. I pick phase 1; opponent picks 2; phase 2 executes; I may skip my chosen phase 1 and play a strong phase-2
+     card. The optimal choice depends on the actual cards, not the declared plan.
+  3. Sequence synergy: on paper I cannot afford card A (phase 1) + card B (phase 2), but playing A first gives a
+     discount/tag/production/draw that makes B affordable. The order of actions inside the round changes legality
+     and value. Also test reverse (wrong order blocks the combo).
+  4. Unexplored/unplanned card becomes available after an earlier-phase action (draw/discount/tag), so the round
+     plan cannot be a static subset; it is a sequential decision process over phases.
+- Compare with current code: `OnePlySearch.roundScore`, `playRound`, `phaseMatrixChoice`, `phasePairRoundScore`,
+  `opponentPick`/`playoutOpponent`; identify which of the above cases are represented, approximated, or absent.
+  Old L937/L938 phase-matrix rejection was only phase-choice max-min with single-step/old playout, not this full
+  sequential optional-action model; document that distinction.
+
+A2. **Decision-type completeness inventory.**
+For every `DecisionType` (PICK_PHASE, PICK_CORPORATION, MULLIGAN, DRAFT_CARDS, DISCARD_CARDS, SELL_CARDS,
+SELL_CARDS_LAST_ROUND, STANDARD_ACTION, BUILD_CARD, BUILD_PAYMENT, BUILD_INPUT, PERFORM_BLUE_ACTION, BLUE_INPUT,
+UNMI_RT, COLLECT_INCOME, and engine decisions not in the enum if any):
+- candidate generation vs legal moves; can the player pass/skip/postpone? multiple actions per phase? extra
+  activation rules? forced vs optional; input/payment ordering; legality changes after earlier actions.
+- is it searched, policed, heuristic/bypassed, or unlearned (GuaranteedActions/AgentDecisionService shortcuts)?
+- mark every decision that is made by greedy heuristic without lookahead or omitted from the policy/critic heads.
+
+A3. **Card-effect interaction audit.**
+- Enumerate card effects that change other phases/decisions in the same round or future rounds: discounts,
+  resource production/income timing, tags, card draw, build slots, phase upgrades, extra activations, copy effects,
+  engines that pay on global changes, etc.
+- For each class, check whether the observation + value/phase critics can see the relevant state (especially hand
+  card identity, which is masked in value/phase critics) and whether the agent can plan A-now-enables-B-later.
+- Find concrete combos where static hand summary insufficiently prices a card; produce test fixtures.
+
+A4. **Information-set audit.**
+- For each decision, list actual legal information (own hand, known deck contents, revealed/discarded cards,
+  opponent public table, hidden hands/deck, dummy pool, corporation options, phase choices, milestones/awards).
+- Compare with observation layouts and determinizer; find both leakage (model sees hidden info via observation)
+  and blindness (model lacks information needed for the decision). Hand-identity mask is the known trade-off;
+  document where it blocks sequence planning and test explicit card-identity/affordability features only with a
+  named mechanism, not as a blanket unmask.
+
+A5. **Joint/opponent decision audit.**
+- Phase pick is a simultaneous/shared decision: model opponent response strategies, dummy hidden phase, and who
+  benefits from calling a phase. Current opponentPick/playoutOpponent approximations need a spec.
+- Check whether opponent model influences decisions beyond phase (e.g., denial, awards/milestones races, ocean
+  flips, blue-action attacks).
+
+A6. **Edge/endgame audit.**
+- Game ending mid-round/phase sequence, last round, partial executed phases, scoring timing, awards/milestones,
+  corporation/mulligan interactions, dummy-hand pairings, illegal-previous-phase constraints; verify engine and
+  agent handle every edge case.
+
+## 2. Workstream B — Engine/simulator correctness and rule tests
+
+- Re-audit engine effects/ordering/costs/discounts/income/draws/end conditions against card texts and rule states;
+  expand property/invariant tests; look for silent no-ops, state mutations on shared copies, order dependence.
+- Keep a list of correctness fixes as default-off until powered positive evidence; no strength claim from a fix.
+- Differential tests for every new planner/observation change: batch vs single, determinized vs real, copy vs
+  in-place, golden observations; fail-loud dead-flag checks.
+
+## 3. Workstream C — Observation/representation audit
+
+- Inventory every feature block, who uses it (value trio/phase/policy/mulligan), mask/drop rules, scales,
+  duplicates, leakage, and whether it supports the decision. Detect block aliasing/duplication and stale features.
+- Focus question from owner's case: can value/phase evaluations represent "card A now enables/discounts card B in
+  next phase" without full hand identity? Design targeted features or a sequence-aware model rather than blind
+  unmasking (old unmask tests failed).
+
+## 4. Workstream D — Search/planning architecture audit
+
+- Re-derive from decisions what horizon is actually needed: one-ply afterstate, round-sequence planning, multi-round
+  economy. Do not deepen globally; identify high-signal decisions (phase sequence, corporation/opening, endgame)
+  where a small explicit search can pay.
+- Prototype a **one-round phase-sequence planner**: enumerate actual triggered phase sequences (own pick x opponent
+  x dummy), simulate ordered actions with card effects on copies, include optional actions and card synergies, score
+  end-of-round state/value. First test on fixture cases + 20-50 real positions: does it change choices on a
+  meaningful share, and does its chosen sequence beat current phasePlayout in paired evaluation?
+- Keep simulation/inference throughput engineering as an enabler with a concrete target; JFR already showed
+  neural ~40-42% and copies ~10%, so full 10x needs a native/vectorized rewrite (weeks), not a quick flag.
+
+## 5. Workstream E — Learning/objective/data audit
+
+- Revisit targets and learning signals: margin vs win-probability/outcome vs paired/listwise ranking; verify which
+  decisions have learnable signal (RelabelQ K=8 showed BUILD_CARD single-step arms are noise; phase/corporation may
+  differ). If no signal, change continuation/objective/architecture instead of retraining same recipe.
+- Self-play data: own lineage fixed point for mirror iteration (documented); use behavior diversity only when a
+  measured live distribution change exists and the new brick passes held-out per-pack static + decision-level and
+  play pilots. No champion/external corpus.
+- Policy learning: investigate whether full-game outcome/policy-gradient/self-play RL with variance reduction can
+  move decisions that afterstate regression cannot; respect earlier PG bugs/post-mortems. Keep cheap gate first.
+- Brick refresh: anchored low-LR refresh worked for phase critic (L1522-L1525); test remaining old bricks (policy,
+  mulligan) with the same discipline, but do not repeat brick refresh as the only family.
+
+## 6. Workstream F — Evaluation/statistical audit
+
+- Standard ruler: fresh independent swapped cells; report win+drawn/2, CI, both directions, failures/seeds/flags.
+- Decide each experiment's metric BEFORE running; avoid using 4k cells as discovery for <1.5pp effects; require
+  decision-level intermediate (changed choices, paired arm value, rule-case fixtures, mechanism liveness).
+- Track multiple comparisons/optional stopping; one fresh confirm at same bar after disclosed near-miss only;
+  never "pack metric" as play evidence.
+- Ledger compactness: each row must state mechanism, actual link broken, evidence, next attempt; no stats dumps
+  without the causal sentence.
+
+## 7. Workstream G — Engineering/tooling audit
+
+- Maintain automated audits: dead/unused flags and models (fail-loud), pack integrity, disk audit, bundle equality,
+  observation golden/hash checks, deterministic seeds; JFR profiling only when targeting a named bottleneck.
+- Build tools needed for the review: rules->decision trace logger, round-sequence fixture harness, per-decision
+  counterfactual/regret diagnostics with uncertainty, coverage reports.
+
+## 8. Immediate ordered queue (after resolving the active 8k confirm job)
+
+1. Finish current phase-refresh confirm, record verdict/adopt only if predeclared bar passes.
+2. Freeze new flag/brick micro-experiments. Publish the Workstream A gap matrix skeleton and complete A1
+   (round phase sequence) + A2 (decision-type inventory) first; encode owner's 4 cases as executable fixtures.
+3. Run the one-round phase-sequence planner prototype on fixtures and 20-50 real positions; measure decision-change
+   frequency, rule-case correctness, and paired round-outcome value. Decide cheap pilot vs redesign.
+4. Investigate card-effect+affordability representation for the planner's critical cases (A3/A4) with explicit
+   features/plan state; test whether sequence-aware evaluation changes outcomes.
+5. Re-test joint phase pick properly with sequence-aware payoff and refreshed phase critic (not old max-min).
+6. Launch one structural learning/objective bet from Workstream E (outcome/policy-gradient or alternative target)
+   with a real decision-level intermediate, plus any anchored refresh of remaining bricks as a separate family.
+7. Only if a mechanism demands it, scope P3 native/vectorized throughput with a milestone benchmark.
+
+## 9. Prompt design (persistent operating prompt)
+
+The auto-continuation prompt must NOT say only "pick the next action passing the launch gate". It must say:
+- check heavy job; if active check log and end turn;
+- if no heavy job: read AGENTS.md, docs/REVIEW_PLAN.md, docs/WHAT_IS_TRUE.md, docs/LEDGER.md and the current
+  review queue; process finished jobs and record verdict;
+- select the next work item from the review backlog or a new mechanism family; state its `FAMILY:` and the
+  decision/model gap it tests; do NOT run a flag/brick/threshold tweak in a closed family or repeat the last
+  1-2 families without a new causal mechanism; if the only available idea is a micro-tweak, advance the highest
+  priority audit/backlog item instead;
+- respect launch gate (7 fields, file:line mechanics, provenance, style boundary, cheap test, adversarial review)
+  and fixed owner constraints; no corpus/cell without predeclared decision-level intermediate; no reopening closed
+  lines via seeds/scale;
+- end turn with an advanced backlog/diagnostic/ledger/code change or a gate refusal naming the missing link; never
+  idle or substitute an unrelated micro-pilot;
+- keep replies compact and verify/recharge reminders.
