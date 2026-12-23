@@ -4153,7 +4153,14 @@ public class OnePlySearch {
                 boolean needsInput = candidate != null && candidate.getCardMetadata() != null
                         && !candidate.getCardMetadata().getActionsInputData().isEmpty();
                 if (fallback && (smart == null || !smart.isMakeAction() || (smart.getInputParams() == null && needsInput))) {
-                    input = blueInputDecisions.fill(copy, me, candidate, this::innerChoice);
+                    input = blueInputDecisions.fillRanked(copy, me, candidate,
+                            (decision, choices, partial, slotCard) -> {
+                                if (choices.size() < 2) {
+                                    return innerChoice(decision);
+                                }
+                                int ranked = rankBlueSlotCore(copy, me, slotCard, choices, partial, 0L);
+                                return ranked >= 0 ? ranked : innerChoice(decision);
+                            });
                 } else {
                     input = smart == null ? null : smart.getInputParams();
                 }
