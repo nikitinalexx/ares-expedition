@@ -711,6 +711,71 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
     }
 
     @Test
+    void plannerPlansThreeOwnActionsAcrossDummyTriggeredPhasesWhenBudgetAllows() {
+        MarsGame game = newGame();
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        game.setDummyHandMode(true);
+        game.getDummyHand().clear();
+        game.getDummyHand().add(1);               // dummy triggers phase 1
+        game.getUsedDummyHand().clear();
+        pick(pickPhaseProcessor, game, me, 2);    // own phase 2
+        pick(pickPhaseProcessor, game, opp, 3);   // opp phase 3 -> triggered {1,2,3}
+        Card green = byClass(BuildingIndustries.class); // phase 1 build
+        Card blue = byClass(com.terraforming.ares.cards.blue.DevelopmentCenter.class); // phase 2 build
+        me.getHand().getCards().clear();
+        me.getHand().addCard(green.getId());
+        me.getHand().addCard(blue.getId());
+        me.setMc(30);
+        me.setHeat(10);
+        me.setPlants(0);
+        me.setMcIncome(0);
+        me.setSteelIncome(0);
+        me.setTitaniumIncome(0);
+        me.getPlayed().getCards().clear();
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.BUILD_GREEN_PROJECTS, game.getStateType());
+        assertEquals(1, game.getCurrentDummyHand());
+        int tempBefore = game.getPlanet().getCurrentLevel(com.terraforming.ares.model.GlobalParameter.TEMPERATURE);
+        String uuid = me.getUuid();
+
+        probe.setLeafEvaluator(g -> {
+            Player a = g.getPlayerByUuid(uuid);
+            return a.getPlayed().getCards().size() * 1000.0
+                    + g.getPlanet().getCurrentLevel(com.terraforming.ares.model.GlobalParameter.TEMPERATURE) * 100.0;
+        });
+        try {
+            FullRoundPlanProbe.RoundOut plan = probe.diagnosticPlan(game, uuid, 1601L, 4);
+            assertNotNull(plan);
+            long own = plan.actions().stream().filter(a -> a.startsWith("BUILD:") || a.startsWith("BLUE:")
+                    || a.startsWith("STD:") || a.equals("BONUS") || a.equals("UNMI")).count();
+            assertTrue(own >= 3, "planner with budget 4 must plan all three own actions (phase1 build, "
+                    + "phase2 build, phase3 standard project): " + plan.actions());
+            assertTrue(plan.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + green.getId() + ":")),
+                    "phase 1 green build missing: " + plan.actions());
+            assertTrue(plan.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + blue.getId() + ":")),
+                    "phase 2 blue build missing: " + plan.actions());
+            assertTrue(plan.actions().stream().anyMatch("STD:8"::equals),
+                    "phase 3 SP_TEMPERATURE missing: " + plan.actions());
+            Player finalMe = plan.finalState().getPlayerByUuid(uuid);
+            assertTrue(finalMe.getPlayed().getCards().contains(green.getId()));
+            assertTrue(finalMe.getPlayed().getCards().contains(blue.getId()));
+            assertEquals(tempBefore + 1, plan.finalState().getPlanet().getCurrentLevel(
+                    com.terraforming.ares.model.GlobalParameter.TEMPERATURE));
+
+            // The old default ares.fullround.maxActions=2 caps the planner at two own actions; it cannot include
+            // the third phase-3 action in the planned trail (the rest of the round is policy continuation).
+            FullRoundPlanProbe.RoundOut capped = probe.diagnosticPlan(game, uuid, 1601L, 2);
+            assertNotNull(capped);
+            long cappedOwn = capped.actions().stream().filter(a -> a.startsWith("BUILD:") || a.startsWith("BLUE:")
+                    || a.startsWith("STD:") || a.equals("BONUS") || a.equals("UNMI")).count();
+            assertTrue(cappedOwn <= 2, "maxActions=2 must cap recorded own actions: " + capped.actions());
+        } finally {
+            probe.setLeafEvaluator(null);
+        }
+    }
+
+    @Test
     void plannerEnforcesEndOfRoundHandLimit() {
 
         MarsGame game = newGame();

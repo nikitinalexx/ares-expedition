@@ -230,9 +230,31 @@ public class FullRoundPlanProbe {
             new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong REENTRANT_BLOCKS =
             new java.util.concurrent.atomic.AtomicLong();
+    /** Depth-cap audit counters (self-audit L1615): live plannerPick calls, plans that hit the action cap, and
+     * plans whose recorded own-action trail is exactly maxActions (the cap may be binding). */
+    private static final java.util.concurrent.atomic.AtomicLong LIVE_PLAN_CALLS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong LIVE_CAP_HIT_PLANS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong LIVE_AT_CAP_PLANS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong LIVE_OWN_ACTIONS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final ThreadLocal<int[]> PLANNER_CAP_HITS = ThreadLocal.withInitial(() -> new int[1]);
 
     static long reentrantBlocksForTest() {
         return REENTRANT_BLOCKS.get();
+    }
+
+    private static int countOwnActions(List<String> actions) {
+        int n = 0;
+        for (String a : actions) {
+            if (a.startsWith("BUILD:") || a.startsWith("BLUE:") || a.startsWith("STD:")
+                    || "BONUS".equals(a) || "UNMI".equals(a)) {
+                n++;
+            }
+        }
+        return n;
     }
     /** Game -> player uuids that already received their one planner override this round (oncePerRound mode). */
     private final Map<MarsGame, Set<String>> roundPlannerUsed =
@@ -504,7 +526,25 @@ public class FullRoundPlanProbe {
         if (plannerWorldObserverForTest != null) {
             plannerWorldObserverForTest.accept(world);
         }
-        RoundOut plan = planRound(world, player.getUuid(), seed, maxRoundActions(), false);
+        int[] capHits = new int[1];
+        PLANNER_CAP_HITS.set(capHits);
+        RoundOut plan;
+        try {
+            plan = planRound(world, player.getUuid(), seed, maxRoundActions(), false);
+        } finally {
+            PLANNER_CAP_HITS.remove();
+        }
+        long calls = LIVE_PLAN_CALLS.incrementAndGet();
+        int ownCount = plan == null ? 0 : countOwnActions(plan.actions());
+        if (capHits[0] > 0) LIVE_CAP_HIT_PLANS.incrementAndGet();
+        if (plan != null && ownCount >= maxRoundActions()) LIVE_AT_CAP_PLANS.incrementAndGet();
+        LIVE_OWN_ACTIONS.addAndGet(ownCount);
+        if (calls <= 5 || calls % 100 == 0) {
+            System.out.printf(java.util.Locale.ROOT,
+                    "[PLANNER-DEPTH] calls=%d maxActions=%d capHitPlans=%d atCapPlans=%d ownActions=%d meanOwn=%.3f%n",
+                    calls, maxRoundActions(), LIVE_CAP_HIT_PLANS.get(), LIVE_AT_CAP_PLANS.get(),
+                    LIVE_OWN_ACTIONS.get(), LIVE_OWN_ACTIONS.get() / (double) calls);
+        }
         if (plan == null || plan.actions().isEmpty()) {
             return new PlannerPick(-1, "");
         }
@@ -1925,6 +1965,7 @@ public class FullRoundPlanProbe {
         // At the depth cap, finish the round with the policy continuation for BOTH seats (never silently skip our
         // remaining phases/actions, which would mis-price the first action against a live continuation).
         if (remaining <= 0) {
+            PLANNER_CAP_HITS.get()[0]++;
             Rollout rollout = finishRoundWithPolicy(state, uuid, seed);
             if (rollout != null && rollout.score > best.score) {
                 best.score = rollout.score;
