@@ -940,3 +940,11 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   91.175 vs 92.21 (-1.035); hits ~7.5/game, 0 errors. Paired gate64 first/full positive did not confirm live; live
   behavior resembles repeated-gated (+.0024) not single-shot first/full. Fresh seed55621 replication launched.
   Mechanism OPEN.
+
+
+### 0a-progress L1583: second gated seed positive .585; pooled .5275 CI crosses; third seed running
+
+- seed55621 gated BUILD+oncePerRound+gate: 116W/82L/2D .585 CI [.5157,.6511], avg points 94.21 vs 88.12
+  (+6.09), both seat directions positive, 0 failed 267s, hits ~8/game. Pooled with seed55620 (.47/-1.04):
+  210W/188L/2D .5275, avg points +2.53; CI crosses .5, seed heterogeneity high (.115).
+- Third seed55622 running. Gate64 paired intermediate positive agrees in direction. Mechanism OPEN.
