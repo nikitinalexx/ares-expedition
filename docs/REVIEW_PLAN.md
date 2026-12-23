@@ -444,3 +444,17 @@ itself is insensitive to build-sequence planning here; the stronger near-term me
 the actually triggered phases**, not phase re-selection. Opponent model remains uniform (A5); policy-mixture/dummy
 branches still open. Next: decide whether to prototype a default-off build-action planner treatment (cheap pilot) or
 first improve opponent mixture/full-round continuation.
+
+
+### A1-16 Default-off roundPlan build treatment + gated 4k cell (L1542/L1543)
+
+Implemented default-off treated-seat flag `ares.agent.search.roundPlan=true` in `OnePlySearch` (live behavior
+unchanged when false): during phase-1 `BUILD_CARD` when phase 2 will execute in the same round, each green candidate
+afterstate (copy, boundary2 transition) and the STOP baseline are scored by `bestBlueBuildOne` (best one-step
+phase-2 blue/red build via live `applyBuild` and symmetric state value; phase2 skip included). Liveness/pilot (L1542):
+20-game smoke exit0 17.0s `.7` (14W/6L), logs `[SEARCH] roundPlan=true`, `[ROUND-PLAN] hits` >2500; 200-game compare
+pilot seed55411 treated AGENT(A) vs AGENT_V2(B) exit0 90.9s 0 failed: **109W/88L/3D = .5525 CI [.483,.620], avg points
+94.535 vs 89.745 (+4.79)**. Gate `roundplan_4k_l1543.json` PASS; background 4k swapped cell launched (dir1
+search.seat=AGENT 2000 games seed55412, dir2 search.seat=AGENT_V2 2000 games seed55413, concurrency20, L1527 flags/models2
+copies + roundPlan=true). Predeclared: pooled candidate CI95 low > .50 -> candidate bundle/flag + separate fresh 8k
+confirm; CI <= .50 -> close line, keep L1527. Default/bundle unchanged.

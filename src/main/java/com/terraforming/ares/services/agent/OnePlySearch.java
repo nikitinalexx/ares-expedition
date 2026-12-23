@@ -518,6 +518,14 @@ public class OnePlySearch {
      */
     private final boolean phasePlayout;
     /**
+     * Diagnostic treatment (default off): on the treated seat only, phase-1 BUILD_CARD candidates and the stop
+     * baseline are scored by the best one-step phase-2 blue/red build obtainable on a copy after advancing the round
+     * boundary to phase 2 (cross-phase sequence planning prototype; Workstream A1, L1542).
+     */
+    private final boolean roundPlan;
+    private static final java.util.concurrent.atomic.AtomicLong ROUND_PLAN_HITS =
+            new java.util.concurrent.atomic.AtomicLong();
+    /**
      * {@code -Dares.agent.search.judgeAudit=true}: the variance audit of an END-OF-GAME judge (owner's question, 20/11).
      * <p>
      * Every other comparison in this class is a comparison of {@code V}, and {@code V} is policy-conditional: it answers
@@ -1477,6 +1485,7 @@ public class OnePlySearch {
             this.horizonTurns = 0;
             this.samples = 1;
             this.phasePlayout = false;
+            this.roundPlan = false;
             this.judgeAudit = false;
             this.judgeTypes = java.util.EnumSet.noneOf(DecisionType.class);
             this.judgeOpponent = null;
@@ -1546,6 +1555,10 @@ public class OnePlySearch {
         this.horizonTurns = Math.max(0, configuredHorizon);
         this.samples = configuredSamples;
         this.phasePlayout = configuredPhasePlayout;
+        this.roundPlan = Boolean.parseBoolean(System.getProperty("ares.agent.search.roundPlan", "false"));
+        if (roundPlan) {
+            System.out.println("[SEARCH] roundPlan=true (treated-seat phase1 BUILD_CARD cross-phase planner prototype)");
+        }
         this.judgeAudit = configuredJudgeAudit;
         this.judgeTypes = configuredJudgeTypes;
         String judgeOpponentName = System.getProperty("ares.agent.search.judgeOpponent", "").trim();
@@ -2245,6 +2258,50 @@ public class OnePlySearch {
         }
         float[] opponent = observationBuilder.buildPublic(game, other);
         return symmetricScore(mine, opponent);
+    }
+
+    /** Will this phase execute in the round? Chosen by either player or the current dummy hand phase. */
+    private static boolean phaseExecutes(MarsGame game, int phase) {
+        for (Player p : game.getPlayerUuidToPlayer().values()) {
+            if (Integer.valueOf(phase).equals(p.getChosenPhase())) {
+                return true;
+            }
+        }
+        if (game.isDummyHandMode()) {
+            try {
+                if (game.getCurrentDummyHand() == phase) {
+                    return true;
+                }
+            } catch (RuntimeException ignored) {
+                // dummy hand not initialized yet
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Best value from a phase-2 entry state: either skip (current symmetric value) or build one blue/red card from the
+     * hand. Enumerates hand cards by trying the live build dispatcher on copies; illegal cards throw and are skipped.
+     */
+    private float bestBlueBuildOne(MarsGame state, Player me) {
+        float best = stateSymmetricValue(state, me);
+        for (Integer id : new ArrayList<>(me.getHand().getCards())) {
+            MarsGame copy = new MarsGame(state);
+            Player m2 = copy.getPlayerByUuid(me.getUuid());
+            try {
+                applyBuild(copy, m2, id);
+            } catch (RuntimeException e) {
+                continue;
+            }
+            if (!m2.getPlayed().getCards().contains(id)) {
+                continue;
+            }
+            float value = stateSymmetricValue(copy, m2);
+            if (value > best) {
+                best = value;
+            }
+        }
+        return best;
     }
 
 
@@ -3611,6 +3668,20 @@ public class OnePlySearch {
                 bestOfStop = Math.round(h * 1000f);
             }
         }
+        if (roundPlan && treatedSeat(player) && decision.type() == DecisionType.BUILD_CARD
+                && game.getStateType() == StateType.BUILD_GREEN_PROJECTS && phaseExecutes(game, 2)) {
+            MarsGame next = new MarsGame(game);
+            for (Player p : next.getPlayerUuidToPlayer().values()) {
+                p.setNextTurns(null);
+            }
+            stateTransitionService.performStateTransferFromPhase(next, 2);
+            if (next.getStateType() == StateType.BUILD_BLUE_RED_PROJECTS) {
+                Player meNext = next.getPlayerByUuid(player.getUuid());
+                if (meNext != null) {
+                    bestOfStop = Math.round(bestBlueBuildOne(next, meNext) * 1000f);
+                }
+            }
+        }
         int best = -1;
         float bestScore = Float.NEGATIVE_INFINITY;
         int failed = 0;
@@ -3986,7 +4057,7 @@ public class OnePlySearch {
         // Outcome critics must go through the single-candidate path: it maps terminal afterstates to the bounded outcome
         // utility, while the batch path only evaluates the critic on the observation (audit L903).
         return BATCH
-                && horizonTurns == 0 && !phasePlayout && !projectBuilds && !shuffle
+                && horizonTurns == 0 && !phasePlayout && !projectBuilds && !shuffle && !roundPlan
                 && type != DecisionType.PICK_PHASE
                 && !"outcome".equals(criticTarget(nets()));
     }
@@ -4300,6 +4371,26 @@ public class OnePlySearch {
                 // outcome critics (audit L903). Checked before the projection branch: ending the game is terminal, so
                 // there is nothing to project forward.
                 return Math.round(terminalValue(copy, me, seed) * 1000f);
+            }
+            if (roundPlan && treatedSeat(player) && type == DecisionType.BUILD_CARD
+                    && game.getStateType() == StateType.BUILD_GREEN_PROJECTS && phaseExecutes(game, 2)) {
+                MarsGame next = new MarsGame(copy);
+                for (Player p : next.getPlayerUuidToPlayer().values()) {
+                    p.setNextTurns(null);
+                }
+                stateTransitionService.performStateTransferFromPhase(next, 2);
+                if (next.getStateType() == StateType.BUILD_BLUE_RED_PROJECTS) {
+                    Player meNext = next.getPlayerByUuid(me.getUuid());
+                    if (meNext != null) {
+                        float leaf = bestBlueBuildOne(next, meNext);
+                        long hits = ROUND_PLAN_HITS.incrementAndGet();
+                        if (hits <= 5 || hits % 500 == 0) {
+                            System.out.println("[ROUND-PLAN] hits=" + hits + " card=" + cardId
+                                    + " leaf=" + String.format(java.util.Locale.ROOT, "%.4f", leaf));
+                        }
+                        return Math.round(leaf * 1000f);
+                    }
+                }
             }
             if (terminalWindow > 0f && treatedSeat(me)
                     && (type == DecisionType.PICK_PHASE || type == DecisionType.STANDARD_ACTION
