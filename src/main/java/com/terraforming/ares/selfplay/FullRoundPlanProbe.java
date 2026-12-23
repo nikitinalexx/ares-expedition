@@ -131,6 +131,13 @@ public class FullRoundPlanProbe {
     }
 
     private static final int DEFAULT_MAX_ACTIONS = 2;
+    private static int maxRoundActions() {
+        int v = Integer.parseInt(System.getProperty("ares.fullround.maxActions", "2").trim());
+        if (v < 1 || v > 6) {
+            throw new IllegalArgumentException("ares.fullround.maxActions must be 1..6, got " + v);
+        }
+        return v;
+    }
     private static final long BASE_SEED = 0x5EED1234L;
     private static final long PLAN_RNG_SALT = 0xBADC0FFEL;
 
@@ -248,7 +255,7 @@ public class FullRoundPlanProbe {
             }
         }
         MarsGame world = determinized(state, player.getUuid(), seed);
-        RoundOut plan = planRound(world, player.getUuid(), seed, DEFAULT_MAX_ACTIONS, false,
+        RoundOut plan = planRound(world, player.getUuid(), seed, maxRoundActions(), false,
                 pendingOpponent);
         if (plan == null || plan.actions().isEmpty()) {
             return new PlannerPick(-1, "");
@@ -509,6 +516,9 @@ public class FullRoundPlanProbe {
         private final Set<String> typeFilter = filterSet("ares.fullround.repeatTypes");
         private final Set<String> phaseFilter = filterSet("ares.fullround.repeatPhases");
         private final Set<String> keyFilter = filterSet("ares.fullround.repeatKeys");
+        private final boolean skipFirst = Boolean.parseBoolean(
+                System.getProperty("ares.fullround.skipFirstRepeat", "false"));
+        private boolean firstSeen;
         private boolean planning;
         private boolean used;
 
@@ -525,6 +535,10 @@ public class FullRoundPlanProbe {
                 return -1;
             }
             if (!phaseFilter.isEmpty() && !phaseFilter.contains(String.valueOf(current.getCurrentPhase()))) {
+                return -1;
+            }
+            if (skipFirst && !firstSeen) {
+                firstSeen = true;
                 return -1;
             }
             planning = true;
@@ -817,7 +831,7 @@ public class FullRoundPlanProbe {
                         clearNextTurns(state);
                         long planSeed = 0x9E3779B97F4A7C15L ^ (drafts.size() * 0x9E3779B97F4A7C15L);
                         MarsGame planWorld = determinized(state, player.getUuid(), planSeed);
-                        RoundOut planner = planRound(planWorld, player.getUuid(), planSeed, DEFAULT_MAX_ACTIONS, false);
+                        RoundOut planner = planRound(planWorld, player.getUuid(), planSeed, maxRoundActions(), false);
                         if (planner == null) {
                             return;
                         }
@@ -880,7 +894,7 @@ public class FullRoundPlanProbe {
                 long seed = 0xC0FFEEL + s * 1009L + w * 7919L;
                 // Plan and all replay arms share the SAME determinized world (no hidden-info peek for the planner).
                 MarsGame world = determinized(snap.game, snap.uuid, seed);
-                RoundOut worldPlan = planRound(new MarsGame(world), snap.uuid, seed, DEFAULT_MAX_ACTIONS, false);
+                RoundOut worldPlan = planRound(new MarsGame(world), snap.uuid, seed, maxRoundActions(), false);
                 if (worldPlan == null || worldPlan.actions().isEmpty()) continue;
                 String first = firstActionKey(worldPlan.actions());
                 if ("ADV".equals(first) && snap.type != DecisionType.BUILD_CARD) continue;
@@ -1093,8 +1107,8 @@ public class FullRoundPlanProbe {
         leafEvaluator = null;
         long planSeed = seedCounter++;
         MarsGame world = determinized(state, player.getUuid(), planSeed);
-        RoundOut planner = planRound(world, player.getUuid(), planSeed, DEFAULT_MAX_ACTIONS, false);
-        RoundOut myopic = myopicRound(new MarsGame(world), player.getUuid(), planSeed, DEFAULT_MAX_ACTIONS, false);
+        RoundOut planner = planRound(world, player.getUuid(), planSeed, maxRoundActions(), false);
+        RoundOut myopic = myopicRound(new MarsGame(world), player.getUuid(), planSeed, maxRoundActions(), false);
         if (planner == null || myopic == null) {
             return null;
         }
@@ -1188,8 +1202,8 @@ public class FullRoundPlanProbe {
                 try {
                     MarsGame setup = setupState(current, player, ownP, oppP, seed);
                     MarsGame world = determinized(setup, player.getUuid(), seed);
-                    RoundOut planner = planRound(world, player.getUuid(), seed, DEFAULT_MAX_ACTIONS, true);
-                    RoundOut myopic = myopicRound(new MarsGame(world), player.getUuid(), seed, DEFAULT_MAX_ACTIONS, true);
+                    RoundOut planner = planRound(world, player.getUuid(), seed, maxRoundActions(), true);
+                    RoundOut myopic = myopicRound(new MarsGame(world), player.getUuid(), seed, maxRoundActions(), true);
                     if (planner == null || myopic == null) {
                         continue;
                     }

@@ -726,7 +726,7 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
 | S5 | Terminate only at true round/game boundary (PICK_PHASE/GAME_END) with consistent leaf and endgame paths | DONE | planner/replay stops at next PICK_PHASE or GAME_END; terminal margin/20; endgame mid-phase asymmetry documented A6 |
 | S6 | Recursion/branch guards + measured counters (expansions, skips, bonus conversions, draws, prunings) | PARTIAL | maxActions=2 depth guard exists; no expansion/pruning/dose counters yet; need budget and logging |
 | S7 | Correctness suite must run planner on owner cases (synergy, skip/abandon, draw-open, phase2 slots, phase3 repeat, dummy, endgame, hand limit) and match real engine | PARTIAL | 3/3 fixtures done (green->blue same round; skip phase1 for phase2; phase2 bonus conversion); still need reverse order, dummy-triggered, phase3 repeat, endgame/hand-limit, end-to-end plan execution equality |
-| S8 | Decision-level quality before any cell: action change rate/type, execution validity, paired round/game outcome, strata, time/nodes | PARTIAL | L1558 24/36 decisions; L1559 v2; L1560 paired outcome first-action vs full-plan; need determinized paired planner+replay in same world and targeted synergy snapshots |
+| S8 | Decision-level quality before any cell: action change rate/type, execution validity, paired round/game outcome, strata, time/nodes | PARTIAL | L1558-L1572: paired determinized replay, pending-aware live planner, live pilot .55 (pooled .525), repeated filters all flat/negative, depth2-vs3 small sample similar; still no play confirmation or leaf alignment; pending snapshot replay fidelity and depth3 larger sample open |
 | C1 | Close only tested treatment, never mechanism; mechanism stays OPEN without A/B/C impossibility proof | DONE | AGENTS rules 6-7, REVIEW_PLAN 0 rules 8-9/0a, prompts rewritten L1556 |
 | C2 | Every research turn advances locked bet; audits/tests/card fixes are side tasks | DONE | prompts + L1557-L1560 turns all bet work |
 | C3 | Four-step evidence staircase: correctness -> liveness -> decision-level quality -> win rate; no proxy leap | DONE (policy) | ledger rows label diagnostic vs strength; still keep enforcing |
@@ -833,3 +833,14 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   points -> sample far too small; live 200-game is the actual full-game measure. Repeated later overrides on same-first
   rows were -0.0167 CI[-.0293,-.004] in L1570 sample -> run filter diagnostics (BUILD/phase3/ADV-only) next.
 - Next: pilot200d with pending handling; then diagnose/repair planner fidelity and leaf conversion. Mechanism OPEN.
+
+
+### 0a-progress L1572: pending-aware pilot .55 CI crosses 0; filter diagnostics null; depth probe running
+
+- Pending-aware live treatment seed55613 200 games (714.6s, 0 failed): 109W/89L/2D .55 CI [.4808,.6174], avg points
+  90.05 vs 92.09 (-2.04). Pending log >5200 hits, planner >10300 hits (~51.5/game), 0 errors. Pooled with pilot200c
+  .525 CI ~[.476,.574] -> still no confirmed strength; not closure.
+- Repeated-arm filters (seed424246, 48/32/2/1, 44 compared): base repeat -0.0113; build +0.0005; phase3 -0.0073;
+  ADV-only -0.0125; skipFirst -0.0058; all CI cross 0 -> no scope rescue; later overrides still flat/negative.
+- Note: first filter run had PowerShell argv split at dot -> invalid (properties not passed); reran quoted valid.
+- Depth probe depth2 vs depth3 small sample (18 decisions): similar (+.0305 vs +.0336), 36-decision depth2/3/4 running.
