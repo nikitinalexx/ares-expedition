@@ -163,7 +163,7 @@ class DecisionProfileDiagnosticTest extends EngineTestBase {
         assertEquals(5, DecisionProfileDiagnostic.bucket(1000.0));
         assertEquals(6, DecisionProfileDiagnostic.bucket(1000.0001));
         assertEquals(SetCheck.six(), 6);
-        Path dir = Path.of("C:/Users/user/AppData/Local/Temp/opencode");
+        Path dir = Path.of(System.getProperty("java.io.tmpdir"), "ares_decprofile_test");
         Files.createDirectories(dir);
         Path existing = dir.resolve("decprofile_should_not_exist_test.json");
         Files.writeString(existing, "precious");

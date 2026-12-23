@@ -51,12 +51,16 @@ class AnimalPlacementChoiceTest extends EngineTestBase {
 
     static {
         // OnePlySearch reads these through System.getProperty in its constructor, which runs when the context creates the
-        // bean - a static initialiser is the only place that is early enough.
-        System.setProperty("ares.agent.search", "oneply");
-        System.setProperty("ares.agent.search.types", "BLUE_INPUT,STANDARD_ACTION");
-        System.setProperty("ares.agent.valueModel",
-                "D:/ares/runs/value/v_1118-2332_17_s1,D:/ares/runs/value/v_1118-2332_17_s2,"
-                        + "D:/ares/runs/value/v_1118-2332_17_s3");
+        // bean - a static initialiser is the only place that is early enough. Do not pollute the global property space
+        // with old-host D: paths when the fixture is absent: that broke every later Spring context on this host (L1548).
+        java.nio.file.Path v1 = java.nio.file.Path.of("D:/ares/runs/value/v_1118-2332_17_s1/model.json");
+        if (java.nio.file.Files.exists(v1)) {
+            System.setProperty("ares.agent.search", "oneply");
+            System.setProperty("ares.agent.search.types", "BLUE_INPUT,STANDARD_ACTION");
+            System.setProperty("ares.agent.valueModel",
+                    "D:/ares/runs/value/v_1118-2332_17_s1,D:/ares/runs/value/v_1118-2332_17_s2,"
+                            + "D:/ares/runs/value/v_1118-2332_17_s3");
+        }
     }
 
     @Autowired
