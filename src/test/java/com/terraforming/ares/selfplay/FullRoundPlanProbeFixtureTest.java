@@ -450,6 +450,51 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
     }
 
     @Test
+    void plannerRecomputesDiscountAffordabilityAfterEarlierPhaseBuild() {
+        MarsGame game = newGame();
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        pick(pickPhaseProcessor, game, me, 2);    // phase 2 (blue/red) and phase 1 (green) -> 1 then 2
+        pick(pickPhaseProcessor, game, opp, 1);
+        Card discountGreen = byClass(BuildingIndustries.class);            // price 6, costs 4 heat, +2 steel income
+        Card buildingBlue = byClass(com.terraforming.ares.cards.blue.DevelopmentCenter.class); // price 7, BUILDING tag
+        me.getHand().getCards().clear();
+        me.getHand().addCard(discountGreen.getId());
+        me.getHand().addCard(buildingBlue.getId());
+        me.setMc(9);
+        me.setHeat(10);
+        me.setPlants(0);
+        me.getPlayed().getCards().clear();
+        me.setSteelIncome(0);
+        me.setTitaniumIncome(0);
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.BUILD_GREEN_PROJECTS, game.getStateType());
+        String uuid = me.getUuid();
+
+        // Leaf prefers more played cards: phase1 BuildingIndustries (6 MC) leaves 3 MC and +2 steel income -> 4 MC off
+        // Building-tag cards, so DevelopmentCenter (7 - 4 = 3) becomes affordable only because of that earlier build;
+        // a stale affordability/discount check would miss the combo (direct DevelopmentCenter costs 7 of the initial 9).
+        probe.setLeafEvaluator(g -> {
+            Player a = g.getPlayerByUuid(uuid);
+            return a.getPlayed().getCards().size() * 5000.0 + a.getMc() * 0.01;
+        });
+        try {
+            FullRoundPlanProbe.RoundOut plan = probe.diagnosticPlan(game, uuid, 1598L, 2);
+            assertNotNull(plan);
+            assertTrue(plan.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + discountGreen.getId())),
+                    "planner must build the discount enabler in phase 1: " + plan.actions());
+            assertTrue(plan.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + buildingBlue.getId())),
+                    "planner must build the discounted blue card in phase 2: " + plan.actions());
+            Player finalMe = plan.finalState().getPlayerByUuid(uuid);
+            assertTrue(finalMe.getPlayed().getCards().contains(discountGreen.getId()));
+            assertTrue(finalMe.getPlayed().getCards().contains(buildingBlue.getId()));
+            assertEquals(0, finalMe.getMc(), "6 + (7 - 4) = 9 MC spent exactly");
+        } finally {
+            probe.setLeafEvaluator(null);
+        }
+    }
+
+    @Test
     void plannerEnforcesEndOfRoundHandLimit() {
 
         MarsGame game = newGame();
