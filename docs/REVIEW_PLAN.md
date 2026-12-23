@@ -366,3 +366,17 @@ Interaction: giving the myopic baseline up to 2 greedy builds absorbs part of th
 (0.0265 -> 0.0135), but the joint planner still disagrees on ~30% and finds more multi-build plans. Phase-1
 multi-slot (caller extra build) is still enumerated as max 1 green build, and phase3/4/5/dummy-triggered actions,
 draw/income timing and full-round continuation remain outside the prototype.
+
+
+### A1-14 Phase-1 multi-slot planner + phase-2 multi-slot fixture (L1538)
+
+- Planner `RoundPlanProbe` phase 1 now enumerates ordered sequences of up to 2 green builds (skip included), mirroring
+  phase-2 max 2 builds. Fresh 64-state/8-game run (`--states 64 --games 12 --perGame 8`, exit0 29.5s):
+  88 {1,2} pairs, 71/88 with two-build sequence (65.6% states, 534 green-blue pairs); **plannerCases 56,
+  plannerDiffers 22 (39.3%), >=2-build plans 30 vs myopic 24, meanPlannerDelta +0.0192 logit (~+0.38 pts)**.
+- Fixture `PhaseSequenceFixtureTest.phaseTwoCallerBuildsTwoBlueCardsAndFirstDiscountAppliesToSecond` (tests now 7,
+  `mvn -Dtest=PhaseSequenceFixtureTest test` exit0): phase-2 caller with 2 slots builds ResearchOutpost (6 MC) then
+  EarthCatapult (24-1=23 MC via ResearchOutpost's 1 MC discount), slots 2->1->0, MC 100->94->71; verifies the engine
+  supports multi-build same-phase sequences and within-phase discounts that the planner enumerates.
+- Remaining prototype caveats unchanged: phase3/4/5/dummy-triggered phases, draw/income timing, opponent actions,
+  determinization and full-round continuation not modeled; planner leaf is symmetric heuristic value, not play evidence.

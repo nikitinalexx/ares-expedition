@@ -233,16 +233,9 @@ public class RoundPlanProbe {
 
     /** Returns {differs, plannerTwoBuild, myopicTwoBuild, delta} for the canonical {1,2} sequence, or null. */
     private double[] evaluatePlanner(MarsGame setup, String uuid) {
-        Player me0 = setup.getPlayerByUuid(uuid);
-        float skipBase = search.stateSymmetricValue(setup, me0);
-        List<Step> first = new ArrayList<>();
-        first.add(new Step(0, new MarsGame(setup), skipBase));
-        for (Card green : aiBuildProjectService.getAvailableCardsToBuild(setup, me0)) {
-            MarsGame built = buildCardCopy(setup, uuid, green, true);
-            if (built != null) {
-                Player me = built.getPlayerByUuid(uuid);
-                first.add(new Step(green.getId(), built, search.stateSymmetricValue(built, me)));
-            }
+        List<Step> first = enumeratePhase1(setup, uuid, 2);
+        if (first.isEmpty()) {
+            return null;
         }
         int myopicFirst = 0;
         double myopicFirstScore = first.get(0).score;
@@ -280,13 +273,9 @@ public class RoundPlanProbe {
         if (plannerFirst < 0 || myopicLeaf == Float.NEGATIVE_INFINITY) {
             return null;
         }
-        int plannerGreen = first.get(plannerFirst).cardId;
-        int myopicGreen = first.get(myopicFirst).cardId;
-        List<Integer> plannerActions = new ArrayList<>();
-        if (plannerGreen != 0) plannerActions.add(plannerGreen);
+        List<Integer> plannerActions = new ArrayList<>(first.get(plannerFirst).actions);
         plannerActions.addAll(plannerBlueActions);
-        List<Integer> myopicActions = new ArrayList<>();
-        if (myopicGreen != 0) myopicActions.add(myopicGreen);
+        List<Integer> myopicActions = new ArrayList<>(first.get(myopicFirst).actions);
         myopicActions.addAll(myopicBlueActions);
         boolean differs = !plannerActions.equals(myopicActions);
         boolean plannerTwo = plannerActions.size() >= 2;
@@ -358,14 +347,37 @@ public class RoundPlanProbe {
     }
 
     private static final class Step {
-        final int cardId;
+        final List<Integer> actions;
         final MarsGame game;
         final float score;
 
-        Step(int cardId, MarsGame game, float score) {
-            this.cardId = cardId;
+        Step(List<Integer> actions, MarsGame game, float score) {
+            this.actions = actions;
             this.game = game;
             this.score = score;
+        }
+    }
+
+    /** Enumerates phase-1 green build sequences of up to maxBuilds (skip is the empty action list). */
+    private List<Step> enumeratePhase1(MarsGame start, String uuid, int maxBuilds) {
+        List<Step> out = new ArrayList<>();
+        List<Integer> trail = new ArrayList<>();
+        enumerateGreen(start, uuid, maxBuilds, trail, out);
+        return out;
+    }
+
+    private void enumerateGreen(MarsGame state, String uuid, int maxBuilds, List<Integer> trail, List<Step> out) {
+        Player me = state.getPlayerByUuid(uuid);
+        out.add(new Step(new ArrayList<>(trail), state, search.stateSymmetricValue(state, me)));
+        if (trail.size() >= maxBuilds) {
+            return;
+        }
+        for (Card green : aiBuildProjectService.getAvailableCardsToBuild(state, me)) {
+            MarsGame built = buildCardCopy(state, uuid, green, true);
+            if (built == null) continue;
+            trail.add(green.getId());
+            enumerateGreen(built, uuid, maxBuilds, trail, out);
+            trail.remove(trail.size() - 1);
         }
     }
 

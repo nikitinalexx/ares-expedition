@@ -15,6 +15,7 @@ import com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor;
 import com.terraforming.ares.processors.turn.PickPhaseProcessor;
 import com.terraforming.ares.processors.turn.SkipTurnProcessor;
 import com.terraforming.ares.cards.green.BuildingIndustries;
+import com.terraforming.ares.cards.blue.EarthCatapult;
 import com.terraforming.ares.cards.blue.ResearchOutpost;
 import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.DiscountService;
@@ -216,6 +217,41 @@ class PhaseSequenceFixtureTest extends EngineTestBase {
         var bluePayments = aiPaymentService.getCardPayments(game, me, blue, blueInput);
         aiTurnService.buildBlueRedProjectSync(game, me, blue.getId(), bluePayments, blueInput);
         assertTrue(me.getPlayed().getCards().contains(blue.getId()), "phase-2 card built after the phase-1 discount");
+    }
+
+    @Test
+    void phaseTwoCallerBuildsTwoBlueCardsAndFirstDiscountAppliesToSecond() {
+        MarsGame game = newGame();
+        List<Player> p = seats(game);
+        Player me = p.get(0);
+        Player opponent = p.get(1);
+        pick(game, me, 2);
+        pick(game, opponent, 1);
+        com.terraforming.ares.model.Card first = byClass(ResearchOutpost.class);
+        com.terraforming.ares.model.Card second = byClass(EarthCatapult.class);
+        me.getHand().addCard(first.getId());
+        me.getHand().addCard(second.getId());
+        me.setMc(100);
+        me.setHeat(10);
+        me.getPlayed().getCards().clear();
+        stateTransitionService.performStateTransferFromPhase(game, 0); // phase 1
+        // Advance past phase 1 to the caller's phase 2 with its two slots (BLUE_RED + BLUE_RED_OR_CARD).
+        stateTransitionService.performStateTransferFromPhase(game, 2);
+        assertEquals(StateType.BUILD_BLUE_RED_PROJECTS, game.getStateType());
+        assertEquals(2, me.getBuilds().size());
+        Map<Integer, List<Integer>> in1 = aiCardBuildParamsService.getInputParamsForBuild(game, me, first);
+        aiTurnService.buildBlueRedProjectSync(game, me, first.getId(),
+                aiPaymentService.getCardPayments(game, me, first, in1), in1);
+        assertEquals(1, me.getBuilds().size(), "first blue build consumes one phase-2 slot");
+        assertTrue(me.getPlayed().getCards().contains(first.getId()));
+        // Research Outpost gives a 1 MC discount; Earth Catapult's effective price is 23 and the 2nd slot still works.
+        assertEquals(1, discountService.getDiscount(game, second, me, Map.of()));
+        Map<Integer, List<Integer>> in2 = aiCardBuildParamsService.getInputParamsForBuild(game, me, second);
+        aiTurnService.buildBlueRedProjectSync(game, me, second.getId(),
+                aiPaymentService.getCardPayments(game, me, second, in2), in2);
+        assertTrue(me.getBuilds().isEmpty(), "second blue build consumes the caller's bonus slot");
+        assertTrue(me.getPlayed().getCards().contains(second.getId()), "both blue cards built in one phase 2");
+        assertEquals(94 - 23, me.getMc(), "100 - 6 - 23 = 71 MC after sequential same-phase builds");
     }
 
     @Test
