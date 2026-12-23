@@ -310,7 +310,8 @@ public class FullRoundPlanProbe {
     /** Snapshot of a real intra-phase decision for paired live-continuation outcome validation. */
     private record Snap(int id, MarsGame game, String uuid, DecisionType type, int turn, int phase,
                         List<Integer> ids, int actualIndex, int plannerIndex,
-                        String actualKey, String plannerKey, String laterPhases) {
+                        String actualKey, String plannerKey, String laterPhases,
+                        List<String> plannerActions) {
     }
 
     private static final class StopRound extends RuntimeException {
@@ -355,6 +356,171 @@ public class FullRoundPlanProbe {
         }
     }
 
+    /** Executes the planner's whole action/ADV sequence on the live engine, then lets the current agent finish. */
+    private final class PlanHook implements DecisionProbe.Hook {
+        private final Snap snap;
+        private final List<String> plan;
+        private int pos;
+        private String skipState;
+        private boolean used;
+        private boolean failed;
+
+        private PlanHook(Snap snap) {
+            this.snap = snap;
+            this.plan = snap.plannerActions;
+        }
+
+        @Override
+        public int beforeChoice(Decision decision, MarsGame current, Player player) {
+            if (failed || agent.inSearch() || !player.getUuid().equals(snap.uuid)) {
+                return -1;
+            }
+            if (pos >= plan.size() && skipState == null) {
+                return -1;
+            }
+            DecisionType t = decision.type();
+            if (t != DecisionType.BUILD_CARD && t != DecisionType.STANDARD_ACTION
+                    && t != DecisionType.PERFORM_BLUE_ACTION) {
+                return -1;
+            }
+            String state = current.getStateType().name();
+            if (skipState != null) {
+                if (skipState.equals(state)) {
+                    int stop = stopIndex(decision, t);
+                    if (stop >= 0) {
+                        used = true;
+                        return stop;
+                    }
+                    return -1;
+                }
+                skipState = null;
+            }
+            // Drop ADV entries already passed by automatic engine phase advancement.
+            while (pos < plan.size() && plan.get(pos).startsWith("ADV:")) {
+                String target = plan.get(pos).substring(4);
+                int curOrder = phaseOrder(state);
+                int targetOrder = phaseOrder(target);
+                if (targetOrder < curOrder) {
+                    pos++;
+                    continue;
+                }
+                break;
+            }
+            if (pos >= plan.size()) {
+                return -1;
+            }
+            String next = plan.get(pos);
+            if (next.startsWith("ADV:")) {
+                String target = next.substring(4);
+                if (target.equals(state)) {
+                    pos++;
+                    skipState = target;
+                    int stop = stopIndex(decision, t);
+                    if (stop >= 0) {
+                        used = true;
+                        return stop;
+                    }
+                    failed = true;
+                    return -1;
+                }
+                return -1;
+            }
+            if (next.startsWith("BUILD:") && t == DecisionType.BUILD_CARD) {
+                int id = parseId(next, 6);
+                int idx = candidateIndex(decision, id);
+                if (idx < 0) {
+                    failed = true;
+                    return -1;
+                }
+                pos++;
+                used = true;
+                return idx;
+            }
+            if (next.startsWith("STD:") && t == DecisionType.STANDARD_ACTION) {
+                int id = parseId(next, 4);
+                int idx = candidateIndex(decision, id);
+                if (idx < 0) {
+                    failed = true;
+                    return -1;
+                }
+                pos++;
+                used = true;
+                return idx;
+            }
+            if (next.startsWith("BLUE:")) {
+                if (t == DecisionType.PERFORM_BLUE_ACTION) {
+                    int id = parseId(next, 5);
+                    int idx = candidateIndex(decision, id);
+                    if (idx < 0) {
+                        failed = true;
+                        return -1;
+                    }
+                    pos++;
+                    used = true;
+                    return idx;
+                }
+                if (t == DecisionType.STANDARD_ACTION) {
+                    // Our phase-3 plan can pick a blue action without a standard action: stop the standard menu first.
+                    int stop = stopIndex(decision, t);
+                    if (stop >= 0) {
+                        used = true;
+                        return stop;
+                    }
+                }
+            }
+            if (next.equals("UNMI")) {
+                int idx = candidateIndex(decision, 0);
+                if (t == DecisionType.UNMI_RT && idx >= 0) {
+                    pos++;
+                    used = true;
+                    return idx;
+                }
+            }
+            return -1;
+        }
+
+        @Override
+        public void afterChoice(Decision decision, MarsGame current, Player player, int index) {
+        }
+    }
+
+    private static int parseId(String action, int prefixLen) {
+        String rest = action.substring(prefixLen);
+        int colon = rest.indexOf(':');
+        String num = colon >= 0 ? rest.substring(0, colon) : rest;
+        try {
+            return Integer.parseInt(num);
+        } catch (NumberFormatException e) {
+            return Integer.MIN_VALUE;
+        }
+    }
+
+    private static int candidateIndex(Decision decision, int id) {
+        for (int i = 0; i < decision.candidates().size(); i++) {
+            if (decision.candidates().get(i).id() == id) return i;
+        }
+        return -1;
+    }
+
+    private static int stopIndex(Decision decision, DecisionType type) {
+        int stopId = switch (type) {
+            case BUILD_CARD -> BuildCardDecisions.STOP;
+            case STANDARD_ACTION -> StandardActionDecisions.STOP;
+            case PERFORM_BLUE_ACTION -> BlueActionDecisions.STOP;
+            default -> Integer.MIN_VALUE;
+        };
+        return candidateIndex(decision, stopId);
+    }
+
+    private static int phaseOrder(String stateOrType) {
+        if ("BUILD_GREEN_PROJECTS".equals(stateOrType)) return 1;
+        if ("BUILD_BLUE_RED_PROJECTS".equals(stateOrType)) return 2;
+        if ("PERFORM_BLUE_ACTION".equals(stateOrType)) return 3;
+        if ("COLLECT_INCOME".equals(stateOrType)) return 4;
+        if ("DRAFT_CARDS".equals(stateOrType)) return 5;
+        return 0;
+    }
+
     private static final class SnapDraft {
         final MarsGame game;
         final String uuid;
@@ -367,10 +533,11 @@ public class FullRoundPlanProbe {
         final String actualKey;
         final String plannerKey;
         final String later;
+        final List<String> plannerActions;
 
         SnapDraft(MarsGame game, String uuid, DecisionType type, int turn, int phase,
                   List<Integer> ids, int actualIndex, int plannerIndex,
-                  String actualKey, String plannerKey, String later) {
+                  String actualKey, String plannerKey, String later, List<String> plannerActions) {
             this.game = game;
             this.uuid = uuid;
             this.type = type;
@@ -382,6 +549,7 @@ public class FullRoundPlanProbe {
             this.actualKey = actualKey;
             this.plannerKey = plannerKey;
             this.later = later;
+            this.plannerActions = plannerActions;
         }
     }
 
@@ -456,7 +624,8 @@ public class FullRoundPlanProbe {
                             List<Integer> candIds = new ArrayList<>();
                             for (var c : decision.candidates()) candIds.add(c.id());
                             drafts.add(new SnapDraft(state, player.getUuid(), t, current.getTurns(), phase,
-                                    candIds, index, plannerIndex, actualKey, plannerKey, later));
+                                    candIds, index, plannerIndex, actualKey, plannerKey, later,
+                                    new ArrayList<>(planner.actions())));
                             perPhase[phase]++;
                         }
                     } catch (RuntimeException e) {
@@ -481,7 +650,7 @@ public class FullRoundPlanProbe {
         for (int s = 0; s < drafts.size(); s++) {
             SnapDraft d = drafts.get(s);
             Snap snap = new Snap(s, d.game, d.uuid, d.type, d.turn, d.phase, d.ids,
-                    d.actualIndex, d.plannerIndex, d.actualKey, d.plannerKey, d.later);
+                    d.actualIndex, d.plannerIndex, d.actualKey, d.plannerKey, d.later, d.plannerActions);
             matched++;
             if (d.plannerIndex == d.actualIndex) {
                 rows.add(new OutRow(s, d.turn, d.phase, d.type.name(), d.actualKey, d.plannerKey, d.later,
@@ -493,7 +662,7 @@ public class FullRoundPlanProbe {
             for (int w = 0; w < worlds; w++) {
                 long seed = 0xC0FFEEL + s * 1009L + w * 7919L;
                 double a = replayFromSnapshot(snap, d.actualIndex, seed);
-                double p = replayFromSnapshot(snap, d.plannerIndex, seed);
+                double p = replayPlanFromSnapshot(snap, seed);
                 if (Double.isNaN(a) || Double.isNaN(p)) continue;
                 ok++;
                 sumA += a;
@@ -546,6 +715,33 @@ public class FullRoundPlanProbe {
             DecisionProbe.set(prev);
         }
         if (!hook.used) {
+            return Double.NaN;
+        }
+        return eval(sim, snap.uuid);
+    }
+
+    private double replayPlanFromSnapshot(Snap snap, long seed) {
+        MarsGame sim = new MarsGame(snap.game);
+        clearNextTurns(sim);
+        Determinizer.shuffle(sim, snap.uuid, seed);
+        int startTurns = sim.getTurns();
+        PlanHook hook = new PlanHook(snap);
+        DecisionProbe.Hook prev = DecisionProbe.set(hook);
+        try {
+            simulation.processSimulation(sim, g -> {
+                if (g.getStateType() == StateType.GAME_END
+                        || (g.getTurns() > startTurns && g.getStateType() == StateType.PICK_PHASE)) {
+                    throw new StopRound();
+                }
+            });
+        } catch (StopRound stop) {
+            // reached end of round or game end
+        } catch (RuntimeException e) {
+            return Double.NaN;
+        } finally {
+            DecisionProbe.set(prev);
+        }
+        if (!hook.used || hook.failed) {
             return Double.NaN;
         }
         return eval(sim, snap.uuid);
