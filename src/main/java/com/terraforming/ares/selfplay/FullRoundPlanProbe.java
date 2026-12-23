@@ -243,6 +243,7 @@ public class FullRoundPlanProbe {
             return pick;
         }
         if (!actionPlanner) return -1;
+        if (!plannerTypeAllowed(decision.type())) return -1;
         boolean once = oncePerRound();
         String uuid = player.getUuid();
         if (once) {
@@ -374,6 +375,29 @@ public class FullRoundPlanProbe {
             }
         }
         return bestIdx;
+    }
+
+    private static final Set<DecisionType> DEFAULT_PLANNER_TYPES =
+            Set.of(DecisionType.BUILD_CARD, DecisionType.STANDARD_ACTION, DecisionType.PERFORM_BLUE_ACTION);
+
+    /** Optional live action-planner scope; unset means all three action menus; invalid names fail loud. */
+    private static boolean plannerTypeAllowed(DecisionType type) {
+        String raw = System.getProperty("ares.agent.search.roundPlannerTypes", "").trim();
+        if (raw.isEmpty()) return DEFAULT_PLANNER_TYPES.contains(type);
+        Set<DecisionType> allowed = new HashSet<>();
+        for (String part : raw.split(",")) {
+            String v = part.trim();
+            if (v.isEmpty()) continue;
+            try {
+                allowed.add(DecisionType.valueOf(v));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalStateException("Unknown decision type in ares.agent.search.roundPlannerTypes: " + v);
+            }
+        }
+        if (allowed.isEmpty()) {
+            throw new IllegalStateException("ares.agent.search.roundPlannerTypes is set but empty");
+        }
+        return allowed.contains(type);
     }
 
     private record PlannerPick(int index, String key) {

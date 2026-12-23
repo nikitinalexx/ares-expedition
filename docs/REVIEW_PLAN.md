@@ -895,3 +895,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   2/48, phase4 live1 vs planner8. Leaf/continuation undervalues draft/hand vs immediate income/build. Closes only live
   phase-replacement treatment, not mechanism. Next: completeness audit §0a + improve continuation/leaf/model, or use
   planner only where one-ply lacks cross-phase lookahead. Mechanism OPEN.
+
+
+### 0a-progress L1578: clean fair paired probe + build-only fair pilot
+
+- Fair64 (seed424248, 64/40/2/1 worlds1, pending neutralized): first +.0104 CI[-.0087,.0294], repeated +.0097
+  CI[-.0258,.0451], full +.0185 CI[-.0108,.0478], pointMargin +.0517; strata: BUILD n39 first+.0059/repeat+.0103/
+  full+.0212; BLUE n15 first-.0071/repeat-.0196/full-.0149; STD n3 ~0; ADV n1 positive.
+- Added fail-loud `roundPlannerTypes` live scope; fair BUILD_CARD-only 200-game pilot seed55618 running (expected
+  cross-phase build synergy scope, dropping harmful phase3 overrides). Mechanism OPEN.
