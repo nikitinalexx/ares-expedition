@@ -1041,3 +1041,15 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   leaf / rerank / phase) failed; common issue is margin proxy objective + repeated receding-horizon reranking.
   Next: outcome/win-aligned planner objective using own-lineage outcome-target critic/utility; validate with true
   aScore; do not escalate margin-leaf variants. Mechanism OPEN.
+
+
+### 0a-progress L1594: outcome critic trained; paired outcome-planner intermediate positive; live pilot running
+
+- Gate outcome_value_l1594 PASS diagnostic_only; trained outcome_l1527ws_l1594 warm-start value_1 target outcome:
+  AUC .9151 (>=.90), Brier .1165, calibration .5377/.5315, export check 4.4e-7. Own-lineage packs only.
+- Planner terminal eval now outcome-utility-aware via OnePlySearch.plannerTerminalValue; fixtures 7/7.
+- Paired outcome64+64b n110: first +.0057 CI[.0011,.0103], repeat +.0027 CI[-.0007,.0061], full +.0078
+  CI[.0025,.0130], BUILD n77 first+.0080/repeat+.0053/full+.0106 all CI>0, first-changed n28 +.0226/+ .0257 (21/28);
+  point margins cross 0 (win-aligned objective not margin).
+- Fair 200g live pilot seed55671 (same outcome model both seats, BUILD_CARD per-decision) running background.
+  No adoption/bundle change; mechanism OPEN.

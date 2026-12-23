@@ -2302,6 +2302,17 @@ public class OnePlySearch {
         return new SymmetricStats(aggregate(readings), min, max);
     }
 
+    /** Planner terminal leaf: same utility scale as search terminal value (margin/20 or bounded outcome utility). */
+    public float plannerTerminalValue(MarsGame state, String uuid) {
+        Player me = state.getPlayerByUuid(uuid);
+        if (me == null) return Float.NaN;
+        Player other = otherPlayer(state, me);
+        if (other == null) return Float.NaN;
+        int mine = winPointsService.countWinPoints(me, state);
+        int theirs = winPointsService.countWinPoints(other, state);
+        return terminalUtility(mine - theirs);
+    }
+
     /** Planner outcome-aligned leaf diagnostic: play the next round with live-seat simulation (roundScore). */
     public float stateLiveRoundValue(MarsGame state, String uuid, long seed) {
         Player me = state.getPlayerByUuid(uuid);

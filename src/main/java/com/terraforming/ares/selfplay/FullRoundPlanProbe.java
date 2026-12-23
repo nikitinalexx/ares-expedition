@@ -2383,6 +2383,10 @@ public class FullRoundPlanProbe {
         }
         Player me = state.getPlayerByUuid(uuid);
         if (state.getStateType() == StateType.GAME_END) {
+            float terminal = search.plannerTerminalValue(state, uuid);
+            if (Float.isFinite(terminal)) {
+                return terminal;
+            }
             int mine = winPointsService.countWinPoints(me, state);
             int theirs = state.getPlayerUuidToPlayer().values().stream()
                     .filter(p -> !p.getUuid().equals(uuid))
