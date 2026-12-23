@@ -1209,3 +1209,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   to per-world planner action matching actual. Pooled with L1602 (n55): aScore +.0455 SE.049 CI[-.0506,.1415]; changed
   subset n40 +.0625 CI[-.0697,.1947]. Direction replicates but unpowered; no 4k/adoption. Next: fresh-seed conversion
   accumulation with fixed draft, keep evaluation separated. Mechanism OPEN.
+
+
+### 0a-progress L1613: observed conversion seed424273 positive; pooled 3 seeds n94 +5.32pp CI[-.026,.132], still unpowered
+
+- gameconv_changed48 seed424273, 60 games, 329s, fixed draft: 39 compared (24 changed-delta); actual .5000/margin
+  +3.41; planner .5641/+7.36; paired aScore +.0641 SE .0692 CI[-.0715,.1997], margin +3.95 CI[-4.22,12.12]; 8 flips
+  (5 L->W,2 W->L,1 D->L); phase1 0, phase2 +.25, phase3 -.214. Pooled 3 seeds n94: actual .4947 -> planner .5479,
+  aScore +.0532 SE .0404 CI[-.0259,.1323]; changed subset n64 +.0781 CI[-.0378,.1941]. Direction 3/3 seeds positive,
+  CI still crosses 0; no 4k/adoption. Next: fresh-seed accumulation/predeclared powered comparison. Mechanism OPEN.
