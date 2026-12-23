@@ -53,7 +53,7 @@ public class NitrogenRichAsteroid implements BaseExpansionRedCard {
 
         long plantsMin3 = cardService.countPlayedTags(player, Set.of(Tag.PLANT));
 
-        if (plantsMin3 == 3) {
+        if (plantsMin3 >= 3) {
             player.setPlants(player.getPlants() + 4);
         }
 

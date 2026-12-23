@@ -455,6 +455,41 @@ class ComplexCardsTest extends EngineTestBase {
         assertEquals(2, player.getHeat(), "the rest of the stock stays");
     }
 
+    /**
+     * Nitrogen-Rich Asteroid: "If you have 3 or more Plant, gain 4 additional plants." The old condition was
+     * `== 3`, so 4+ Plant tags gave no bonus at all; the engine rule is >= 3.
+     */
+    @Test
+    void nitrogenRichAsteroidPaysExtraPlantsWithThreeOrMorePlantTags() {
+        MarsGame game = phaseOne();
+        Player player = named(game, "A");
+        Card asteroid = byClass(com.terraforming.ares.cards.red.NitrogenRichAsteroid.class);
+        for (int i = 0; i < 4; i++) {
+            Card plantCard = nthWithTag(Tag.PLANT, i + 1, asteroid.getId());
+            player.getPlayed().addCard(plantCard.getId());
+        }
+        player.setPlants(0);
+
+        asteroid.buildProject(marsContextProvider.provide(game, player));
+
+        assertEquals(6, player.getPlants(),
+                "3 or more Plant tags (here 4) must pay the base 2 plants plus the 4 additional plants");
+    }
+
+    private Card nthWithTag(Tag tag, int n, int excludeId) {
+        int seen = 0;
+        for (int id = 1; id < 900; id++) {
+            Card card = cardService.getCard(id);
+            if (card != null && card.getId() != excludeId && card.getTags() != null && card.getTags().contains(tag)) {
+                seen++;
+                if (seen == n) {
+                    return card;
+                }
+            }
+        }
+        throw new IllegalStateException("need at least " + n + " cards with tag " + tag);
+    }
+
     // ------------------------------------------------------------------------------------------------------------------
 
     private MarsGame phaseOne() {

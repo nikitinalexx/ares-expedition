@@ -597,3 +597,18 @@ built card to leave hand and sit on the table and money never increase. No produ
   have `crysisData == null` so no default/bundle/self-play behavior change; correctness only, no strength claim.
 - Minor audit-only gap noted: `TerraformingService.buildForest` does not call `EndGameAudit.record` (the audit is
   off by default and only logs endings while behind); no production change made.
+
+
+### B2 Card-effect ordering and base-card text audit (L1555, FAMILY:card-effects)
+
+- On-build pipeline verified in `GenericBuildProjectProcessor.java:33-92`: payment -> card.buildProject -> existing
+  `played` cards' `onBuiltEffectApplicableToOther` -> all-player effects -> hand/played move -> own
+  `onBuiltEffectApplicableToItself` post effect -> build slot removal. Cards with both self+other flags do not double
+  fire on their own build (self is not in `played` during the other-loop). Only `CommunicationCenter` is all-player.
+  20 cards set the self flag without overriding `postProjectBuiltEffect` (no-op call, harmless dead flag).
+- **Fixed base card rule bug:** `NitrogenRichAsteroid` ("If you have 3 or more Plant, gain 4 additional plants") used
+  `== 3` (`NitrogenRichAsteroid.java:56`), so 4+ Plant tags paid no bonus; fixed to `>= 3`, fixture
+  `ComplexCardsTest.nitrogenRichAsteroidPaysExtraPlantsWithThreeOrMorePlantTags` green. No strength claim; pre-fix
+  corpus rows for this card remain pre-fix labeled.
+- Crysis-only `Insects.revertCardIncome` setter typo noted but left untouched: crysis is a separate mode, not part of
+  the base/self-play audit.
