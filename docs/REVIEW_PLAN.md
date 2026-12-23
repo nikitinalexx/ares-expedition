@@ -1330,3 +1330,13 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   CI[-.197,.051]. L1625 positive unreplicated; L1602-L1614 row-level CIs used perPhase sampling (~9 games/seed) and
   are invalid as precise evidence. Failure link: leaf mis-ranks phase2 builds vs skip / deep pruning / action-budget
   asymmetry. Next: controlled depth2 exhaustive perGame=1 seed424279; no scale/4k. Mechanism OPEN.
+
+
+### 0a-progress L1628: depth2 exhaustive perGame=1 47 independent games neutral aScore 0.0000 (margin +7.43 CI crosses 0), no ADV pathology; depth6/K2 negative isolated to deeper pruning/leaf
+
+- gameconv_depth2_pg1_48 seed424279, 47 rows/47 games, 478s: actual 28W/19L .5957/+2.06; planner 28W/19L
+  .5957/+9.49; aScore diff 0.0000 CI[-.133,.133], margin +7.43 CI[-2.07,16.92]; cluster bootstrap (47 games)
+  aScore -.0002 CI[-.128,.128], margin +7.42 CI[-2.15,16.70]; 10 flips (5L->W,5W->L); planner ADV 4/47 mean 0
+  vs actual 2/47, non-ADV 0 (no ADV pathology). Depth6/K2 root-exhaustive negative remains; suspect deeper
+  branchK=2 pruning/leaf distortion; next depth3 exhaustive speed smoke to separate pruning from horizon. No scale/4k;
+  REDUCED config; mechanism OPEN.
