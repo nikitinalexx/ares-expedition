@@ -216,3 +216,13 @@ Immediate next actions from this audit: (1) executable engine fixture/trace for 
 - **Phase 4 (`CollectIncomeTurnProcessor.java:33-80`, `CollectIncomeDecisions.java:35-45`)**: every player collects base income; caller gets `extraMcForPhasePick=4` (or 7 extra-MC upgrade, or +1 MC with double-produce upgrade); double-produce card choice only for caller with DOUBLE_PRODUCE upgrade.
 - **Phase 5 (`DraftCardsService.java:26-56`, `DraftCardsTurnProcessor.java:28-46`)**: every player drafts; non-caller sees 2 / keeps 1; caller sees 5 / keeps 2 (upgrades: SЕЕ_EXTRA 8/2, KEEP_EXTRA 4/3), plus special-effect/Luna additions.
 - **Implication:** non-chosen phases are not binary "wasted for non-caller" — they carry real baseline actions for both players; the optimal round plan must optimize optional actions across all triggered phases with caller/non-caller asymmetry and cross-phase card effects. Fixture/trace harness + planner prototype is the next deliverable.
+
+
+### A1-7 Executable fixtures (L1530)
+
+`src/test/java/com/terraforming/ares/PhaseSequenceFixtureTest.java` added and green (`mvn -Dtest=PhaseSequenceFixtureTest test` exit0):
+- `pickedPhasesExecuteInOrderAndEverySeatGetsTheBaselineActionWhileCallerGetsBonus`: seats pick 2 and 1 -> state transfer lands in BUILD_GREEN_PROJECTS first; non-caller gets `GREEN 0`, caller gets `GREEN extraDiscount 3`; advancing the phase state machine with the NEXT boundary (2) enters BUILD_BLUE_RED_PROJECTS in the SAME round; phase-2 caller gets 2 slots (`BLUE_RED` + `BLUE_RED_OR_CARD`), non-caller gets 1 `BLUE_RED`.
+- `phase3CallerGetsExtraActivationsWhileNonCallerKeepsZeroExtra`: picked {3,1} -> PERFORM_BLUE_ACTION; caller extra=1, non-caller extra=0.
+- `phase4CallerGetsBonusMcWhileNonCallerCollectsOnlyBaseIncome`: picked {4,1} -> COLLECT_INCOME; caller +4 MC, non-caller only base (zeroed here).
+- `phase3TriggerWithoutPhase4Or5ReturnsToNextRoundPickPhase`.
+- Engine boundary fact found by the fixture: `StateTransitionService.performStateTransferFromPhase(game, fromState)` takes the NEXT phase boundary (`BuildGreenProjectsState` calls 2, `BuildBlueRedProjectsState` 3, `PerformBlueActionState` 4, `CollectIncomeState` 5, `DraftCardsState`/`SellExtraCardsState` 6), not the completed phase id; tests must pass those boundaries.
