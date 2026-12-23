@@ -722,7 +722,7 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
 | S1 | Executable round model spec (triggered set own+opp+dummy, ascending 1..5, caller/non-caller rights) | DONE | REVIEW_PLAN 0a spec + PhaseSequenceFixtureTest + FullRoundPlanProbe setupState |
 | S2 | Apply actions only via real processors/copies and re-expand legality/menus after every action | DONE | `OnePlySearch.applyOn` on copies; fixtures synergy/skip/bonus-conversion |
 | S3 | Cover all actions in each triggered phase (all slots, payments/inputs, draw, discounts, tags; phase3 standard/blue/repeats; phase4 income/double; phase5 draft/hand limit) | PARTIAL | planner covers build/standard/blue/UNMI, phase4 policy double, phase5 policy draft, hand limit; still missing optional sell, full repeat-activation loops, some phase3/endgame edges; need completeness audit |
-| S4 | Both seats modeled with real continuation, no hidden-info peeking; simultaneous phase pick marginalized | PARTIAL | opponent interleaves policy turns; outcome replay determinizes, BUT planner capture currently evaluates raw state without determinization -> hidden-info leak suspected in L1562; fix next |
+| S4 | Both seats modeled with real continuation, no hidden-info peeking; simultaneous phase pick marginalized | PARTIAL | opponent interleaves policy turns; outcome replay determinizes (L1563) and live-state snapshots no longer add phantom opponent entry action (L1570); planner world is determinized; remaining: simultaneous PICK_PHASE still fixture pair sampling, opponent policy model only one deterministic path |
 | S5 | Terminate only at true round/game boundary (PICK_PHASE/GAME_END) with consistent leaf and endgame paths | DONE | planner/replay stops at next PICK_PHASE or GAME_END; terminal margin/20; endgame mid-phase asymmetry documented A6 |
 | S6 | Recursion/branch guards + measured counters (expansions, skips, bonus conversions, draws, prunings) | PARTIAL | maxActions=2 depth guard exists; no expansion/pruning/dose counters yet; need budget and logging |
 | S7 | Correctness suite must run planner on owner cases (synergy, skip/abandon, draw-open, phase2 slots, phase3 repeat, dummy, endgame, hand limit) and match real engine | PARTIAL | 3/3 fixtures done (green->blue same round; skip phase1 for phase2; phase2 bonus conversion); still need reverse order, dummy-triggered, phase3 repeat, endgame/hand-limit, end-to-end plan execution equality |
@@ -797,3 +797,24 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
 - Diagnosis open: live pilot does not yet convert paired leaf into wins; candidate causes: only BUILD_CARD/phase1-2
   overridden (no PICK_PHASE/STANDARD/PERFORM_BLUE live treatment), maxActions=2, planner opponent policy weaker than
   live search, applyOn legacy input/payment completion vs live search completion. Mechanism OPEN.
+
+
+### 0a-progress L1569: second pilot pooled flat; broaden live action scope
+
+Second 200-game pilot seed55611: .4975 CI [.4289,.5662] (margin +1.35). Pooled 400 games treated .49375 (194W/199L/7D,
+CI ~[.445,.543]) vs liveness-proven live dose -> current narrow BUILD_CARD-only treatment is flat at 400-game power.
+Not closure: broaden live treatment to STANDARD_ACTION/PERFORM_BLUE_ACTION menus with plan-key mapping (STD id,
+BLUE id after STOP on standard menu, ADV->STOP), then rerun paired outcome/repeated-planner intermediate and a fresh
+cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxActions depth.
+
+
+### 0a-progress L1570: live-state phantom-opponent bug fixed; corrected diagnostics weaker
+
+- Root bug: planRound unconditionally ran preparePhase (extra opponent policy action) before our first action. Fine for
+  phase-entry fixtures, wrong for live decision snapshots (our turn). Added prepareOpponentEntry flag: live paths false,
+  fixture diagnostics true. Post-fix: fixtures 3/3; audit20c dose 356/900 (~40%) choices differ; ullroundout 64/40/2/2:
+  repeated all +0.0046 CI[-.0153,.0244], changed n33 +.0080 CI[-.0271,.0431], first-diff n15 +.0654 CI[.0066,.1241],
+  full leaf +.0108 CI[-.0063,.0280], first +.0110 CI[-.0092,.0313]; ullroundact 36 decisions/18 games: changes actual
+  9/36, beats myopic 16/36 meanDelta +.0362. Earlier L1565-L1569 numbers computed with phantom entry action are inflated.
+- Next: fresh-seed 128 outcome + fresh 200-game live pilot (fixed state + broadened live scope), then diagnose planner
+  fidelity/leaf conversion gaps. Mechanism OPEN.

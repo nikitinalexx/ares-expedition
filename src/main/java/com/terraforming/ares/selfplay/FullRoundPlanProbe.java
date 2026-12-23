@@ -200,9 +200,11 @@ public class FullRoundPlanProbe {
         return idx;
     }
 
-    /** Deterministic planner choice for a live BUILD_CARD decision with later triggered phases, or -1. */
+    /** Deterministic planner choice for a live action decision with later triggered phases, or -1. */
     private int plannerCandidateIndex(MarsGame game, Player player, Decision decision) {
-        if (decision.type() != DecisionType.BUILD_CARD || decision.candidates().size() < 2) {
+        DecisionType type = decision.type();
+        if ((type != DecisionType.BUILD_CARD && type != DecisionType.STANDARD_ACTION
+                && type != DecisionType.PERFORM_BLUE_ACTION) || decision.candidates().size() < 2) {
             return -1;
         }
         String later = laterTriggeredPhases(game);
@@ -216,7 +218,7 @@ public class FullRoundPlanProbe {
         MarsGame state = new MarsGame(game);
         clearNextTurns(state);
         MarsGame world = determinized(state, player.getUuid(), seed);
-        RoundOut plan = planRound(world, player.getUuid(), seed, DEFAULT_MAX_ACTIONS);
+        RoundOut plan = planRound(world, player.getUuid(), seed, DEFAULT_MAX_ACTIONS, false);
         if (plan == null || plan.actions().isEmpty()) {
             return -1;
         }
@@ -224,11 +226,26 @@ public class FullRoundPlanProbe {
         int idx = -1;
         for (int i = 0; i < decision.candidates().size(); i++) {
             int id = decision.candidates().get(i).id();
-            String k = id == BuildCardDecisions.STOP ? "ADV" : "BUILD:" + id;
+            String k;
+            if (type == DecisionType.BUILD_CARD) {
+                k = id == BuildCardDecisions.STOP ? "ADV" : "BUILD:" + id;
+            } else if (type == DecisionType.STANDARD_ACTION) {
+                k = id == StandardActionDecisions.STOP ? "ADV" : "STD:" + id;
+            } else {
+                k = id == BlueActionDecisions.STOP ? "ADV" : "BLUE:" + id;
+            }
             if (k.equals(key)) {
                 idx = i;
                 break;
             }
+        }
+        if (idx < 0 && type == DecisionType.STANDARD_ACTION
+                && (key.startsWith("BLUE:") || "ADV".equals(key))) {
+            // Planner wants a blue action (or to leave phase 3): stop the standard menu so the live turn proceeds to
+            // the blue-action menu where the same plan key is resolved, or to build/endgame/skip for ADV.
+            idx = candidateIndex(decision, StandardActionDecisions.STOP);
+        } else if (idx < 0 && type == DecisionType.PERFORM_BLUE_ACTION && "ADV".equals(key)) {
+            idx = candidateIndex(decision, BlueActionDecisions.STOP);
         }
         return idx;
     }
@@ -739,7 +756,7 @@ public class FullRoundPlanProbe {
                         clearNextTurns(state);
                         long planSeed = 0x9E3779B97F4A7C15L ^ (drafts.size() * 0x9E3779B97F4A7C15L);
                         MarsGame planWorld = determinized(state, player.getUuid(), planSeed);
-                        RoundOut planner = planRound(planWorld, player.getUuid(), planSeed, DEFAULT_MAX_ACTIONS);
+                        RoundOut planner = planRound(planWorld, player.getUuid(), planSeed, DEFAULT_MAX_ACTIONS, false);
                         if (planner == null) {
                             return;
                         }
@@ -796,7 +813,7 @@ public class FullRoundPlanProbe {
                 long seed = 0xC0FFEEL + s * 1009L + w * 7919L;
                 // Plan and all replay arms share the SAME determinized world (no hidden-info peek for the planner).
                 MarsGame world = determinized(snap.game, snap.uuid, seed);
-                RoundOut worldPlan = planRound(new MarsGame(world), snap.uuid, seed, DEFAULT_MAX_ACTIONS);
+                RoundOut worldPlan = planRound(new MarsGame(world), snap.uuid, seed, DEFAULT_MAX_ACTIONS, false);
                 if (worldPlan == null || worldPlan.actions().isEmpty()) continue;
                 String first = firstActionKey(worldPlan.actions());
                 if ("ADV".equals(first) && snap.type != DecisionType.BUILD_CARD) continue;
@@ -1007,8 +1024,8 @@ public class FullRoundPlanProbe {
         leafEvaluator = null;
         long planSeed = seedCounter++;
         MarsGame world = determinized(state, player.getUuid(), planSeed);
-        RoundOut planner = planRound(world, player.getUuid(), planSeed, DEFAULT_MAX_ACTIONS);
-        RoundOut myopic = myopicRound(new MarsGame(world), player.getUuid(), planSeed, DEFAULT_MAX_ACTIONS);
+        RoundOut planner = planRound(world, player.getUuid(), planSeed, DEFAULT_MAX_ACTIONS, false);
+        RoundOut myopic = myopicRound(new MarsGame(world), player.getUuid(), planSeed, DEFAULT_MAX_ACTIONS, false);
         if (planner == null || myopic == null) {
             return null;
         }
@@ -1102,8 +1119,8 @@ public class FullRoundPlanProbe {
                 try {
                     MarsGame setup = setupState(current, player, ownP, oppP, seed);
                     MarsGame world = determinized(setup, player.getUuid(), seed);
-                    RoundOut planner = planRound(world, player.getUuid(), seed, DEFAULT_MAX_ACTIONS);
-                    RoundOut myopic = myopicRound(new MarsGame(world), player.getUuid(), seed, DEFAULT_MAX_ACTIONS);
+                    RoundOut planner = planRound(world, player.getUuid(), seed, DEFAULT_MAX_ACTIONS, true);
+                    RoundOut myopic = myopicRound(new MarsGame(world), player.getUuid(), seed, DEFAULT_MAX_ACTIONS, true);
                     if (planner == null || myopic == null) {
                         continue;
                     }
@@ -1183,19 +1200,19 @@ public class FullRoundPlanProbe {
 
     /** Package-visible hooks for the owner-case correctness fixtures. */
     RoundOut diagnosticPlan(MarsGame state, String uuid, long seed, int maxActions) {
-        return planRound(state, uuid, seed, maxActions);
+        return planRound(state, uuid, seed, maxActions, true);
     }
 
     RoundOut diagnosticMyopic(MarsGame state, String uuid, long seed, int maxActions) {
-        return myopicRound(new MarsGame(state), uuid, seed, maxActions);
+        return myopicRound(new MarsGame(state), uuid, seed, maxActions, true);
     }
 
     /** Full recursive planner over the rest of the round from a setup state (opponent already acted at phase entry). */
-    private RoundOut planRound(MarsGame setup, String uuid, long seed, int maxActions) {
+    private RoundOut planRound(MarsGame setup, String uuid, long seed, int maxActions, boolean prepareOpponentEntry) {
         Random prevRng = ScopedRandom.push(new Random(seed ^ PLAN_RNG_SALT));
         try {
             Best best = new Best();
-            MarsGame start = preparePhase(setup, uuid, seed);
+            MarsGame start = prepareOpponentEntry ? preparePhase(setup, uuid, seed) : setup;
             List<String> trail = new ArrayList<>();
             solvePlanner(start, uuid, seed, maxActions, trail, best);
             if (best.score == Double.NEGATIVE_INFINITY) {
@@ -1310,17 +1327,17 @@ public class FullRoundPlanProbe {
     }
 
     /** Myopic baseline through the exact same round machine: take best immediate action only (no later-phase lookahead). */
-    private RoundOut myopicRound(MarsGame start, String uuid, long seed, int maxActions) {
+    private RoundOut myopicRound(MarsGame start, String uuid, long seed, int maxActions, boolean prepareOpponentEntry) {
         Random prevRng = ScopedRandom.push(new Random(seed ^ (PLAN_RNG_SALT + 1)));
         try {
-            return myopicRoundPinned(start, uuid, seed, maxActions);
+            return myopicRoundPinned(start, uuid, seed, maxActions, prepareOpponentEntry);
         } finally {
             ScopedRandom.pop(prevRng);
         }
     }
 
-    private RoundOut myopicRoundPinned(MarsGame start, String uuid, long seed, int maxActions) {
-        MarsGame state = preparePhase(start, uuid, seed);
+    private RoundOut myopicRoundPinned(MarsGame start, String uuid, long seed, int maxActions, boolean prepareOpponentEntry) {
+        MarsGame state = prepareOpponentEntry ? preparePhase(start, uuid, seed) : start;
         List<String> trail = new ArrayList<>();
         int used = 0;
         for (int guard = 0; guard < 30; guard++) {
