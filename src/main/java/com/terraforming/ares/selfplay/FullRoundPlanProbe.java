@@ -2383,6 +2383,10 @@ public class FullRoundPlanProbe {
                 return copy;
             }
         } catch (RuntimeException e) {
+            if (Boolean.parseBoolean(System.getProperty("ares.fullround.debugExceptions", "false"))) {
+                System.out.println("[FULLROUND-ADVANCE-FAIL] st=" + st + " uuid=" + uuid + " err=" + e);
+                e.printStackTrace(System.out);
+            }
             return null;
         }
         return null;
@@ -2398,13 +2402,21 @@ public class FullRoundPlanProbe {
             int discard = dto.getCardsToSee() - dto.getCardsToTake();
             for (int i = 0; i < discard; i++) {
                 Decision decision = handCardDecisions.build(DecisionType.DRAFT_CARDS, game, p, pool, chosen, false);
+                if (decision.candidates().isEmpty()) {
+                    break;
+                }
                 int idx = neuralPolicy.choose(decision, false);
                 if (idx < 0 || idx >= decision.candidates().size()) idx = 0;
                 int id = decision.candidates().get(idx).id();
                 chosen.add(id);
-                pool.remove(Integer.valueOf(id));
             }
-            p.getHand().addCards(pool);
+            // HandCardDecisions.build treats `already` as the cards taken so far and subtracts them from `pool`; the
+            // pool itself must stay the fixed revealed set (same contract as AgentDecisionService.discard).
+            List<Integer> kept = new ArrayList<>(pool);
+            for (Integer id : chosen) {
+                kept.remove(Integer.valueOf(id));
+            }
+            p.getHand().addCards(kept);
         }
     }
 

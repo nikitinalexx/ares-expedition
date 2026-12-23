@@ -411,8 +411,8 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
         game.getDummyHand().clear();
         game.getDummyHand().add(2);             // dummy triggers phase 2
         game.getUsedDummyHand().clear();
-        pick(pickPhaseProcessor, game, me, 3);   // players chose phase 3 only
-        pick(pickPhaseProcessor, game, opp, 3);
+        pick(pickPhaseProcessor, game, me, 4);   // players chose phases 4 and 5 only
+        pick(pickPhaseProcessor, game, opp, 5);
         Card strongBlue = byClass(ResearchOutpost.class);
         me.getHand().getCards().clear();
         me.getHand().addCard(strongBlue.getId());
@@ -440,6 +440,10 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
             assertTrue(plan.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + strongBlue.getId())),
                     "planner must act in dummy-triggered phase 2: " + plan.actions());
             assertTrue(plan.finalState().getPlayerByUuid(uuid).getPlayed().getCards().contains(strongBlue.getId()));
+            // The round continues through phase 4 income and phase 5 draft (me chose phase 4 -> keep 1 of 2), so the
+            // planner must not abort on the draft discard menu; the kept draft card ends up in hand.
+            assertTrue(plan.finalState().getPlayerByUuid(uuid).getHand().size() >= 1,
+                    "planner must complete phase 4 income and phase 5 draft: " + plan.actions());
         } finally {
             probe.setLeafEvaluator(null);
         }
