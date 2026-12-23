@@ -722,7 +722,7 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
 | S1 | Executable round model spec (triggered set own+opp+dummy, ascending 1..5, caller/non-caller rights) | DONE | REVIEW_PLAN 0a spec + PhaseSequenceFixtureTest + FullRoundPlanProbe setupState |
 | S2 | Apply actions only via real processors/copies and re-expand legality/menus after every action | DONE | `OnePlySearch.applyOn` on copies; fixtures synergy/skip/bonus-conversion |
 | S3 | Cover all actions in each triggered phase (all slots, payments/inputs, draw, discounts, tags; phase3 standard/blue/repeats; phase4 income/double; phase5 draft/hand limit) | PARTIAL | planner covers build/standard/blue/UNMI, phase4 policy double, phase5 policy draft, hand limit; still missing optional sell, full repeat-activation loops, some phase3/endgame edges; need completeness audit |
-| S4 | Both seats modeled with real continuation, no hidden-info peeking; simultaneous phase pick marginalized | PARTIAL | opponent interleaves policy turns; outcome replay determinizes (L1563) and live-state snapshots no longer add phantom opponent entry action (L1570); planner world is determinized; remaining: simultaneous PICK_PHASE still fixture pair sampling, opponent policy model only one deterministic path |
+| S4 | Both seats modeled with real continuation, no hidden-info peeking; simultaneous phase pick marginalized | PARTIAL | opponent interleaves policy turns; outcome replay determinizes (L1563); live-state snapshots no phantom opponent entry (L1570); live phase planner marginalizes over legal opponent phases with CRN and determinizes before setup (L1575); remaining: opponent policy model one deterministic path, outcome replay still normalizes pending turn timing |
 | S5 | Terminate only at true round/game boundary (PICK_PHASE/GAME_END) with consistent leaf and endgame paths | DONE | planner/replay stops at next PICK_PHASE or GAME_END; terminal margin/20; endgame mid-phase asymmetry documented A6 |
 | S6 | Recursion/branch guards + measured counters (expansions, skips, bonus conversions, draws, prunings) | PARTIAL | maxActions=2 depth guard exists; no expansion/pruning/dose counters yet; need budget and logging |
 | S7 | Correctness suite must run planner on owner cases (synergy, skip/abandon, draw-open, phase2 slots, phase3 repeat, dummy, endgame, hand limit) and match real engine | PARTIAL | 3/3 fixtures done (green->blue same round; skip phase1 for phase2; phase2 bonus conversion); still need reverse order, dummy-triggered, phase3 repeat, endgame/hand-limit, end-to-end plan execution equality |
@@ -857,3 +857,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   (60.4%), planner vs myopic 3/48, actual vs myopic 27/48. PICK_PHASE was never overridden by live treatment so far;
   phase planner is the largest untested locked-bet lever. ProbeState hidden-draw ordering bug noted: determinize before
   setupState. Next implement live phase planner + audit dose/time. Mechanism OPEN.
+
+
+### 0a-progress L1575: live PICK_PHASE full-round planner wired; 57% dose in audit
+
+- New default-off `roundPlannerPhase` flag (separate from action planner): evaluate each legal own phase by mean
+  full-round plan value over legal opponent phases (CRN, determinize-before-setup), pick best; fail-safe. Fixed
+  probeState determinize-before-setup hidden-draw ordering.
+- Audit smoke 5 games seed55706 (audit on): >100 phase hits, 57/100 differ from normal search, 0 errors, 104.4s.
+  100-game phase-only cheap pilot seed55615 now running.

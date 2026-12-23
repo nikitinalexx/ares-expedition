@@ -206,18 +206,42 @@ public class FullRoundPlanProbe {
      * normal one-ply search. Returns -1 for every other decision/seat so normal search runs unchanged.
      */
     public int chooseIndex(MarsGame game, Player player, Decision decision) {
-        if (!Boolean.parseBoolean(System.getProperty("ares.agent.search.roundPlanner", "false"))) {
+        boolean actionPlanner = Boolean.parseBoolean(System.getProperty("ares.agent.search.roundPlanner", "false"));
+        boolean phasePlanner = Boolean.parseBoolean(System.getProperty("ares.agent.search.roundPlannerPhase", "false"));
+        if (!actionPlanner && !phasePlanner) {
             return -1;
         }
         String seat = System.getProperty("ares.agent.search.seat", "").trim();
         if (seat.isEmpty()) {
-            throw new IllegalStateException("ares.agent.search.roundPlanner=true requires ares.agent.search.seat=<difficulty>: "
+            throw new IllegalStateException("roundPlanner/roundPlannerPhase=true requires ares.agent.search.seat=<difficulty>: "
                     + "a planner treatment without a seat would apply to BOTH seats");
         }
         if (player == null || player.getDifficulty() == null
                 || !seat.equalsIgnoreCase(player.getDifficulty().name())) {
             return -1;
         }
+        boolean phaseDecision = decision.type() == DecisionType.PICK_PHASE;
+        if (phaseDecision) {
+            if (!phasePlanner) return -1;
+            int pick;
+            try {
+                pick = choosePhaseIndex(game, player, decision);
+            } catch (RuntimeException e) {
+                long eh = LIVE_ERRORS.incrementAndGet();
+                if (eh <= 5) {
+                    System.out.println("[ROUND-PLANNER-ERROR] " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                }
+                return -1;
+            }
+            if (pick >= 0) {
+                long hit = LIVE_HITS.incrementAndGet();
+                if (hit <= 5 || hit % 100 == 0) {
+                    System.out.println("[ROUND-PLANNER] hits=" + hit + " seat=" + seat + " type=PICK_PHASE chosen=" + pick);
+                }
+            }
+            return pick;
+        }
+        if (!actionPlanner) return -1;
         boolean once = oncePerRound();
         String uuid = player.getUuid();
         if (once) {
@@ -252,6 +276,51 @@ public class FullRoundPlanProbe {
                     + " later=" + laterTriggeredPhases(game));
         }
         return idx;
+    }
+
+    /**
+     * Live full-round phase-choice treatment: score every legal own phase by the mean full-round plan value over the
+     * opponent's legal phases (common random numbers per opponent phase; determinize BEFORE setup so phase-transfer
+     * draws never read the live deck), choose the best own phase. Default-off; caller already gates the seat.
+     */
+    private int choosePhaseIndex(MarsGame game, Player player, Decision decision) {
+        if (decision.candidates().size() < 2) return -1;
+        Player opp = other(game, player);
+        if (opp == null) return -1;
+        List<Integer> oppPhases = PickPhaseDecisions.legalPhases(opp);
+        if (oppPhases.isEmpty()) return -1;
+        long baseSeed = 0x9E3779B97F4A7C15L ^ (game.getTurns() * 0x9E3779B97F4A7C15L)
+                ^ (player.getUuid().hashCode() * 0x94D049BB133111EBL)
+                ^ java.util.Arrays.hashCode(decision.observation());
+        double bestMean = Double.NEGATIVE_INFINITY;
+        int bestIdx = -1;
+        for (int i = 0; i < decision.candidates().size(); i++) {
+            int ownP = decision.candidates().get(i).id();
+            double sum = 0;
+            int n = 0;
+            for (int j = 0; j < oppPhases.size(); j++) {
+                long seed = baseSeed ^ ((j + 1) * 0x9E3779B97F4A7C15L);
+                try {
+                    MarsGame baseWorld = determinized(new MarsGame(game), player.getUuid(), seed);
+                    MarsGame setup = setupState(baseWorld, player, ownP, oppPhases.get(j), seed);
+                    RoundOut plan = planRound(setup, player.getUuid(), seed, maxRoundActions(), true);
+                    if (plan != null && Double.isFinite(plan.score())) {
+                        sum += plan.score();
+                        n++;
+                    }
+                } catch (RuntimeException ignored) {
+                    // one pair failing must not abort the phase menu
+                }
+            }
+            if (n > 0) {
+                double mean = sum / n;
+                if (mean > bestMean + 1e-12) {
+                    bestMean = mean;
+                    bestIdx = i;
+                }
+            }
+        }
+        return bestIdx;
     }
 
     private record PlannerPick(int index, String key) {
@@ -1231,10 +1300,10 @@ public class FullRoundPlanProbe {
             for (int oppP : opp) {
                 long seed = seedCounter++;
                 try {
-                    MarsGame setup = setupState(current, player, ownP, oppP, seed);
-                    MarsGame world = determinized(setup, player.getUuid(), seed);
-                    RoundOut planner = planRound(world, player.getUuid(), seed, maxRoundActions(), true);
-                    RoundOut myopic = myopicRound(new MarsGame(world), player.getUuid(), seed, maxRoundActions(), true);
+                    MarsGame baseWorld = determinized(new MarsGame(current), player.getUuid(), seed);
+                    MarsGame setup = setupState(baseWorld, player, ownP, oppP, seed);
+                    RoundOut planner = planRound(setup, player.getUuid(), seed, maxRoundActions(), true);
+                    RoundOut myopic = myopicRound(new MarsGame(setup), player.getUuid(), seed, maxRoundActions(), true);
                     if (planner == null || myopic == null) {
                         continue;
                     }
