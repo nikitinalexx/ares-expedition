@@ -1246,3 +1246,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
 - Avoided assumptions/falsifiers: cap represents full planner (falsify via cap-hit/length sensitivity), row-SE valid
   (falsify via cluster CI), single critic unbiased judge (falsify via observed aScore divergence).
 - Single next action: depth-cap diagnostic + >=3-action fixture + paired maxActions=2 vs 4/6. Mechanism OPEN.
+
+
+### 0a-progress L1617: live depth audit — maxActions=2 binding in 75.6% of live planner calls (2040/2700 cap-hit; mean own actions 1.574)
+
+- 100-game live audit seed55683 plannerout_depth100 (243s, 0 failed): calls=2700, capHitPlans=2040 (75.6%),
+  atCapPlans=1641 (60.8%), meanOwn=1.574; reduced-config aScore .435 CI[.342,.533] margin -6.6. Confirms
+  default maxActions=2 truncates most live plans; prior 4-seed conversion rows described this reduced prototype,
+  not full mechanism. Next: maxActions=4/6 runtime + paired sensitivity on same states, then full-round budget.
+  Mechanism OPEN; no scaling/adoption.
