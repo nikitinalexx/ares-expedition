@@ -581,3 +581,19 @@ hash 99e231bd30b9cf8e = 1256 layout, hidden 64x32; same fixture at `w1_mulligan`
 game/TableContext; `ComplexCardsTest` aquifer expectation includes the revealed ocean tile reward; and
 `DecisionSimulationSemanticsTest` build check allows zero-MC discounts/on-built card draws while still requiring the
 built card to leave hand and sit on the table and money never increase. No production/default/bundle changes.
+
+
+### B1 Copy-fidelity / crysis copy audit (L1554, FAMILY:rules-model/engine-correctness)
+
+- Self-play copy equality is already guarded by `CopyFidelityTest` (RANDOM/SMART full games): known differences are
+  `corporationsDeck` (unused outside MarsGame), `played.cardToTurn` (statistics/CardYieldWriter only, never rules/AI),
+  and known read-only shared objects (`corporations`, `builds` elements, `nextTurns`, immutable payment elements,
+  immutable planet levels). No self-play copy gap found.
+- **High-severity crysis-mode defect found and fixed:** `MarsGame(MarsGame copy)` did not copy `crysisData`, so a copy
+  of a crysis game had `isCrysis()==false`; it skipped all crysis card effects and, because the crysis planet starts
+  maxed (`PlanetFactory.java:34,59,121`), `gameEndCondition()` returned true immediately on every candidate copy
+  (`MarsGame.java:428`). Fix: deep-copy `CrysisData` (`CrysisData.java:33-47`) and copy `crysisData`, `updateCounter`,
+  `stateReason` in `MarsGame` copy constructor (`:110-141`); regression `CrysisCopyFidelityTest` added. Self-play modes
+  have `crysisData == null` so no default/bundle/self-play behavior change; correctness only, no strength claim.
+- Minor audit-only gap noted: `TerraformingService.buildForest` does not call `EndGameAudit.record` (the audit is
+  off by default and only logs endings while behind); no production change made.

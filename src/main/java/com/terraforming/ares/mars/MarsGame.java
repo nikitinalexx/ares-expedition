@@ -126,6 +126,9 @@ public class MarsGame {
         this.hasAi = copy.hasAi;
         this.expansions = copy.expansions;
         this.dummyHandMode = copy.dummyHandMode;
+        this.crysisData = copy.crysisData == null ? null : new CrysisData(copy.crysisData);
+        this.updateCounter = copy.updateCounter;
+        this.stateReason = copy.stateReason;
         if (copy.dummyHandMode) {
             this.dummyHand = new ArrayList<>(copy.dummyHand);
             this.usedDummyHand = new ArrayList<>(copy.usedDummyHand);

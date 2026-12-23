@@ -30,4 +30,21 @@ public class CrysisData {
     private boolean wonGame;
     private int easyModeTurnsLeft;
     private boolean easyMode;
+
+    /** Deep copy: candidate/search projections run on {@code new MarsGame(game)} and must not share crysis state. */
+    public CrysisData(CrysisData copy) {
+        this.detrimentTokens = copy.detrimentTokens == null
+                ? null : new HashSet<>(copy.detrimentTokens);
+        this.crysisCards = copy.crysisCards == null ? null : new Deck(copy.crysisCards);
+        this.forbiddenPhases = copy.forbiddenPhases == null ? null : new HashMap<>(copy.forbiddenPhases);
+        this.openedCards = copy.openedCards == null ? null : new ArrayList<>(copy.openedCards);
+        this.cardToTokensCount = copy.cardToTokensCount == null ? null : new HashMap<>(copy.cardToTokensCount);
+        this.crisisVp = copy.crisisVp;
+        this.usedDummyCards = copy.usedDummyCards == null ? null : new ArrayList<>(copy.usedDummyCards);
+        this.currentDummyCards = copy.currentDummyCards == null ? null : new ArrayList<>(copy.currentDummyCards);
+        this.chosenDummyPhases = copy.chosenDummyPhases == null ? null : new ArrayList<>(copy.chosenDummyPhases);
+        this.wonGame = copy.wonGame;
+        this.easyModeTurnsLeft = copy.easyModeTurnsLeft;
+        this.easyMode = copy.easyMode;
+    }
 }
