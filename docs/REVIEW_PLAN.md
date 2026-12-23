@@ -1289,3 +1289,13 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   — no strength claim). calls=2800: capHitPlans=928 (33.1%), atCapPlans=342 (12.2%), meanOwn=2.707; depth6/K2
   tractable and sharply reduces final-plan cap truncation. Next: observed full-game conversion on depth6/K2 fresh
   seed424275; paired first-action sensitivity metadata; REDUCED config; no adoption/4k. Mechanism OPEN.
+
+
+### 0a-progress L1622: depth6/K2 observed conversion negative (42 rows: actual .5595 vs planner .4762, diff -.0833 CI[-.1885,.0218], margin -3.38); diagnose root pruning/leaf
+
+- gameconv_depth6k2_changed48 seed424275, 60 games, 384s, fixed draft: 42 compared (24 changed); actual .5595/+11.45;
+  planner .4762/+8.07; aScore -.0833 SE.0537 CI[-.1885,.0218], margin -3.381 CI[-14.68,7.92]; 6 flips (1 L->W,
+  4 W->L,1 W->D); strata all negative; own-action distribution up to 6 actions. CI crosses 0, n42 single seed; not
+  closure but contradicts depth2 positive-direction pool. Candidate causes: branchK=2 immediate-eval pruning at
+  root/every node discards long-horizon actions; single-critic leaf overoptimism at depth6; seed variance. Next:
+  root-unpruned/rootK diagnostic knob + paired first-action change check; no adoption/4k. Mechanism OPEN.
