@@ -1127,6 +1127,7 @@ public class FullRoundPlanProbe {
             Random outerRng = ScopedRandom.push(new Random(baseSeed() ^ (gameIndex * 0x9E3779B97F4A7C15L)));
             MarsGame game = newGame();
             int[] perPhase = new int[7];
+            int[] perGameTotal = new int[1];
             DecisionProbe.Hook hook = new DecisionProbe.Hook() {
                 @Override
                 public int beforeChoice(Decision decision, MarsGame current, Player player) {
@@ -1144,7 +1145,7 @@ public class FullRoundPlanProbe {
                         return;
                     }
                     int phase = current.getCurrentPhase();
-                    if (phase < 1 || phase > 5 || perPhase[phase] >= maxPerGame) {
+                    if (phase < 1 || phase > 5 || perGameTotal[0] >= maxPerGame) {
                         return;
                     }
                     if (decision.candidates().size() < 2 || index < 0 || index >= decision.candidates().size()) {
@@ -1206,6 +1207,7 @@ public class FullRoundPlanProbe {
                                     myopic == null ? 0.0 : planner.score() - myopic.score(),
                                     myopic == null ? 0.0 : myopic.score()));
                             perPhase[phase]++;
+                            perGameTotal[0]++;
                         }
                     } catch (RuntimeException e) {
                         if (failureCount[0]++ == 0) {

@@ -1308,3 +1308,14 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   1W->L); own actions up to 6; strata p1 +.40, p2 +.118, p3 0; predMinusActual +.206. Supports L1623 root-pruning
   hypothesis; single seed n44 row-level CI, not adoption. Added gameIndex to OutRow JSON for game-clustered CIs;
   16/16 green. Next: fresh-seed replication seed424277 with clustered bootstrap; mechanism OPEN.
+
+
+### 0a-progress L1626: root-exhaustive seed424277 negative (-7.95pp, 9 game clusters CI[-.167,0]); found maxPerGame per-phase bug, fixed total/game; run 48 independent games next
+
+- gameconv_depth6k2rootx_b48 seed424277: 44 rows/9 games; actual .5227/-1.07 -> planner .4432/-6.30; aScore -.0795
+  row-level CI[-.18,.021], margin -5.23; 6 flips (1L->W,1W->D,4W->L); all strata negative. Game cluster bootstrap
+  9 clusters: aScore -.0808 CI[-.1667,0], margin -5.30 CI[-13.48,1.17]; 6/9 games 0, 3 negative, 0 positive.
+  Pooled row-level with L1625 n88 +.0511 CI[-.036,.138] but L1625 missing gameIndex and only ~9 clusters; L1625
+  +.1818 did not replicate. Fixed diagnostic maxPerGame to total rows/game (was per phase -> up to 6 rows/game,
+  stopping at ~9 games); 16/16 green. Next: fresh-seed perGame=1 48 independent games with gameIndex cluster CI.
+  Mechanism OPEN.
