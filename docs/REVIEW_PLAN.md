@@ -352,3 +352,17 @@ Scanned all green card classes under `src/main/java/com/terraforming/ares/cards`
   draw/income/slot effects + multi-slot same-phase sequencing + dummy-triggered phases; critical for any engine
   treatment. Next: extend planner state/actions (multi-slot phase2, phase3/4/5/dummy branches), fixture test for
   planner on L1531 case, then decide treatment/pilot.
+
+
+### A1-13 Planner extended to multi-build phase 2 (L1537)
+
+`RoundPlanProbe` phase-2 planner now enumerates ordered sequences of up to 2 blue/red builds (including stopping
+early) instead of a single build; myopic baseline takes greedy improving builds up to 2. Fresh run
+(`--states 64 --games 12 --perGame 8`, 8 games, turns1-4, exit0 29.6s):
+- 64 states, 82 {1,2} pairs, 63/82 with two-build sequence (59.4% states, 461 green-blue pairs);
+- canonical planner cases 54; **planner differs from myopic on 16/54 (29.6%)**; plans with >=2 total builds
+  **planner 14 vs myopic 10**; mean planner leaf delta **+0.0135 logit (~+0.27 margin pts)**.
+Interaction: giving the myopic baseline up to 2 greedy builds absorbs part of the prior 1-green+1-blue delta
+(0.0265 -> 0.0135), but the joint planner still disagrees on ~30% and finds more multi-build plans. Phase-1
+multi-slot (caller extra build) is still enumerated as max 1 green build, and phase3/4/5/dummy-triggered actions,
+draw/income timing and full-round continuation remain outside the prototype.

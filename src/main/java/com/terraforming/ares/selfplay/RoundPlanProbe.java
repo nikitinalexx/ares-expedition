@@ -253,8 +253,8 @@ public class RoundPlanProbe {
             }
         }
         int plannerFirst = -1;
-        int plannerBlue = 0;
-        int myopicBlue = 0;
+        List<Integer> plannerBlueActions = List.of();
+        List<Integer> myopicBlueActions = List.of();
         double plannerLeaf = Float.NEGATIVE_INFINITY;
         double myopicLeaf = Float.NEGATIVE_INFINITY;
         for (int i = 0; i < first.size(); i++) {
@@ -265,27 +265,16 @@ public class RoundPlanProbe {
                 if (i == myopicFirst) return null;
                 continue;
             }
-            Player me2 = phase2.getPlayerByUuid(uuid);
-            double bestLeaf = search.stateSymmetricValue(phase2, me2);
-            int bestBlue = 0;
-            for (Card blue : aiBuildProjectService.getAvailableCardsToBuild(phase2, me2)) {
-                MarsGame built = buildCardCopy(phase2, uuid, blue, false);
-                if (built == null) continue;
-                Player meAfter = built.getPlayerByUuid(uuid);
-                double leaf = search.stateSymmetricValue(built, meAfter);
-                if (leaf > bestLeaf) {
-                    bestLeaf = leaf;
-                    bestBlue = blue.getId();
-                }
-            }
+            PlanResult bestPhase2 = bestPhase2Plan(phase2, uuid, 2);
             if (i == myopicFirst) {
-                myopicLeaf = bestLeaf;
-                myopicBlue = bestBlue;
+                PlanResult greedyPhase2 = myopicPhase2(phase2, uuid, 2);
+                myopicLeaf = greedyPhase2.score;
+                myopicBlueActions = greedyPhase2.actions;
             }
-            if (bestLeaf > plannerLeaf) {
-                plannerLeaf = bestLeaf;
+            if (bestPhase2.score > plannerLeaf) {
+                plannerLeaf = bestPhase2.score;
                 plannerFirst = i;
-                plannerBlue = bestBlue;
+                plannerBlueActions = bestPhase2.actions;
             }
         }
         if (plannerFirst < 0 || myopicLeaf == Float.NEGATIVE_INFINITY) {
@@ -293,11 +282,79 @@ public class RoundPlanProbe {
         }
         int plannerGreen = first.get(plannerFirst).cardId;
         int myopicGreen = first.get(myopicFirst).cardId;
-        boolean differs = plannerGreen != myopicGreen || plannerBlue != myopicBlue;
-        boolean plannerTwo = plannerGreen != 0 && plannerBlue != 0;
-        boolean myopicTwo = myopicGreen != 0 && myopicBlue != 0;
+        List<Integer> plannerActions = new ArrayList<>();
+        if (plannerGreen != 0) plannerActions.add(plannerGreen);
+        plannerActions.addAll(plannerBlueActions);
+        List<Integer> myopicActions = new ArrayList<>();
+        if (myopicGreen != 0) myopicActions.add(myopicGreen);
+        myopicActions.addAll(myopicBlueActions);
+        boolean differs = !plannerActions.equals(myopicActions);
+        boolean plannerTwo = plannerActions.size() >= 2;
+        boolean myopicTwo = myopicActions.size() >= 2;
         return new double[]{differs ? 1 : 0, plannerTwo ? 1 : 0, myopicTwo ? 1 : 0,
                 plannerLeaf - myopicLeaf};
+    }
+
+    private static final class PlanResult {
+        double score = Double.NEGATIVE_INFINITY;
+        List<Integer> actions = List.of();
+    }
+
+    /** Enumerates all ordered sequences of up to maxBuilds blue/red builds (including stopping early). */
+    private PlanResult bestPhase2Plan(MarsGame start, String uuid, int maxBuilds) {
+        PlanResult best = new PlanResult();
+        List<Integer> trail = new ArrayList<>();
+        enumeratePhase2(start, uuid, maxBuilds, trail, best);
+        return best;
+    }
+
+    private void enumeratePhase2(MarsGame state, String uuid, int maxBuilds, List<Integer> trail, PlanResult best) {
+        Player me = state.getPlayerByUuid(uuid);
+        double value = search.stateSymmetricValue(state, me);
+        if (value > best.score) {
+            best.score = value;
+            best.actions = new ArrayList<>(trail);
+        }
+        if (trail.size() >= maxBuilds) {
+            return;
+        }
+        for (Card blue : aiBuildProjectService.getAvailableCardsToBuild(state, me)) {
+            MarsGame built = buildCardCopy(state, uuid, blue, false);
+            if (built == null) continue;
+            trail.add(blue.getId());
+            enumeratePhase2(built, uuid, maxBuilds, trail, best);
+            trail.remove(trail.size() - 1);
+        }
+    }
+
+    /** Myopic phase-2: take the best immediate build if it improves the state, repeat up to maxBuilds. */
+    private PlanResult myopicPhase2(MarsGame start, String uuid, int maxBuilds) {
+        PlanResult result = new PlanResult();
+        MarsGame state = start;
+        List<Integer> actions = new ArrayList<>();
+        for (int step = 0; step < maxBuilds; step++) {
+            Player me = state.getPlayerByUuid(uuid);
+            double current = search.stateSymmetricValue(state, me);
+            MarsGame bestGame = null;
+            int bestId = 0;
+            double bestValue = current;
+            for (Card blue : aiBuildProjectService.getAvailableCardsToBuild(state, me)) {
+                MarsGame built = buildCardCopy(state, uuid, blue, false);
+                if (built == null) continue;
+                double value = search.stateSymmetricValue(built, built.getPlayerByUuid(uuid));
+                if (value > bestValue) {
+                    bestValue = value;
+                    bestGame = built;
+                    bestId = blue.getId();
+                }
+            }
+            if (bestGame == null) break;
+            actions.add(bestId);
+            state = bestGame;
+        }
+        result.actions = actions;
+        result.score = search.stateSymmetricValue(state, state.getPlayerByUuid(uuid));
+        return result;
     }
 
     private static final class Step {
