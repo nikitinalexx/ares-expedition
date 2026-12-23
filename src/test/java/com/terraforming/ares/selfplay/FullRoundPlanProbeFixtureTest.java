@@ -463,6 +463,51 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
     }
 
     @Test
+    void plannerDraftDiscardMenuUsesFixedRevealedPoolAndKeepsExpectedCounts() {
+        // Regression for L1607: a phase-5 draft with multiple discards (the seat that chose phase 5 sees 5 / keeps 2
+        // -> 3 discards) used to call HandCardDecisions.build with a pool already mutated by earlier picks and throw
+        // "DRAFT_CARDS picks X which is no longer in the pool", making diagnosticPlan return null for the whole round.
+        MarsGame game = newGame();
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        pick(pickPhaseProcessor, game, me, 4);    // phase 4 income + phase 5 draft; me sees 2 keeps 1 (discard 1)
+        pick(pickPhaseProcessor, game, opp, 5);   // opponent chose phase 5 -> sees 5 keeps 2 (discard 3, the crash path)
+        me.getHand().getCards().clear();
+        opp.getHand().getCards().clear();
+        me.setCardIncome(0);
+        opp.setCardIncome(0);
+        me.getPlayed().getCards().clear();
+        opp.getPlayed().getCards().clear();
+        int deckBefore = game.getProjectsDeck().getCards().size();
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.COLLECT_INCOME, game.getStateType());
+        String uuid = me.getUuid();
+
+        probe.setLeafEvaluator(g -> {
+            Player a = g.getPlayerByUuid(uuid);
+            Player b = otherPlayer(g, uuid);
+            return a.getHand().size() + b.getHand().size() + 1.0;
+        });
+        try {
+            FullRoundPlanProbe.RoundOut plan = probe.diagnosticPlan(game, uuid, 1600L, 2);
+            assertNotNull(plan, "multi-discard phase-5 draft must not throw inside planner advancePhase");
+            Player finalMe = plan.finalState().getPlayerByUuid(uuid);
+            Player finalOpp = otherPlayer(plan.finalState(), uuid);
+            assertEquals(1, finalMe.getHand().size(), "phase-4 chooser drafts 2/keeps 1");
+            assertEquals(2, finalOpp.getHand().size(), "phase-5 chooser drafts 5/keeps 2 after 3 discards");
+            assertEquals(deckBefore - 7, plan.finalState().getProjectsDeck().getCards().size(),
+                    "draft deals 2 + 5 cards from the projects deck");
+        } finally {
+            probe.setLeafEvaluator(null);
+        }
+    }
+
+    private static Player otherPlayer(MarsGame game, String uuid) {
+        return game.getPlayerUuidToPlayer().values().stream()
+                .filter(p -> !p.getUuid().equals(uuid)).findFirst().orElseThrow();
+    }
+
+    @Test
     void plannerRecomputesDiscountAffordabilityAfterEarlierPhaseBuild() {
         MarsGame game = newGame();
         Player me = named(game, "A");
