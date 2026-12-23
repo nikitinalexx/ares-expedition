@@ -17,6 +17,7 @@ import com.terraforming.ares.services.agent.AgentDecisionService;
 import com.terraforming.ares.services.agent.Decision;
 import com.terraforming.ares.services.agent.DecisionProbe;
 import com.terraforming.ares.services.agent.DecisionType;
+import com.terraforming.ares.services.agent.OnePlySearch;
 import com.terraforming.ares.services.agent.PickPhaseDecisions;
 import com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService;
 import com.terraforming.ares.services.ai.helpers.AiPaymentService;
@@ -48,11 +49,14 @@ import java.util.Set;
 public class RoundPlanProbe {
     public record Row(int game, int turn, String seat, int ownCandidates, int oppCandidates,
                       int pairs1And2, int pairsWithSynergy, int synergyPairs, int greenPlayableMax,
-                      boolean stateHasSynergy) {
+                      boolean stateHasSynergy, int plannerCases, int plannerDiffers, int plannerTwoBuilds,
+                      int myopicTwoBuilds, double plannerDeltaSum) {
     }
 
     public record Report(int states, int games, int capturedGames, int pairs1And2, int pairsWithSynergy,
-                         double shareStatesWithSynergy, int synergyPairs, String out) {
+                         double shareStatesWithSynergy, int synergyPairs, int plannerCases,
+                         int plannerDiffers, int plannerTwoBuilds, int myopicTwoBuilds,
+                         double meanPlannerDelta, String out) {
     }
 
     private final GameService gameService;
@@ -64,6 +68,7 @@ public class RoundPlanProbe {
     private final AiPaymentService aiPaymentService;
     private final AiCardBuildParamsService aiCardBuildParamsService;
     private final AiTurnService aiTurnService;
+    private final OnePlySearch search;
     private static final int[] failureCount = {0};
 
     public Report run(Path out, int statesWanted, int maxGames, int maxPerGame) throws Exception {
@@ -123,9 +128,12 @@ public class RoundPlanProbe {
         Report report = summarize(rows, games, capturedGames[0], out);
         System.out.printf(java.util.Locale.ROOT,
                 "[ROUNDPLAN] states=%d games=%d capturedGames=%d pairs1And2=%d pairsWithSynergy=%d "
-                        + "shareStatesWithSynergy=%.3f synergyPairs=%d%n",
+                        + "shareStatesWithSynergy=%.3f synergyPairs=%d plannerCases=%d plannerDiffers=%d "
+                        + "plannerTwoBuilds=%d myopicTwoBuilds=%d meanPlannerDelta=%.4f%n",
                 report.states(), report.games(), report.capturedGames(), report.pairs1And2(),
-                report.pairsWithSynergy(), report.shareStatesWithSynergy(), report.synergyPairs());
+                report.pairsWithSynergy(), report.shareStatesWithSynergy(), report.synergyPairs(),
+                report.plannerCases(), report.plannerDiffers(), report.plannerTwoBuilds(),
+                report.myopicTwoBuilds(), report.meanPlannerDelta());
         return report;
     }
 
@@ -194,8 +202,131 @@ public class RoundPlanProbe {
                 }
             }
         }
+        int plannerCases = 0;
+        int plannerDiffers = 0;
+        int plannerTwoBuilds = 0;
+        int myopicTwoBuilds = 0;
+        double plannerDeltaSum = 0;
+        boolean hasOwn2 = own.contains(2);
+        boolean hasOwn1 = own.contains(1);
+        boolean hasOpp1 = opp.contains(1);
+        boolean hasOpp2 = opp.contains(2);
+        int ownPhase = hasOwn2 && hasOpp1 ? 2 : (hasOwn1 && hasOpp2 ? 1 : 0);
+        int oppPhase = ownPhase == 2 ? 1 : 2;
+        if (ownPhase != 0) {
+            MarsGame setup = setupState(current, player, ownPhase, oppPhase);
+            if (setup.getStateType() == StateType.BUILD_GREEN_PROJECTS) {
+                double[] stats = evaluatePlanner(setup, player.getUuid());
+                if (stats != null) {
+                    plannerCases = 1;
+                    plannerDiffers = stats[0] > 0 ? 1 : 0;
+                    plannerTwoBuilds = stats[1] > 0 ? 1 : 0;
+                    myopicTwoBuilds = stats[2] > 0 ? 1 : 0;
+                    plannerDeltaSum = stats[3];
+                }
+            }
+        }
         return new Row(gameIndex, current.getTurns(), player.getUuid(), own.size(), opp.size(),
-                pairs1And2, pairsWithSynergy, synergyPairs, greenMax, pairsWithSynergy > 0);
+                pairs1And2, pairsWithSynergy, synergyPairs, greenMax, pairsWithSynergy > 0,
+                plannerCases, plannerDiffers, plannerTwoBuilds, myopicTwoBuilds, plannerDeltaSum);
+    }
+
+    /** Returns {differs, plannerTwoBuild, myopicTwoBuild, delta} for the canonical {1,2} sequence, or null. */
+    private double[] evaluatePlanner(MarsGame setup, String uuid) {
+        Player me0 = setup.getPlayerByUuid(uuid);
+        float skipBase = search.stateValue(setup, me0);
+        List<Step> first = new ArrayList<>();
+        first.add(new Step(0, new MarsGame(setup), skipBase));
+        for (Card green : aiBuildProjectService.getAvailableCardsToBuild(setup, me0)) {
+            MarsGame built = buildCardCopy(setup, uuid, green, true);
+            if (built != null) {
+                Player me = built.getPlayerByUuid(uuid);
+                first.add(new Step(green.getId(), built, search.stateValue(built, me)));
+            }
+        }
+        int myopicFirst = 0;
+        double myopicFirstScore = first.get(0).score;
+        for (int i = 1; i < first.size(); i++) {
+            if (first.get(i).score > myopicFirstScore) {
+                myopicFirstScore = first.get(i).score;
+                myopicFirst = i;
+            }
+        }
+        int plannerFirst = -1;
+        int plannerBlue = 0;
+        int myopicBlue = 0;
+        double plannerLeaf = Float.NEGATIVE_INFINITY;
+        double myopicLeaf = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < first.size(); i++) {
+            Step step = first.get(i);
+            MarsGame phase2 = new MarsGame(step.game);
+            stateTransitionService.performStateTransferFromPhase(phase2, 2);
+            if (phase2.getStateType() != StateType.BUILD_BLUE_RED_PROJECTS) {
+                if (i == myopicFirst) return null;
+                continue;
+            }
+            Player me2 = phase2.getPlayerByUuid(uuid);
+            double bestLeaf = search.stateValue(phase2, me2);
+            int bestBlue = 0;
+            for (Card blue : aiBuildProjectService.getAvailableCardsToBuild(phase2, me2)) {
+                MarsGame built = buildCardCopy(phase2, uuid, blue, false);
+                if (built == null) continue;
+                Player meAfter = built.getPlayerByUuid(uuid);
+                double leaf = search.stateValue(built, meAfter);
+                if (leaf > bestLeaf) {
+                    bestLeaf = leaf;
+                    bestBlue = blue.getId();
+                }
+            }
+            if (i == myopicFirst) {
+                myopicLeaf = bestLeaf;
+                myopicBlue = bestBlue;
+            }
+            if (bestLeaf > plannerLeaf) {
+                plannerLeaf = bestLeaf;
+                plannerFirst = i;
+                plannerBlue = bestBlue;
+            }
+        }
+        if (plannerFirst < 0 || myopicLeaf == Float.NEGATIVE_INFINITY) {
+            return null;
+        }
+        int plannerGreen = first.get(plannerFirst).cardId;
+        int myopicGreen = first.get(myopicFirst).cardId;
+        boolean differs = plannerGreen != myopicGreen || plannerBlue != myopicBlue;
+        boolean plannerTwo = plannerGreen != 0 && plannerBlue != 0;
+        boolean myopicTwo = myopicGreen != 0 && myopicBlue != 0;
+        return new double[]{differs ? 1 : 0, plannerTwo ? 1 : 0, myopicTwo ? 1 : 0,
+                plannerLeaf - myopicLeaf};
+    }
+
+    private static final class Step {
+        final int cardId;
+        final MarsGame game;
+        final float score;
+
+        Step(int cardId, MarsGame game, float score) {
+            this.cardId = cardId;
+            this.game = game;
+            this.score = score;
+        }
+    }
+
+    private MarsGame buildCardCopy(MarsGame base, String uuid, Card card, boolean green) {
+        MarsGame copy = new MarsGame(base);
+        Player me = copy.getPlayerByUuid(uuid);
+        try {
+            Map<Integer, List<Integer>> input = aiCardBuildParamsService.getInputParamsForBuild(copy, me, card);
+            var payments = aiPaymentService.getCardPayments(copy, me, card, input);
+            if (green) {
+                aiTurnService.buildGreenProjectSync(copy, me, card.getId(), payments, input);
+            } else {
+                aiTurnService.buildBlueRedProjectSync(copy, me, card.getId(), payments, input);
+            }
+            return copy;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private MarsGame setupState(MarsGame current, Player player, int ownPhase, int oppPhase) {
@@ -224,8 +355,15 @@ public class RoundPlanProbe {
         int pairsSyn = rows.stream().mapToInt(Row::pairsWithSynergy).sum();
         int synPairs = rows.stream().mapToInt(Row::synergyPairs).sum();
         long withSyn = rows.stream().filter(Row::stateHasSynergy).count();
+        int plannerCases = rows.stream().mapToInt(Row::plannerCases).sum();
+        int plannerDiffers = rows.stream().mapToInt(Row::plannerDiffers).sum();
+        int plannerTwo = rows.stream().mapToInt(Row::plannerTwoBuilds).sum();
+        int myopicTwo = rows.stream().mapToInt(Row::myopicTwoBuilds).sum();
+        double deltaSum = rows.stream().mapToDouble(Row::plannerDeltaSum).sum();
         return new Report(rows.size(), games, capturedGames, pairs, pairsSyn,
-                rows.isEmpty() ? 0 : (double) withSyn / rows.size(), synPairs, out.toString());
+                rows.isEmpty() ? 0 : (double) withSyn / rows.size(), synPairs, plannerCases,
+                plannerDiffers, plannerTwo, myopicTwo,
+                plannerCases == 0 ? 0 : deltaSum / plannerCases, out.toString());
     }
 
     private static Player other(MarsGame game, Player me) {

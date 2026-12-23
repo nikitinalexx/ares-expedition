@@ -290,3 +290,20 @@ two-card sequence, not only discount-enabled ones; initial probe versions had a 
 "new blue unavailable after skip" metric (both fixed before this run). Next: actual planner prototype that ranks
 green/phase1 and blue/phase2 action pairs by a state/value objective on these 64 states + the fixture cases, and
 compares its choices with current `phasePlayout`/myopic action selection.
+
+
+### A1-11 One-round sequence-planner prototype on real L1527 states (L1534)
+
+Extended `RoundPlanProbe` with a first **phase1/2 build planner** on the canonical {own2, opp1} pair (fallback
+{own1,opp2} if 2/1 not legal): enumerates phase-1 green actions (skip or each buildable green card) x phase-2 actions
+(skip or each buildable blue/red card) on real engine copies and scores each end-of-phase-2 leaf with
+`OnePlySearch.stateValue` (L1527 value ensemble, own observation only; opponent actions/determinization/rest of round
+ignored in this prototype). Myopic baseline chooses greedily at phase1 by immediate afterstate value then at phase2
+by leaf value. Run `--states 64 --games 12 --perGame 8` (8 games, turns1-4, exit0 29.2 s):
+- 64 states, 94 {1,2} pairs, 79/94 pairs with a two-build sequence (73.4% states with synergy; 616 green-blue pairs);
+- canonical planner cases 58; **planner differs from myopic on 19/58 (32.8%)**; planner chooses two builds in
+  **24 vs myopic 14**; mean planner leaf delta **+0.0338 logit (~+0.68 margin pts)** (own-observation leaf only).
+Liveness: planner changes real phase1/phase2 build choices on ~1/3 positions; prototype caveats above mean this is a
+decision-level mechanism intermediate, not play evidence. Next: re-score planner with symmetric/opponent-aware leaf
+and full round continuation, validate on the fixture case, then decide whether an engine treatment + cheap pilot is
+licensed.
