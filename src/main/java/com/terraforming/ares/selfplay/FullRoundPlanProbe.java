@@ -191,6 +191,11 @@ public class FullRoundPlanProbe {
         return Integer.parseInt(System.getProperty("ares.fullround.branchK", "0").trim());
     }
 
+    /** Root-state pruning width override (-1 = same as branchK, 0 = exhaustive at the current decision state). */
+    private static int branchKRoot() {
+        return Integer.parseInt(System.getProperty("ares.fullround.branchKRoot", "-1").trim());
+    }
+
     private final GameService gameService;
     private final SimulationProcessorService simulation;
     private final PickPhaseProcessor pickPhaseProcessor;
@@ -2047,6 +2052,12 @@ public class FullRoundPlanProbe {
         Player me = state.getPlayerByUuid(uuid);
         List<ActionCandidate> actionOpts = actionCandidates(state, me, st);
         int k = branchK();
+        if (trail.isEmpty()) {
+            int rootK = branchKRoot();
+            if (rootK >= 0) {
+                k = rootK;
+            }
+        }
         if (k > 0 && actionOpts.size() > k) {
             actionOpts = pruneActionCandidates(actionOpts, state, uuid, seed, pendingUnconsumed,
                     pendingOpponentTurns, pendingBeforeOwn);

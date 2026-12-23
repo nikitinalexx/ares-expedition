@@ -763,20 +763,27 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
             assertEquals(tempBefore + 1, plan.finalState().getPlanet().getCurrentLevel(
                     com.terraforming.ares.model.GlobalParameter.TEMPERATURE));
 
-            // Branch-budget pruning (L1618) must preserve the 3-action plan when branchK=2 limits recursion.
+            // Branch-budget pruning (L1618) must preserve the 3-action plan when branchK=2 limits recursion; root
+            // exhaustive/rootK override (L1623) keeps all first-decision candidates at the root.
             String prevK = System.getProperty("ares.fullround.branchK");
+            String prevKR = System.getProperty("ares.fullround.branchKRoot");
             System.setProperty("ares.fullround.branchK", "2");
             try {
-                FullRoundPlanProbe.RoundOut pruned = probe.diagnosticPlan(game, uuid, 1601L, 4);
-                assertNotNull(pruned);
-                long prunedOwn = pruned.actions().stream().filter(a -> a.startsWith("BUILD:")
-                        || a.startsWith("BLUE:") || a.startsWith("STD:")
-                        || a.equals("BONUS") || a.equals("UNMI")).count();
-                assertTrue(prunedOwn >= 3, "branchK=2 must still reach the three-action plan: " + pruned.actions());
-                assertTrue(pruned.actions().stream().anyMatch("STD:8"::equals),
-                        "branchK=2 must keep phase-3 SP_TEMPERATURE: " + pruned.actions());
+                for (String rootK : new String[]{"-1", "0"}) {
+                    System.setProperty("ares.fullround.branchKRoot", rootK);
+                    FullRoundPlanProbe.RoundOut pruned = probe.diagnosticPlan(game, uuid, 1601L, 4);
+                    assertNotNull(pruned);
+                    long prunedOwn = pruned.actions().stream().filter(a -> a.startsWith("BUILD:")
+                            || a.startsWith("BLUE:") || a.startsWith("STD:")
+                            || a.equals("BONUS") || a.equals("UNMI")).count();
+                    assertTrue(prunedOwn >= 3, "branchK=2/rootK=" + rootK
+                            + " must still reach the three-action plan: " + pruned.actions());
+                    assertTrue(pruned.actions().stream().anyMatch("STD:8"::equals),
+                            "branchK=2/rootK=" + rootK + " must keep phase-3 SP_TEMPERATURE: " + pruned.actions());
+                }
             } finally {
                 restoreProperty("ares.fullround.branchK", prevK);
+                restoreProperty("ares.fullround.branchKRoot", prevKR);
             }
 
             // The old default ares.fullround.maxActions=2 caps the planner at two own actions; it cannot include
