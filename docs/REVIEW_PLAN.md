@@ -644,3 +644,20 @@ built card to leave hand and sit on the table and money never increase. No produ
   corpus rows for this card remain pre-fix labeled.
 - Crysis-only `Insects.revertCardIncome` setter typo noted but left untouched: crysis is a separate mode, not part of
   the base/self-play audit.
+
+
+### 0a-progress L1557: full sequential one-round planner probe v1 (mechanism OPEN)
+
+`FullRoundPlanProbe` (mode `fullround`) now walks the real round state machine on every legal PICK_PHASE pair from
+captured L1527 states: real setup via PickPhaseProcessor+StateTransitionService (both seats+dummy), ascending triggered
+phases, opponent policy action in each triggered phase, our recursive branch over real BUILD_CARD / STANDARD_ACTION /
+PERFORM_BLUE_ACTION menus applied by OnePlySearch.applyOn on copies, explicit leave/skip/abandon branch with bonus
+conversions, phase4 income for both seats, phase5 policy draft, end-of-round hand-limit sale, leaf at next PICK_PHASE
+or terminal margin. Myopic baseline uses the same round machine but only immediate best action per menu.
+
+First run (24 states, 6 games, 318 pairs, 27.5s): ownPickDiffers 0/24, meanOwnDelta +0.0278; canonical {1,2} cases 22,
+planner differs 6, planner two-builds 14 vs myopic 11, canonicalDelta +0.0208; planner beats myopic 78/318,
+meanPairDelta +0.0223. Live but small; v1 is not complete yet: need intra-phase real decision states as the
+decision-level intermediate, fixture correctness on owner cases 1-4 vs real engine, interleaved opponent/dummy
+continuation, UNMI_RT/double-income/phase3-endgame expansion, strata by triggered phase set, and paired round/game
+outcome validation before any null or live treatment. Mechanism remains OPEN per rule 6/9.
