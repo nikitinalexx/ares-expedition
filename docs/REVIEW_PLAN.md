@@ -271,3 +271,22 @@ Immediate next actions from this audit: (1) executable engine fixture/trace for 
 | UNMI_RT | ACT (+1 TR for 6 MC) or STOP; only when engine lists UNMI_RT and mc>=6 | NOT in search.types; policy head exists in L1527 bundle (else heuristic fallback) | small dose (2.4% games), old L927 named; possible policy CR |
 | COLLECT_INCOME | eligible green canPayAgain card or STOP; only chosenPhase4 + DOUBLE_PRODUCE upgrade | NOT in search.types; policy head exists, but default path uses GuaranteedActions.doubleIncome greedy bypass unless `collectIncome=value` (default false) | L927/L928 greedy vs value dose ~0.37 decisions/game; old value flag null/not escalated |
 | AFTERSTATE | not a decision; one-candidate training state after an action | value training only | n/a |
+
+
+### A1-10 Planner-capability probe on real L1527 positions (L1533)
+
+Added `RoundPlanProbe` (`src/main/java/com/terraforming/ares/selfplay/RoundPlanProbe.java`, mode `--mode roundplan`)
+which captures real own-lineage PICK_PHASE states from the adopted L1527 bundle and, for every legal (own, opponent)
+pair whose picked set is {1,2}, checks whether a **two-build round sequence** exists for us: a green card buildable
+in phase 1 that still leaves a blue/red card buildable in phase 2 of the SAME round (after real payments, validation
+and DiscountService effects; `AiBuildProjectService.getAvailableCardsToBuild` on copies). Run:
+`--states 64 --games 12 --perGame 8` (64 states across turns 1-4, 8 games, ~28 s, exit0):
+- 84 legal {1,2} phase pairs across 64 states;
+- **70/84 pairs (83.3%)** have at least one two-build sequence (green in phase1 -> blue/red in phase2) that works
+  after paying for the green card; **43/64 states (67.2%)** have at least one such pair; 597 (green,blue) sequence
+  pairs counted.
+Caveat: this is plan-*existence*, not proof that a different plan beats current play, and it includes any affordable
+two-card sequence, not only discount-enabled ones; initial probe versions had a duplicate-set bug and a wrong
+"new blue unavailable after skip" metric (both fixed before this run). Next: actual planner prototype that ranks
+green/phase1 and blue/phase2 action pairs by a state/value objective on these 64 states + the fixture cases, and
+compares its choices with current `phasePlayout`/myopic action selection.

@@ -255,6 +255,8 @@ public final class SelfPlayMain {
                     return phaseGap(context, arguments);
                 case "phasematrix":
                     return phaseMatrix(context, arguments);
+                case "roundplan":
+                    return roundPlan(context, arguments);
                 case "phasebelief":
                     return phaseBelief(context, arguments);
                 case "hiddenhandoracle":
@@ -910,6 +912,16 @@ public final class SelfPlayMain {
                 Integer.parseInt(a.getOrDefault("perGame", "2")),
                 "round".equalsIgnoreCase(a.getOrDefault("payoff", "setup")));
         System.out.println("[PHASEMATRIX] " + new ObjectMapper().writeValueAsString(report));
+        return report.states() == 0 ? 1 : 0;
+    }
+
+    private static int roundPlan(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        RoundPlanProbe.Report report = context.getBean(RoundPlanProbe.class).run(
+                Path.of(required(a, "out")),
+                Integer.parseInt(a.getOrDefault("states", "24")),
+                Integer.parseInt(a.getOrDefault("games", "24")),
+                Integer.parseInt(a.getOrDefault("perGame", "2")));
+        System.out.println("[ROUNDPLAN] " + new ObjectMapper().writeValueAsString(report));
         return report.states() == 0 ? 1 : 0;
     }
 
