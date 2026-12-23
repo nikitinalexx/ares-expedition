@@ -11,14 +11,21 @@ import com.terraforming.ares.model.Planet;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.PlayerDifficulty;
 import com.terraforming.ares.model.StateType;
+import com.terraforming.ares.model.turn.BuildGreenProjectTurn;
 import com.terraforming.ares.model.turn.PhaseChoiceTurn;
 import com.terraforming.ares.model.turn.SkipTurn;
+import com.terraforming.ares.processors.turn.BuildGreenProjectProcessor;
 import com.terraforming.ares.processors.turn.PickPhaseProcessor;
 import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.GameService;
 import com.terraforming.ares.services.StateTransitionService;
 import com.terraforming.ares.services.agent.BuildCardDecisions;
+import com.terraforming.ares.services.agent.BuildPaymentDecisions;
 import com.terraforming.ares.services.agent.Decision;
+import com.terraforming.ares.services.agent.DecisionType;
+import com.terraforming.ares.services.agent.OnePlySearch;
+import com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService;
+import com.terraforming.ares.services.ai.turnProcessors.AiTurnService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -44,6 +51,11 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
     @Autowired StateTransitionService stateTransitionService;
     @Autowired CardService cardService;
     @Autowired BuildCardDecisions buildCardDecisions;
+    @Autowired BuildPaymentDecisions buildPaymentDecisions;
+    @Autowired BuildGreenProjectProcessor buildGreenProjectProcessor;
+    @Autowired AiTurnService aiTurnService;
+    @Autowired AiCardBuildParamsService aiCardBuildParamsService;
+    @Autowired OnePlySearch onePlySearch;
     @Autowired FullRoundPlanProbe probe;
 
     private MarsGame newGame() {
@@ -548,6 +560,108 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
                     "ended game skips the end-of-round hand-limit cleanup (hand untouched)");
         } finally {
             probe.setLeafEvaluator(null);
+        }
+    }
+
+    @Test
+    void plannerFirstActionMatchesLiveSelectionAndEngineExecutionAfterstate() {
+        MarsGame game = newGame();
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        me.setDifficulty(PlayerDifficulty.AGENT);
+        opp.setDifficulty(PlayerDifficulty.AGENT);
+        pick(pickPhaseProcessor, game, me, 2);
+        pick(pickPhaseProcessor, game, opp, 1);
+        Card green = byClass(BuildingIndustries.class);   // price 6, requires 4 heat, +2 steel income; no draws/inputs
+        Card blue = byClass(ResearchOutpost.class);       // blue, not buildable in phase 1
+        me.getHand().getCards().clear();
+        me.getHand().addCard(green.getId());
+        me.getHand().addCard(blue.getId());
+        me.setMc(9);
+        me.setHeat(10);
+        me.setPlants(0);
+        me.getPlayed().getCards().clear();
+        me.setSteelIncome(0);
+        me.setTitaniumIncome(0);
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.BUILD_GREEN_PROJECTS, game.getStateType());
+        String uuid = me.getUuid();
+        probe.setLeafEvaluator(g -> {
+            Player a = g.getPlayerByUuid(uuid);
+            return a.getPlayed().getCards().size() * 5000.0 + a.getMc() * 0.01;
+        });
+        String prevRoundPlanner = System.getProperty("ares.agent.search.roundPlanner");
+        String prevSeat = System.getProperty("ares.agent.search.seat");
+        String prevTypes = System.getProperty("ares.agent.search.roundPlannerTypes");
+        try {
+            FullRoundPlanProbe.RoundOut plan = probe.diagnosticPlan(game, uuid, 1599L, 2);
+            assertNotNull(plan);
+            assertFalse(plan.actions().isEmpty());
+            assertTrue(plan.actions().get(0).startsWith("BUILD:" + green.getId() + ":"),
+                    "fixture expects BuildingIndustries as the first planned action: " + plan.actions());
+
+            // 1) Live selection path: roundPlanner chooses the menu index whose candidate is the planned first action.
+            System.setProperty("ares.agent.search.roundPlanner", "true");
+            System.setProperty("ares.agent.search.seat", "AGENT");
+            System.setProperty("ares.agent.search.roundPlannerTypes", "BUILD_CARD");
+            Decision decision = buildCardDecisions.build(game, me);
+            int chosen = probe.chooseIndex(game, me, decision);
+            assertTrue(chosen >= 0 && chosen < decision.candidates().size(),
+                    "planner must select a live menu candidate: " + chosen);
+            assertEquals(green.getId(), decision.candidates().get(chosen).id(),
+                    "live planner index must point at the planned first action");
+
+            // 2) Planner simulation path: the same candidate applied through OnePlySearch.applyOn on a state copy.
+            MarsGame planCopy = new MarsGame(game);
+            for (Player p : planCopy.getPlayerUuidToPlayer().values()) {
+                while (p.getNextTurn() != null) p.removeNextTurn();
+            }
+            Player planPlayer = planCopy.getPlayerByUuid(uuid);
+            assertTrue(onePlySearch.applyOn(planCopy, planPlayer, green.getId(), DecisionType.BUILD_CARD, 1599L),
+                    "planner applyOn must apply the card build");
+
+            // 3) Live engine path: AgentDecisionService.playBuildCard queues the async turn via AiTurnService, and the
+            //    turn processor resolves it; compare the resulting player state with the planner's simulated afterstate.
+            MarsGame live = new MarsGame(game);
+            for (Player p : live.getPlayerUuidToPlayer().values()) {
+                while (p.getNextTurn() != null) p.removeNextTurn();
+            }
+            Player livePlayer = live.getPlayerByUuid(uuid);
+            Card liveCard = cardService.getCard(green.getId());
+            java.util.Map<Integer, List<Integer>> input;
+            try {
+                input = aiCardBuildParamsService.getInputParamsForBuild(live, livePlayer, liveCard);
+            } catch (RuntimeException e) {
+                input = new java.util.HashMap<>();
+            }
+            if (input == null) input = new java.util.HashMap<>();
+            var payments = buildPaymentDecisions.options(live, livePlayer, liveCard, input);
+            aiTurnService.buildProject(live, livePlayer, green.getId(), payments.get(0).payments(), input);
+            assertNotNull(livePlayer.getNextTurn(), "phase 1/2 build is queued as an async turn");
+            assertTrue(livePlayer.getNextTurn() instanceof BuildGreenProjectTurn,
+                    "live build must queue BuildGreenProjectTurn: " + livePlayer.getNextTurn().getType());
+            buildGreenProjectProcessor.processTurn((BuildGreenProjectTurn) livePlayer.getNextTurn(), live);
+            for (Player p : live.getPlayerUuidToPlayer().values()) {
+                while (p.getNextTurn() != null) p.removeNextTurn();
+            }
+
+            assertEquals(planPlayer.getMc(), livePlayer.getMc(), "mc afterstate must match");
+            assertEquals(3, livePlayer.getMc(), "9 - 6 = 3 MC");
+            assertEquals(planPlayer.getHeat(), livePlayer.getHeat(), "heat afterstate must match");
+            assertEquals(6, livePlayer.getHeat(), "10 - 4 heat cost = 6");
+            assertEquals(planPlayer.getSteelIncome(), livePlayer.getSteelIncome(), "steel income afterstate must match");
+            assertEquals(2, livePlayer.getSteelIncome());
+            assertEquals(planPlayer.getPlayed().getCards(), livePlayer.getPlayed().getCards(),
+                    "played card set must match");
+            assertTrue(livePlayer.getPlayed().getCards().contains(green.getId()));
+            assertEquals(planPlayer.getHand().getCards(), livePlayer.getHand().getCards(),
+                    "hand afterstate must match (built card removed, other card kept)");
+            assertEquals(List.of(blue.getId()), livePlayer.getHand().getCards());
+        } finally {
+            probe.setLeafEvaluator(null);
+            restoreProperty("ares.agent.search.roundPlanner", prevRoundPlanner);
+            restoreProperty("ares.agent.search.seat", prevSeat);
+            restoreProperty("ares.agent.search.roundPlannerTypes", prevTypes);
         }
     }
 
