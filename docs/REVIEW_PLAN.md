@@ -1263,3 +1263,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   meanOwn 2.236, 6.9M apply-RNG hits). Added branchK top-K immediate-action pruning in solvePlanner
   (pruneActionCandidates; default branchK=0 exhaustive); fixture extends 3-action plan to branchK=2; 16/16 green.
   Launched 10g maxActions=4 branchK=2 smoke seed55683. No strength/adoption claim; REDUCED config; mechanism OPEN.
+
+
+### 0a-progress L1619: depth4+branchK2 tractable (20s/10g; cap-hit 36.5%); depth6/K2 smoke next
+
+- plannerout_depth4k2_10 seed55683 10g maxActions=4 branchK=2: 20.3s exit0, 0 failed; aScore .6 CI[.31,.83]
+  margin -6.0 (10-game subset, no strength claim); calls=200 capHitPlans=73 (36.5%) atCapPlans=43 (21.5%)
+  meanOwn=2.085 vs depth2 exhaustive 75.6%/60.8%. Pruning makes depth4 ~40x faster than exhaustive depth4 and
+  faster than exhaustive depth2; cap-hit still 36.5%, depth4 not fully sufficient. Next maxActions=6/K2 smoke +
+  paired first-action/quality sensitivity. REDUCED config; mechanism OPEN.
