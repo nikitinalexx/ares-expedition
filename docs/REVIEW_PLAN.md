@@ -1272,3 +1272,11 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   meanOwn=2.085 vs depth2 exhaustive 75.6%/60.8%. Pruning makes depth4 ~40x faster than exhaustive depth4 and
   faster than exhaustive depth2; cap-hit still 36.5%, depth4 not fully sufficient. Next maxActions=6/K2 smoke +
   paired first-action/quality sensitivity. REDUCED config; mechanism OPEN.
+
+
+### 0a-progress L1620: depth6+branchK2 10g smoke 55s, atCapPlans 8.5%, meanOwn 2.765; 100g same-seed diagnostic next
+
+- plannerout_depth6k2_10 seed55683 10g maxActions=6 branchK=2: 55.4s exit0, 0 failed; calls=200 capHitPlans=64
+  (32.0%), atCapPlans=17 (8.5%), meanOwn=2.765 vs depth4/K2 21.5% atCap / 2.085 and depth2 60.8% / 1.574.
+  Tractable (~2.7x depth4 per wave); tiny aScore .7 no strength claim. Next: 100-game same-seed depth6/K2 diagnostic
+  vs L1617 depth2; paired first-action sensitivity; REDUCED config; mechanism OPEN.
