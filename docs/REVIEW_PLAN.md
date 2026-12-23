@@ -240,3 +240,34 @@ Immediate next actions from this audit: (1) executable engine fixture/trace for 
   only 2 MC left; `buildBlueRedProjectSync` builds it in the same round. Without the phase-1 green card the player
   could not afford both cards (6+6=12 > 8); the sequence is a real engine-supported synergy that a static
   "what phase did I pick" model misses.
+
+
+### A1-9 Optional skip / chosen-phase abandonment fixture green (L1532)
+
+`PhaseSequenceFixtureTest.skippingChosenPhaseLeavesLaterTriggeredPhaseActionIntactAndSecondPhaseSkipConvertsBonus`:
+- I choose phase 1, opponent chooses phase 2 -> phase 1 runs. I skip my chosen phase 1 (`SkipTurnProcessor` clears
+  builds); advancing with boundary 2 still enters BUILD_BLUE_RED_PROJECTS in the SAME round; I still get the baseline
+  blue/red slot in the phase I did not choose (and the phase-2 caller has two slots including `BLUE_RED_OR_CARD`).
+- Skipping the phase-2 caller's `BLUE_RED_OR_CARD` bonus does NOT lose it: `SkipTurnProcessor.java:27-51` converts it
+  into one dealt card (and `BLUE_RED_OR_MC` into +6 MC), so skip is a real strategic choice with value, not "pass".
+
+### A2 Decision-type completeness inventory (L1532; code-verified)
+
+| DecisionType | menu / optional actions | search / model status | gap notes |
+|---|---|---|---|
+| PICK_PHASE | legal phases 1..5 except previous; must pick one, no stop | searched (phasePlayout + refreshed phase critic) | no round-sequence planner / joint sequence payoff (A1) |
+| PICK_CORPORATION | offered corporations (+ required on-built input combos) | searched | opening/corporation multi-round sequence not planned |
+| MULLIGAN | discard one remaining opening card or STOP (can stop 0) | searched; mulligan critic + MulliganRanker | refit/cap lines closed/null |
+| DRAFT_CARDS | discard exact count from revealed cards, no stop | searched | choice affects later rounds, not same-round continuation |
+| DISCARD_CARDS | discard exact count from hand, no stop | searched | static card weights midgame harm (L1401) |
+| SELL_CARDS | sell one card or STOP (bundle `sell=false` disables in play) | searched if enabled | historical harm; closed |
+| SELL_CARDS_LAST_ROUND | mandatory sell down to hand limit, stop once reached | searched; live already top1 | no lever (L813/L818) |
+| STANDARD_ACTION | standard projects, plant/heat/infra conversions, Helion one-unit, STOP | searched; stop falls back to blues/builds/skip | no explicit future-phase budget reservation |
+| BUILD_CARD | available build-slot-matching cards + STOP | searched one-ply + pairs top2 | V hand-masked; no cross-phase card synergy planning (A1/A3) |
+| BUILD_PAYMENT | payment split choices (max 200) | searched | inputs/payment after card chosen; no future affordability plan |
+| BUILD_INPUT | atomic on-build answers (phase upgrades, tags, targets, stops) | searched | previous blue input/params gaps fixed default-off; inventory complete |
+| PERFORM_BLUE_ACTION | all activatable unactivated active cards + STOP; repeats if extraActivationsLeft | searched; GuaranteedActions free-blue shortcut can bypass search for guaranteed free unactivated cards | blue STOP line closed/harm; no same-round later-phase budget coupling |
+| BLUE_INPUT | atomic blue-action inputs (+ stop when allowed; discard min enforced) | searched | prior input fallback bug fixed L1500 default-off (harm .4900) |
+| UNMI_RT | ACT (+1 TR for 6 MC) or STOP; only when engine lists UNMI_RT and mc>=6 | NOT in search.types; policy head exists in L1527 bundle (else heuristic fallback) | small dose (2.4% games), old L927 named; possible policy CR |
+| COLLECT_INCOME | eligible green canPayAgain card or STOP; only chosenPhase4 + DOUBLE_PRODUCE upgrade | NOT in search.types; policy head exists, but default path uses GuaranteedActions.doubleIncome greedy bypass unless `collectIncome=value` (default false) | L927/L928 greedy vs value dose ~0.37 decisions/game; old value flag null/not escalated |
+| AFTERSTATE | not a decision; one-candidate training state after an action | value training only | n/a |

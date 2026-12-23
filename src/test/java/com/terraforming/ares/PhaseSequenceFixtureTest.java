@@ -10,8 +10,10 @@ import com.terraforming.ares.model.PlayerDifficulty;
 import com.terraforming.ares.model.StateType;
 import com.terraforming.ares.model.turn.CollectIncomeTurn;
 import com.terraforming.ares.model.turn.PhaseChoiceTurn;
+import com.terraforming.ares.model.turn.SkipTurn;
 import com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor;
 import com.terraforming.ares.processors.turn.PickPhaseProcessor;
+import com.terraforming.ares.processors.turn.SkipTurnProcessor;
 import com.terraforming.ares.cards.green.BuildingIndustries;
 import com.terraforming.ares.cards.blue.ResearchOutpost;
 import com.terraforming.ares.services.CardService;
@@ -43,6 +45,7 @@ class PhaseSequenceFixtureTest extends EngineTestBase {
     @Autowired PickPhaseProcessor pickPhaseProcessor;
     @Autowired StateTransitionService stateTransitionService;
     @Autowired CollectIncomeTurnProcessor collectIncomeTurnProcessor;
+    @Autowired SkipTurnProcessor skipTurnProcessor;
     @Autowired CardService cardService;
     @Autowired DiscountService discountService;
     @Autowired AiTurnService aiTurnService;
@@ -213,6 +216,35 @@ class PhaseSequenceFixtureTest extends EngineTestBase {
         var bluePayments = aiPaymentService.getCardPayments(game, me, blue, blueInput);
         aiTurnService.buildBlueRedProjectSync(game, me, blue.getId(), bluePayments, blueInput);
         assertTrue(me.getPlayed().getCards().contains(blue.getId()), "phase-2 card built after the phase-1 discount");
+    }
+
+    @Test
+    void skippingChosenPhaseLeavesLaterTriggeredPhaseActionIntactAndSecondPhaseSkipConvertsBonus() {
+        MarsGame game = newGame();
+        List<Player> p = seats(game);
+        Player one = p.get(0);
+        Player two = p.get(1);
+        pick(game, one, 1);
+        pick(game, two, 2);
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.BUILD_GREEN_PROJECTS, game.getStateType());
+
+        // I chose phase 1, skip it; opponent chose phase 2, so phase 2 still executes in the same round for both.
+        skipTurnProcessor.processTurn(new SkipTurn(one.getUuid()), game);
+        assertTrue(one.getBuilds().isEmpty(), "skip clears the current phase's builds");
+        stateTransitionService.performStateTransferFromPhase(game, 2);
+        assertEquals(StateType.BUILD_BLUE_RED_PROJECTS, game.getStateType(),
+                "skipping my chosen phase does not cancel the opponent-triggered phase 2");
+        assertEquals(1, one.getBuilds().size(), "after skipping phase 1 I still get the baseline blue/red slot in phase 2");
+        assertEquals(BuildType.BLUE_RED, one.getBuilds().get(0).getType());
+        assertEquals(2, two.getBuilds().size(), "phase-2 caller has 2 slots");
+        assertEquals(BuildType.BLUE_RED_OR_CARD, two.getBuilds().get(1).getType());
+
+        // Skipping the phase-2 upgraded BLUE_RED_OR_CARD bonus converts it into a dealt card (SkipTurnProcessor).
+        int handBefore = two.getHand().size();
+        skipTurnProcessor.processTurn(new SkipTurn(two.getUuid()), game);
+        assertEquals(handBefore + 1, two.getHand().size(),
+                "skipping phase-2 caller's extra bonus slot deals the card instead of losing it");
     }
 
     @Test
