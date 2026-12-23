@@ -196,6 +196,15 @@ public class FullRoundPlanProbe {
         return Integer.parseInt(System.getProperty("ares.fullround.branchKRoot", "-1").trim());
     }
 
+    /** Rank branchK candidates by the policy prior instead of the mid-round outcome-critic immediate eval (L1631). */
+    private static boolean prunePolicy() {
+        return Boolean.parseBoolean(System.getProperty("ares.fullround.prunePolicy", "false"));
+    }
+
+    private static long policyKey(DecisionType type, int id) {
+        return (((long) (type == null ? -1 : type.ordinal())) << 32) ^ (id & 0xffffffffL);
+    }
+
     private final GameService gameService;
     private final SimulationProcessorService simulation;
     private final PickPhaseProcessor pickPhaseProcessor;
@@ -1956,8 +1965,31 @@ public class FullRoundPlanProbe {
      * and retaining the best immediate actions.
      */
     private List<ActionCandidate> pruneActionCandidates(List<ActionCandidate> options, MarsGame state,
-                                                        String uuid, long seed, boolean pendingUnconsumed,
+                                                        String uuid, StateType st, long seed,
+                                                        boolean pendingUnconsumed,
                                                         List<Turn> pendingOpponentTurns, boolean pendingBeforeOwn) {
+        if (prunePolicy()) {
+            Player me = state.getPlayerByUuid(uuid);
+            java.util.Map<Long, Double> probs = policyCandidateProbabilities(state, me, st);
+            if (!probs.isEmpty()) {
+                List<double[]> byPolicy = new ArrayList<>(options.size());
+                for (int i = 0; i < options.size(); i++) {
+                    ActionCandidate ac = options.get(i);
+                    Double p = probs.get(policyKey(ac.type(), ac.id()));
+                    byPolicy.add(new double[]{i, p == null ? 0.25 : p});
+                }
+                byPolicy.sort((a, b) -> {
+                    int c = Double.compare(b[1], a[1]);
+                    return c != 0 ? c : Double.compare(a[0], b[0]);
+                });
+                int keep = Math.min(branchK(), byPolicy.size());
+                List<ActionCandidate> out = new ArrayList<>(keep);
+                for (int j = 0; j < keep; j++) {
+                    out.add(options.get((int) byPolicy.get(j)[0]));
+                }
+                return out;
+            }
+        }
         List<double[]> scored = new ArrayList<>();
         for (int i = 0; i < options.size(); i++) {
             ActionCandidate ac = options.get(i);
@@ -1997,6 +2029,53 @@ public class FullRoundPlanProbe {
         List<ActionCandidate> out = new ArrayList<>(k);
         for (int j = 0; j < k; j++) {
             out.add(options.get((int) scored.get(j)[0]));
+        }
+        return out;
+    }
+
+    /** Policy prior over legal actions at this state, keyed by (DecisionType, candidate id). Missing model -> empty. */
+    private java.util.Map<Long, Double> policyCandidateProbabilities(MarsGame state, Player me, StateType st) {
+        java.util.Map<Long, Double> out = new java.util.HashMap<>();
+        if (me == null) {
+            return out;
+        }
+        if (st == StateType.BUILD_GREEN_PROJECTS || st == StateType.BUILD_BLUE_RED_PROJECTS) {
+            try {
+                Decision d = buildCardDecisions.build(state, me);
+                float[] p = neuralPolicy.probabilities(d, false);
+                if (p != null) {
+                    for (int i = 0; i < p.length && i < d.candidates().size(); i++) {
+                        out.put(policyKey(DecisionType.BUILD_CARD, d.candidates().get(i).id()), (double) p[i]);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+            }
+        } else if (st == StateType.PERFORM_BLUE_ACTION) {
+            try {
+                List<com.terraforming.ares.model.turn.TurnType> turns =
+                        gameService.getPossibleTurns(state, me.getUuid());
+                List<StandardActionChoice> choices = standardActionDecisions.options(state, me, turns);
+                if (!choices.isEmpty()) {
+                    Decision d = standardActionDecisions.decision(state, me, choices);
+                    float[] p = neuralPolicy.probabilities(d, false);
+                    if (p != null) {
+                        for (int i = 0; i < p.length && i < choices.size(); i++) {
+                            out.put(policyKey(DecisionType.STANDARD_ACTION, choices.get(i).kind()), (double) p[i]);
+                        }
+                    }
+                }
+            } catch (RuntimeException ignored) {
+            }
+            try {
+                Decision d = blueActionDecisions.build(state, me);
+                float[] p = neuralPolicy.probabilities(d, false);
+                if (p != null) {
+                    for (int i = 0; i < p.length && i < d.candidates().size(); i++) {
+                        out.put(policyKey(DecisionType.PERFORM_BLUE_ACTION, d.candidates().get(i).id()), (double) p[i]);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+            }
         }
         return out;
     }
@@ -2063,7 +2142,7 @@ public class FullRoundPlanProbe {
             }
         }
         if (k > 0 && actionOpts.size() > k) {
-            actionOpts = pruneActionCandidates(actionOpts, state, uuid, seed, pendingUnconsumed,
+            actionOpts = pruneActionCandidates(actionOpts, state, uuid, st, seed, pendingUnconsumed,
                     pendingOpponentTurns, pendingBeforeOwn);
         }
         for (ActionCandidate ac : actionOpts) {
