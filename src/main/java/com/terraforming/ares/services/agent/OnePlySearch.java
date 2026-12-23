@@ -147,6 +147,8 @@ public class OnePlySearch {
      * rank, only to value a simulated position.
      */
     private final List<MlpValueModel> leafModels;
+    /** Optional planner-only outcome critic (does not change normal search models). */
+    private final List<MlpValueModel> plannerOutcomeModels;
     /** The nets of the decision currently being scored; empty = the ordinary {@link #models} (see {@link #nets()}). */
     private final ThreadLocal<List<MlpValueModel>> currentNets = new ThreadLocal<>();
     private final Set<DecisionType> types;
@@ -1430,6 +1432,7 @@ public class OnePlySearch {
             this.mulliganModels2 = List.of();
             this.displayModels = List.of();
             this.leafModels = List.of();
+            this.plannerOutcomeModels = List.of();
             this.typeModels = java.util.Map.of();
             this.debug = 0;
             this.rankOnly = true;
@@ -1599,6 +1602,16 @@ public class OnePlySearch {
         this.models2 = spec2.isEmpty() ? List.of() : loadNets(spec2);
         String leafSpec = System.getProperty("ares.agent.valueModel.leaf", "").trim();
         this.leafModels = leafSpec.isEmpty() ? List.of() : loadNets(leafSpec);
+        String plannerOutcomeSpec = System.getProperty("ares.agent.plannerOutcomeModel", "").trim();
+        this.plannerOutcomeModels = plannerOutcomeSpec.isEmpty() ? List.of() : loadNets(plannerOutcomeSpec);
+        if (!plannerOutcomeModels.isEmpty()) {
+            System.out.println("[SEARCH] planner outcome critic: " + plannerOutcomeSpec + " ("
+                    + plannerOutcomeModels.size() + " net(s), target=" + criticTarget(plannerOutcomeModels) + ")");
+        }
+        if (Boolean.parseBoolean(System.getProperty("ares.fullround.outcomeLeaf", "false"))
+                && plannerOutcomeModels.isEmpty()) {
+            throw new IllegalStateException("ares.fullround.outcomeLeaf=true requires ares.agent.plannerOutcomeModel=DIR");
+        }
         if (!leafModels.isEmpty()) {
             System.out.println("[SEARCH] leaf critic: " + leafSpec + " (" + leafModels.size()
                     + " net(s), scored as V(mine) - V(theirs) on the determinised hands)");
@@ -2267,11 +2280,31 @@ public class OnePlySearch {
         }
     }
 
+    private List<MlpValueModel> plannerNets() {
+        return plannerOutcomeModels.isEmpty() ? nets() : plannerOutcomeModels;
+    }
+
+    public boolean plannerOutcomeAvailable() {
+        return !plannerOutcomeModels.isEmpty();
+    }
+
     /** Ensemble leaf diagnostics (P5): same observation and members as stateSymmetricValue, plus min/max readings. */
     public SymmetricStats stateSymmetricStats(MarsGame game, Player player) {
+        return stateSymmetricStatsWith(game, player, nets());
+    }
+
+    /** Planner-only outcome leaf stats (does not change normal search models). */
+    public SymmetricStats stateSymmetricPlannerStats(MarsGame game, Player player) {
+        return stateSymmetricStatsWith(game, player, plannerNets());
+    }
+
+    public float stateSymmetricPlannerValue(MarsGame game, Player player) {
+        return stateSymmetricPlannerStats(game, player).mean();
+    }
+
+    private SymmetricStats stateSymmetricStatsWith(MarsGame game, Player player, List<MlpValueModel> nets) {
         float[] mine = observationBuilder.build(game, player);
         Player other = otherPlayer(game, player);
-        List<MlpValueModel> nets = nets();
         if (other == null) {
             float[] readings = new float[nets.size()];
             for (int i = 0; i < nets.size(); i++) readings[i] = nets.get(i).logit(mine);
@@ -2310,7 +2343,21 @@ public class OnePlySearch {
         if (other == null) return Float.NaN;
         int mine = winPointsService.countWinPoints(me, state);
         int theirs = winPointsService.countWinPoints(other, state);
-        return terminalUtility(mine - theirs);
+        return plannerTerminalUtilityFor(mine - theirs, plannerNets());
+    }
+
+    private float plannerTerminalUtilityFor(float margin, List<MlpValueModel> targetNets) {
+        if ("outcome".equals(criticTarget(targetNets))) {
+            if (outcomeLogitUtility) {
+                if (margin > 0f) return OUTCOME_TERMINAL_LOGIT * (1f + currentOpponentWeight()) * 0.5f;
+                if (margin < 0f) return -OUTCOME_TERMINAL_LOGIT * (1f + currentOpponentWeight()) * 0.5f;
+                return 0f;
+            }
+            float p = margin > 0f ? 1f : (margin < 0f ? 0f : 0.5f);
+            float q = 1f - p;
+            return (p - currentOpponentWeight() * q) * 0.5f;
+        }
+        return margin / 20f;
     }
 
     /** Planner outcome-aligned leaf diagnostic: play the next round with live-seat simulation (roundScore). */

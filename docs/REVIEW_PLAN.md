@@ -1069,3 +1069,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   CI~[.4385,.5365], avg -0.80pt. Paired outcome n110 positive but live unconfirmed at 400g.
 - Confound noted: single outcome model replaced L1527 margin trio on both seats, changing baseline search critic;
   exact treatment closed. Next load outcome critic as planner-only leaf (normal search stays L1527 margin trio).
+
+
+### 0a-progress L1597: planner-only outcome leaf (baseline margin trio preserved); paired + point positive; live pilot running
+
+- New plannerOutcomeModel/outcomeLeaf flags load outcome critic only for planner leaf/terminal utility; normal search
+  stays L1527 margin trio both seats. Fixtures 7/7; smoke 10g 23.6s 0 failed, targets confirmed.
+- Paired seed424262 n56: first +.0036 CI[-.0007,.0079], repeat -.0040 CI[-.012,.004], full +.0066 CI[-.000,.0132],
+  pointFull +.1786 CI[.0278,.3293] positive, firstChanged n13 +.0153/+ .0157 (10/13 better).
+- Fair 200g live pilot seed55681 running background. Mechanism OPEN; no adoption/bundle change.

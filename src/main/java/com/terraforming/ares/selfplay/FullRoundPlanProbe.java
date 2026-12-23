@@ -146,6 +146,14 @@ public class FullRoundPlanProbe {
     private static boolean opponentRootSearch() {
         return Boolean.parseBoolean(System.getProperty("ares.fullround.opponentRootSearch", "false"));
     }
+    private static boolean plannerOutcomeLeaf() {
+        return Boolean.parseBoolean(System.getProperty("ares.fullround.outcomeLeaf", "false"));
+    }
+    private OnePlySearch.SymmetricStats stateStats(MarsGame state, Player me) {
+        return plannerOutcomeLeaf()
+                ? search.stateSymmetricPlannerStats(state, me)
+                : search.stateSymmetricStats(state, me);
+    }
     private static boolean rerankLiveRound() {
         return Boolean.parseBoolean(System.getProperty("ares.fullround.rerankLiveRound", "false"));
     }
@@ -1603,7 +1611,7 @@ public class FullRoundPlanProbe {
                     if (chosen.finalState != null && chosen.finalState.getStateType() != StateType.GAME_END) {
                         Player me = chosen.finalState.getPlayerByUuid(uuid);
                         if (me != null) {
-                            OnePlySearch.SymmetricStats stats = search.stateSymmetricStats(chosen.finalState, me);
+                            OnePlySearch.SymmetricStats stats = stateStats(chosen.finalState, me);
                             spread = stats.spread();
                             min = stats.min();
                             max = stats.max();
@@ -1627,7 +1635,7 @@ public class FullRoundPlanProbe {
                     && best.finalState.getStateType() != StateType.GAME_END) {
                 Player me = best.finalState.getPlayerByUuid(uuid);
                 if (me != null) {
-                    OnePlySearch.SymmetricStats stats = search.stateSymmetricStats(best.finalState, me);
+                    OnePlySearch.SymmetricStats stats = stateStats(best.finalState, me);
                     spread = stats.spread();
                     min = stats.min();
                     max = stats.max();
@@ -2393,7 +2401,9 @@ public class FullRoundPlanProbe {
                     .mapToInt(p -> winPointsService.countWinPoints(p, state)).max().orElse(0);
             return (mine - theirs) / 20.0;
         }
-        return search.stateSymmetricValue(state, me);
+        return plannerOutcomeLeaf()
+                ? search.stateSymmetricPlannerValue(state, me)
+                : search.stateSymmetricValue(state, me);
     }
 
     private MarsGame setupState(MarsGame current, Player player, int ownPhase, int oppPhase, long seed) {
