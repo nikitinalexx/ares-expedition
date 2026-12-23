@@ -1340,3 +1340,13 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   vs actual 2/47, non-ADV 0 (no ADV pathology). Depth6/K2 root-exhaustive negative remains; suspect deeper
   branchK=2 pruning/leaf distortion; next depth3 exhaustive speed smoke to separate pruning from horizon. No scale/4k;
   REDUCED config; mechanism OPEN.
+
+
+### 0a-progress L1630: depth3 exhaustive perGame=1 20 independent games +10pp aScore CI[-.10,.30], margin -6.4 CI crosses 0; 4 flips; no ADV pathology; policy-prior pruning next
+
+- gameconv_depth3x_pg1_24 seed424280, 20 rows/20 games, 216s: actual 10W/10L .500/+6.55 -> planner
+  12W/8L .600/+0.15; aScore +.100 CI[-.096,.296], cluster CI[-.10,.30]; margin -6.40 CI[-22.69,9.89]; 4 flips
+  (3L->W,1W->L); plannerADV 3/20 mean +.333, nonADV +.059; own actions up to3. Tiny n, no verdict; depth3 exhaustive
+  no harm unlike depth6/K2 root-exhaustive -> suspect deeper immediate-eval branchK pruning. Next: policy-prior
+  ranking for branchK using NeuralPolicy.probabilities; test depth6/K2/root-exhaustive policy-pruned. No scale/4k.
+  Mechanism OPEN.
