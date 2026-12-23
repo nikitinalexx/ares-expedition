@@ -504,3 +504,25 @@ L1527 `value_1` ablation on replay7 validation rows (14,392 each for PICK_PHASE/
 Confirms value trio uses canonical own-hand identities materially and opponent public table heavily; duplicate
 `cards:in_my_hand_` block is dead weight (268 cols); plan block inactive. No hand-blindness or duplicate-leak bug; C
 observation cleanup candidate only, not strength lever. Next: Workstream E structural learning-objective plan.
+
+
+### E1 Learning-objective audit and Workstream E plan (L1547)
+
+Policy authority (L1546): in `rankThis` mode (L1527 `rank=true`), the policy controls STOP/continue and unsearched
+types while search re-ranks non-stop candidates (200g log: 88,760 decisions, 7.2 cands, 58.7% differ from policy,
+policy declined 20.5% of build offers). Existing E evidence in archive:
+- Outcome-target value trio (L916/L917): cheap pilots **42.5% / 43.25%** negative, line closed; value target outcome
+  vs margin not the missing link by itself (old L711/L903 notes).
+- PG-uniform/outcome policy training (L919-L926): two real PG bugs fixed (loss formula L924; negative advantage clip
+  L926); signed training live but negative/closed (L925/L926 pooled 48.0% negative, offline objective did not show
+  play gain); no new PG mechanism opened since.
+- TD/ranking/refit targets: TD bootstrap rejected L846; paired listwise card labels noisy L1518/I, value refits closed.
+- **Stop-vs-best-act paired counterfactual signal from existing L1517 K=8 RelabelQ data** (200 states, stop arm always
+  present + best act arm): mean best-act minus stop +3.46 pts, sd 10.78, positive share .66, **world-half Pearson
+  -0.042** -> stop/continue paired outcome labels have no world-reliable signal under the current continuation.
+  Therefore E-A (stop/continue policy from paired counterfactual outcome labels) is refused by cheap-test criterion:
+  no reliable arm signal, would just relabel noise. E-B (PPO/REINFORCE with fixed signs) requires a new causal
+  mechanism beyond re-running closed L926; not opened without a distinct proposal (e.g., new data/world or independent
+  outcome baseline). Current Workstream E: no candidate passes cheap-test bar -> no heavy training. Next: advance
+  Workstream F evaluation audit / G tooling or a new own-lineage data/world mechanism that changes the training
+  distribution and has a valid decision-level intermediate.
