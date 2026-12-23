@@ -262,8 +262,11 @@ class ComplexCardsTest extends EngineTestBase {
 
         aiTurnService.performBlueAction(game, player, aquifer.getId(), new java.util.HashMap<>());
 
-        assertEquals(10, player.getMc(),
-                "10 - 6*2 = -2 would add 2 MC before the clamp; the clamped cost is 0");
+        // The flipped ocean tile itself pays its face-down reward after the cost; the corrected cost is max(0, 10-12)=0.
+        // The unclamped cost would be -2 and would credit 2 extra MC on top of the same ocean reward.
+        int oceanRewardMc = game.getPlanet().getRevealedOceans().get(0).getMc();
+        assertEquals(10 + oceanRewardMc, player.getMc(),
+                "10 - 6*2 = -2 would add 2 MC before the clamp; the clamped cost is 0 plus the revealed ocean reward");
         assertEquals(oceansBefore - 1, game.getPlanet().oceansLeft(), "the ocean is still flipped");
     }
 

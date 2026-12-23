@@ -54,7 +54,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Round 23 V-STOP diagnostic tests: matched symmetric stop score, hook accounting/identity, failures loud. */
 class VStopLabelCollectorTest extends EngineTestBase {
-    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_new_s1");
+    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_synth_1256");
     private static final String[] PROPS = {
             "ares.agent.search", "ares.agent.valueModel", "ares.agent.valueModel2",
             "ares.agent.search.types", "ares.agent.models", "ares.agent.models2", "ares.agent.model",

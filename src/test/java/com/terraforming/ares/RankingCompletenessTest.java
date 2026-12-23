@@ -61,7 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * seat provenance. No Assumptions skip: this fixture always runs and fails loudly if the local value model is absent.
  */
 class RankingCompletenessTest extends EngineTestBase {
-    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_new_s1");
+    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_synth_1256");
     private static final String[] PROPS = {
             "ares.agent.search", "ares.agent.valueModel", "ares.agent.valueModel2",
             "ares.agent.valueModel.phase", "ares.agent.valueModel.phase2",

@@ -45,7 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class TreeFlagLivenessTest extends EngineTestBase {
 
-    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_new_s1");
+    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_synth_1256");
     private static final Path CHAMPION = Path.of("D:/ares/bundles/2026-12-08_policyit6/models");
 
     private static final String[] TOUCHED = {

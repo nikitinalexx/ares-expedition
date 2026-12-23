@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Round 22: rankThis STOP gate uses the type-specific stopId; STANDARD_ACTION STOP id 0 is live, other types unchanged. */
 class StandardActionStopGateTest extends EngineTestBase {
-    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_new_s1");
+    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_synth_1256");
     private static final String[] PROPS = {
             "ares.agent.search", "ares.agent.valueModel", "ares.agent.valueModel2",
             "ares.agent.valueModel.phase", "ares.agent.valueModel.phase2",

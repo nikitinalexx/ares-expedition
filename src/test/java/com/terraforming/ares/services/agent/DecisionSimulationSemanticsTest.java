@@ -211,16 +211,19 @@ class DecisionSimulationSemanticsTest extends EngineTestBase {
 
         MarsGame copy = new MarsGame(build.game);
         Player me = copy.getPlayerByUuid(build.playerUuid);
-        int handBefore = me.getHand().getCards().size();
+        int handCopiesBefore = (int) me.getHand().getCards().stream().filter(c -> c == build.id).count();
         int playedBefore = me.getPlayed().getCards().size();
         int mcBefore = me.getMc();
 
         assertTrue(search.applyOn(copy, me, build.id, DecisionType.BUILD_CARD, SEED),
                 "the engine must accept the candidate it offered");
-        assertEquals(handBefore - 1, me.getHand().getCards().size(), "the built card leaves the hand");
+        int handCopiesAfter = (int) me.getHand().getCards().stream().filter(c -> c == build.id).count();
+        assertTrue(handCopiesAfter < handCopiesBefore,
+                "the built card leaves the hand (on-built draw effects may change the total hand size)");
         assertTrue(me.getPlayed().getCards().contains(build.id), "the built card is on the table");
         assertEquals(playedBefore + 1, me.getPlayed().getCards().size());
-        assertTrue(me.getMc() < mcBefore, "a build costs money");
+        assertTrue(me.getMc() <= mcBefore,
+                "a build never adds money (a discount can legally reduce the price to zero)");
     }
 
     private record Capture(MarsGame game, String playerUuid, int id) {

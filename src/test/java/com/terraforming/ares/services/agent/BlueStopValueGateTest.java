@@ -56,7 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
  * configurations fail loudly before any search/game; counters/report line are liveness-only.
  */
 class BlueStopValueGateTest extends EngineTestBase {
-    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_new_s1");
+    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_synth_1256");
     private static final String FLAG = "ares.agent.search.blueStopValueGate";
     private static final String[] PROPS = {
             "ares.agent.search", "ares.agent.valueModel", "ares.agent.valueModel2",

@@ -569,3 +569,15 @@ actions (mitigation `terminalContinuation` already measured NULL L957) and (b) o
 (low, playout uses real engine). No pending rule bug or new strength lever; next backlog remains Workstream B engine
 card-effect/order audit (no silent no-ops/state-mutation audit beyond L1419 VP audit) or Workstream G synthetic 1256
 fixture for old model-dependent tests (L1551 lesson), plus one structural mechanism bet when a new causal mechanism is named.
+
+
+### G2 Test-suite portability restored (L1553, FAMILY:evaluation-tooling, test-only)
+
+Full Java suite now green: `mvn -s .mvn/settings.xml -q test` -> **471 tests, 0 failures, 0 errors, 9 skipped**, exit 0.
+Root causes fixed: missing old-host 1256 value fixture replaced by deterministic synthetic fixture
+`C:/ares/runs/value/v_cycle3_synth_1256` (generator `C:/ares/tmp/zero_ownplay_r1/gen_synthetic_1256_value_l1553.py`,
+hash 99e231bd30b9cf8e = 1256 layout, hidden 64x32; same fixture at `w1_mulligan`) referenced by 13 test files;
+`TerraformingWindowUnitsTest` no longer uses Mockito mocks (JDK25 inline-mock failure) and runs on a real engine
+game/TableContext; `ComplexCardsTest` aquifer expectation includes the revealed ocean tile reward; and
+`DecisionSimulationSemanticsTest` build check allows zero-MC discounts/on-built card draws while still requiring the
+built card to leave hand and sit on the table and money never increase. No production/default/bundle changes.

@@ -31,12 +31,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         "ares.agent.search.types=PICK_PHASE",
         "ares.agent.search.phasePlayout=false",
         "ares.agent.search.rank=false",
-        "ares.agent.valueModel=C:/ares/runs/value/v_cycle3_new_s1",
+        "ares.agent.valueModel=C:/ares/runs/value/v_cycle3_synth_1256",
         "ares.agent.valueModel.phase=D:/ares/bundles/2026-11-27_five_it1/models/phase"
 })
 class CandidateEvaluationTest extends EngineTestBase {
 
-    private static final Path VALUE = Path.of("C:/ares/runs/value/v_cycle3_new_s1");
+    private static final Path VALUE = Path.of("C:/ares/runs/value/v_cycle3_synth_1256");
     private static final Path PHASE = Path.of("D:/ares/bundles/2026-11-27_five_it1/models/phase");
 
     @Autowired GameService gameService;

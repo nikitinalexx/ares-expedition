@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SearchConfigLivenessTest extends EngineTestBase {
 
-    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_new_s1");
+    private static final Path MODEL = Path.of("C:/ares/runs/value/v_cycle3_synth_1256");
 
     private static final String[] TOUCHED = {
             "ares.agent.search", "ares.agent.valueModel", "ares.agent.valueModel2",
