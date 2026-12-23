@@ -1199,3 +1199,13 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   Suite 14/14 green. Mentor S7 checklist complete (synergy/skip/draw-open/phase2 slots/phase3 repeat/dummy/endgame/
   hand limit/affordability/hidden-nextTurn/live-vs-plan). Next: independent observed full-game validation with fixed
   draft code, predeclared sample/strata; no adoption/4k from predictor leaf. Mechanism OPEN.
+
+
+### 0a-progress L1612: observed conversion replication seed424272 positive direction, underpowered; pooled 55 rows +4.55pp CI crosses 0
+
+- gameconv_changed36 seed424272, 45 games, 263s, fixed draft: 32 compared (25 changed-delta); actual .4375/margin -6.25;
+  planner .4688/margin -3.25; paired aScore +.0312 SE .0708 CI[-.1075,.1700], margin +3.0 SE5.77 CI[-8.31,14.31];
+  5 flips (3 L->W,2 W->L); phase strata mixed (p1 +.167, p2 -.167, p3 +.125). 7 rows changed-key but zero delta due
+  to per-world planner action matching actual. Pooled with L1602 (n55): aScore +.0455 SE.049 CI[-.0506,.1415]; changed
+  subset n40 +.0625 CI[-.0697,.1947]. Direction replicates but unpowered; no 4k/adoption. Next: fresh-seed conversion
+  accumulation with fixed draft, keep evaluation separated. Mechanism OPEN.
