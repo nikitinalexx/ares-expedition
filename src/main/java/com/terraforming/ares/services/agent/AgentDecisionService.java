@@ -379,6 +379,9 @@ public class AgentDecisionService {
     }
 
     public int pickPhase(MarsGame game, Player player) {
+        if (roundPlanProbe != null) {
+            roundPlanProbe.notePickPhase(game, player);
+        }
         Integer committed = onePlySearch.planProbePhaseFor(player.getUuid());
         if (committed != null) {
             // A plan probe (see OnePlySearch.planProbe): the rollout is asked "if I commit to this phase", so it must not be

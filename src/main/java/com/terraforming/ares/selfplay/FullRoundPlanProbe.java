@@ -120,7 +120,8 @@ public class FullRoundPlanProbe {
                       int plannerBestOwn, int myopicBestOwn, boolean ownPickDiffers,
                       double ownDelta, int canonicalCases, int canonicalDiffers,
                       int plannerTwoBuilds, int myopicTwoBuilds, double canonicalDelta,
-                      int plannerBeatsMyopic, double meanPairDelta) {
+                      int plannerBeatsMyopic, double meanPairDelta,
+                      int actualOwn, boolean plannerDiffActual) {
     }
 
     public record Report(int states, int games, int capturedGames, int pairs, int ownPairCases,
@@ -182,6 +183,21 @@ public class FullRoundPlanProbe {
             new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong LIVE_ERRORS =
             new java.util.concurrent.atomic.AtomicLong();
+    /** Game -> player uuids that already received their one planner override this round (oncePerRound mode). */
+    private final Map<MarsGame, Set<String>> roundPlannerUsed =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static boolean oncePerRound() {
+        return Boolean.parseBoolean(System.getProperty("ares.agent.search.roundPlannerOncePerRound", "false"));
+    }
+
+    /** Called at the start of each PICK_PHASE decision so a new round can use the once-per-round planner once. */
+    public void notePickPhase(MarsGame game, Player player) {
+        if (game == null || player == null) return;
+        synchronized (roundPlannerUsed) {
+            Set<String> used = roundPlannerUsed.get(game);
+            if (used != null) used.remove(player.getUuid());
+        }
+    }
 
     /**
      * Default-off live treatment: when {@code ares.agent.search.roundPlanner=true} and
@@ -202,6 +218,16 @@ public class FullRoundPlanProbe {
                 || !seat.equalsIgnoreCase(player.getDifficulty().name())) {
             return -1;
         }
+        boolean once = oncePerRound();
+        String uuid = player.getUuid();
+        if (once) {
+            synchronized (roundPlannerUsed) {
+                Set<String> used = roundPlannerUsed.get(game);
+                if (used != null && used.contains(uuid)) {
+                    return -1;
+                }
+            }
+        }
         int idx;
         try {
             idx = plannerCandidateIndex(game, player, decision);
@@ -214,6 +240,11 @@ public class FullRoundPlanProbe {
         }
         if (idx < 0) {
             return -1;
+        }
+        if (once) {
+            synchronized (roundPlannerUsed) {
+                roundPlannerUsed.computeIfAbsent(game, k -> new HashSet<>()).add(uuid);
+            }
         }
         long hit = LIVE_HITS.incrementAndGet();
         if (hit <= 5 || hit % 100 == 0) {
@@ -303,18 +334,23 @@ public class FullRoundPlanProbe {
             DecisionProbe.Hook hook = new DecisionProbe.Hook() {
                 @Override
                 public int beforeChoice(Decision decision, MarsGame current, Player player) {
+                    return -1;
+                }
+
+                @Override
+                public void afterChoice(Decision decision, MarsGame current, Player player, int index) {
                     if (search.isBusy() || decision.type() != DecisionType.PICK_PHASE
                             || decision.candidates().size() < 2 || rows.size() >= statesWanted
                             || perGame[0] >= maxPerGame) {
-                        return -1;
+                        return;
                     }
                     String key = current.getTurns() + ":" + player.getUuid() + ":"
                             + java.util.Arrays.hashCode(decision.observation()) + ":" + ids(decision);
                     if (!seen.add(key)) {
-                        return -1;
+                        return;
                     }
                     try {
-                        Row row = probeState(gameIndex, current, player, decision);
+                        Row row = probeState(gameIndex, current, player, decision, index);
                         if (row.pairs() > 0) {
                             rows.add(row);
                             perGame[0]++;
@@ -325,11 +361,6 @@ public class FullRoundPlanProbe {
                             e.printStackTrace(System.out);
                         }
                     }
-                    return -1;
-                }
-
-                @Override
-                public void afterChoice(Decision decision, MarsGame current, Player player, int index) {
                 }
             };
             DecisionProbe.Hook previous = DecisionProbe.set(hook);
@@ -1184,7 +1215,7 @@ public class FullRoundPlanProbe {
         return "ADV";
     }
 
-    private Row probeState(int gameIndex, MarsGame current, Player player, Decision decision) {
+    private Row probeState(int gameIndex, MarsGame current, Player player, Decision decision, int actualIndex) {
         List<Integer> own = new ArrayList<>();
         for (var c : decision.candidates()) {
             own.add(c.id());
@@ -1262,10 +1293,13 @@ public class FullRoundPlanProbe {
             ownPairCases = 1;
             ownDelta = bestPlannerMean - bestMyopicMean;
         }
+        int actualOwn = actualIndex >= 0 && actualIndex < decision.candidates().size()
+                ? decision.candidates().get(actualIndex).id() : 0;
         return new Row(gameIndex, current.getTurns(), own.size(), opp.size(), pairs,
                 bestPlannerOwn, bestMyopicOwn, bestPlannerOwn != 0 && bestPlannerOwn != bestMyopicOwn,
                 ownDelta, canonicalCases, canonicalDiffers, plannerTwo, myopicTwo, canonicalDelta,
-                beats, pairs == 0 ? 0 : deltaSum / pairs);
+                beats, pairs == 0 ? 0 : deltaSum / pairs,
+                actualOwn, bestPlannerOwn != 0 && actualOwn != 0 && bestPlannerOwn != actualOwn);
     }
 
     private record PairOut(int own, int opp, double planner, double myopic,

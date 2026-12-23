@@ -847,3 +847,13 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
 - Depth probe 36/18/1 done (L1573): d2 beats 16/36 mean +.0362 52.8s; d3 18/36 +.0362 98.4s; d4 18/36 +.0304
   356s valueCalls19613 -> depth not the missing link; keep default 2. Next test planner action-application live-completion
   parity and PICK_PHASE planner dose/impact.
+
+
+### 0a-progress L1574: once-per-round flat; live phase pick differs from planner in 60% of states
+
+- liveCompletion planner parity neutral -> reverted. oncePerRound live pilot200e seed55614: 100/100 .500 CI [.4314,.5686],
+  margin +0.815, 0 failed, 349.7s (half runtime). Pooled with pilot200d 209/189/2 .525 over 400, unconfirmed.
+- fullround with actual phase captured (48 states/24 games): planner own phase differs from live actual choice 29/48
+  (60.4%), planner vs myopic 3/48, actual vs myopic 27/48. PICK_PHASE was never overridden by live treatment so far;
+  phase planner is the largest untested locked-bet lever. ProbeState hidden-draw ordering bug noted: determinize before
+  setupState. Next implement live phase planner + audit dose/time. Mechanism OPEN.
