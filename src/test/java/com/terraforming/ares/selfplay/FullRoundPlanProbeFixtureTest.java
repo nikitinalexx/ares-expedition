@@ -15,7 +15,12 @@ import com.terraforming.ares.processors.turn.PickPhaseProcessor;
 import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.GameService;
 import com.terraforming.ares.services.StateTransitionService;
+import com.terraforming.ares.services.agent.BuildCardDecisions;
+import com.terraforming.ares.services.agent.Decision;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.ArrayList;
@@ -36,6 +41,7 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
     @Autowired PickPhaseProcessor pickPhaseProcessor;
     @Autowired StateTransitionService stateTransitionService;
     @Autowired CardService cardService;
+    @Autowired BuildCardDecisions buildCardDecisions;
     @Autowired FullRoundPlanProbe probe;
 
     private MarsGame newGame() {
@@ -196,6 +202,70 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
         } finally {
             probe.setLeafEvaluator(null);
         }
+    }
+
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
+    void rerankLiveRoundPlannerSimulationDoesNotReenterPlannerRecursively() {
+        MarsGame game = gameService.createNewSimulation(GameParameters.builder()
+                .playerNames(new ArrayList<>(List.of("A", "B")))
+                .computers(List.of(PlayerDifficulty.AGENT, PlayerDifficulty.AGENT))
+                .mulligan(false)
+                .expansion(Expansion.BASE).expansion(Expansion.DISCOVERY).expansion(Expansion.BUFFED_CORPORATION)
+                .dummyHand(false).beginner(true).build());
+        for (Player p : game.getPlayerUuidToPlayer().values()) {
+            p.setNextTurns(null);
+            p.setPreviousChosenPhase(null);
+            p.getBuilds().clear();
+        }
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        pick(pickPhaseProcessor, game, me, 2);
+        pick(pickPhaseProcessor, game, opp, 1);
+        Card green = byClass(BuildingIndustries.class);
+        Card blue = byClass(ResearchOutpost.class);
+        me.getHand().getCards().clear();
+        me.getHand().addCard(green.getId());
+        me.getHand().addCard(blue.getId());
+        me.setMc(8);
+        me.setHeat(10);
+        me.setPlants(0);
+        me.getPlayed().getCards().clear();
+        me.setSteelIncome(0);
+        me.setTitaniumIncome(0);
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.BUILD_GREEN_PROJECTS, game.getStateType());
+        Decision decision = buildCardDecisions.build(game, me);
+        assertTrue(decision.candidates().size() >= 2, "need a real BUILD_CARD menu");
+
+        String prevRoundPlanner = System.getProperty("ares.agent.search.roundPlanner");
+        String prevSeat = System.getProperty("ares.agent.search.seat");
+        String prevTypes = System.getProperty("ares.agent.search.roundPlannerTypes");
+        String prevLiveRound = System.getProperty("ares.fullround.rerankLiveRound");
+        System.setProperty("ares.agent.search.roundPlanner", "true");
+        System.setProperty("ares.agent.search.seat", "AGENT");
+        System.setProperty("ares.agent.search.roundPlannerTypes", "BUILD_CARD");
+        System.setProperty("ares.fullround.rerankLiveRound", "true");
+        long before = FullRoundPlanProbe.reentrantBlocksForTest();
+        probe.setLeafEvaluator(g -> 0.0);
+        try {
+            int idx = probe.chooseIndex(game, me, decision);
+            assertTrue(idx == -1 || (idx >= 0 && idx < decision.candidates().size()),
+                    "planner must either choose a valid candidate or fail safe to -1");
+            assertTrue(FullRoundPlanProbe.reentrantBlocksForTest() > before,
+                    "live-round leaf simulation must attempt a nested planner call and the reentrancy guard must block it");
+        } finally {
+            probe.setLeafEvaluator(null);
+            restoreProperty("ares.agent.search.roundPlanner", prevRoundPlanner);
+            restoreProperty("ares.agent.search.seat", prevSeat);
+            restoreProperty("ares.agent.search.roundPlannerTypes", prevTypes);
+            restoreProperty("ares.fullround.rerankLiveRound", prevLiveRound);
+        }
+    }
+
+    private static void restoreProperty(String key, String value) {
+        if (value == null) System.clearProperty(key);
+        else System.setProperty(key, value);
     }
 
     @Test

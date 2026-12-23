@@ -1023,3 +1023,10 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   (10-game smoke >2h/>22800 hits). Killed runaways; added ThreadLocal PLANNER_ACTIVE guard in chooseIndex.
 - 6/6 fixtures green; fixed 3g smoke 37.4s 0 failed, no errors; 150g fair pilot seed55651 launched background.
   No strength claim; mechanism OPEN.
+
+
+### 0a-progress L1592: reentrancy guard regression test
+
+- Added @Timeout(30s) fixture executing chooseIndex with AGENT seats + rerankLiveRound, asserting nested planner
+  calls are blocked by PLANNER_ACTIVE and live-round simulation path completes; fixtures 7/7 green. Closes the
+  missing-test hole that allowed the recursive runaway smoke. No strength claim; mechanism OPEN.

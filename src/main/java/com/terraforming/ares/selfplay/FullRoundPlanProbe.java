@@ -207,6 +207,12 @@ public class FullRoundPlanProbe {
             new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong LIVE_ERRORS =
             new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong REENTRANT_BLOCKS =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    static long reentrantBlocksForTest() {
+        return REENTRANT_BLOCKS.get();
+    }
     /** Game -> player uuids that already received their one planner override this round (oncePerRound mode). */
     private final Map<MarsGame, Set<String>> roundPlannerUsed =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -237,6 +243,7 @@ public class FullRoundPlanProbe {
      */
     public int chooseIndex(MarsGame game, Player player, Decision decision) {
         if (Boolean.TRUE.equals(PLANNER_ACTIVE.get())) {
+            REENTRANT_BLOCKS.incrementAndGet();
             return -1;
         }
         PLANNER_ACTIVE.set(true);
@@ -1572,7 +1579,7 @@ public class FullRoundPlanProbe {
         Random prevRng = ScopedRandom.push(new Random(seed ^ PLAN_RNG_SALT));
         try {
             MarsGame start = prepareOpponentEntry ? preparePhase(setup, uuid, seed) : setup;
-            if ((rerankSecondRound() || rerankTerminal() || rerankLiveRound()) && leafEvaluator == null
+            if ((rerankSecondRound() || rerankTerminal() || rerankLiveRound())
                     && pendingOpponentTurns.isEmpty() && isActionPhase(start.getStateType())) {
                 List<RootBranch> branches = planRootBranches(start, uuid, seed, maxActions);
                 if (!branches.isEmpty()) {
