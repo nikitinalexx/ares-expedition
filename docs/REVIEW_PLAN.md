@@ -401,3 +401,28 @@ draw/income timing and full-round continuation remain outside the prototype.
   can see the cards, but the decision procedure has no round-sequence/optional-action planner and `phasePlayout`
   rolls forward with policy continuation rather than optimizing cross-phase sequences. Planner prototype L1533-L1538
   remains the right direction; future planner work should leverage existing canonical hand bits (no new unmask needed).
+
+
+### A5 Opponent / joint phase-pick audit (L1540)
+
+- **Engine timing/hidden information**: `PickPhaseState.getPossibleTurns` offers each player one `PICK_PHASE` while
+  `nextTurn == null`; `AiService.makeAiTurns` shuffles computer seats (`Collections.shuffle(filteredPlayers,
+  ScopedRandom.current())`) and processes one pick each; after both choose, `PickPhaseState.updateState` calls
+  `performStateTransferFromPhase(game,0)`. `PickPhaseDecisions.build` reads `ObservationBuilder`, where
+  `PICKS_ARE_KNOWN` excludes PICK_PHASE so `chosenPhase` is exported as null (`known=false`); second seat therefore
+  cannot see first seat's pick, and dummy pool is a set (order hidden). So the decision is genuinely simultaneous with
+  hidden picks and hidden dummy draw.
+- **Current opponent model in search**: `OnePlySearch.chooseOpponentPhase` (`OnePlySearch.java:5539-5577`) defaults to
+  UNIFORM over the opponent's legal phases inside `phasePlayout`/rollout; optional `ares.agent.search.opponentPick=POLICY`
+  samples the opponent's own policy head distribution (not a strategic best response or mixed equilibrium). Myopia:
+  `phasePlayout` scores each own phase candidate against a random/policy-sampled opponent pick, not a joint matrix;
+  old `phaseMatrix=true` (max-min over legal opponent phases with setup/old payoff) was HARM/negative L937/L938 and
+  not adopted; L937/L938 did not use refreshed phase critic or sequence-aware planner.
+- **Actual opponent**: in own-lineage self-play the opponent is another copy of the agent choosing with the same
+  phasePlayout/phase critic (or a frozen past self); thus uniform opponent modeling misprices scenarios where opponent
+  calls a phase your hand wants too (e.g. both call 3 / opponent calls 2 giving you a blue build) and where opponent's
+  choice changes your phase bonus. A joint planner should evaluate each own pick against opponent policy mixture or
+  historical response distribution over legal phases using sequence-aware payoff, not uniform.
+- **Dummy**: `dummyHand` contributes `game.getCurrentDummyHand()` to pickedPhases; current planner prototype ignores
+  dummy-triggered phases; A5 gap MEDIUM-HIGH. Next: decide whether to fold opponent mixture/dummy branches into
+  RoundPlanProbe sequence payoff before any engine treatment.
