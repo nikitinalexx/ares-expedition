@@ -143,6 +143,9 @@ public class FullRoundPlanProbe {
     private static boolean rerankTerminal() {
         return Boolean.parseBoolean(System.getProperty("ares.fullround.rerankTerminal", "false"));
     }
+    private static boolean opponentRootSearch() {
+        return Boolean.parseBoolean(System.getProperty("ares.fullround.opponentRootSearch", "false"));
+    }
     private static int rerankTopK() {
         int v = Integer.parseInt(System.getProperty("ares.fullround.rerankTopK", "3").trim());
         if (v < 1 || v > 5) throw new IllegalArgumentException("ares.fullround.rerankTopK must be 1..5, got " + v);
@@ -1653,7 +1656,9 @@ public class FullRoundPlanProbe {
             } catch (RuntimeException ignored) {
                 continue;
             }
-            MarsGame afterOpp = opponentOnePolicyAction(copy, uuid, seed);
+            MarsGame afterOpp = opponentRootSearch()
+                    ? opponentOneSearchAction(copy, uuid, seed)
+                    : opponentOnePolicyAction(copy, uuid, seed);
             Best best = new Best();
             List<String> trail = new ArrayList<>();
             trail.add(ac.label);
@@ -2026,6 +2031,79 @@ public class FullRoundPlanProbe {
     }
 
     private record Rollout(double score, MarsGame finalState) {
+    }
+
+    /**
+     * Stronger opponent response for root branches (fidelity/S4): same decision menus as policyOneAction, but chosen by
+     * normal one-ply search instead of the policy head, matching the live AGENT_V2 opponent more closely. Used only when
+     * ares.fullround.opponentRootSearch=true; deeper nodes stay policy for cost control.
+     */
+    private MarsGame opponentOneSearchAction(MarsGame state, String uuid, long seed) {
+        StateType st = state.getStateType();
+        if (st != StateType.BUILD_GREEN_PROJECTS && st != StateType.BUILD_BLUE_RED_PROJECTS
+                && st != StateType.PERFORM_BLUE_ACTION) {
+            return state;
+        }
+        Player me = state.getPlayerByUuid(uuid);
+        if (me == null) return state;
+        Player o = other(state, me);
+        if (o == null) return state;
+        String actorUuid = o.getUuid();
+        if (st == StateType.BUILD_GREEN_PROJECTS || st == StateType.BUILD_BLUE_RED_PROJECTS) {
+            Decision decision = buildCardDecisions.build(state, o);
+            int idx = search.choose(decision, state, o);
+            if (idx < 0 || idx >= decision.candidates().size()) return state;
+            int id = decision.candidates().get(idx).id();
+            if (id == BuildCardDecisions.STOP) return state;
+            MarsGame next = new MarsGame(state);
+            clearNextTurns(next);
+            try {
+                if (search.applyOn(next, next.getPlayerByUuid(actorUuid), id, DecisionType.BUILD_CARD, seed)) {
+                    return next;
+                }
+            } catch (RuntimeException ignored) {
+            }
+            return state;
+        }
+        List<TurnType> turns = gameService.getPossibleTurns(state, actorUuid);
+        List<StandardActionChoice> choices = standardActionDecisions.options(state, o, turns);
+        if (choices.size() > 1) {
+            Decision decision = standardActionDecisions.decision(state, o, choices);
+            int idx = search.choose(decision, state, o);
+            if (idx >= 0 && idx < choices.size()) {
+                StandardActionChoice choice = choices.get(idx);
+                if (choice.kind() != StandardActionDecisions.STOP) {
+                    MarsGame next = new MarsGame(state);
+                    clearNextTurns(next);
+                    try {
+                        if (search.applyOn(next, next.getPlayerByUuid(actorUuid),
+                                choice.kind(), DecisionType.STANDARD_ACTION, seed)) {
+                            return next;
+                        }
+                    } catch (RuntimeException ignored) {
+                    }
+                }
+            }
+        }
+        Decision blue = blueActionDecisions.build(state, o);
+        if (blue.candidates().size() > 1) {
+            int idx = search.choose(blue, state, o);
+            if (idx >= 0 && idx < blue.candidates().size()) {
+                int id = blue.candidates().get(idx).id();
+                if (id != BlueActionDecisions.STOP) {
+                    MarsGame next = new MarsGame(state);
+                    clearNextTurns(next);
+                    try {
+                        if (search.applyOn(next, next.getPlayerByUuid(actorUuid),
+                                id, DecisionType.PERFORM_BLUE_ACTION, seed)) {
+                            return next;
+                        }
+                    } catch (RuntimeException ignored) {
+                    }
+                }
+            }
+        }
+        return state;
     }
 
     /** Opponent acts once at the entry of each triggered action phase using the deployed policy head. */

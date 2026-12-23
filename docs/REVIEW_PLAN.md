@@ -1000,3 +1000,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   margins crossed zero; terminal policy rollout uses weak policy both seats / one world, misprices long game and
   repeated application shifts strategy badly. Exact live treatment closed; mechanism OPEN. Next validate leaf
   changes on full-game/live continuation and improve planner opponent/continuation (strong opponent root search).
+
+
+### 0a-progress L1589: stronger opponent root response (one-ply search) mixed paired
+
+- `opponentRootSearch` uses OnePlySearch.choose for opponent response after root action only. rootopp64 seed424254 n61
+  full +.0442 CI[.0041,.0843], pointFull +.2787, BUILD full +.0681; rootopp64b seed424255 n55 near zero/negative
+  point; pooled n116 first +.0064 CI[-.0083,.0212], repeat +.0029 CI[-.020,.026], full +.0273 CI[.0031,.0516],
+  pointFull +.112 CI[-.043,.267], BUILD n83 full +.0356 CI[.0029,.0683]. First/repeat (live behavior) flat; no live
+  escalation. Mechanism OPEN. Next focus first-action conversion/completeness.
