@@ -472,3 +472,22 @@ did not convert into wins; prototype scope was narrow (phase1->phase2 when both 
 lookahead) and leaf ignores opponent actions/dummy/rest of round. Next: switch family away from rules-model micro-tweaks;
 Workstream E structural learning-objective plan (win-aligned outcome/policy-gradient) or Workstream C observation
 audit, with a decision-level intermediate that is paired-world validated before any cell.
+
+
+### C1 Observation feature-usage audit (L1545, FAMILY:observation-audit)
+
+Read-only ablation of the L1527 phase critic (`models/phase`) on replay7 validation PICK_PHASE rows (14,392 rows):
+- 1282 columns: canonical hand bits 268 (`hand:<Card>_hand`), duplicate hand bits 268 (`cards:in_my_hand_`),
+  hand summary 20, plan 4, opponent public 178, table/cards 196.
+- Baseline R2 .6466 / AUC .9138 / bias -0.479 / MAE 18.763.
+- **Zero canonical hand 268**: R2 **.5978** (-.0488), AUC **.9038** (-.0100), bias -5.028 -> phase critic DOES use own
+  hand identities materially.
+- **Zero duplicate hand 268**: unchanged (.6466/.9138) -> confirms duplicate block is already weight-dead in deployed
+  model, as expected from drop-prefix training.
+- **Zero hand summary 20**: R2 .5880 (-.0586), AUC .9099 (-.0039), bias -7.384 -> hand summary also carries signal.
+- **Zero plan 4**: unchanged (plan bits zero in current self-play; expected).
+- **Zero opponent public 178**: R2 -1.6027, AUC .8042, bias +51.3 -> opponent public table is the largest block.
+- **Zero cards/table 196**: R2 .6064 (-.0402), AUC .9044 (-.0094).
+Conclusion: no hand-blindness bug; phase critic uses canonical hand and table features, duplicate block is redundant
+dead weight (268 columns) and plan block is inactive in self-play; potential observation cleanup only, not a strength
+lever by itself. Next: Workstream E structural learning-objective plan or further C block audits.
