@@ -2233,6 +2233,20 @@ public class OnePlySearch {
         return logit(observationBuilder.build(game, player));
     }
 
+    /**
+     * Diagnostic/planner leaf: the same symmetric advantage the search uses for a candidate, evaluated on a state
+     * without applying an action. The opponent side uses the public observation, as in symmetric candidate scoring.
+     */
+    public float stateSymmetricValue(MarsGame game, Player player) {
+        float[] mine = observationBuilder.build(game, player);
+        Player other = otherPlayer(game, player);
+        if (other == null) {
+            return logit(mine);
+        }
+        float[] opponent = observationBuilder.buildPublic(game, other);
+        return symmetricScore(mine, opponent);
+    }
+
 
     /**
      * Mean over the ensemble of the symmetric advantage {@code (V(me) - w*V(opponent)) / 2}: the same quantity as the win

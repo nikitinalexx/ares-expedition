@@ -234,14 +234,14 @@ public class RoundPlanProbe {
     /** Returns {differs, plannerTwoBuild, myopicTwoBuild, delta} for the canonical {1,2} sequence, or null. */
     private double[] evaluatePlanner(MarsGame setup, String uuid) {
         Player me0 = setup.getPlayerByUuid(uuid);
-        float skipBase = search.stateValue(setup, me0);
+        float skipBase = search.stateSymmetricValue(setup, me0);
         List<Step> first = new ArrayList<>();
         first.add(new Step(0, new MarsGame(setup), skipBase));
         for (Card green : aiBuildProjectService.getAvailableCardsToBuild(setup, me0)) {
             MarsGame built = buildCardCopy(setup, uuid, green, true);
             if (built != null) {
                 Player me = built.getPlayerByUuid(uuid);
-                first.add(new Step(green.getId(), built, search.stateValue(built, me)));
+                first.add(new Step(green.getId(), built, search.stateSymmetricValue(built, me)));
             }
         }
         int myopicFirst = 0;
@@ -266,13 +266,13 @@ public class RoundPlanProbe {
                 continue;
             }
             Player me2 = phase2.getPlayerByUuid(uuid);
-            double bestLeaf = search.stateValue(phase2, me2);
+            double bestLeaf = search.stateSymmetricValue(phase2, me2);
             int bestBlue = 0;
             for (Card blue : aiBuildProjectService.getAvailableCardsToBuild(phase2, me2)) {
                 MarsGame built = buildCardCopy(phase2, uuid, blue, false);
                 if (built == null) continue;
                 Player meAfter = built.getPlayerByUuid(uuid);
-                double leaf = search.stateValue(built, meAfter);
+                double leaf = search.stateSymmetricValue(built, meAfter);
                 if (leaf > bestLeaf) {
                     bestLeaf = leaf;
                     bestBlue = blue.getId();
@@ -388,3 +388,4 @@ public class RoundPlanProbe {
                 .dummyHand(true).build());
     }
 }
+

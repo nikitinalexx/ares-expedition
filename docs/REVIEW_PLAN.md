@@ -307,3 +307,17 @@ Liveness: planner changes real phase1/phase2 build choices on ~1/3 positions; pr
 decision-level mechanism intermediate, not play evidence. Next: re-score planner with symmetric/opponent-aware leaf
 and full round continuation, validate on the fixture case, then decide whether an engine treatment + cheap pilot is
 licensed.
+
+
+### A1-12 Planner leaf upgraded to opponent-aware symmetric value (L1535)
+
+Added public diagnostic method `OnePlySearch.stateSymmetricValue(MarsGame, Player)` (own observation vs opponent
+public observation through the same symmetricScore aggregation the search uses; no behavior change to live search) and
+switched `RoundPlanProbe` planner leaf from own-only `stateValue` to `stateSymmetricValue`. Re-run on a fresh random
+sample (`--states 64 --games 12 --perGame 8`, 8 games, turns1-4, exit0 32.2s):
+- 64 states, 86 {1,2} pairs, 70/86 with two-build sequence (67.2% states, 650 green-blue pairs);
+- canonical planner cases 56; **planner differs from myopic on 21/56 (37.5%)**; planner two-builds **22 vs myopic 15**;
+  mean planner leaf delta **+0.0265 logit (~+0.53 margin pts)** on symmetric opponent-aware leaf.
+Confirms the phase1/2 planner mechanism is not an artifact of own-only leaf; caveats remain (opponent actions,
+determinization, rest of round after phase2 not simulated; build menus only). Next: plan fixture validation and
+full-round continuation leaf, then decide if an engine treatment + cheap pilot is licensed.
