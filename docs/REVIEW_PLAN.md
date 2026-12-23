@@ -1299,3 +1299,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   closure but contradicts depth2 positive-direction pool. Candidate causes: branchK=2 immediate-eval pruning at
   root/every node discards long-horizon actions; single-critic leaf overoptimism at depth6; seed variance. Next:
   root-unpruned/rootK diagnostic knob + paired first-action change check; no adoption/4k. Mechanism OPEN.
+
+
+### 0a-progress L1625: root-exhaustive depth6/K2 seed424276 positive +.1818 aScore (row-level CI[.050,.314], 9L->W/1W->L); add gameIndex, replicate clustered
+
+- gameconv_depth6k2rootx_changed48 seed424276, 60g, 337s: 44 compared (26 changed); actual .4659/+2.02 ->
+  planner .6477/+12.23; aScore +.1818 SE.0672 CI[.0501,.3135], margin +10.20 CI[2.68,17.73]; 10 flips (9L->W,
+  1W->L); own actions up to 6; strata p1 +.40, p2 +.118, p3 0; predMinusActual +.206. Supports L1623 root-pruning
+  hypothesis; single seed n44 row-level CI, not adoption. Added gameIndex to OutRow JSON for game-clustered CIs;
+  16/16 green. Next: fresh-seed replication seed424277 with clustered bootstrap; mechanism OPEN.

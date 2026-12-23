@@ -92,7 +92,7 @@ public class FullRoundPlanProbe {
                             int valueCalls, long elapsedSeconds, String out) {
     }
 
-    public record OutRow(int snap, int turn, int phase, String type, String actualKey, String plannerKey,
+    public record OutRow(int snap, int gameIndex, int turn, int phase, String type, String actualKey, String plannerKey,
                          String laterPhases, int worlds, double actualLeafMean, double plannerLeafMean,
                          double meanDelta, int plannerBetterWorlds,
                          double plannerFirstLeafMean, double firstMeanDelta, int firstBetterWorlds,
@@ -1060,6 +1060,7 @@ public class FullRoundPlanProbe {
     }
 
     private static final class SnapDraft {
+        final int gameIndex;
         final MarsGame game;
         final String uuid;
         final DecisionType type;
@@ -1079,11 +1080,12 @@ public class FullRoundPlanProbe {
         final double plannerMinusMyopic;
         final double myopicScore;
 
-        SnapDraft(MarsGame game, String uuid, DecisionType type, int turn, int phase,
+        SnapDraft(int gameIndex, MarsGame game, String uuid, DecisionType type, int turn, int phase,
                   List<Integer> ids, int actualIndex, int plannerIndex,
                   String actualKey, String plannerKey, String later, List<String> plannerActions,
                   double plannerScore, double plannerSpread, double plannerLeafMin, double plannerLeafMax,
                   double plannerMinusMyopic, double myopicScore) {
+            this.gameIndex = gameIndex;
             this.game = game;
             this.uuid = uuid;
             this.type = type;
@@ -1197,7 +1199,7 @@ public class FullRoundPlanProbe {
                             if (player.getNextTurn() != null) pendingSeen[1]++;
                             List<Integer> candIds = new ArrayList<>();
                             for (var c : decision.candidates()) candIds.add(c.id());
-                            drafts.add(new SnapDraft(state, player.getUuid(), t, current.getTurns(), phase,
+                            drafts.add(new SnapDraft(gameIndex, state, player.getUuid(), t, current.getTurns(), phase,
                                     candIds, index, plannerIndex, actualKey, plannerKey, later,
                                     new ArrayList<>(planner.actions()),
                                     planner.score(), planner.leafSpread(), planner.leafMin(), planner.leafMax(),
@@ -1318,7 +1320,7 @@ public class FullRoundPlanProbe {
                 compared++;
                 if (sumP / ok > sumA / ok) better++;
                 double pred = sumPred / ok, act = sumA / ok, full = sumP / ok;
-                rows.add(new OutRow(s, d.turn, d.phase, d.type.name(), d.actualKey, lastFirst, d.later,
+                rows.add(new OutRow(s, d.gameIndex, d.turn, d.phase, d.type.name(), d.actualKey, lastFirst, d.later,
                         worlds, act, full, (sumP - sumA) / ok, pBetter,
                         sumFirst / ok, (sumFirst - sumA) / ok, firstBetter,
                         pred, pred - act, pred - full,
