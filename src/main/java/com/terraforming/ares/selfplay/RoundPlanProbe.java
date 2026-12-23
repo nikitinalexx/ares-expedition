@@ -50,13 +50,16 @@ public class RoundPlanProbe {
     public record Row(int game, int turn, String seat, int ownCandidates, int oppCandidates,
                       int pairs1And2, int pairsWithSynergy, int synergyPairs, int greenPlayableMax,
                       boolean stateHasSynergy, int plannerCases, int plannerDiffers, int plannerTwoBuilds,
-                      int myopicTwoBuilds, double plannerDeltaSum) {
+                      int myopicTwoBuilds, double plannerDeltaSum, int ownPairCases,
+                      int plannerBestOwnId, int myopicBestOwnId, boolean ownPickDiffers,
+                      double ownDelta) {
     }
 
     public record Report(int states, int games, int capturedGames, int pairs1And2, int pairsWithSynergy,
                          double shareStatesWithSynergy, int synergyPairs, int plannerCases,
                          int plannerDiffers, int plannerTwoBuilds, int myopicTwoBuilds,
-                         double meanPlannerDelta, String out) {
+                         double meanPlannerDelta, int ownPairCases, int ownPickDiffers,
+                         double meanOwnDelta, String out) {
     }
 
     private final GameService gameService;
@@ -129,11 +132,13 @@ public class RoundPlanProbe {
         System.out.printf(java.util.Locale.ROOT,
                 "[ROUNDPLAN] states=%d games=%d capturedGames=%d pairs1And2=%d pairsWithSynergy=%d "
                         + "shareStatesWithSynergy=%.3f synergyPairs=%d plannerCases=%d plannerDiffers=%d "
-                        + "plannerTwoBuilds=%d myopicTwoBuilds=%d meanPlannerDelta=%.4f%n",
+                        + "plannerTwoBuilds=%d myopicTwoBuilds=%d meanPlannerDelta=%.4f ownPairCases=%d "
+                        + "ownPickDiffers=%d meanOwnDelta=%.4f%n",
                 report.states(), report.games(), report.capturedGames(), report.pairs1And2(),
                 report.pairsWithSynergy(), report.shareStatesWithSynergy(), report.synergyPairs(),
                 report.plannerCases(), report.plannerDiffers(), report.plannerTwoBuilds(),
-                report.myopicTwoBuilds(), report.meanPlannerDelta());
+                report.myopicTwoBuilds(), report.meanPlannerDelta(), report.ownPairCases(),
+                report.ownPickDiffers(), report.meanOwnDelta());
         return report;
     }
 
@@ -226,9 +231,88 @@ public class RoundPlanProbe {
                 }
             }
         }
+        int ownPairCases = 0;
+        int plannerBestOwnId = 0;
+        int myopicBestOwnId = 0;
+        double bestPlannerMean = Double.NEGATIVE_INFINITY;
+        double bestMyopicMean = Double.NEGATIVE_INFINITY;
+        for (int ownP : own) {
+            double sumPlanner = 0;
+            double sumMyopic = 0;
+            int n = 0;
+            for (int oppP : opp) {
+                try {
+                    MarsGame setup = setupState(current, player, ownP, oppP);
+                    double[] leaves = evaluateSetup(setup, player.getUuid());
+                    if (leaves == null) continue;
+                    sumPlanner += leaves[0];
+                    sumMyopic += leaves[1];
+                    n++;
+                } catch (RuntimeException ignored) {
+                    // illegal/terminal pair for this state
+                }
+            }
+            if (n > 0) {
+                double meanPlanner = sumPlanner / n;
+                double meanMyopic = sumMyopic / n;
+                if (meanPlanner > bestPlannerMean) {
+                    bestPlannerMean = meanPlanner;
+                    plannerBestOwnId = ownP;
+                }
+                if (meanMyopic > bestMyopicMean) {
+                    bestMyopicMean = meanMyopic;
+                    myopicBestOwnId = ownP;
+                }
+            }
+        }
+        boolean ownPickDiffers = false;
+        double ownDelta = 0;
+        if (plannerBestOwnId != 0 && myopicBestOwnId != 0) {
+            ownPairCases = 1;
+            ownPickDiffers = plannerBestOwnId != myopicBestOwnId;
+            ownDelta = bestPlannerMean - bestMyopicMean;
+        }
         return new Row(gameIndex, current.getTurns(), player.getUuid(), own.size(), opp.size(),
                 pairs1And2, pairsWithSynergy, synergyPairs, greenMax, pairsWithSynergy > 0,
-                plannerCases, plannerDiffers, plannerTwoBuilds, myopicTwoBuilds, plannerDeltaSum);
+                plannerCases, plannerDiffers, plannerTwoBuilds, myopicTwoBuilds, plannerDeltaSum,
+                ownPairCases, plannerBestOwnId, myopicBestOwnId, ownPickDiffers, ownDelta);
+    }
+
+    /** {plannerLeaf, myopicLeaf} for any phase-pair setup; plans builds in phase 1 and/or phase 2. */
+    private double[] evaluateSetup(MarsGame setup, String uuid) {
+        StateType type = setup.getStateType();
+        if (type == StateType.BUILD_GREEN_PROJECTS) {
+            List<Step> first = enumeratePhase1(setup, uuid, 2);
+            if (first.isEmpty()) return null;
+            int myopicFirst = 0;
+            double myopicFirstScore = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < first.size(); i++) {
+                if (first.get(i).score > myopicFirstScore) {
+                    myopicFirstScore = first.get(i).score;
+                    myopicFirst = i;
+                }
+            }
+            double plannerLeaf = Double.NEGATIVE_INFINITY;
+            double myopicLeaf = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < first.size(); i++) {
+                MarsGame afterGreen = new MarsGame(first.get(i).game);
+                stateTransitionService.performStateTransferFromPhase(afterGreen, 2);
+                double[] leaves = evaluateSetup(afterGreen, uuid);
+                if (leaves == null) continue;
+                if (leaves[0] > plannerLeaf) plannerLeaf = leaves[0];
+                if (i == myopicFirst) myopicLeaf = leaves[1];
+            }
+            if (plannerLeaf == Double.NEGATIVE_INFINITY) return null;
+            if (myopicLeaf == Double.NEGATIVE_INFINITY) myopicLeaf = myopicFirstScore;
+            return new double[]{plannerLeaf, myopicLeaf};
+        }
+        if (type == StateType.BUILD_BLUE_RED_PROJECTS) {
+            PlanResult planner = bestPhase2Plan(setup, uuid, 2);
+            PlanResult myopic = myopicPhase2(setup, uuid, 2);
+            return new double[]{planner.score, myopic.score};
+        }
+        float value = search.stateSymmetricValue(setup, setup.getPlayerByUuid(uuid));
+        return new double[]{value, value};
     }
 
     /** Returns {differs, plannerTwoBuild, myopicTwoBuild, delta} for the canonical {1,2} sequence, or null. */
@@ -429,10 +513,14 @@ public class RoundPlanProbe {
         int plannerTwo = rows.stream().mapToInt(Row::plannerTwoBuilds).sum();
         int myopicTwo = rows.stream().mapToInt(Row::myopicTwoBuilds).sum();
         double deltaSum = rows.stream().mapToDouble(Row::plannerDeltaSum).sum();
+        int ownPairCases = rows.stream().mapToInt(Row::ownPairCases).sum();
+        int ownPickDiffers = (int) rows.stream().filter(Row::ownPickDiffers).count();
+        double ownDeltaSum = rows.stream().mapToDouble(Row::ownDelta).sum();
         return new Report(rows.size(), games, capturedGames, pairs, pairsSyn,
                 rows.isEmpty() ? 0 : (double) withSyn / rows.size(), synPairs, plannerCases,
                 plannerDiffers, plannerTwo, myopicTwo,
-                plannerCases == 0 ? 0 : deltaSum / plannerCases, out.toString());
+                plannerCases == 0 ? 0 : deltaSum / plannerCases, ownPairCases, ownPickDiffers,
+                ownPairCases == 0 ? 0 : ownDeltaSum / ownPairCases, out.toString());
     }
 
     private static Player other(MarsGame game, Player me) {

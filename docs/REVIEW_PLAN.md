@@ -426,3 +426,21 @@ draw/income timing and full-round continuation remain outside the prototype.
 - **Dummy**: `dummyHand` contributes `game.getCurrentDummyHand()` to pickedPhases; current planner prototype ignores
   dummy-triggered phases; A5 gap MEDIUM-HIGH. Next: decide whether to fold opponent mixture/dummy branches into
   RoundPlanProbe sequence payoff before any engine treatment.
+
+
+### A1-15 Own-phase planner over uniform opponent mixture (L1541)
+
+Extended `RoundPlanProbe` with generalized `evaluateSetup` for any own x opponent phase pair (plans phase1/2 builds
+up to 2 per phase; other phase states use symmetric value leaf) and computed for every legal own phase the mean
+planner/myopic leaf over all legal opponent phases (uniform mixture). Fresh run `--states 24 --games 8 --perGame 4`
+(6 games, exit0 24.5s):
+- 24 states, 36 {1,2} pairs, 33/36 with two-build sequence (79.2% states, 208 pairs); canonical plannerCases 22,
+  plannerDiffers 6 (27.3%), >=2-build plans 11 vs myopic 11, meanPlannerDelta +0.0167 logit (~+0.33 pts);
+- **own-phase mixture: ownPairCases 24, ownPickDiffers 0/24 (planner and myopic agree on the best own phase under
+  uniform opponent mixture), meanOwnDelta +0.0115 logit (~+0.23 pts)**.
+Interpretation: sequence-aware build planning changes action plans (~27% of canonical cases, small positive leaf
+delta) but does not change the best own phase under a uniform opponent mixture in this sample. The phase choice
+itself is insensitive to build-sequence planning here; the stronger near-term mechanism is **action planning within
+the actually triggered phases**, not phase re-selection. Opponent model remains uniform (A5); policy-mixture/dummy
+branches still open. Next: decide whether to prototype a default-off build-action planner treatment (cheap pilot) or
+first improve opponent mixture/full-round continuation.
