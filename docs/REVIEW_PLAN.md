@@ -1280,3 +1280,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   (32.0%), atCapPlans=17 (8.5%), meanOwn=2.765 vs depth4/K2 21.5% atCap / 2.085 and depth2 60.8% / 1.574.
   Tractable (~2.7x depth4 per wave); tiny aScore .7 no strength claim. Next: 100-game same-seed depth6/K2 diagnostic
   vs L1617 depth2; paired first-action sensitivity; REDUCED config; mechanism OPEN.
+
+
+### 0a-progress L1621: depth6/K2 100g same-seed diagnostic .515/margin+1.18 vs depth2 .435/-6.6 (unpaired); atCap 12.2%; conversion diagnostic next
+
+- plannerout_depth6k2_100 seed55683 100g maxActions=6 branchK=2: 273.3s exit0 0 failed; 51W/48L/1D aScore .515
+  CI[.418,.611] margin +1.18 (same seed as L1617 depth2 .435/-6.6 but trajectories diverge, unpaired, n=100 wide CI
+  — no strength claim). calls=2800: capHitPlans=928 (33.1%), atCapPlans=342 (12.2%), meanOwn=2.707; depth6/K2
+  tractable and sharply reduces final-plan cap truncation. Next: observed full-game conversion on depth6/K2 fresh
+  seed424275; paired first-action sensitivity metadata; REDUCED config; no adoption/4k. Mechanism OPEN.
