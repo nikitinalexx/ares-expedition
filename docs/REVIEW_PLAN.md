@@ -380,3 +380,24 @@ draw/income timing and full-round continuation remain outside the prototype.
   supports multi-build same-phase sequences and within-phase discounts that the planner enumerates.
 - Remaining prototype caveats unchanged: phase3/4/5/dummy-triggered phases, draw/income timing, opponent actions,
   determinization and full-round continuation not modeled; planner leaf is symmetric heuristic value, not play evidence.
+
+
+### A4 Information-set audit (L1539) — IMPORTANT CORRECTION to earlier notes
+
+- `ObservationBuilder` layout 2026-12a has **1282 columns**: 268 canonical hand-card presence bits named
+  `hand:<Card>_hand`, 268 duplicate appended bits named `cards:in_my_hand_<Card>`, 20 hand-summary/plan columns
+  (`hand:cards/10`, colours, tags, price sums, affordability, private plan bits), plus table/opponent public blocks.
+- The deployed value trio and phase critic were trained with `--drop-prefix cards:in_my_hand_` (and mulligan similarly
+  per recipe). `ml/train_value.py:1379` explicitly notes this mask **dropped only the appended duplicate, leaving the
+  canonical `hand:*_hand` V2 copy alive in every deployed critic**; L1038 confirmed canonical block carries signal
+  (AUC drops ~0.8-1.3 pp when canonical block zeroed). Therefore **value/phase critics are NOT hand-identity blind**:
+  own hand card identities are present in observation and in the L1527 phase/value models. Earlier notes in L1528/
+  L1534/A1-2/A2/A3 that said "hand-masked critics cannot see specific cards" were inaccurate; corrected here.
+- What IS hidden correctly: `ObservationBuilder.buildPublic(game, other)` (includeHand=false) zeroes `hand:*`
+  canonical block, duplicate hand bits, plan and hand-summary for the opponent public view; hidden deck/hands are
+  determinized (`Determinizer.shuffle`); at `PICK_PHASE`, `PICKS_ARE_KNOWN` excludes PICK_PHASE so current chosen
+  phases are not read (`ObservationBuilder.java:227-230,450-735`).
+- Implication for the owner's phase-sequence issue: the missing piece is **not information blindness**; the models
+  can see the cards, but the decision procedure has no round-sequence/optional-action planner and `phasePlayout`
+  rolls forward with policy continuation rather than optimizing cross-phase sequences. Planner prototype L1533-L1538
+  remains the right direction; future planner work should leverage existing canonical hand bits (no new unmask needed).
