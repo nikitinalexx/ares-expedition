@@ -321,3 +321,34 @@ sample (`--states 64 --games 12 --perGame 8`, 8 games, turns1-4, exit0 32.2s):
 Confirms the phase1/2 planner mechanism is not an artifact of own-only leaf; caveats remain (opponent actions,
 determinization, rest of round after phase2 not simulated; build menus only). Next: plan fixture validation and
 full-round continuation leaf, then decide if an engine treatment + cheap pilot is licensed.
+
+
+### A3 Card-effect interaction audit (first pass, L1536)
+
+Scanned all green card classes under `src/main/java/com/terraforming/ares/cards` (153 green card classes):
+- **Discount-input productions**: steelIncome green cards (e.g. BuildingIndustries, BlastFurnaces, DustyQuarry,
+  ElectricArcFurnaces, GreatEscarpmentConsortium, HematiteMining, IndustrialCenter, IndustrialMicrobes, MicroMills,
+  Mine, ProcessingPlant, StripMine, SurfaceMines, UndergroundCity) feed `DiscountService.java:23-29`:
+  BUILDING-tag cards get `steelIncome*2` (or *3 with AdvancedAlloys); titaniumIncome green cards (AsteroidMining,
+  AsteroidMiningConsortium, FuelFactory, GanymedeShipyard, IlmeniteDeposits, MassConverter, Metallurgy, ProcessedMetals,
+  SpaceStation, StripMine, SurfaceMines, TitaniumMine, IoMiningIndustries, ...) feed SPACE-tag discount
+  `titaniumIncome*3` (+ alloys/Phobolog). This is the phase1->phase2 discount channel tested in L1531/L1534.
+- **Draw during build**: many green cards draw/keep cards on build (AcquiredCompany, AeratedMagma, Blueprints,
+  CallistoPenalMines, Dandelions, EnergyStorage, FusionPower, HematiteMining, Laboratories, Microprocessors,
+  ProcessedMetals, ProcessingPlant, QuantLinkConferencing, Smelting, SolarTrapping, SpaceHeater, UnderseaVents, ...)
+  -> drawing a blue/red card in phase1 can create a phase-2 option not in the pre-round hand; our L1534 probe
+  implicitly counts it if the drawn card is buildable after the green build, but the agent has no plan/observation
+  channel for this.
+- **Income timing**: green mcIncome cards (BalancedPortfolios, CommercialDistrict, CommunityServices, EconomicGrowth,
+  FoodFactory, GeneRepair, HydroponicGardens, ImmigrationShuttles, KelpFarming, LightningHarvest, ...) pay only when
+  phase4 collects (`CollectIncomeTurnProcessor.java:33-80`) — later in the same round if phase4 is triggered by
+  anyone/dummy, or next round otherwise; phase1 card choice can therefore change same-round phase4 income.
+- **Build-slot/extra-action effects**: automated/tall station & similar green cards grant build slots (`BuildDto`),
+  and blue discount cards (EarthCatapult, ResearchOutpost, OrbitalOutpost, etc.) built in phase2 affect later cards in
+  the same phase if multiple slots exist (caller bonus / upgrades); planner prototype L1534-L1535 currently models
+  at most one green action + one blue action per round and ignores phase2 multi-slot sequencing, phase3 blue actions,
+  phase4 income timing and phase5 draft.
+- **Implication**: A3 HIGH gap confirmed; the planner must expand beyond single build per phase and include
+  draw/income/slot effects + multi-slot same-phase sequencing + dummy-triggered phases; critical for any engine
+  treatment. Next: extend planner state/actions (multi-slot phase2, phase3/4/5/dummy branches), fixture test for
+  planner on L1531 case, then decide treatment/pilot.
