@@ -2302,6 +2302,16 @@ public class OnePlySearch {
         return new SymmetricStats(aggregate(readings), min, max);
     }
 
+    /** Planner outcome-aligned leaf diagnostic: play the next round with live-seat simulation (roundScore). */
+    public float stateLiveRoundValue(MarsGame state, String uuid, long seed) {
+        Player me = state.getPlayerByUuid(uuid);
+        if (me == null) {
+            return Float.NaN;
+        }
+        MarsGame copy = new MarsGame(state);
+        return roundScore(copy, copy.getPlayerByUuid(uuid), seed);
+    }
+
     /** Will this phase execute in the round? Chosen by either player or the current dummy hand phase. */
     private static boolean phaseExecutes(MarsGame game, int phase) {
         for (Player p : game.getPlayerUuidToPlayer().values()) {
