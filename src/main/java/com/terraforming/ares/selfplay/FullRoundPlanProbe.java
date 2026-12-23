@@ -186,6 +186,11 @@ public class FullRoundPlanProbe {
         return Boolean.parseBoolean(System.getProperty("ares.fullround.changedOnly", "false"));
     }
 
+    /** Per-state candidate pruning width for deeper round plans (0 = exhaustive; L1618 branch-budget mechanism). */
+    private static int branchK() {
+        return Integer.parseInt(System.getProperty("ares.fullround.branchK", "0").trim());
+    }
+
     private final GameService gameService;
     private final SimulationProcessorService simulation;
     private final PickPhaseProcessor pickPhaseProcessor;
@@ -1935,6 +1940,58 @@ public class FullRoundPlanProbe {
         }
     }
 
+    /**
+     * Branch-budget pruning (L1618): score every legal action by its immediate leaf after applying it on a copy and
+     * keep the top {@code branchK()} for recursive expansion. The exhaustive tree at maxActions=4 exploded (>20 min
+     * for 20 games); this keeps the expensive recursion bounded while preserving ADV (always explored separately)
+     * and retaining the best immediate actions.
+     */
+    private List<ActionCandidate> pruneActionCandidates(List<ActionCandidate> options, MarsGame state,
+                                                        String uuid, long seed, boolean pendingUnconsumed,
+                                                        List<Turn> pendingOpponentTurns, boolean pendingBeforeOwn) {
+        List<double[]> scored = new ArrayList<>();
+        for (int i = 0; i < options.size(); i++) {
+            ActionCandidate ac = options.get(i);
+            MarsGame copy = new MarsGame(state);
+            boolean appliedPending = false;
+            if (pendingUnconsumed && !pendingOpponentTurns.isEmpty() && pendingBeforeOwn) {
+                MarsGame pre = new MarsGame(copy);
+                if (applyPendingTurns(pre, uuid, pendingOpponentTurns)) {
+                    copy = pre;
+                    appliedPending = true;
+                }
+            }
+            Player me2 = copy.getPlayerByUuid(uuid);
+            try {
+                if (ac.type() == null) {
+                    if (!"BONUS".equals(ac.label())) continue;
+                    pickExtraBonusTurnProcessor.processTurn(new PickExtraBonusSecondPhase(uuid), copy);
+                } else if (!search.applyOn(copy, me2, ac.id, ac.type, seed)) {
+                    continue;
+                }
+            } catch (RuntimeException ignored) {
+                continue;
+            }
+            double v = eval(copy, uuid);
+            if (Double.isFinite(v)) {
+                scored.add(new double[]{i, v});
+            }
+        }
+        if (scored.isEmpty()) {
+            return new ArrayList<>(options.subList(0, Math.min(branchK(), options.size())));
+        }
+        scored.sort((a, b) -> {
+            int c = Double.compare(b[1], a[1]);
+            return c != 0 ? c : Double.compare(a[0], b[0]);
+        });
+        int k = Math.min(branchK(), scored.size());
+        List<ActionCandidate> out = new ArrayList<>(k);
+        for (int j = 0; j < k; j++) {
+            out.add(options.get((int) scored.get(j)[0]));
+        }
+        return out;
+    }
+
     private void solvePlanner(MarsGame state, String uuid, long seed, int remaining,
                               List<String> trail, Best best) {
         solvePlanner(state, uuid, seed, remaining, trail, best, List.of(), false, false);
@@ -1988,7 +2045,13 @@ public class FullRoundPlanProbe {
             trail.remove(trail.size() - 1);
         }
         Player me = state.getPlayerByUuid(uuid);
-        for (ActionCandidate ac : actionCandidates(state, me, st)) {
+        List<ActionCandidate> actionOpts = actionCandidates(state, me, st);
+        int k = branchK();
+        if (k > 0 && actionOpts.size() > k) {
+            actionOpts = pruneActionCandidates(actionOpts, state, uuid, seed, pendingUnconsumed,
+                    pendingOpponentTurns, pendingBeforeOwn);
+        }
+        for (ActionCandidate ac : actionOpts) {
             MarsGame copy = new MarsGame(state);
             boolean pendingAppliedBefore = false;
             if (pendingUnconsumed && !pendingOpponentTurns.isEmpty() && pendingBeforeOwn) {

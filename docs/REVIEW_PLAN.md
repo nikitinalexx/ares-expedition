@@ -1255,3 +1255,11 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   default maxActions=2 truncates most live plans; prior 4-seed conversion rows described this reduced prototype,
   not full mechanism. Next: maxActions=4/6 runtime + paired sensitivity on same states, then full-round budget.
   Mechanism OPEN; no scaling/adoption.
+
+
+### 0a-progress L1618: exhaustive depth4 intractable (>20min/20g); branchK pruning implemented, 16/16 green, depth4/K2 10g smoke running
+
+- maxActions=4 exhaustive 20-game smoke timed out at 1200s (500 planner calls logged, capHit 209/500, atCap 128,
+  meanOwn 2.236, 6.9M apply-RNG hits). Added branchK top-K immediate-action pruning in solvePlanner
+  (pruneActionCandidates; default branchK=0 exhaustive); fixture extends 3-action plan to branchK=2; 16/16 green.
+  Launched 10g maxActions=4 branchK=2 smoke seed55683. No strength/adoption claim; REDUCED config; mechanism OPEN.

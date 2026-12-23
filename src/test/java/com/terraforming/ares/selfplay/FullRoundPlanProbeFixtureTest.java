@@ -763,6 +763,22 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
             assertEquals(tempBefore + 1, plan.finalState().getPlanet().getCurrentLevel(
                     com.terraforming.ares.model.GlobalParameter.TEMPERATURE));
 
+            // Branch-budget pruning (L1618) must preserve the 3-action plan when branchK=2 limits recursion.
+            String prevK = System.getProperty("ares.fullround.branchK");
+            System.setProperty("ares.fullround.branchK", "2");
+            try {
+                FullRoundPlanProbe.RoundOut pruned = probe.diagnosticPlan(game, uuid, 1601L, 4);
+                assertNotNull(pruned);
+                long prunedOwn = pruned.actions().stream().filter(a -> a.startsWith("BUILD:")
+                        || a.startsWith("BLUE:") || a.startsWith("STD:")
+                        || a.equals("BONUS") || a.equals("UNMI")).count();
+                assertTrue(prunedOwn >= 3, "branchK=2 must still reach the three-action plan: " + pruned.actions());
+                assertTrue(pruned.actions().stream().anyMatch("STD:8"::equals),
+                        "branchK=2 must keep phase-3 SP_TEMPERATURE: " + pruned.actions());
+            } finally {
+                restoreProperty("ares.fullround.branchK", prevK);
+            }
+
             // The old default ares.fullround.maxActions=2 caps the planner at two own actions; it cannot include
             // the third phase-3 action in the planned trail (the rest of the round is policy continuation).
             FullRoundPlanProbe.RoundOut capped = probe.diagnosticPlan(game, uuid, 1601L, 2);
