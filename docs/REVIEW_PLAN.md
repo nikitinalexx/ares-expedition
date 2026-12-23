@@ -959,3 +959,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   first-changed n41 +.0496/+ .0533 (31/41 better); point margins cross 0.
 - Next: pre-registered gated 4k swapped cell (2000/2000 seat order) to resolve 1-2pp effect; no adoption without
   fresh confirmation. Mechanism OPEN.
+
+
+### 0a-progress L1585: 4k swapped confirmation cell pre-registered and launched
+
+- Gate C:/ares/tmp/gates/roundplanner_gate_4k_l1585.json PASS (validated by ml/plan_gate.py; self-red-team PASS with
+  pooled-.515/mixed-seed objection recorded). Runner enforces ARES_PLAN_GATE for >200 games.
+- Running: 4000-game swapped-seat comparison (2000 each seat order), seed55630, treated AGENT BUILD_CARD-only +
+  oncePerRound + gateGap>0, opponent AGENT_V2 same L1527 bundle, concurrency20, ~90min expected. Confirmation only;
+  if CI includes .5 or below, close only this gated live treatment, mechanism remains OPEN. No adoption claim yet.
