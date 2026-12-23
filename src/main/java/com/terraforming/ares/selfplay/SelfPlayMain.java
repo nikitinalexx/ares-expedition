@@ -261,6 +261,8 @@ public final class SelfPlayMain {
                     return fullRound(context, arguments);
                 case "fullroundact":
                     return fullRoundAct(context, arguments);
+                case "fullroundout":
+                    return fullRoundOut(context, arguments);
                 case "phasebelief":
                     return phaseBelief(context, arguments);
                 case "hiddenhandoracle":
@@ -945,6 +947,16 @@ public final class SelfPlayMain {
                 Integer.parseInt(a.getOrDefault("states", "12")),
                 Integer.parseInt(a.getOrDefault("games", "12")),
                 Integer.parseInt(a.getOrDefault("perGame", "1")));
+        return report.decisions() == 0 ? 1 : 0;
+    }
+
+    private static int fullRoundOut(ConfigurableApplicationContext context, Map<String, String> a) throws Exception {
+        FullRoundPlanProbe.OutReport report = context.getBean(FullRoundPlanProbe.class).runOutcomeCheck(
+                Path.of(required(a, "out")),
+                Integer.parseInt(a.getOrDefault("states", "12")),
+                Integer.parseInt(a.getOrDefault("games", "12")),
+                Integer.parseInt(a.getOrDefault("perGame", "2")),
+                Integer.parseInt(a.getOrDefault("worlds", "2")));
         return report.decisions() == 0 ? 1 : 0;
     }
 

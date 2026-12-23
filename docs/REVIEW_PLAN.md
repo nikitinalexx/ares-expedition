@@ -688,3 +688,14 @@ outcome validation before any null or live treatment. Mechanism remains OPEN per
   beats 9, +0.0747), phase2 BUILD_CARD n=19 (diffActual 6, beats 10, +0.0775), phase3 n=3 only.
 - Remaining completeness gaps: small phase3/4/5 decision coverage, critic leaf vs paired round/game outcome, hidden
   opponent phase pick still uniform mixture, and live-treatment wiring not yet built. Mechanism OPEN.
+
+
+### 0a-progress L1560: paired live-continuation outcome check
+
+`fullroundout` captures real intra-phase snapshots and replays them in paired determinized worlds with the first decision
+forced to the actual live action vs the planner's first action; the rest of the round continues with the current live
+agent to next PICK_PHASE / GAME_END. 96 snapshots / 60 games / 4 worlds (74.3s): 31 different action choices compared,
+plannerBetter 14/31 (58/124 worlds), meanDelta -0.0096 (mixed/not yet positive). Negative cases include BUILD->ADV and
+BUILD card swaps where only the first action is forced and the planner's multi-action continuation is not executed;
+positive cases reach +0.03..+0.04 (3-4/4 worlds). Mechanism OPEN: next implement full planned-sequence forced replay
+and target phase1->2 synergy / phase2->3/4 snapshots; do not close on this intermediate.
