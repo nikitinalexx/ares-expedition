@@ -312,7 +312,43 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
     }
 
     @Test
+    void plannerReactsPhaseThreeActiveCardWhenExtraActivationIsAvailable() {
+        MarsGame game = newGame();
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        me.getPhaseCards().set(2, 1);           // PHASE_3_UPGRADE_DOUBLE_REPEAT (7 -> index2 value1)
+        pick(pickPhaseProcessor, game, me, 3);
+        pick(pickPhaseProcessor, game, opp, 4);
+        Card council = byClass(com.terraforming.ares.cards.blue.CityCouncil.class);
+        me.getPlayed().getCards().clear();
+        me.getPlayed().getCards().add(council.getId());
+        me.getHand().getCards().clear();
+        me.setMc(0);
+        me.setHeat(0);
+        me.setPlants(0);
+        me.getActivatedBlueCards().getCards().clear();
+        me.getActivatedBlueCardsTwice().getCards().clear();
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.PERFORM_BLUE_ACTION, game.getStateType());
+        assertEquals(2, me.getBlueActionExtraActivationsLeft());
+        String uuid = me.getUuid();
+
+        probe.setLeafEvaluator(g -> g.getPlayerByUuid(uuid).getHand().size() * 100.0);
+        try {
+            FullRoundPlanProbe.RoundOut plan = probe.diagnosticPlan(game, uuid, 1596L, 2);
+            assertNotNull(plan);
+            long blueCouncil = plan.actions().stream().filter(x -> x.startsWith("BLUE:" + council.getId())).count();
+            assertEquals(2, blueCouncil, "planner must use both phase-3 activations of CityCouncil: " + plan.actions());
+            assertTrue(plan.finalState().getPlayerByUuid(uuid).getHand().size() >= 2,
+                    "two CityCouncil activations must draw two cards: " + plan.actions());
+        } finally {
+            probe.setLeafEvaluator(null);
+        }
+    }
+
+    @Test
     void plannerEnforcesEndOfRoundHandLimit() {
+
         MarsGame game = newGame();
         Player me = named(game, "A");
         Player opp = named(game, "B");
