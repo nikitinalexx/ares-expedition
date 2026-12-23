@@ -1218,3 +1218,31 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   (5 L->W,2 W->L,1 D->L); phase1 0, phase2 +.25, phase3 -.214. Pooled 3 seeds n94: actual .4947 -> planner .5479,
   aScore +.0532 SE .0404 CI[-.0259,.1323]; changed subset n64 +.0781 CI[-.0378,.1941]. Direction 3/3 seeds positive,
   CI still crosses 0; no 4k/adoption. Next: fresh-seed accumulation/predeclared powered comparison. Mechanism OPEN.
+
+
+### 0a-progress L1614: observed conversion seed424274 positive; pooled 4 seeds n139 +4.32pp CI[-.022,.108]; next live pilot post-draft-fix
+
+- gameconv_changed48b seed424274, 60 games, 335s: 45 compared (29 changed-delta); actual .5333/margin -1.69; planner
+  .5556/+1.31; paired aScore +.0222 SE .0594 CI[-.0941,.1386], margin +3.0 CI[-6.72,12.72]; 7 flips (4L->W,3W->L).
+  Pooled 4 seeds n139: actual .5072/margin+0.23 -> planner .5504/+4.28, aScore +.0432 SE.0333 CI[-.0221,.1084];
+  changed subset n93 +.0645 CI[-.0328,.1619]. Direction 4/4 positive, CI still crosses 0 narrowly; no 4k/adoption.
+  Next: fresh 200-game live pilot post-L1607 draft fix (prior live pilots pre-fix); keep predictor vs observed separate.
+  Mechanism OPEN.
+
+
+### 0a-self-audit L1615 (24h mandate): reduced prototype maxActions=2 + unclustered SE; stop seed farming, complete depth/opponent then evaluate
+
+- Diagnosed drift: after S7 green (L1603-L1611, incl. real draft bug L1607), L1612-L1614 repeated fresh-seed
+  observed conversion on the same reduced planner; 80/139 (57.6%) pooled plans have exactly 2 own actions and none
+  exceed 2 (default ares.fullround.maxActions=2 truncates lookahead, policy continues the round; root opponent one
+  policy action; single outcome critic is both guide and leaf). Row-level SE ignored game/seed clustering; per-game
+  flips -99..+87pt; pooled n139 +4.32pp CI[-.022,.108] is not powered.
+- Plan changes: (a) instrument/quantify cap-hit + continuation counts, add >=3-own-action multi-phase fixture,
+  compare maxActions=2 vs 4/6 on paired L1527 states, then implement full-round dynamic action budget; (b) real
+  opponent continuation model (one-ply/policy mixture) and sensitivity check; (c) store game/seed id, report
+  clustered game/seed CIs; no more identical maxActions=2 seeds, no live pilot/4k on reduced config.
+- Rules persisted in AGENTS.md: row/gate must declare planner completeness config and REDUCED label; no
+  mechanism claim from S7 green or cap-limited plans; fix binding reduced feature before more seeds; clustered CI.
+- Avoided assumptions/falsifiers: cap represents full planner (falsify via cap-hit/length sensitivity), row-SE valid
+  (falsify via cluster CI), single critic unbiased judge (falsify via observed aScore divergence).
+- Single next action: depth-cap diagnostic + >=3-action fixture + paired maxActions=2 vs 4/6. Mechanism OPEN.
