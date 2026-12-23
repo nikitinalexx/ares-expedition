@@ -874,3 +874,13 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   use peeked committed opponent action. Reclassify pilot200d (.55) and pilot200e (.50) as LEAK/CONFOUNDED; pilot200c
   (.500 pre-pending) is the only fair corrected-state action pilot so far. plannerPick now clears nextTurns and does
   not inspect opponent pending; dormant pending code unused. `roundPlannerPhase` path never reads it (fair).
+
+
+### 0a-progress L1576: phase planner runtime fix -> policy-sampled opponent scenario
+
+- Uniform opponent marginalization over all legal phases was >15min for 100 games (timeout exit143, no output); not
+  evidence. Optimized `choosePhaseIndex` to K=1 opponent phase sampled from opponent's PICK_PHASE policy on a
+  determinized public-info world (CRN across own candidates; P2 direction; `roundPlannerPhaseSamples` default 1).
+  Fair phase-only smoke 20 games seed55616: 78.9s, 0 failed, >300 hits, 11W/9L .55 / +1.8 margin (tiny).
+  Audit 5 games seed55707: 31.4s, planned=2 vs normal=4 differences observed, 4W/1L (+21.4 tiny), 0 errors.
+- 150-game fair phase-only pilot seed55617 running in background. Mechanism OPEN; no strength claim yet.

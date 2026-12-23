@@ -153,6 +153,7 @@ public class FullRoundPlanProbe {
     private final GameService gameService;
     private final SimulationProcessorService simulation;
     private final PickPhaseProcessor pickPhaseProcessor;
+    private final PickPhaseDecisions pickPhaseDecisions;
     private final StateTransitionService stateTransitionService;
     private final CollectIncomeTurnProcessor collectIncomeTurnProcessor;
     private final SkipTurnProcessor skipTurnProcessor;
@@ -287,22 +288,74 @@ public class FullRoundPlanProbe {
         if (decision.candidates().size() < 2) return -1;
         Player opp = other(game, player);
         if (opp == null) return -1;
-        List<Integer> oppPhases = PickPhaseDecisions.legalPhases(opp);
-        if (oppPhases.isEmpty()) return -1;
+        int samples = Math.max(1, Integer.parseInt(
+                System.getProperty("ares.agent.search.roundPlannerPhaseSamples", "1").trim()));
         long baseSeed = 0x9E3779B97F4A7C15L ^ (game.getTurns() * 0x9E3779B97F4A7C15L)
                 ^ (player.getUuid().hashCode() * 0x94D049BB133111EBL)
                 ^ java.util.Arrays.hashCode(decision.observation());
+        // Draw opponent phase scenarios from its policy on determinized public-information worlds (P2 mixture
+        // marginalization; never inspect hidden hand or pending opponent turn). Common scenarios across own phases.
+        List<Integer> oppSample = new ArrayList<>();
+        List<MarsGame> sampleWorlds = new ArrayList<>();
+        for (int k = 0; k < samples; k++) {
+            long seed = baseSeed ^ ((k + 1) * 0x9E3779B97F4A7C15L);
+            try {
+                MarsGame world = determinized(new MarsGame(game), player.getUuid(), seed);
+                Player oppIn = other(world, player);
+                if (oppIn == null) continue;
+                int oppPhase = -1;
+                Decision oppDecision = pickPhaseDecisions.build(world, oppIn);
+                if (!oppDecision.candidates().isEmpty()) {
+                    float[] probs = neuralPolicy.probabilities(oppDecision, false);
+                    Random rng = new Random(seed ^ 0x5A17C0DEL);
+                    if (probs != null && probs.length == oppDecision.candidates().size()) {
+                        double total = 0;
+                        for (float p : probs) if (Float.isFinite(p) && p > 0) total += p;
+                        if (total > 0) {
+                            double r = rng.nextDouble() * total;
+                            double acc = 0;
+                            for (int c = 0; c < probs.length; c++) {
+                                float p = Float.isFinite(probs[c]) && probs[c] > 0 ? probs[c] : 0f;
+                                acc += p;
+                                if (r <= acc) {
+                                    oppPhase = oppDecision.candidates().get(c).id();
+                                    break;
+                                }
+                            }
+                            if (oppPhase < 0) {
+                                for (int c = probs.length - 1; c >= 0; c--) {
+                                    if (probs[c] > 0) { oppPhase = oppDecision.candidates().get(c).id(); break; }
+                                }
+                            }
+                        }
+                    } else {
+                        int idx = rng.nextInt(oppDecision.candidates().size());
+                        oppPhase = oppDecision.candidates().get(idx).id();
+                    }
+                    if (oppPhase < 0) {
+                        List<Integer> legal = PickPhaseDecisions.legalPhases(oppIn);
+                        if (!legal.isEmpty()) oppPhase = legal.get(rng.nextInt(legal.size()));
+                    }
+                }
+                if (oppPhase > 0) {
+                    oppSample.add(oppPhase);
+                    sampleWorlds.add(world);
+                }
+            } catch (RuntimeException ignored) {
+                // fall through to another sample/normal search
+            }
+        }
+        if (oppSample.isEmpty()) return -1;
         double bestMean = Double.NEGATIVE_INFINITY;
         int bestIdx = -1;
         for (int i = 0; i < decision.candidates().size(); i++) {
             int ownP = decision.candidates().get(i).id();
             double sum = 0;
             int n = 0;
-            for (int j = 0; j < oppPhases.size(); j++) {
-                long seed = baseSeed ^ ((j + 1) * 0x9E3779B97F4A7C15L);
+            for (int k = 0; k < oppSample.size(); k++) {
+                long seed = baseSeed ^ ((k + 1) * 0x9E3779B97F4A7C15L);
                 try {
-                    MarsGame baseWorld = determinized(new MarsGame(game), player.getUuid(), seed);
-                    MarsGame setup = setupState(baseWorld, player, ownP, oppPhases.get(j), seed);
+                    MarsGame setup = setupState(sampleWorlds.get(k), player, ownP, oppSample.get(k), seed);
                     RoundOut plan = planRound(setup, player.getUuid(), seed, maxRoundActions(), true);
                     if (plan != null && Double.isFinite(plan.score())) {
                         sum += plan.score();
