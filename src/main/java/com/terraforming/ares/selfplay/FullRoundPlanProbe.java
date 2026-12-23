@@ -12,10 +12,12 @@ import com.terraforming.ares.model.StateType;
 import com.terraforming.ares.model.turn.CollectIncomeTurn;
 import com.terraforming.ares.model.turn.PhaseChoiceTurn;
 import com.terraforming.ares.model.turn.SkipTurn;
+import com.terraforming.ares.model.turn.Turn;
 import com.terraforming.ares.model.turn.TurnType;
 import com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor;
 import com.terraforming.ares.processors.turn.PickPhaseProcessor;
 import com.terraforming.ares.processors.turn.SkipTurnProcessor;
+import com.terraforming.ares.processors.turn.TurnProcessor;
 import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.DraftCardsService;
 import com.terraforming.ares.services.GameService;
@@ -146,6 +148,7 @@ public class FullRoundPlanProbe {
     private final StateTransitionService stateTransitionService;
     private final CollectIncomeTurnProcessor collectIncomeTurnProcessor;
     private final SkipTurnProcessor skipTurnProcessor;
+    private final List<TurnProcessor<?>> turnProcessors;
     private final BuildCardDecisions buildCardDecisions;
     private final StandardActionDecisions standardActionDecisions;
     private final BlueActionDecisions blueActionDecisions;
@@ -168,6 +171,10 @@ public class FullRoundPlanProbe {
 
     private static final java.util.concurrent.atomic.AtomicLong LIVE_HITS =
             new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong LIVE_PENDING_HITS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong LIVE_ERRORS =
+            new java.util.concurrent.atomic.AtomicLong();
 
     /**
      * Default-off live treatment: when {@code ares.agent.search.roundPlanner=true} and
@@ -188,7 +195,16 @@ public class FullRoundPlanProbe {
                 || !seat.equalsIgnoreCase(player.getDifficulty().name())) {
             return -1;
         }
-        int idx = plannerCandidateIndex(game, player, decision);
+        int idx;
+        try {
+            idx = plannerCandidateIndex(game, player, decision);
+        } catch (RuntimeException e) {
+            long eh = LIVE_ERRORS.incrementAndGet();
+            if (eh <= 5) {
+                System.out.println("[ROUND-PLANNER-ERROR] " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            }
+            return -1;
+        }
         if (idx < 0) {
             return -1;
         }
@@ -200,27 +216,42 @@ public class FullRoundPlanProbe {
         return idx;
     }
 
-    /** Deterministic planner choice for a live action decision with later triggered phases, or -1. */
+    private record PlannerPick(int index, String key) {
+    }
+
+    /** Deterministic planner choice for a live action decision with later triggered phases, or index -1. */
     private int plannerCandidateIndex(MarsGame game, Player player, Decision decision) {
+        return plannerPick(game, player, decision).index();
+    }
+
+    private PlannerPick plannerPick(MarsGame game, Player player, Decision decision) {
         DecisionType type = decision.type();
         if ((type != DecisionType.BUILD_CARD && type != DecisionType.STANDARD_ACTION
                 && type != DecisionType.PERFORM_BLUE_ACTION) || decision.candidates().size() < 2) {
-            return -1;
+            return new PlannerPick(-1, "");
         }
         String later = laterTriggeredPhases(game);
         if (later.isEmpty()) {
-            return -1;
+            return new PlannerPick(-1, "");
         }
         long seed = 0x9E3779B97F4A7C15L ^ (game.getTurns() * 0x9E3779B97F4A7C15L)
                 ^ (game.getCurrentPhase() * 0xBF58476D1CE4E5B9L)
                 ^ (player.getUuid().hashCode() * 0x94D049BB133111EBL)
                 ^ java.util.Arrays.hashCode(decision.observation());
         MarsGame state = new MarsGame(game);
-        clearNextTurns(state);
+        List<Turn> pendingOpponent = extractPendingOpponentTurns(state, player.getUuid());
+        if (!pendingOpponent.isEmpty()) {
+            long ph = LIVE_PENDING_HITS.incrementAndGet();
+            if (ph <= 5 || ph % 100 == 0) {
+                System.out.println("[ROUND-PLANNER-PENDING] hits=" + ph + " count=" + pendingOpponent.size()
+                        + " type=" + pendingOpponent.get(0).getType());
+            }
+        }
         MarsGame world = determinized(state, player.getUuid(), seed);
-        RoundOut plan = planRound(world, player.getUuid(), seed, DEFAULT_MAX_ACTIONS, false);
+        RoundOut plan = planRound(world, player.getUuid(), seed, DEFAULT_MAX_ACTIONS, false,
+                pendingOpponent);
         if (plan == null || plan.actions().isEmpty()) {
-            return -1;
+            return new PlannerPick(-1, "");
         }
         String key = firstActionKey(plan.actions());
         int idx = -1;
@@ -247,7 +278,7 @@ public class FullRoundPlanProbe {
         } else if (idx < 0 && type == DecisionType.PERFORM_BLUE_ACTION && "ADV".equals(key)) {
             idx = candidateIndex(decision, BlueActionDecisions.STOP);
         }
-        return idx;
+        return new PlannerPick(idx, key);
     }
 
     public Report run(Path out, int statesWanted, int maxGames, int maxPerGame) throws Exception {
@@ -475,6 +506,9 @@ public class FullRoundPlanProbe {
     /** Replays the LIVE per-decision planner treatment: at every own BUILD_CARD with later phases pick planner's choice. */
     private final class RepeatedPlannerHook implements DecisionProbe.Hook {
         private final Snap snap;
+        private final Set<String> typeFilter = filterSet("ares.fullround.repeatTypes");
+        private final Set<String> phaseFilter = filterSet("ares.fullround.repeatPhases");
+        private final Set<String> keyFilter = filterSet("ares.fullround.repeatKeys");
         private boolean planning;
         private boolean used;
 
@@ -487,14 +521,26 @@ public class FullRoundPlanProbe {
             if (planning || search.isBusy() || !player.getUuid().equals(snap.uuid)) {
                 return -1;
             }
+            if (!typeFilter.isEmpty() && !typeFilter.contains(decision.type().name())) {
+                return -1;
+            }
+            if (!phaseFilter.isEmpty() && !phaseFilter.contains(String.valueOf(current.getCurrentPhase()))) {
+                return -1;
+            }
             planning = true;
             try {
-                int idx = plannerCandidateIndex(current, player, decision);
-                if (idx >= 0) {
-                    used = true;
-                    return idx;
+                PlannerPick pick = plannerPick(current, player, decision);
+                if (pick.index() < 0) {
+                    return -1;
                 }
-                return -1;
+                if (!keyFilter.isEmpty()) {
+                    String kind = pick.key().split(":", 2)[0];
+                    if (!keyFilter.contains(kind)) {
+                        return -1;
+                    }
+                }
+                used = true;
+                return pick.index();
             } finally {
                 planning = false;
             }
@@ -503,6 +549,19 @@ public class FullRoundPlanProbe {
         @Override
         public void afterChoice(Decision decision, MarsGame current, Player player, int index) {
         }
+    }
+
+    private static Set<String> filterSet(String property) {
+        String raw = System.getProperty(property, "").trim();
+        if (raw.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> out = new HashSet<>();
+        for (String part : raw.split(",")) {
+            String v = part.trim();
+            if (!v.isEmpty()) out.add(v);
+        }
+        return out;
     }
 
     private final class PlanHook implements DecisionProbe.Hook {
@@ -711,6 +770,8 @@ public class FullRoundPlanProbe {
             throws Exception {
         List<SnapDraft> drafts = new ArrayList<>();
         Set<String> seen = new HashSet<>();
+        int[] pendingSeen = {0, 0};
+        Map<TurnType, Integer> pendingTypes = new java.util.HashMap<>();
         int games = 0;
         long start = System.currentTimeMillis();
         while (drafts.size() < decisionsWanted && games < maxGames) {
@@ -772,6 +833,12 @@ public class FullRoundPlanProbe {
                         // In phase 1/2 BUILD_CARD a STOP choice leads the live turn processor straight to skipTurn
                         // (clear builds, convert phase-2 bonus), which is exactly the planner's ADV/abandon phase.
                         if ((!"ADV".equals(plannerKey) || t == DecisionType.BUILD_CARD) && plannerIndex >= 0) {
+                            Player pendingOther = other(current, player);
+                            if (pendingOther.getNextTurn() != null) {
+                                pendingSeen[0]++;
+                                pendingTypes.merge(pendingOther.getNextTurn().getType(), 1, Integer::sum);
+                            }
+                            if (player.getNextTurn() != null) pendingSeen[1]++;
                             List<Integer> candIds = new ArrayList<>();
                             for (var c : decision.candidates()) candIds.add(c.id());
                             drafts.add(new SnapDraft(state, player.getUuid(), t, current.getTurns(), phase,
@@ -941,6 +1008,8 @@ public class FullRoundPlanProbe {
                 report.pointMarginBetterWorlds(), report.firstPointMarginMeanDelta(),
                 report.repeatedMeanDelta(), report.repeatedBetterRows(), report.repeatedBetterWorlds(),
                 report.valueCalls(), report.elapsedSeconds());
+        System.out.println("[FULLROUNDOUT-PENDING] oppPendingSnapshots=" + pendingSeen[0]
+                + " selfPendingSnapshots=" + pendingSeen[1] + " types=" + pendingTypes);
         System.out.println("[FULLROUNDOUT] " + new ObjectMapper().writeValueAsString(report));
         return report;
     }
@@ -1209,12 +1278,18 @@ public class FullRoundPlanProbe {
 
     /** Full recursive planner over the rest of the round from a setup state (opponent already acted at phase entry). */
     private RoundOut planRound(MarsGame setup, String uuid, long seed, int maxActions, boolean prepareOpponentEntry) {
+        return planRound(setup, uuid, seed, maxActions, prepareOpponentEntry, List.of());
+    }
+
+    private RoundOut planRound(MarsGame setup, String uuid, long seed, int maxActions,
+                               boolean prepareOpponentEntry, List<Turn> pendingOpponentTurns) {
         Random prevRng = ScopedRandom.push(new Random(seed ^ PLAN_RNG_SALT));
         try {
             Best best = new Best();
             MarsGame start = prepareOpponentEntry ? preparePhase(setup, uuid, seed) : setup;
             List<String> trail = new ArrayList<>();
-            solvePlanner(start, uuid, seed, maxActions, trail, best);
+            solvePlanner(start, uuid, seed, maxActions, trail, best, pendingOpponentTurns,
+                    !pendingOpponentTurns.isEmpty());
             if (best.score == Double.NEGATIVE_INFINITY) {
                 return null;
             }
@@ -1224,8 +1299,59 @@ public class FullRoundPlanProbe {
         }
     }
 
+    /** Removes opponent's already-queued terminal nextTurn(s) from a snapshot copy; real continuation processes them. */
+    private List<Turn> extractPendingOpponentTurns(MarsGame state, String uuid) {
+        List<Turn> out = new ArrayList<>();
+        Player me = state.getPlayerByUuid(uuid);
+        if (me == null) {
+            clearNextTurns(state);
+            return out;
+        }
+        Player opp = other(state, me);
+        if (opp != null) {
+            for (int guard = 0; guard < 4 && opp.getNextTurn() != null; guard++) {
+                out.add(opp.getNextTurn());
+                opp.removeNextTurn();
+            }
+        }
+        clearNextTurns(state);
+        return out;
+    }
+
+    /** Applies committed opponent nextTurn(s) on a planning copy through the real turn processors. */
+    private boolean applyPendingTurns(MarsGame copy, String uuid, List<Turn> pending) {
+        if (pending == null || pending.isEmpty()) return true;
+        Player me = copy.getPlayerByUuid(uuid);
+        Player opp = me == null ? null : other(copy, me);
+        if (opp == null) return false;
+        try {
+            for (Turn turn : pending) {
+                TurnProcessor<?> found = null;
+                for (TurnProcessor<?> p : turnProcessors) {
+                    if (p.getType() == turn.getType()) {
+                        found = p;
+                        break;
+                    }
+                }
+                if (found == null) return false;
+                @SuppressWarnings("unchecked")
+                TurnProcessor<Turn> typed = (TurnProcessor<Turn>) found;
+                typed.processTurn(turn, copy);
+            }
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     private void solvePlanner(MarsGame state, String uuid, long seed, int remaining,
                               List<String> trail, Best best) {
+        solvePlanner(state, uuid, seed, remaining, trail, best, List.of(), false);
+    }
+
+    private void solvePlanner(MarsGame state, String uuid, long seed, int remaining,
+                              List<String> trail, Best best, List<Turn> pendingOpponentTurns,
+                              boolean pendingUnconsumed) {
         StateType st = state.getStateType();
         if (st == StateType.GAME_END || st == StateType.PICK_PHASE) {
             double v = eval(state, uuid);
@@ -1240,7 +1366,8 @@ public class FullRoundPlanProbe {
                 || st == StateType.SELL_EXTRA_CARDS) {
             MarsGame next = advancePhase(state, uuid, st, seed);
             if (next != null) {
-                solvePlanner(preparePhase(next, uuid, seed), uuid, seed, remaining, trail, best);
+                solvePlanner(preparePhase(next, uuid, seed), uuid, seed, remaining, trail, best,
+                        pendingOpponentTurns, pendingUnconsumed);
             }
             return;
         }
@@ -1255,11 +1382,17 @@ public class FullRoundPlanProbe {
             }
             return;
         }
-        // Optional leave/skip/abandon remaining actions in this phase.
-        MarsGame leave = advancePhase(new MarsGame(state), uuid, st, seed);
+        // Optional leave/skip/abandon remaining actions in this phase. A committed opponent nextTurn resolves in this
+        // step too, so apply it before the phase-advance continuation.
+        MarsGame leaveBase = new MarsGame(state);
+        if (pendingUnconsumed && !pendingOpponentTurns.isEmpty()) {
+            applyPendingTurns(leaveBase, uuid, pendingOpponentTurns);
+        }
+        MarsGame leave = advancePhase(leaveBase, uuid, st, seed);
         if (leave != null) {
             trail.add("ADV:" + st);
-            solvePlanner(preparePhase(leave, uuid, seed), uuid, seed, remaining, trail, best);
+            solvePlanner(preparePhase(leave, uuid, seed), uuid, seed, remaining, trail, best,
+                    pendingOpponentTurns, true);
             trail.remove(trail.size() - 1);
         }
         Player me = state.getPlayerByUuid(uuid);
@@ -1273,10 +1406,25 @@ public class FullRoundPlanProbe {
             } catch (RuntimeException ignored) {
                 continue;
             }
-            // Real engine alternates seats inside a phase loop: give the opponent one policy turn after our action.
-            MarsGame afterOpp = opponentOnePolicyAction(copy, uuid, seed);
+            // Real engine alternates seats inside a phase loop: after our action let the opponent's already committed
+            // nextTurn resolve (if any), otherwise give the opponent one policy turn.
+            MarsGame afterOpp;
+            boolean nextUnconsumed = pendingUnconsumed;
+            if (pendingUnconsumed && !pendingOpponentTurns.isEmpty()) {
+                MarsGame withPending = new MarsGame(copy);
+                if (applyPendingTurns(withPending, uuid, pendingOpponentTurns)) {
+                    afterOpp = withPending;
+                } else {
+                    afterOpp = opponentOnePolicyAction(copy, uuid, seed);
+                }
+                nextUnconsumed = false;
+            } else {
+                afterOpp = opponentOnePolicyAction(copy, uuid, seed);
+                if (pendingUnconsumed) nextUnconsumed = false;
+            }
             trail.add(ac.label);
-            solvePlanner(afterOpp, uuid, seed, remaining - 1, trail, best);
+            solvePlanner(afterOpp, uuid, seed, remaining - 1, trail, best,
+                    pendingOpponentTurns, nextUnconsumed);
             trail.remove(trail.size() - 1);
         }
     }

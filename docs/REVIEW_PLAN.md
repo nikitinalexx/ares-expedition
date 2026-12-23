@@ -818,3 +818,18 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   9/36, beats myopic 16/36 meanDelta +.0362. Earlier L1565-L1569 numbers computed with phantom entry action are inflated.
 - Next: fresh-seed 128 outcome + fresh 200-game live pilot (fixed state + broadened live scope), then diagnose planner
   fidelity/leaf conversion gaps. Mechanism OPEN.
+
+
+### 0a-progress L1571: pending opponent turn gap + pending handling; full-game sample noisy
+
+- Corrected-state broad-scope pilot seed55612 flat: .500 CI [.4314,.5686], margin -2.085, 0 failed (681s); audit
+  seed55704 diff 179/400.
+- 23/64 (36%) snapshots had opponent already-queued async nextTurn (BUILD 19, SKIP 2, DISCARD 2); probe cleared
+  nextTurns and lost the committed action. Live planner now extracts/applies opponent pending turns via real
+  TurnProcessors on planning copies, logs `[ROUND-PLANNER-PENDING]`, fail-safes exceptions to normal search.
+- pending64 seed424243 (64/40/2/1): full +.0176, first +.0243, repeated -0.0022 (16/57), predMinusActual +.0624.
+- togame16 seed424244 (16/12/2/1, 575s): 14 compared; full -0.496 CI[-1.499,.506], repeated -.229 CI[-1.283,.826],
+  pointMargin -9.93 CI[-29.99,10.13]; first changed only 2/14 rows (both negative). Row full-game swings +66..-84
+  points -> sample far too small; live 200-game is the actual full-game measure. Repeated later overrides on same-first
+  rows were -0.0167 CI[-.0293,-.004] in L1570 sample -> run filter diagnostics (BUILD/phase3/ADV-only) next.
+- Next: pilot200d with pending handling; then diagnose/repair planner fidelity and leaf conversion. Mechanism OPEN.
