@@ -89,11 +89,14 @@ public class FullRoundPlanProbe {
 
     public record OutRow(int snap, int turn, int phase, String type, String actualKey, String plannerKey,
                          String laterPhases, int worlds, double actualLeafMean, double plannerLeafMean,
-                         double meanDelta, int plannerBetterWorlds, int worldsValid) {
+                         double meanDelta, int plannerBetterWorlds,
+                         double plannerFirstLeafMean, double firstMeanDelta, int firstBetterWorlds,
+                         int worldsValid, List<String> plannerActions) {
     }
 
     public record OutReport(int decisions, int matchedAction, int compared, int plannerBetter,
-                            double meanDelta, int valueCalls, long elapsedSeconds, String out) {
+                            double meanDelta, int firstBetter, double firstMeanDelta,
+                            int valueCalls, long elapsedSeconds, String out) {
     }
 
     public record Row(int state, int turn, int ownChoices, int oppChoices, int pairs,
@@ -604,8 +607,9 @@ public class FullRoundPlanProbe {
                     try {
                         MarsGame state = new MarsGame(current);
                         clearNextTurns(state);
-                        RoundOut planner = planRound(state, player.getUuid(),
-                                0x9E3779B97F4A7C15L ^ (drafts.size() * 0x9E3779B97F4A7C15L), DEFAULT_MAX_ACTIONS);
+                        long planSeed = 0x9E3779B97F4A7C15L ^ (drafts.size() * 0x9E3779B97F4A7C15L);
+                        MarsGame planWorld = determinized(state, player.getUuid(), planSeed);
+                        RoundOut planner = planRound(planWorld, player.getUuid(), planSeed, DEFAULT_MAX_ACTIONS);
                         if (planner == null) {
                             return;
                         }
@@ -652,28 +656,52 @@ public class FullRoundPlanProbe {
             Snap snap = new Snap(s, d.game, d.uuid, d.type, d.turn, d.phase, d.ids,
                     d.actualIndex, d.plannerIndex, d.actualKey, d.plannerKey, d.later, d.plannerActions);
             matched++;
-            if (d.plannerIndex == d.actualIndex) {
-                rows.add(new OutRow(s, d.turn, d.phase, d.type.name(), d.actualKey, d.plannerKey, d.later,
-                        worlds, 0, 0, 0, 0, 0));
-                continue;
-            }
-            double sumA = 0, sumP = 0;
-            int ok = 0, pBetter = 0;
+            double sumA = 0, sumP = 0, sumFirst = 0;
+            int ok = 0, pBetter = 0, firstBetter = 0;
+            List<String> lastPlan = List.of();
             for (int w = 0; w < worlds; w++) {
                 long seed = 0xC0FFEEL + s * 1009L + w * 7919L;
-                double a = replayFromSnapshot(snap, d.actualIndex, seed);
-                double p = replayPlanFromSnapshot(snap, seed);
-                if (Double.isNaN(a) || Double.isNaN(p)) continue;
+                // Plan and all replay arms share the SAME determinized world (no hidden-info peek for the planner).
+                MarsGame world = determinized(snap.game, snap.uuid, seed);
+                RoundOut worldPlan = planRound(new MarsGame(world), snap.uuid, seed, DEFAULT_MAX_ACTIONS);
+                if (worldPlan == null || worldPlan.actions().isEmpty()) continue;
+                String first = firstActionKey(worldPlan.actions());
+                if ("ADV".equals(first) && snap.type != DecisionType.BUILD_CARD) continue;
+                int idx = -1;
+                for (int i = 0; i < snap.ids.size(); i++) {
+                    int id = snap.ids.get(i);
+                    String k = snap.type == DecisionType.BUILD_CARD
+                            ? (id == BuildCardDecisions.STOP ? "ADV" : "BUILD:" + id)
+                            : snap.type == DecisionType.STANDARD_ACTION
+                            ? (id == StandardActionDecisions.STOP ? "ADV" : "STD:" + id)
+                            : (id == BlueActionDecisions.STOP ? "ADV" : "BLUE:" + id);
+                    if (k.equals(first)) {
+                        idx = i;
+                        break;
+                    }
+                }
+                if (idx < 0) continue;
+                Snap worldSnap = new Snap(snap.id, world, snap.uuid, snap.type, snap.turn, snap.phase,
+                        snap.ids, snap.actualIndex, idx, snap.actualKey, first, snap.laterPhases,
+                        worldPlan.actions());
+                double a = replayWithHook(snap, new MarsGame(world), new ForcedFirst(snap, d.actualIndex));
+                double f = replayWithHook(snap, new MarsGame(world), new ForcedFirst(snap, idx));
+                double p = replayWithHook(worldSnap, new MarsGame(world), new PlanHook(worldSnap));
+                if (Double.isNaN(a) || Double.isNaN(p) || Double.isNaN(f)) continue;
                 ok++;
                 sumA += a;
                 sumP += p;
+                sumFirst += f;
                 if (p > a + 1e-9) pBetter++;
+                if (f > a + 1e-9) firstBetter++;
+                lastPlan = worldPlan.actions();
             }
             if (ok > 0) {
                 compared++;
                 if (sumP / ok > sumA / ok) better++;
                 rows.add(new OutRow(s, d.turn, d.phase, d.type.name(), d.actualKey, d.plannerKey, d.later,
-                        worlds, sumA / ok, sumP / ok, (sumP - sumA) / ok, pBetter, ok));
+                        worlds, sumA / ok, sumP / ok, (sumP - sumA) / ok, pBetter,
+                        sumFirst / ok, (sumFirst - sumA) / ok, firstBetter, ok, lastPlan));
             }
         }
         if (out.getParent() != null) {
@@ -682,50 +710,34 @@ public class FullRoundPlanProbe {
         new ObjectMapper().writeValue(out.toFile(), rows);
         double meanDelta = rows.stream().filter(r -> r.worldsValid() > 0)
                 .mapToDouble(OutRow::meanDelta).average().orElse(0);
+        double firstMeanDelta = rows.stream().filter(r -> r.worldsValid() > 0)
+                .mapToDouble(OutRow::firstMeanDelta).average().orElse(0);
+        int firstBetter = rows.stream().mapToInt(OutRow::firstBetterWorlds).sum();
+        int fullBetterWorlds = rows.stream().mapToInt(OutRow::plannerBetterWorlds).sum();
         OutReport report = new OutReport(drafts.size(), matched, compared, better, meanDelta,
-                valueCalls[0], (System.currentTimeMillis() - start) / 1000L, out.toString());
+                firstBetter, firstMeanDelta, valueCalls[0],
+                (System.currentTimeMillis() - start) / 1000L, out.toString());
         System.out.printf(Locale.ROOT,
                 "[FULLROUNDOUT] decisions=%d matched=%d compared=%d plannerBetter=%d meanDelta=%.4f "
-                        + "valueCalls=%d elapsed=%ds%n",
+                        + "firstBetterWorlds=%d firstMeanDelta=%.4f fullBetterWorlds=%d valueCalls=%d elapsed=%ds%n",
                 report.decisions(), report.matchedAction(), report.compared(), report.plannerBetter(),
-                report.meanDelta(), report.valueCalls(), report.elapsedSeconds());
+                report.meanDelta(), firstBetter, firstMeanDelta, fullBetterWorlds,
+                report.valueCalls(), report.elapsedSeconds());
         System.out.println("[FULLROUNDOUT] " + new ObjectMapper().writeValueAsString(report));
         return report;
     }
 
-    private double replayFromSnapshot(Snap snap, int forcedIndex, long seed) {
-        MarsGame sim = new MarsGame(snap.game);
+    private MarsGame determinized(MarsGame state, String uuid, long seed) {
+        MarsGame sim = new MarsGame(state);
         clearNextTurns(sim);
-        Determinizer.shuffle(sim, snap.uuid, seed);
-        int startTurns = sim.getTurns();
-        ForcedFirst hook = new ForcedFirst(snap, forcedIndex);
-        DecisionProbe.Hook prev = DecisionProbe.set(hook);
-        try {
-            simulation.processSimulation(sim, g -> {
-                if (g.getStateType() == StateType.GAME_END
-                        || (g.getTurns() > startTurns && g.getStateType() == StateType.PICK_PHASE)) {
-                    throw new StopRound();
-                }
-            });
-        } catch (StopRound stop) {
-            // reached end of round or game end
-        } catch (RuntimeException e) {
-            return Double.NaN;
-        } finally {
-            DecisionProbe.set(prev);
-        }
-        if (!hook.used) {
-            return Double.NaN;
-        }
-        return eval(sim, snap.uuid);
+        Determinizer.shuffle(sim, uuid, seed);
+        return sim;
     }
 
-    private double replayPlanFromSnapshot(Snap snap, long seed) {
-        MarsGame sim = new MarsGame(snap.game);
+    private double replayWithHook(Snap snap, MarsGame start, DecisionProbe.Hook hook) {
+        MarsGame sim = new MarsGame(start);
         clearNextTurns(sim);
-        Determinizer.shuffle(sim, snap.uuid, seed);
         int startTurns = sim.getTurns();
-        PlanHook hook = new PlanHook(snap);
         DecisionProbe.Hook prev = DecisionProbe.set(hook);
         try {
             simulation.processSimulation(sim, g -> {
@@ -741,8 +753,10 @@ public class FullRoundPlanProbe {
         } finally {
             DecisionProbe.set(prev);
         }
-        if (!hook.used || hook.failed) {
-            return Double.NaN;
+        if (hook instanceof ForcedFirst ff) {
+            if (!ff.used) return Double.NaN;
+        } else if (hook instanceof PlanHook ph) {
+            if (!ph.used || ph.failed) return Double.NaN;
         }
         return eval(sim, snap.uuid);
     }
@@ -751,10 +765,11 @@ public class FullRoundPlanProbe {
                                DecisionType type, String later) {
         MarsGame state = new MarsGame(current);
         clearNextTurns(state);
-        Player me = state.getPlayerByUuid(player.getUuid());
         leafEvaluator = null;
-        RoundOut planner = planRound(state, player.getUuid(), seedCounter++, DEFAULT_MAX_ACTIONS);
-        RoundOut myopic = myopicRound(new MarsGame(state), player.getUuid(), seedCounter++, DEFAULT_MAX_ACTIONS);
+        long planSeed = seedCounter++;
+        MarsGame world = determinized(state, player.getUuid(), planSeed);
+        RoundOut planner = planRound(world, player.getUuid(), planSeed, DEFAULT_MAX_ACTIONS);
+        RoundOut myopic = myopicRound(new MarsGame(world), player.getUuid(), planSeed, DEFAULT_MAX_ACTIONS);
         if (planner == null || myopic == null) {
             return null;
         }
@@ -847,8 +862,9 @@ public class FullRoundPlanProbe {
                 long seed = seedCounter++;
                 try {
                     MarsGame setup = setupState(current, player, ownP, oppP, seed);
-                    RoundOut planner = planRound(setup, player.getUuid(), seed, DEFAULT_MAX_ACTIONS);
-                    RoundOut myopic = myopicRound(new MarsGame(setup), player.getUuid(), seed, DEFAULT_MAX_ACTIONS);
+                    MarsGame world = determinized(setup, player.getUuid(), seed);
+                    RoundOut planner = planRound(world, player.getUuid(), seed, DEFAULT_MAX_ACTIONS);
+                    RoundOut myopic = myopicRound(new MarsGame(world), player.getUuid(), seed, DEFAULT_MAX_ACTIONS);
                     if (planner == null || myopic == null) {
                         continue;
                     }

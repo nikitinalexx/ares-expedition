@@ -730,3 +730,17 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
 | C1 | Close only tested treatment, never mechanism; mechanism stays OPEN without A/B/C impossibility proof | DONE | AGENTS rules 6-7, REVIEW_PLAN 0 rules 8-9/0a, prompts rewritten L1556 |
 | C2 | Every research turn advances locked bet; audits/tests/card fixes are side tasks | DONE | prompts + L1557-L1560 turns all bet work |
 | C3 | Four-step evidence staircase: correctness -> liveness -> decision-level quality -> win rate; no proxy leap | DONE (policy) | ledger rows label diagnostic vs strength; still keep enforcing |
+
+
+### 0a-progress L1563: determinization fair + first-action vs full-plan outcome
+
+- Per-world determinization fixed: plan and both replay arms start from the same determinized world copy (removes
+  hidden opponent hand/deck peek).
+- 64 decisions / 40 games / 2 worlds: 57 compared/105 valid worlds. First-action-only meanDelta -0.0042 (16/57 rows,
+  28/105 worlds better); full-plan meanDelta -0.0264 (18/57 rows, 24/105 worlds better). Phase strata: p1 BUILD
+  full -0.0337/first -0.0250; p2 BUILD full -0.0085/first +0.0156; p3 BLUE full -0.0131/first -0.0120; p3 STD n=3
+  full -0.1668/first +0.0261.
+- Later planned actions hurt when executed statically even if first action matches actual -> per-decision recommitment
+  (plan once, take first action, replan) is the safer design; first-action net effect still ~neutral/negative.
+- Next: calibrate planner-predicted leaf vs replay leaves; check live input/payment completion mismatch (L946);
+  compare simple vs input/payment cards; larger worlds; targeted synergy snapshots. Mechanism OPEN.
