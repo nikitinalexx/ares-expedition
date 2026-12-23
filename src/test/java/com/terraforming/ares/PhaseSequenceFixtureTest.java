@@ -12,13 +12,22 @@ import com.terraforming.ares.model.turn.CollectIncomeTurn;
 import com.terraforming.ares.model.turn.PhaseChoiceTurn;
 import com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor;
 import com.terraforming.ares.processors.turn.PickPhaseProcessor;
+import com.terraforming.ares.cards.green.BuildingIndustries;
+import com.terraforming.ares.cards.blue.ResearchOutpost;
+import com.terraforming.ares.services.CardService;
+import com.terraforming.ares.services.DiscountService;
 import com.terraforming.ares.services.GameService;
 import com.terraforming.ares.services.StateTransitionService;
+import com.terraforming.ares.services.ai.turnProcessors.AiBuildProjectService;
+import com.terraforming.ares.services.ai.helpers.AiCardBuildParamsService;
+import com.terraforming.ares.services.ai.helpers.AiPaymentService;
+import com.terraforming.ares.services.ai.turnProcessors.AiTurnService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -34,6 +43,12 @@ class PhaseSequenceFixtureTest extends EngineTestBase {
     @Autowired PickPhaseProcessor pickPhaseProcessor;
     @Autowired StateTransitionService stateTransitionService;
     @Autowired CollectIncomeTurnProcessor collectIncomeTurnProcessor;
+    @Autowired CardService cardService;
+    @Autowired DiscountService discountService;
+    @Autowired AiTurnService aiTurnService;
+    @Autowired AiPaymentService aiPaymentService;
+    @Autowired AiCardBuildParamsService aiCardBuildParamsService;
+    @Autowired AiBuildProjectService aiBuildProjectService;
 
     private MarsGame newGame() {
         MarsGame game = gameService.createNewSimulation(GameParameters.builder()
@@ -141,6 +156,63 @@ class PhaseSequenceFixtureTest extends EngineTestBase {
         collectIncomeTurnProcessor.processTurn(new CollectIncomeTurn(four.getUuid(), null), game);
         assertEquals(0, one.getMc(), "phase-4 non-caller collects base income only (all incomes zeroed here)");
         assertEquals(4, four.getMc(), "phase-4 caller gets the +4 MC phase bonus");
+    }
+
+    private com.terraforming.ares.model.Card byClass(Class<? extends com.terraforming.ares.model.Card> type) {
+        for (int id = 1; id < 700; id++) {
+            com.terraforming.ares.model.Card card = cardService.getCard(id);
+            if (card != null && card.getClass() == type) {
+                return card;
+            }
+        }
+        throw new IllegalStateException("no card of class " + type.getSimpleName());
+    }
+
+    @Test
+    void phaseOneGreenDiscountCardOpensAnOtherwiseUnaffordablePhaseTwoCardInTheSameRound() {
+        MarsGame game = newGame();
+        List<Player> p = seats(game);
+        Player me = p.get(0);
+        Player opponent = p.get(1);
+        // I chose phase 2; opponent chose phase 1, so I still get the baseline phase-1 slot and then my phase-2 slots.
+        pick(game, me, 2);
+        pick(game, opponent, 1);
+        com.terraforming.ares.model.Card green = byClass(BuildingIndustries.class);
+        com.terraforming.ares.model.Card blue = byClass(ResearchOutpost.class);
+        me.getHand().addCard(green.getId());
+        me.getHand().addCard(blue.getId());
+        me.setMc(8);
+        me.setHeat(10);
+        me.setPlants(0);
+        me.getPlayed().getCards().clear();
+        me.setSteelIncome(0);
+        me.setTitaniumIncome(0);
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.BUILD_GREEN_PROJECTS, game.getStateType());
+        assertEquals(1, me.getBuilds().size(), "non-caller baseline green slot");
+        assertEquals(0, me.getBuilds().get(0).getExtraDiscount());
+
+        // Building Industries costs 6 MC, spends 4 heat and gives +2 steel income: a BUILDING card is now 4 MC cheaper.
+        Map<Integer, List<Integer>> greenInput = aiCardBuildParamsService.getInputParamsForBuild(game, me, green);
+        var greenPayments = aiPaymentService.getCardPayments(game, me, green, greenInput);
+        aiTurnService.buildGreenProjectSync(game, me, green.getId(), greenPayments, greenInput);
+        assertTrue(me.getPlayed().getCards().contains(green.getId()), "green card built in the opponent-triggered phase 1");
+        assertEquals(2, me.getMc(), "8 - 6 = 2 MC left");
+        assertEquals(2, me.getSteelIncome(), "Building Industries granted +2 steel income");
+        assertEquals(4, discountService.getDiscount(game, blue, me, Map.of()),
+                "2 steel income gives 4 MC discount on a BUILDING-tag card");
+
+        // Same round continues to phase 2 (chosen by me): baseline blue/red slot + caller extra slot.
+        stateTransitionService.performStateTransferFromPhase(game, 2);
+        assertEquals(StateType.BUILD_BLUE_RED_PROJECTS, game.getStateType());
+        assertEquals(2, me.getBuilds().size(), "phase-2 caller has baseline + bonus slot");
+        assertTrue(aiBuildProjectService.getAvailableCardsToBuild(game, me).stream()
+                        .anyMatch(card -> card.getId() == blue.getId()),
+                "Research Outpost (price 6) is now affordable with 2 MC thanks to the 4 MC discount from phase 1");
+        Map<Integer, List<Integer>> blueInput = aiCardBuildParamsService.getInputParamsForBuild(game, me, blue);
+        var bluePayments = aiPaymentService.getCardPayments(game, me, blue, blueInput);
+        aiTurnService.buildBlueRedProjectSync(game, me, blue.getId(), bluePayments, blueInput);
+        assertTrue(me.getPlayed().getCards().contains(blue.getId()), "phase-2 card built after the phase-1 discount");
     }
 
     @Test

@@ -226,3 +226,17 @@ Immediate next actions from this audit: (1) executable engine fixture/trace for 
 - `phase4CallerGetsBonusMcWhileNonCallerCollectsOnlyBaseIncome`: picked {4,1} -> COLLECT_INCOME; caller +4 MC, non-caller only base (zeroed here).
 - `phase3TriggerWithoutPhase4Or5ReturnsToNextRoundPickPhase`.
 - Engine boundary fact found by the fixture: `StateTransitionService.performStateTransferFromPhase(game, fromState)` takes the NEXT phase boundary (`BuildGreenProjectsState` calls 2, `BuildBlueRedProjectsState` 3, `PerformBlueActionState` 4, `CollectIncomeState` 5, `DraftCardsState`/`SellExtraCardsState` 6), not the completed phase id; tests must pass those boundaries.
+
+
+### A1-8 Cross-phase card-synergy fixture green (L1531)
+
+`PhaseSequenceFixtureTest.phaseOneGreenDiscountCardOpensAnOtherwiseUnaffordablePhaseTwoCardInTheSameRound` passes:
+- I choose phase 2, opponent chooses phase 1 -> phase 1 executes; I have baseline GREEN0 slot; hand has
+  `BuildingIndustries` (green, price 6, requires 4 heat, on build `+2 steel income`) and `ResearchOutpost`
+  (blue/red BUILDING, price 6). I start with 8 MC and 10 heat.
+- Build `BuildingIndustries` in the opponent-triggered phase 1: MC 8->2, heat 10->6, steelIncome 0->2.
+- `DiscountService` gives **4 MC discount** on a BUILDING-tag card because `steelIncome=2` (`DiscountService.java:23-25`),
+  so `ResearchOutpost` price 6 becomes 2 -> `AiBuildProjectService.getAvailableCardsToBuild` offers it in phase 2 with
+  only 2 MC left; `buildBlueRedProjectSync` builds it in the same round. Without the phase-1 green card the player
+  could not afford both cards (6+6=12 > 8); the sequence is a real engine-supported synergy that a static
+  "what phase did I pick" model misses.
