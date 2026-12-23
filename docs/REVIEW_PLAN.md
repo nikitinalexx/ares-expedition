@@ -932,3 +932,11 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   repeated -.0285. Gate gap>0 in probe/live: gate64 55 compared -> first +.0217 CI[.0036,.0399], full +.0256
   CI[.0069,.0442], repeated +.0024 CI[-.0186,.0234], pointMargin +.20/.145; BUILD n41 first+.0282/full+.0245;
   first-changed n18 +.0664/+.0728. Decision-level intermediate only; live fair gate pilot next. Mechanism OPEN.
+
+
+### 0a-progress L1582: gated live pilot .47 CI crosses 0; fresh-seed replication running
+
+- BUILD+oncePerRound+gateGap live seed55620 200 games (261s, 0 failed): 94W/106L .47 CI [.402,.539], avg points
+  91.175 vs 92.21 (-1.035); hits ~7.5/game, 0 errors. Paired gate64 first/full positive did not confirm live; live
+  behavior resembles repeated-gated (+.0024) not single-shot first/full. Fresh seed55621 replication launched.
+  Mechanism OPEN.
