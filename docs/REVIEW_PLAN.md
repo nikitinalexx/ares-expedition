@@ -1078,3 +1078,24 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
 - Paired seed424262 n56: first +.0036 CI[-.0007,.0079], repeat -.0040 CI[-.012,.004], full +.0066 CI[-.000,.0132],
   pointFull +.1786 CI[.0278,.3293] positive, firstChanged n13 +.0153/+ .0157 (10/13 better).
 - Fair 200g live pilot seed55681 running background. Mechanism OPEN; no adoption/bundle change.
+
+
+### 0a-mentor-review L1598: GPT-6 Luna verdict and next priorities
+
+- Verdict: full-round mechanism OPEN; closed only tested live treatments: L1577 phase K=1 (-7.09), L1586 gap-gated
+  margin 4k null .501375, L1588 terminal-policy rerank harm -10.38, L1593 live-round rerank harm -5.09,
+  L1595-L1596 single-outcome-model-both-seats confounded pooled .4875. Correction: L1588 actually ran margin/20
+  (outcomeLeaf flag off/plannerOutcomeModels empty), so it was policy-continuation rerank, not pure outcome terminal.
+- Paired leaf gains are mostly predictor deltas, not observed aScore; point-margin at stretched horizon not win
+  evidence; winner's curse, receding-horizon mismatch, continuation/opponent mismatch remain candidate breaks.
+- Planner-only outcome leaf is right isolation (baseline L1527 margin trio preserved) but single critic not judge;
+  finish L1597, report aScore/CI/seat strata/hits/errors; no post-hoc threshold/scale variant; no outcome trio yet;
+  no P3/P4/P6 until planner quality independently demonstrated.
+- Next: (1) finish/classify L1597; (2) cheap independent full-game forced-first-action conversion diagnostic on fixed
+  own-lineage states (same determinized world baseline vs planner first action, both seats same continuation to
+  GAME_END, observed win/draw/loss/aScore, preselect strata, cluster uncertainty at game/seed, no 4k from leaf alone);
+  (3) S7 fixtures/completeness: draw-open, dummy-triggered, phase3 repeat, endgame cleanup, live-vs-plan execution,
+  payment/input affordability, hidden-nextTurn sentinel.
+- Checklist: P0 PARTIAL/OPEN; P1 PARTIAL; P2 PARTIAL; P3 TODO; P4 PARTIAL (L1597 outcome leaf open diagnostic);
+  P5 DONE negative; P6 TODO; P7 PARTIAL; S1/S2/S5 DONE (with caveats); S3/S4/S6/S7/S8 PARTIAL; C1-C3 DONE with
+  strict separation of predictor leaf vs actual margin vs observed aScore.
