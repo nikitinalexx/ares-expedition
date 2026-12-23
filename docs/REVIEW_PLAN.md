@@ -744,3 +744,17 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
   (plan once, take first action, replan) is the safer design; first-action net effect still ~neutral/negative.
 - Next: calibrate planner-predicted leaf vs replay leaves; check live input/payment completion mismatch (L946);
   compare simple vs input/payment cards; larger worlds; targeted synergy snapshots. Mechanism OPEN.
+
+
+### 0a-progress L1564: depth-cap policy continuation + outcome calibration
+
+- Fixed depth-cap skip distortion: `solvePlanner`/`myopicRound` now finish the round with policy continuation for
+  both seats (`finishRoundWithPolicy`) instead of skipping our remaining phases; generic `policyOneAction` reused for
+  opponent interleaving. Outcome rows log predicted plan leaf vs replay leaves (`predictedMinusActual` /
+  `predictedMinusReplayFull` / overopt count); stale capture plannerKey fixed to last-world key.
+- 64 decisions/40 games/2 worlds: full-plan meanDelta -0.0018 (CI [-.043,.040]), first-only -0.0015 (CI [-.025,.022]);
+  changed full rows -0.0030; first-changed +0.0203 (n31, CI [-.032,.072]); first-key-different n13 full -0.0999.
+  Planner over-predicts plan by +0.02 critic units (pred-act +0.0178); overopt 3/62.
+- Mechanism OPEN: neutral not positive yet; need powered fair sample, targeted synergy snapshots, and diagnosis of
+  the +0.02 optimism (opponent continuation vs live search, applyOn legacy input/payment vs live completion, leaf
+  noise).
