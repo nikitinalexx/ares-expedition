@@ -13,6 +13,8 @@ import com.terraforming.ares.model.turn.TurnType;
 import com.terraforming.ares.services.CardService;
 import com.terraforming.ares.services.ai.turnProcessors.AiTurnService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -81,6 +83,14 @@ public class AgentDecisionService {
      * data in the distribution the search asks about.
      */
     private final Map<String, Decision> lastDecision = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Default-off full-round phase-sequence planner treatment (lazy to avoid a Spring bean cycle). */
+    @Autowired
+    @Lazy
+    private com.terraforming.ares.selfplay.FullRoundPlanProbe roundPlanProbe;
+    private static final java.util.concurrent.atomic.AtomicLong ROUND_PLANNER_AUDIT_HITS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong ROUND_PLANNER_AUDIT_DIFFS =
+            new java.util.concurrent.atomic.AtomicLong();
 
     private static String key(MarsGame game, Player player) {
         return System.identityHashCode(game) + "/" + player.getUuid();
@@ -1766,6 +1776,27 @@ public class AgentDecisionService {
                         && mulliganRanker.enabled(player)
                         && neuralPolicy.hasAnsweringModel(DecisionType.MULLIGAN, strong)) {
                     index = mulliganRanker.chooseIndex(decision, player);
+                }
+            }
+            if (index < 0) {
+                if (probe == null && searched < 0 && !onePlySearch.isBusy() && roundPlanProbe != null) {
+                    int planned = roundPlanProbe.chooseIndex(game, player, decision);
+                    if (planned >= 0) {
+                        if (Boolean.parseBoolean(System.getProperty("ares.agent.search.roundPlannerAudit", "false"))) {
+                            int normal = onePlySearch.choose(decision, game, player);
+                            long hit = ROUND_PLANNER_AUDIT_HITS.incrementAndGet();
+                            if (normal >= 0 && normal != planned) {
+                                ROUND_PLANNER_AUDIT_DIFFS.incrementAndGet();
+                            }
+                            if (hit <= 5 || hit % 100 == 0) {
+                                System.out.println("[ROUND-PLANNER-AUDIT] hits=" + hit + " diff="
+                                        + ROUND_PLANNER_AUDIT_DIFFS.get() + " planned=" + planned
+                                        + " normal=" + normal + " type=" + decision.type()
+                                        + " phase=" + game.getCurrentPhase());
+                            }
+                        }
+                        index = planned;
+                    }
                 }
             }
             if (index < 0) {

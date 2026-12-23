@@ -783,3 +783,17 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
 - Owner proposal I1 (TODO): split-deck training-only coupling, default-off flag on a separate branch (two random
   halves, own-half draw, fallback from other half end, split again at exhaustion); marginals 1/N identical to shared
   deck, only pathwise coupling improves for paired worlds/training; never used as ruler or served rule.
+
+
+### 0a-progress L1568: live treatment wired + liveness dose + first 200-game pilot
+
+- Default-off live treatment `ares.agent.search.roundPlanner=true` + explicit seat gate: BUILD_CARD with later
+  triggered phase uses planner first action via `AgentDecisionService.choose` (@Lazy probe). Audit smoke seed55701
+  (20 games): hits 300+, diff vs normal search 89/300 (~29.7%) -> live dose real. First 200-game pilot seed55610:
+  treated .49 CI [.4216,.5588], avg points 89.415 vs 91.27, margin -1.855 (SE 3.0), 0 failed, hits ~3500/game set
+  (17.5/game). Negative/flat at pilot power; second seed55611 running (pilot200b).
+- `fullroundout` repeated-planner arm (live per-decision planner in paired snapshot worlds): 64 sample repeated
+  meanDelta +0.0143 CI [-.0049,.0336], changed rows n23 +.0367 CI [-.0119,.0853] -> positive direction underpowered.
+- Diagnosis open: live pilot does not yet convert paired leaf into wins; candidate causes: only BUILD_CARD/phase1-2
+  overridden (no PICK_PHASE/STANDARD/PERFORM_BLUE live treatment), maxActions=2, planner opponent policy weaker than
+  live search, applyOn legacy input/payment completion vs live search completion. Mechanism OPEN.
