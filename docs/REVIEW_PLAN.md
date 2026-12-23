@@ -526,3 +526,21 @@ policy declined 20.5% of build offers). Existing E evidence in archive:
   outcome baseline). Current Workstream E: no candidate passes cheap-test bar -> no heavy training. Next: advance
   Workstream F evaluation audit / G tooling or a new own-lineage data/world mechanism that changes the training
   distribution and has a valid decision-level intermediate.
+
+
+### F/G Evaluation & tooling audit first pass (L1548, FAMILY:evaluation-tooling)
+
+- `py -3 ml/disk_audit.py` run at start: C: free 241.4 GiB, D: 0 GiB; PROVENANCE 9 packs 36.3 GiB (rich_zero_seed 10.7,
+  replay5 7.7, replay7 7.7, local6 x3 1.7 each, replay8 x3 1.7 each), EXPERIMENT 2 packs 1.8 GiB (multiflag_world,
+  afterstate_diag), RAW 0 dirs, TMP 0.7 GiB. No pack/model/bundle deletion; disk not the constraint.
+- `py -3 ml/pilot_power.py` exists and matches the gate's statistical hygiene (unpaired SE/MDE and same-seat paired
+  rho formula); our 200-game pilots SE ~3.5pp cannot pre-screen sub-2pt mechanisms (L1542 pilot noise vs L1544 null).
+- Full Java suite `mvn -s .mvn/settings.xml -q test` on this Windows/Java25 host: **465 tests, 59 failures, 23 errors,
+  30 skipped**. Dominant cause is stale host-specific fixtures: tests hardcode old host paths `D:/ares/...` (e.g.
+  AnimalPlacementChoiceTest, CandidateEvaluationTest, PlayoutDeterminismTest, CriticHandBlindnessTest,
+  ChampionBundleFlagsTest, PolicyHeadCoverageTest, TreeFlagLivenessTest, NNServiceModelTest), plus
+  DecisionProfileDiagnosticTest writes to `C:\Users\user...` AccessDenied, TerraformingWindowUnitsTest Mockito on
+  Java25. This is a tooling portability defect, not a regression from L1522-L1544: targeted
+  `mvn -Dtest=PhaseSequenceFixtureTest test` exits 0 (7/7), and compile exits 0. Recommend next G item: make old
+  D:-path tests fail-loud/assumption-skip when fixture absent or point to C: equivalents so a full green suite is
+  meaningful again; do not treat current full-suite red as evidence about code changes.
