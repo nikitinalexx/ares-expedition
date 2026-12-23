@@ -866,3 +866,11 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   probeState determinize-before-setup hidden-draw ordering.
 - Audit smoke 5 games seed55706 (audit on): >100 phase hits, 57/100 differ from normal search, 0 errors, 104.4s.
   100-game phase-only cheap pilot seed55615 now running.
+
+
+### 0a-progress L1575b: pending nextTurn leak found -> LEAK/CONFOUNDED, neutralized
+
+- Opponent pending nextTurn is internal async-engine state never in public observation; L1571-L1574 action-planner
+  use peeked committed opponent action. Reclassify pilot200d (.55) and pilot200e (.50) as LEAK/CONFOUNDED; pilot200c
+  (.500 pre-pending) is the only fair corrected-state action pilot so far. plannerPick now clears nextTurns and does
+  not inspect opponent pending; dormant pending code unused. `roundPlannerPhase` path never reads it (fair).

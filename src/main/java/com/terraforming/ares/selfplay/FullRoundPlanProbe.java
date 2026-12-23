@@ -345,18 +345,12 @@ public class FullRoundPlanProbe {
                 ^ (game.getCurrentPhase() * 0xBF58476D1CE4E5B9L)
                 ^ (player.getUuid().hashCode() * 0x94D049BB133111EBL)
                 ^ java.util.Arrays.hashCode(decision.observation());
+        // Information-set fairness: opponent pending nextTurn is internal async-engine state, not public info; do
+        // not inspect it. Normalize to a fresh step and let the opponent policy model act through the planner.
         MarsGame state = new MarsGame(game);
-        List<Turn> pendingOpponent = extractPendingOpponentTurns(state, player.getUuid());
-        if (!pendingOpponent.isEmpty()) {
-            long ph = LIVE_PENDING_HITS.incrementAndGet();
-            if (ph <= 5 || ph % 100 == 0) {
-                System.out.println("[ROUND-PLANNER-PENDING] hits=" + ph + " count=" + pendingOpponent.size()
-                        + " type=" + pendingOpponent.get(0).getType());
-            }
-        }
+        clearNextTurns(state);
         MarsGame world = determinized(state, player.getUuid(), seed);
-        RoundOut plan = planRound(world, player.getUuid(), seed, maxRoundActions(), false,
-                pendingOpponent);
+        RoundOut plan = planRound(world, player.getUuid(), seed, maxRoundActions(), false);
         if (plan == null || plan.actions().isEmpty()) {
             return new PlannerPick(-1, "");
         }
@@ -1405,8 +1399,10 @@ public class FullRoundPlanProbe {
             Best best = new Best();
             MarsGame start = prepareOpponentEntry ? preparePhase(setup, uuid, seed) : setup;
             List<String> trail = new ArrayList<>();
+            boolean pendingBeforeOwn = !pendingOpponentTurns.isEmpty()
+                    && opponentActsBefore(setup, uuid);
             solvePlanner(start, uuid, seed, maxActions, trail, best, pendingOpponentTurns,
-                    !pendingOpponentTurns.isEmpty());
+                    !pendingOpponentTurns.isEmpty(), pendingBeforeOwn);
             if (best.score == Double.NEGATIVE_INFINITY) {
                 return null;
             }
@@ -1433,6 +1429,16 @@ public class FullRoundPlanProbe {
         }
         clearNextTurns(state);
         return out;
+    }
+
+    private static boolean opponentActsBefore(MarsGame game, String uuid) {
+        int meIdx = -1, oppIdx = -1, i = 0;
+        for (Player p : game.getPlayerUuidToPlayer().values()) {
+            if (p.getUuid().equals(uuid)) meIdx = i;
+            else oppIdx = i;
+            i++;
+        }
+        return meIdx >= 0 && oppIdx >= 0 && oppIdx < meIdx;
     }
 
     /** Applies committed opponent nextTurn(s) on a planning copy through the real turn processors. */
@@ -1463,12 +1469,12 @@ public class FullRoundPlanProbe {
 
     private void solvePlanner(MarsGame state, String uuid, long seed, int remaining,
                               List<String> trail, Best best) {
-        solvePlanner(state, uuid, seed, remaining, trail, best, List.of(), false);
+        solvePlanner(state, uuid, seed, remaining, trail, best, List.of(), false, false);
     }
 
     private void solvePlanner(MarsGame state, String uuid, long seed, int remaining,
                               List<String> trail, Best best, List<Turn> pendingOpponentTurns,
-                              boolean pendingUnconsumed) {
+                              boolean pendingUnconsumed, boolean pendingBeforeOwn) {
         StateType st = state.getStateType();
         if (st == StateType.GAME_END || st == StateType.PICK_PHASE) {
             double v = eval(state, uuid);
@@ -1484,7 +1490,7 @@ public class FullRoundPlanProbe {
             MarsGame next = advancePhase(state, uuid, st, seed);
             if (next != null) {
                 solvePlanner(preparePhase(next, uuid, seed), uuid, seed, remaining, trail, best,
-                        pendingOpponentTurns, pendingUnconsumed);
+                        pendingOpponentTurns, pendingUnconsumed, pendingBeforeOwn);
             }
             return;
         }
@@ -1509,12 +1515,20 @@ public class FullRoundPlanProbe {
         if (leave != null) {
             trail.add("ADV:" + st);
             solvePlanner(preparePhase(leave, uuid, seed), uuid, seed, remaining, trail, best,
-                    pendingOpponentTurns, true);
+                    pendingOpponentTurns, true, pendingBeforeOwn);
             trail.remove(trail.size() - 1);
         }
         Player me = state.getPlayerByUuid(uuid);
         for (ActionCandidate ac : actionCandidates(state, me, st)) {
             MarsGame copy = new MarsGame(state);
+            boolean pendingAppliedBefore = false;
+            if (pendingUnconsumed && !pendingOpponentTurns.isEmpty() && pendingBeforeOwn) {
+                MarsGame pre = new MarsGame(copy);
+                if (applyPendingTurns(pre, uuid, pendingOpponentTurns)) {
+                    copy = pre;
+                    pendingAppliedBefore = true;
+                }
+            }
             Player me2 = copy.getPlayerByUuid(uuid);
             try {
                 if (!search.applyOn(copy, me2, ac.id, ac.type, seed)) {
@@ -1523,16 +1537,21 @@ public class FullRoundPlanProbe {
             } catch (RuntimeException ignored) {
                 continue;
             }
-            // Real engine alternates seats inside a phase loop: after our action let the opponent's already committed
-            // nextTurn resolve (if any), otherwise give the opponent one policy turn.
+            // Real engine alternates seats inside a phase loop. If the opponent is after us in the map, its committed
+            // nextTurn resolves after our action; if it is before us, it resolved before our action and we still grant
+            // the normal policy response for the next step after ours.
             MarsGame afterOpp;
             boolean nextUnconsumed = pendingUnconsumed;
             if (pendingUnconsumed && !pendingOpponentTurns.isEmpty()) {
-                MarsGame withPending = new MarsGame(copy);
-                if (applyPendingTurns(withPending, uuid, pendingOpponentTurns)) {
-                    afterOpp = withPending;
-                } else {
+                if (pendingBeforeOwn) {
                     afterOpp = opponentOnePolicyAction(copy, uuid, seed);
+                } else {
+                    MarsGame withPending = new MarsGame(copy);
+                    if (applyPendingTurns(withPending, uuid, pendingOpponentTurns)) {
+                        afterOpp = withPending;
+                    } else {
+                        afterOpp = opponentOnePolicyAction(copy, uuid, seed);
+                    }
                 }
                 nextUnconsumed = false;
             } else {
@@ -1541,7 +1560,7 @@ public class FullRoundPlanProbe {
             }
             trail.add(ac.label);
             solvePlanner(afterOpp, uuid, seed, remaining - 1, trail, best,
-                    pendingOpponentTurns, nextUnconsumed);
+                    pendingOpponentTurns, nextUnconsumed, pendingBeforeOwn);
             trail.remove(trail.size() - 1);
         }
     }
