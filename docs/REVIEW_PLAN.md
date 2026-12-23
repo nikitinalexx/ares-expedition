@@ -725,7 +725,7 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
 | S4 | Both seats modeled with real continuation, no hidden-info peeking; simultaneous phase pick marginalized | PARTIAL | opponent interleaves policy turns; outcome replay determinizes (L1563); live-state snapshots no phantom opponent entry (L1570); live phase planner marginalizes over legal opponent phases with CRN and determinizes before setup (L1575); remaining: opponent policy model one deterministic path, outcome replay still normalizes pending turn timing |
 | S5 | Terminate only at true round/game boundary (PICK_PHASE/GAME_END) with consistent leaf and endgame paths | DONE | planner/replay stops at next PICK_PHASE or GAME_END; terminal margin/20; endgame mid-phase asymmetry documented A6 |
 | S6 | Recursion/branch guards + measured counters (expansions, skips, bonus conversions, draws, prunings) | PARTIAL | maxActions=2 depth guard exists; no expansion/pruning/dose counters yet; need budget and logging |
-| S7 | Correctness suite must run planner on owner cases (synergy, skip/abandon, draw-open, phase2 slots, phase3 repeat, dummy, endgame, hand limit) and match real engine | PARTIAL | 3/3 fixtures done (green->blue same round; skip phase1 for phase2; phase2 bonus conversion); still need reverse order, dummy-triggered, phase3 repeat, endgame/hand-limit, end-to-end plan execution equality |
+| S7 | Correctness suite must run planner on owner cases (synergy, skip/abandon, draw-open, phase2 slots, phase3 repeat, dummy, endgame, hand limit) and match real engine | PARTIAL | 4/4 fixtures green (green->blue same round; skip phase1 for phase2; phase2 bonus conversion; L1579 reverse own phase1/opp phase2 act); still need dummy-triggered, phase3 repeat, endgame/hand-limit, end-to-end plan execution equality |
 | S8 | Decision-level quality before any cell: action change rate/type, execution validity, paired round/game outcome, strata, time/nodes | PARTIAL | L1558-L1572: paired determinized replay, pending-aware live planner, live pilot .55 (pooled .525), repeated filters all flat/negative, depth2-vs3 small sample similar; still no play confirmation or leaf alignment; pending snapshot replay fidelity and depth3 larger sample open |
 | C1 | Close only tested treatment, never mechanism; mechanism stays OPEN without A/B/C impossibility proof | DONE | AGENTS rules 6-7, REVIEW_PLAN 0 rules 8-9/0a, prompts rewritten L1556 |
 | C2 | Every research turn advances locked bet; audits/tests/card fixes are side tasks | DONE | prompts + L1557-L1560 turns all bet work |
@@ -904,3 +904,12 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   full+.0212; BLUE n15 first-.0071/repeat-.0196/full-.0149; STD n3 ~0; ADV n1 positive.
 - Added fail-loud `roundPlannerTypes` live scope; fair BUILD_CARD-only 200-game pilot seed55618 running (expected
   cross-phase build synergy scope, dropping harmful phase3 overrides). Mechanism OPEN.
+
+
+### 0a-progress L1579: fair build-only pilot flat; 4th fixture green; next change ranking/leaf not scope
+
+- Fair BUILD_CARD-only live treatment seed55618 200 games (305s, 0 failed): 99W/100L/1D .4975 CI [.4289,.5662],
+  avg points 89.63 vs 91.385, margin -1.755. Fair broad pilot200c .500; fair paired leaf BUILD weak positive but live
+  null. Phase K=1 harm -7.09. Fixture 4 reverse order green (4/4).
+- Conclusion: scope/depth flags don't convert critic-leaf gains into live wins. Next structural lever: P4/P5 sequence
+  ranking/critic disagreement or outcome-aligned planner objective/continuation; keep mechanism OPEN.

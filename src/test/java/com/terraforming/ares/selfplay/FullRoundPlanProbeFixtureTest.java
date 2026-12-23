@@ -160,6 +160,45 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
     }
 
     @Test
+    void plannerWithOwnPhaseOneStillActsInOpponentTriggeredPhaseTwo() {
+        MarsGame game = newGame();
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        pick(pickPhaseProcessor, game, me, 1);   // I chose phase 1
+        pick(pickPhaseProcessor, game, opp, 2);  // opponent triggers phase 2 after phase 1
+        Card strongBlue = byClass(ResearchOutpost.class);
+        me.getHand().getCards().clear();
+        me.getHand().addCard(strongBlue.getId());
+        me.setMc(6);
+        me.setHeat(10);
+        me.setPlants(0);
+        me.getPlayed().getCards().clear();
+        me.setSteelIncome(0);
+        me.setTitaniumIncome(0);
+        stateTransitionService.performStateTransferFromPhase(game, 0);
+        assertEquals(StateType.BUILD_GREEN_PROJECTS, game.getStateType());
+        String uuid = me.getUuid();
+
+        probe.setLeafEvaluator(g -> {
+            Player a = g.getPlayerByUuid(uuid);
+            double v = a.getMc() * 0.1 + a.getPlayed().getCards().size() * 10.0;
+            if (a.getPlayed().getCards().contains(strongBlue.getId())) v += 1000.0;
+            return v;
+        });
+        try {
+            FullRoundPlanProbe.RoundOut plan = probe.diagnosticPlan(game, uuid, 1579L, 2);
+            assertNotNull(plan);
+            assertTrue(plan.actions().stream().anyMatch(x -> x.startsWith("ADV:BUILD_GREEN_PROJECTS")),
+                    "phase 1 has no green card, so planner must leave it for the phase-2 card: " + plan.actions());
+            assertTrue(plan.actions().stream().anyMatch(x -> x.startsWith("BUILD:" + strongBlue.getId())),
+                    "planner must still act in the opponent-triggered phase 2: " + plan.actions());
+            assertTrue(plan.finalState().getPlayerByUuid(uuid).getPlayed().getCards().contains(strongBlue.getId()));
+        } finally {
+            probe.setLeafEvaluator(null);
+        }
+    }
+
+    @Test
     void plannerReceivesConvertedPhaseTwoBonusCardWhenLeavingPhase() {
         MarsGame game = newGame();
         Player me = named(game, "A");
