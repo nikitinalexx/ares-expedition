@@ -1319,3 +1319,14 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   +.1818 did not replicate. Fixed diagnostic maxPerGame to total rows/game (was per phase -> up to 6 rows/game,
   stopping at ~9 games); 16/16 green. Next: fresh-seed perGame=1 48 independent games with gameIndex cluster CI.
   Mechanism OPEN.
+
+
+### 0a-progress L1627: independent-game perGame=1 conversion negative (43 games: actual .6744 -> planner .6047, -6.98pp; ADV 11/43 mean -.455); prior row-level pools invalid; controlled depth2 baseline next
+
+- gameconv_depth6k2rootx_c48pg1 seed424278, perGame=1, 43 rows/43 games, 469s: actual 29W/14L .6744/+18.42;
+  planner 26W/17L .6047/+9.56; aScore -0.0698 CI[-.221,.082], game-cluster bootstrap CI[-.209,.070]; margin
+  -8.86 CI[-20.5,2.78]; 11 flips (4L->W,7W->L). ADV planner 11/43 rows mean -.455 vs non-ADV +.0625; 5 of 7 W->L
+  flips are planner ADV skipping phase2 build. Pooled L1626+L1627 52 game clusters equal-game mean -0.0731
+  CI[-.197,.051]. L1625 positive unreplicated; L1602-L1614 row-level CIs used perPhase sampling (~9 games/seed) and
+  are invalid as precise evidence. Failure link: leaf mis-ranks phase2 builds vs skip / deep pruning / action-budget
+  asymmetry. Next: controlled depth2 exhaustive perGame=1 seed424279; no scale/4k. Mechanism OPEN.
