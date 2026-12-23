@@ -36,6 +36,38 @@ here and must force family rotation and model audits instead of launching anothe
    using SMART/NETWORK/champion/external players as data, targets or styles (champion = ruler/diagnostic only);
    C:-only / no D: writes; no main/served edits; no model/bundle deletion; no subagents unless the owner explicitly
    asks. Everything else (methods, portfolio, docs, gates, tooling, budget allocation) is ours to redesign.
+8. **Mechanism ≠ implementation (owner correction 23/12).** A null/negative result closes only the exact reduced
+   treatment tested, never the mechanism abstraction. Before closing any structural mechanism, write a completeness
+   audit against its core spec; if a core feature was missing/reduced/approximated, label the row
+   `REDUCED-PROTOTYPE`, keep the mechanism OPEN, and implement/debug the missing features. A structural mechanism may
+   be stopped only with a rigorous causal impossibility proof A/B/C (mechanism X cannot pay because of file:line rule
+   + decision-level evidence) for the TRUE mechanism, not a reduced flag.
+9. **Structural bet lock.** `docs/REVIEW_PLAN.md` §0a names the current locked structural bet; every turn must
+   advance it until it works or an A/B/C impossibility proof exists. Audits/card fixes/test-green work are side
+   tasks and cannot replace it for more than one intervening turn.
+
+## 0a. LOCKED CURRENT STRUCTURAL BET (owner priority 23/12, reopen after L1544 misuse)
+
+**Full sequential one-round phase playout planner** (phase-sequence mechanism, potentially ~+10 pts per owner).
+Status: OPEN. L1544 `roundPlan` null tested only a REDUCED prototype (phase1 green -> one phase2 blue lookahead, no
+opponent/dummy actions, no 3-5 phases, no optional-skip/action expansion through the real round); it is NOT closure
+of this mechanism. Core spec checklist for completeness before any null may count as mechanism evidence:
+1. Actual triggered phase set = own pick + opponent pick + dummy current phase (previous-phase illegality), executed
+   ascending 1..5; every seat gets its baseline action and caller bonuses/upgrades per `StateTransitionService`.
+2. Sequential actions within each triggered phase through the real engine: legal builds/cards/standard/blue actions
+   expand after each action (discounts, tags, draws, income, resources), optional skip/pass/phase abandonment legal,
+   multiple slots per phase, phase-2 bonus conversions (card/+6 MC) modeled.
+3. Both seats act in every triggered phase; opponent continuation is a real player/policy/agent model (not frozen),
+   dummy phases affect the round.
+4. Full round through phase 4 income / phase 5 draft / hand limit to next `PICK_PHASE` or `GAME_END` (endgame
+   cleanup path), with phase/milestone effects applied by the engine.
+5. Evaluate end-of-round state with symmetric value/phase critic (and terminal margin at `GAME_END`); use paired
+   worlds/common random numbers and a decision-level intermediate: action/plan changes, choreography cases (skip early
+   phase for later; cross-phase affordability chain; card drawn mid-phase becomes action), paired leaf/round-outcome
+   delta vs current myopic one-ply on real positions, liveness/dose counters.
+6. Only after this spec is implemented and the intermediate is live/positive: default-off treatment, 200-game pilot,
+   then gated 4k swapped cell, then fresh confirm. Iterate implementation until the mechanism works or an A/B/C
+   impossibility proof for the TRUE mechanism is written.
 
 ## 1. Workstream A — Rules <-> decision-model audit (PRIORITY 0)
 

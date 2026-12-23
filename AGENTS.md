@@ -34,7 +34,23 @@ Persistent rules:
    mechanism needs it). Cheap screens test mechanism liveness/decision-level intermediate, not 4k cell fishing.
 5. **Prompt discipline.** Automation prompts must instruct: read `docs/REVIEW_PLAN.md` + current backlog, state the
    family and gap, refuse same-family repeats, and advance the backlog instead of launching another micro-lever.
-6. Fixed owner constraints unchanged: own-lineage self-play only; no copying/using SMART/NETWORK/champion/external
+6. **Mechanism ≠ implementation (owner correction 23/12, after roundPlayout L1544 misuse).** A null/negative cell
+   closes only the exact reduced treatment that was run, NEVER the mechanism abstraction. Before calling a structural
+   mechanism closed/refuted, write a completeness audit against its core spec; if any core feature was missing,
+   reduced, or approximated away (for round phase-sequence: triggered phase set from own+opponent+dummy, ascending
+   order, every seat acts in every triggered phase, optional actions/skip/chosen-phase abandonment, cross-phase
+   legality/cost/discount/draw/tag state expansion, full round through income/draft/hand-limit to next `PICK_PHASE`
+   or `GAME_END`, opponent modeled with a real continuation, end-of-round or terminal leaf), label the row
+   `REDUCED-PROTOTYPE` and keep the mechanism OPEN. The next action is to implement/debug the missing features and
+   re-run the decision-level intermediate, not to close the family or substitute another audit/card fix.
+   Stopping a structural mechanism requires a rigorous causal impossibility proof A/B/C with file:line and
+   decision-level evidence for the TRUE mechanism; a pilot/4k null of a reduced flag is not such a proof.
+7. **Structural bet lock.** The current multi-day structural bet named in `docs/REVIEW_PLAN.md` (owner priority) is
+   locked: every research turn must advance its implementation, diagnostic, or proof until it works or an A/B/C
+   impossibility proof exists. Cheap audits, card fixes, fixture/test-green work and other backlog items are allowed
+   only as side tasks and may not replace the structural bet for more than one intervening turn. Do not present
+   "reduced prototype null" as closure; report it honestly as an implementation gap and continue.
+8. Fixed owner constraints unchanged: own-lineage self-play only; no copying/using SMART/NETWORK/champion/external
    as data/style/targets (champion ruler/diagnostic only); C:-only/no D:; no main/served edits; no model/bundle
    deletion; no subagents unless owner explicitly asks. Everything else (methods, portfolio, docs, tooling, gate
    design, budget) is ours to redesign.
