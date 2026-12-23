@@ -444,7 +444,7 @@ public class OnePlySearch {
      */
     private final boolean debugJunk = Boolean.parseBoolean(System.getProperty("ares.agent.search.debugJunk", "false"));
     /** Correctness fix: fall back to BlueInputDecisions when the SMART helper cannot build a required blue-action input. */
-    private final boolean blueInputFallback = Boolean.parseBoolean(System.getProperty("ares.agent.search.blueInputFallback", "true"));
+    private final boolean blueInputFallback = Boolean.parseBoolean(System.getProperty("ares.agent.search.blueInputFallback", "false"));
     private final String blueInputFallback2 = System.getProperty("ares.agent.search.blueInputFallback2", "").trim();
     /** Diagnostic only: report candidate application exceptions that silently become unusable (-inf) scores. */
     private static final boolean DEBUG_UNUSABLE = Boolean.parseBoolean(System.getProperty("ares.agent.search.debugUnusable", "false"));
