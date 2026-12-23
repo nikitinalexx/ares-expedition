@@ -721,11 +721,11 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
 | P7 | Rare decisions (UNMI_RT, COLLECT_INCOME) audit/reporting | PARTIAL | UNMI candidate + phase4 double-produce policy wired in planner; need actual frequency/impact report |
 | S1 | Executable round model spec (triggered set own+opp+dummy, ascending 1..5, caller/non-caller rights) | DONE | REVIEW_PLAN 0a spec + PhaseSequenceFixtureTest + FullRoundPlanProbe setupState |
 | S2 | Apply actions only via real processors/copies and re-expand legality/menus after every action | DONE | `OnePlySearch.applyOn` on copies; fixtures synergy/skip/bonus-conversion |
-| S3 | Cover all actions in each triggered phase (all slots, payments/inputs, draw, discounts, tags; phase3 standard/blue/repeats; phase4 income/double; phase5 draft/hand limit) | PARTIAL | planner covers build/standard/blue/UNMI, phase4 policy double, phase5 policy draft, hand limit; still missing optional sell, full repeat-activation loops, some phase3/endgame edges; need completeness audit |
+| S3 | Cover all actions in each triggered phase (all slots, payments/inputs, draw, discounts, tags; phase3 standard/blue/repeats; phase4 income/double; phase5 draft/hand limit) | PARTIAL | planner covers build/standard/blue/UNMI, phase2 free BONUS-before-regular-build (L1580), phase4 policy double, phase5 policy draft, hand limit; voluntary SELL off in deployed bundle (`ares.agent.sell=false`); still missing full repeat-activation loops/endgame cleanup edges; completeness audit open |
 | S4 | Both seats modeled with real continuation, no hidden-info peeking; simultaneous phase pick marginalized | PARTIAL | opponent interleaves policy turns; outcome replay determinizes (L1563); live-state snapshots no phantom opponent entry (L1570); live phase planner marginalizes over legal opponent phases with CRN and determinizes before setup (L1575); remaining: opponent policy model one deterministic path, outcome replay still normalizes pending turn timing |
 | S5 | Terminate only at true round/game boundary (PICK_PHASE/GAME_END) with consistent leaf and endgame paths | DONE | planner/replay stops at next PICK_PHASE or GAME_END; terminal margin/20; endgame mid-phase asymmetry documented A6 |
 | S6 | Recursion/branch guards + measured counters (expansions, skips, bonus conversions, draws, prunings) | PARTIAL | maxActions=2 depth guard exists; no expansion/pruning/dose counters yet; need budget and logging |
-| S7 | Correctness suite must run planner on owner cases (synergy, skip/abandon, draw-open, phase2 slots, phase3 repeat, dummy, endgame, hand limit) and match real engine | PARTIAL | 4/4 fixtures green (green->blue same round; skip phase1 for phase2; phase2 bonus conversion; L1579 reverse own phase1/opp phase2 act); still need dummy-triggered, phase3 repeat, endgame/hand-limit, end-to-end plan execution equality |
+| S7 | Correctness suite must run planner on owner cases (synergy, skip/abandon, draw-open, phase2 slots, phase3 repeat, dummy, endgame, hand limit) and match real engine | PARTIAL | 5/5 fixtures green (green->blue same round; skip phase1 for phase2; phase2 bonus conversion; L1579 reverse own phase1/opp phase2 act; L1580 phase2 BONUS + regular build); still need dummy-triggered, phase3 repeat, endgame/hand-limit, end-to-end plan execution equality |
 | S8 | Decision-level quality before any cell: action change rate/type, execution validity, paired round/game outcome, strata, time/nodes | PARTIAL | L1558-L1572: paired determinized replay, pending-aware live planner, live pilot .55 (pooled .525), repeated filters all flat/negative, depth2-vs3 small sample similar; still no play confirmation or leaf alignment; pending snapshot replay fidelity and depth3 larger sample open |
 | C1 | Close only tested treatment, never mechanism; mechanism stays OPEN without A/B/C impossibility proof | DONE | AGENTS rules 6-7, REVIEW_PLAN 0 rules 8-9/0a, prompts rewritten L1556 |
 | C2 | Every research turn advances locked bet; audits/tests/card fixes are side tasks | DONE | prompts + L1557-L1560 turns all bet work |
@@ -913,3 +913,11 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
   null. Phase K=1 harm -7.09. Fixture 4 reverse order green (4/4).
 - Conclusion: scope/depth flags don't convert critic-leaf gains into live wins. Next structural lever: P4/P5 sequence
   ranking/critic disagreement or outcome-aligned planner objective/continuation; keep mechanism OPEN.
+
+
+### 0a-progress L1580: phase-2 bonus action modeled before regular build; fixture 5 green
+
+- Planner actionCandidates now includes optional phase2 BONUS (`PickExtraBonusSecondPhase`) when caller has OR_MC/OR_CARD
+  slot; solver applies via real processor and can then build regular slot; live STOP maps to bonus turn. Fixture 5
+  green (5/5). Fair64b seed424248: n57 first +.0156 CI[-.006,.0372], repeat +.0137 CI[-.0222,.0497], full +.0144
+  CI[-.0139,.0426]; one BONUS plan; no live claim. Mechanism OPEN.

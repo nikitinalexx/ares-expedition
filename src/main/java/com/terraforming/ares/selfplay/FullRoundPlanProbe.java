@@ -3,6 +3,7 @@ package com.terraforming.ares.selfplay;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.terraforming.ares.dto.DraftCardsDto;
 import com.terraforming.ares.mars.MarsGame;
+import com.terraforming.ares.model.BuildType;
 import com.terraforming.ares.model.Card;
 import com.terraforming.ares.model.Expansion;
 import com.terraforming.ares.model.GameParameters;
@@ -11,10 +12,12 @@ import com.terraforming.ares.model.PlayerDifficulty;
 import com.terraforming.ares.model.StateType;
 import com.terraforming.ares.model.turn.CollectIncomeTurn;
 import com.terraforming.ares.model.turn.PhaseChoiceTurn;
+import com.terraforming.ares.model.turn.PickExtraBonusSecondPhase;
 import com.terraforming.ares.model.turn.SkipTurn;
 import com.terraforming.ares.model.turn.Turn;
 import com.terraforming.ares.model.turn.TurnType;
 import com.terraforming.ares.processors.turn.CollectIncomeTurnProcessor;
+import com.terraforming.ares.processors.turn.PickExtraBonusTurnProcessor;
 import com.terraforming.ares.processors.turn.PickPhaseProcessor;
 import com.terraforming.ares.processors.turn.SkipTurnProcessor;
 import com.terraforming.ares.processors.turn.TurnProcessor;
@@ -153,6 +156,7 @@ public class FullRoundPlanProbe {
     private final GameService gameService;
     private final SimulationProcessorService simulation;
     private final PickPhaseProcessor pickPhaseProcessor;
+    private final PickExtraBonusTurnProcessor pickExtraBonusTurnProcessor;
     private final PickPhaseDecisions pickPhaseDecisions;
     private final StateTransitionService stateTransitionService;
     private final CollectIncomeTurnProcessor collectIncomeTurnProcessor;
@@ -455,6 +459,9 @@ public class FullRoundPlanProbe {
             idx = candidateIndex(decision, StandardActionDecisions.STOP);
         } else if (idx < 0 && type == DecisionType.PERFORM_BLUE_ACTION && "ADV".equals(key)) {
             idx = candidateIndex(decision, BlueActionDecisions.STOP);
+        } else if (idx < 0 && type == DecisionType.BUILD_CARD && "BONUS".equals(key)) {
+            // Live build-card STOP takes the free phase-2 bonus slot before ending the turn (PickExtraBonusSecondPhase).
+            idx = candidateIndex(decision, BuildCardDecisions.STOP);
         }
         return new PlannerPick(idx, key);
     }
@@ -817,6 +824,16 @@ public class FullRoundPlanProbe {
                 }
                 return -1;
             }
+            if (next.equals("BONUS") && t == DecisionType.BUILD_CARD) {
+                int stop = stopIndex(decision, t);
+                if (stop >= 0) {
+                    pos++;
+                    used = true;
+                    return stop;
+                }
+                failed = true;
+                return -1;
+            }
             if (next.startsWith("BUILD:") && t == DecisionType.BUILD_CARD) {
                 int id = parseId(next, 6);
                 int idx = candidateIndex(decision, id);
@@ -1010,7 +1027,9 @@ public class FullRoundPlanProbe {
                         String actualKey = actualActionKey(decision, index, t);
                         int plannerIndex = -1;
                         for (int i = 0; i < decision.candidates().size(); i++) {
-                            if (actualActionKey(decision, i, t).equals(plannerKey)) {
+                            boolean bonusStop = "BONUS".equals(plannerKey) && t == DecisionType.BUILD_CARD
+                                    && decision.candidates().get(i).id() == BuildCardDecisions.STOP;
+                            if (bonusStop || actualActionKey(decision, i, t).equals(plannerKey)) {
                                 plannerIndex = i;
                                 break;
                             }
@@ -1077,7 +1096,9 @@ public class FullRoundPlanProbe {
                             : snap.type == DecisionType.STANDARD_ACTION
                             ? (id == StandardActionDecisions.STOP ? "ADV" : "STD:" + id)
                             : (id == BlueActionDecisions.STOP ? "ADV" : "BLUE:" + id);
-                    if (k.equals(first)) {
+                    boolean bonusStop = "BONUS".equals(first) && snap.type == DecisionType.BUILD_CARD
+                            && id == BuildCardDecisions.STOP;
+                    if (bonusStop || k.equals(first)) {
                         idx = i;
                         break;
                     }
@@ -1339,6 +1360,7 @@ public class FullRoundPlanProbe {
     private static String firstActionKey(List<String> actions) {
         for (String a : actions) {
             if (a.startsWith("ADV")) return "ADV";
+            if (a.equals("BONUS")) return "BONUS";
             if (a.startsWith("BUILD:")) {
                 String[] parts = a.split(":");
                 return parts[0] + ":" + parts[1];
@@ -1608,7 +1630,11 @@ public class FullRoundPlanProbe {
             }
             Player me2 = copy.getPlayerByUuid(uuid);
             try {
-                if (!search.applyOn(copy, me2, ac.id, ac.type, seed)) {
+                if (ac.type() == null) {
+                    if (!"BONUS".equals(ac.label())) continue;
+                    pickExtraBonusTurnProcessor.processTurn(
+                            new PickExtraBonusSecondPhase(uuid), copy);
+                } else if (!search.applyOn(copy, me2, ac.id, ac.type, seed)) {
                     continue;
                 }
             } catch (RuntimeException ignored) {
@@ -1655,6 +1681,10 @@ public class FullRoundPlanProbe {
                     out.add(new ActionCandidate(DecisionType.BUILD_CARD, c.id(),
                             "BUILD:" + c.id() + ":" + (card == null ? "?" : card.getCardMetadata().getName())));
                 }
+            }
+            if (st == StateType.BUILD_BLUE_RED_PROJECTS
+                    && me.canBuildAny(List.of(BuildType.BLUE_RED_OR_MC, BuildType.BLUE_RED_OR_CARD))) {
+                out.add(new ActionCandidate(null, 0, "BONUS"));
             }
             addUnmiCandidate(state, me, out);
             return out;
