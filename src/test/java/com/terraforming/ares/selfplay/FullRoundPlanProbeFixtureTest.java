@@ -7,6 +7,7 @@ import com.terraforming.ares.mars.MarsGame;
 import com.terraforming.ares.model.Card;
 import com.terraforming.ares.model.Expansion;
 import com.terraforming.ares.model.GameParameters;
+import com.terraforming.ares.model.Planet;
 import com.terraforming.ares.model.Player;
 import com.terraforming.ares.model.PlayerDifficulty;
 import com.terraforming.ares.model.StateType;
@@ -489,6 +490,62 @@ class FullRoundPlanProbeFixtureTest extends EngineTestBase {
             assertTrue(finalMe.getPlayed().getCards().contains(discountGreen.getId()));
             assertTrue(finalMe.getPlayed().getCards().contains(buildingBlue.getId()));
             assertEquals(0, finalMe.getMc(), "6 + (7 - 4) = 9 MC spent exactly");
+        } finally {
+            probe.setLeafEvaluator(null);
+        }
+    }
+
+    @Test
+    void plannerEndsGameAtPhaseBoundaryWithoutIncomeDraftOrHandCleanup() {
+        MarsGame game = newGame();
+        Player me = named(game, "A");
+        Player opp = named(game, "B");
+        pick(pickPhaseProcessor, game, me, 3);    // phase 3 + opponent phase 4
+        pick(pickPhaseProcessor, game, opp, 4);
+        Planet planet = game.getPlanet();
+        while (!planet.isOceansMax()) planet.revealOcean();
+        while (!planet.isOxygenMax()) planet.increaseOxygen();
+        while (planet.temperatureLeft() > 1) planet.increaseTemperature();
+        assertFalse(game.gameEndCondition(), "one temperature step must remain before game end");
+        int tempBefore = planet.getCurrentLevel(com.terraforming.ares.model.GlobalParameter.TEMPERATURE);
+
+        me.getHand().getCards().clear();
+        int added = 0;
+        for (int id = 1; id < 900 && me.getHand().getCards().size() < 13; id++) {
+            Card card = cardService.getCard(id);
+            if (card != null) {
+                me.getHand().addCard(id);
+                added++;
+            }
+        }
+        assertTrue(added >= 10, "fixture needs enough cards to exceed the end-of-round hand limit");
+        me.setMc(20);
+        me.setHeat(0);
+        me.setPlants(0);
+        me.setMcIncome(10);
+        me.setSteelIncome(0);
+        me.setTitaniumIncome(0);
+        me.getPlayed().getCards().clear();
+        stateTransitionService.performStateTransferFromPhase(game, 2);
+        assertEquals(StateType.PERFORM_BLUE_ACTION, game.getStateType());
+        String uuid = me.getUuid();
+
+        // Ending the game must win over continuing: only GAME_END gets the positive leaf; the non-ending continuation
+        // runs phase 4 income (+10 MC income), then phase 5/hand-limit cleanup on the 13-card hand.
+        probe.setLeafEvaluator(g -> g.getStateType() == StateType.GAME_END ? 100.0 : 0.0);
+        try {
+            FullRoundPlanProbe.RoundOut plan = probe.diagnosticPlan(game, uuid, 1599L, 2);
+            assertNotNull(plan);
+            assertTrue(plan.actions().stream().anyMatch("STD:8"::equals),
+                    "planner must take SP_TEMPERATURE to end the game: " + plan.actions());
+            assertEquals(StateType.GAME_END, plan.finalState().getStateType(),
+                    "game end must short-circuit the next phase boundary: " + plan.actions());
+            assertEquals(tempBefore + 1, plan.finalState().getPlanet().getCurrentLevel(
+                    com.terraforming.ares.model.GlobalParameter.TEMPERATURE));
+            Player finalMe = plan.finalState().getPlayerByUuid(uuid);
+            assertEquals(6, finalMe.getMc(), "20 - 14 = 6 MC, no phase-4 income collected after game end");
+            assertEquals(13, finalMe.getHand().size(),
+                    "ended game skips the end-of-round hand-limit cleanup (hand untouched)");
         } finally {
             probe.setLeafEvaluator(null);
         }

@@ -725,7 +725,7 @@ completing the structural mechanism; (D6) docs had stale hand-mask wording (fixe
 | S4 | Both seats modeled with real continuation, no hidden-info peeking; simultaneous phase pick marginalized | PARTIAL | opponent interleaves policy turns; outcome replay determinizes (L1563); live-state snapshots no phantom opponent entry (L1570); live phase planner marginalizes over legal opponent phases with CRN and determinizes before setup (L1575); remaining: opponent policy model one deterministic path, outcome replay still normalizes pending turn timing |
 | S5 | Terminate only at true round/game boundary (PICK_PHASE/GAME_END) with consistent leaf and endgame paths | DONE | planner/replay stops at next PICK_PHASE or GAME_END; terminal margin/20; endgame mid-phase asymmetry documented A6 |
 | S6 | Recursion/branch guards + measured counters (expansions, skips, bonus conversions, draws, prunings) | PARTIAL | maxActions=2 depth guard exists; no expansion/pruning/dose counters yet; need budget and logging |
-| S7 | Correctness suite must run planner on owner cases (synergy, skip/abandon, draw-open, phase2 slots, phase3 repeat, dummy, endgame, hand limit) and match real engine | PARTIAL | 12/12 fixtures green (incl. L1608 discount/payment affordability shift, L1607 draft pool bug fixed + dummy2/income/draft fixture, L1605 hidden-nextTurn sentinel, L1604 phase3 double activation, L1603 draw-open); still need endgame cleanup, live-vs-plan execution equality |
+| S7 | Correctness suite must run planner on owner cases (synergy, skip/abandon, draw-open, phase2 slots, phase3 repeat, dummy, endgame, hand limit) and match real engine | PARTIAL | 13/13 fixtures green (incl. L1609 endgame cleanup GAME_END no income/cleanup, L1608 discount/payment affordability shift, L1607 draft pool bug fixed + dummy2/income/draft, L1605 hidden-nextTurn sentinel, L1604 phase3 double activation, L1603 draw-open); still need live-vs-plan execution equality |
 | S8 | Decision-level quality before any cell: action change rate/type, execution validity, paired round/game outcome, strata, time/nodes | PARTIAL (4k null + terminal-rerank harm) | L1558-L1588: pending leak fixed L1575b; phase replacement harm L1577; 4k gap-gate swapped cell null .501375; terminal-policy rerank paired n110 positive yet live .3875/-10.38 (one-round paired probe invalid for deep leaf); need full-game/terminal validation and stronger continuation before live escalation |
 | C1 | Close only tested treatment, never mechanism; mechanism stays OPEN without A/B/C impossibility proof | DONE | AGENTS rules 6-7, REVIEW_PLAN 0 rules 8-9/0a, prompts rewritten L1556 |
 | C2 | Every research turn advances locked bet; audits/tests/card fixes are side tasks | DONE | prompts + L1557-L1560 turns all bet work |
@@ -1182,3 +1182,11 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
 - Added BuildingIndustries (6 MC, +2 steel income -> 4 MC building discount) phase1 -> DevelopmentCenter (7-4=3)
   phase2 fixture; planner builds both leaving MC 0. Suite 12/12 green. Closes S7 payment/input affordability gap;
   remaining endgame cleanup, live-vs-plan execution equality. Correctness only; mechanism OPEN.
+
+
+### 0a-progress L1609: endgame cleanup fixture 13/13 green
+
+- Added phase3 near-endgame fixture (oceans+oxygen max, temp 1 step left, MC20, mcIncome10, 13-card hand): planner
+  takes SP_TEMPERATURE STD:8, boundary reaches GAME_END with MC6 and hand13 (no phase4 income or SELL_EXTRA_CARDS).
+  Suite 13/13 green. Closes S7 endgame cleanup gap; remaining S7 live-vs-plan execution equality. Correctness only;
+  mechanism OPEN.
