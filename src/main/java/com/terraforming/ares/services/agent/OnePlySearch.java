@@ -443,6 +443,12 @@ public class OnePlySearch {
      * reaches zero means "no card looks free to the critic", which is a different failure from a wrong threshold.
      */
     private final boolean debugJunk = Boolean.parseBoolean(System.getProperty("ares.agent.search.debugJunk", "false"));
+    /** Correctness fix: fall back to BlueInputDecisions when the SMART helper cannot build a required blue-action input. */
+    private final boolean blueInputFallback = Boolean.parseBoolean(System.getProperty("ares.agent.search.blueInputFallback", "true"));
+    private final String blueInputFallback2 = System.getProperty("ares.agent.search.blueInputFallback2", "").trim();
+    /** Diagnostic only: report candidate application exceptions that silently become unusable (-inf) scores. */
+    private static final boolean DEBUG_UNUSABLE = Boolean.parseBoolean(System.getProperty("ares.agent.search.debugUnusable", "false"));
+    private static final java.util.concurrent.atomic.AtomicLong DEBUG_UNUSABLE_SEEN = new java.util.concurrent.atomic.AtomicLong();
     private final AtomicLong junkSamples = new AtomicLong();
     private final AtomicLong junkFree = new AtomicLong();
     private final AtomicLong junkMin = new AtomicLong(Long.MAX_VALUE);
@@ -3987,6 +3993,10 @@ public class OnePlySearch {
             }
             return new float[][]{mine, other};
         } catch (RuntimeException e) {
+            if (DEBUG_UNUSABLE && DEBUG_UNUSABLE_SEEN.incrementAndGet() <= 300) {
+                System.out.println("[UNUSABLE] " + type + " id=" + cardId + " " + e.getClass().getSimpleName()
+                        + ": " + e.getMessage());
+            }
             return null;
         }
     }
@@ -4124,10 +4134,25 @@ public class OnePlySearch {
                             + " builds=" + liveCompletionBuilds.get() + " payMulti=" + liveCompletionPayments.get());
                 }
             } else {
+                boolean fallback = blueInputFallback;
+                if (me != null && me.getDifficulty() == com.terraforming.ares.model.PlayerDifficulty.AGENT_V2
+                        && !blueInputFallback2.isEmpty()) {
+                    fallback = Boolean.parseBoolean(blueInputFallback2);
+                }
+                com.terraforming.ares.services.ai.dto.ActionInputParamsResponse smart = null;
                 try {
-                    input = actionHelper.getActionInputParamsForSmart(copy, me, candidate).getInputParams();
+                    smart = actionHelper.getActionInputParamsForSmart(copy, me, candidate);
                 } catch (RuntimeException e) {
+                    if (!fallback) {
+                        throw e;
+                    }
+                }
+                boolean needsInput = candidate != null && candidate.getCardMetadata() != null
+                        && !candidate.getCardMetadata().getActionsInputData().isEmpty();
+                if (fallback && (smart == null || !smart.isMakeAction() || (smart.getInputParams() == null && needsInput))) {
                     input = blueInputDecisions.fill(copy, me, candidate, this::innerChoice);
+                } else {
+                    input = smart == null ? null : smart.getInputParams();
                 }
             }
             aiTurnService.performBlueAction(copy, me, id, input);
@@ -4325,6 +4350,10 @@ public class OnePlySearch {
                 System.out.println("[SEARCH-DEBUG] " + type + " " + cardId + " failed: "
                         + e.getClass().getSimpleName() + ": " + e.getMessage());
                 e.printStackTrace(System.out);
+            }
+            if (DEBUG_UNUSABLE && DEBUG_UNUSABLE_SEEN.incrementAndGet() <= 500) {
+                System.out.println("[UNUSABLE] " + type + " id=" + cardId + " " + e.getClass().getSimpleName()
+                        + ": " + e.getMessage() + " at " + (e.getStackTrace().length > 0 ? e.getStackTrace()[0] : "?"));
             }
             return null;
         }
