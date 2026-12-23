@@ -260,6 +260,10 @@ public class FullRoundPlanProbe {
     private static final java.util.concurrent.atomic.AtomicLong LIVE_OWN_ACTIONS =
             new java.util.concurrent.atomic.AtomicLong();
     private static final ThreadLocal<int[]> PLANNER_CAP_HITS = ThreadLocal.withInitial(() -> new int[1]);
+    private static final java.util.concurrent.atomic.AtomicLong PRUNE_POLICY_CALLS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong PRUNE_POLICY_HITS =
+            new java.util.concurrent.atomic.AtomicLong();
 
     static long reentrantBlocksForTest() {
         return REENTRANT_BLOCKS.get();
@@ -1969,9 +1973,11 @@ public class FullRoundPlanProbe {
                                                         boolean pendingUnconsumed,
                                                         List<Turn> pendingOpponentTurns, boolean pendingBeforeOwn) {
         if (prunePolicy()) {
+            long policyCalls = PRUNE_POLICY_CALLS.incrementAndGet();
             Player me = state.getPlayerByUuid(uuid);
             java.util.Map<Long, Double> probs = policyCandidateProbabilities(state, me, st);
             if (!probs.isEmpty()) {
+                long policyHits = PRUNE_POLICY_HITS.incrementAndGet();
                 List<double[]> byPolicy = new ArrayList<>(options.size());
                 for (int i = 0; i < options.size(); i++) {
                     ActionCandidate ac = options.get(i);
@@ -1986,6 +1992,11 @@ public class FullRoundPlanProbe {
                 List<ActionCandidate> out = new ArrayList<>(keep);
                 for (int j = 0; j < keep; j++) {
                     out.add(options.get((int) byPolicy.get(j)[0]));
+                }
+                if (policyCalls <= 5 || policyCalls % 100 == 0) {
+                    System.out.printf(java.util.Locale.ROOT,
+                            "[PRUNE-POLICY] calls=%d hits=%d st=%s options=%d probs=%d kept=%d%n",
+                            policyCalls, policyHits, st, options.size(), probs.size(), keep);
                 }
                 return out;
             }
