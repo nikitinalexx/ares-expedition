@@ -1015,3 +1015,11 @@ cheap pilot; diagnose opponent-continuation/applyOn completion mismatch and maxA
 
 - Added phase4 -> hand limit fixture, planner finalState hand<=10; FullRoundPlanProbeFixtureTest 6/6 green. Correctness
   only; no strength claim. Remaining S7 edges: dummy-triggered, phase3 repeat, endgame cleanup, end-to-end execution.
+
+
+### 0a-progress L1591: rerankLiveRound recursion hang fixed with planner reentrancy guard
+
+- Live-round leaf playout called live agents -> AgentDecisionService -> planner re-entry -> exponential recursion
+  (10-game smoke >2h/>22800 hits). Killed runaways; added ThreadLocal PLANNER_ACTIVE guard in chooseIndex.
+- 6/6 fixtures green; fixed 3g smoke 37.4s 0 failed, no errors; 150g fair pilot seed55651 launched background.
+  No strength claim; mechanism OPEN.

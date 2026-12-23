@@ -146,6 +146,9 @@ public class FullRoundPlanProbe {
     private static boolean opponentRootSearch() {
         return Boolean.parseBoolean(System.getProperty("ares.fullround.opponentRootSearch", "false"));
     }
+    private static boolean rerankLiveRound() {
+        return Boolean.parseBoolean(System.getProperty("ares.fullround.rerankLiveRound", "false"));
+    }
     private static int rerankTopK() {
         int v = Integer.parseInt(System.getProperty("ares.fullround.rerankTopK", "3").trim());
         if (v < 1 || v > 5) throw new IllegalArgumentException("ares.fullround.rerankTopK must be 1..5, got " + v);
@@ -226,7 +229,25 @@ public class FullRoundPlanProbe {
      * triggered phase is answered by the full-round planner's first action (per-decision recommitment) instead of
      * normal one-ply search. Returns -1 for every other decision/seat so normal search runs unchanged.
      */
+    private static final ThreadLocal<Boolean> PLANNER_ACTIVE = ThreadLocal.withInitial(() -> false);
+
+    /**
+     * Reentrancy guard: planner-internal simulations (e.g. live-round leaf playouts) call AgentDecisionService, which
+     * would otherwise re-enter the planner recursively; nested calls fall back to normal search.
+     */
     public int chooseIndex(MarsGame game, Player player, Decision decision) {
+        if (Boolean.TRUE.equals(PLANNER_ACTIVE.get())) {
+            return -1;
+        }
+        PLANNER_ACTIVE.set(true);
+        try {
+            return chooseIndexCore(game, player, decision);
+        } finally {
+            PLANNER_ACTIVE.set(false);
+        }
+    }
+
+    private int chooseIndexCore(MarsGame game, Player player, Decision decision) {
         boolean actionPlanner = Boolean.parseBoolean(System.getProperty("ares.agent.search.roundPlanner", "false"));
         boolean phasePlanner = Boolean.parseBoolean(System.getProperty("ares.agent.search.roundPlannerPhase", "false"));
         if (!actionPlanner && !phasePlanner) {
@@ -1551,7 +1572,7 @@ public class FullRoundPlanProbe {
         Random prevRng = ScopedRandom.push(new Random(seed ^ PLAN_RNG_SALT));
         try {
             MarsGame start = prepareOpponentEntry ? preparePhase(setup, uuid, seed) : setup;
-            if ((rerankSecondRound() || rerankTerminal()) && leafEvaluator == null
+            if ((rerankSecondRound() || rerankTerminal() || rerankLiveRound()) && leafEvaluator == null
                     && pendingOpponentTurns.isEmpty() && isActionPhase(start.getStateType())) {
                 List<RootBranch> branches = planRootBranches(start, uuid, seed, maxActions);
                 if (!branches.isEmpty()) {
@@ -1561,9 +1582,11 @@ public class FullRoundPlanProbe {
                     double bestSecondary = Double.NEGATIVE_INFINITY;
                     for (int i = 0; i < k; i++) {
                         RootBranch br = branches.get(i);
-                        double sec = rerankTerminal()
+                        double sec = rerankLiveRound()
+                                ? liveRoundValue(br.finalState, uuid, seed)
+                                : (rerankTerminal()
                                 ? terminalPolicyValue(br.finalState, uuid, seed)
-                                : secondRoundValue(br.finalState, uuid, seed);
+                                : secondRoundValue(br.finalState, uuid, seed));
                         if (Double.isFinite(sec) && sec > bestSecondary) {
                             bestSecondary = sec;
                             chosen = br;
@@ -1668,6 +1691,14 @@ public class FullRoundPlanProbe {
             }
         }
         return out;
+    }
+
+    /** Live-continuation leaf: play one next round with the actual live-seat simulation and critic leaf. */
+    private double liveRoundValue(MarsGame start, String uuid, long seed) {
+        if (start == null) return Double.NaN;
+        if (start.getStateType() == StateType.GAME_END) return eval(start, uuid);
+        float v = search.stateLiveRoundValue(start, uuid, seed ^ (PLAN_RNG_SALT + 13));
+        return Float.isFinite(v) ? v : Double.NaN;
     }
 
     /** Outcome-aligned terminal leaf: continue from finalState to GAME_END with policy play for both seats; terminal margin/20. */
