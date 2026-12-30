@@ -1,0 +1,119 @@
+{
+ "rows_train": 432048,
+ "rows_val": 47952,
+ "target": "margin",
+ "games": 60000,
+ "label_mean": 0.001,
+ "config": {
+  "batch": 4096,
+  "epochs": 1,
+  "lr": 0.0001,
+  "optimizer": "adam",
+  "momentum": 0.9,
+  "weight_decay": 0.001,
+  "seed": 1,
+  "rows_per_game": 0,
+  "games_limit": 0,
+  "include_afterstates": false,
+  "scale": "max99",
+  "clip": 40.0,
+  "target_clip": 3.0,
+  "margin_scale": 20.0,
+  "val_fraction": 0.1,
+  "drop_prefix": "cards:in_my_hand_",
+  "drop_hand_identity": false,
+  "drop_hand_all": false,
+  "drop_unprefixed": false,
+  "hidden": [
+   512,
+   256
+  ],
+  "cue_twins": false,
+  "cue_twin_weight": 0.0
+ },
+ "constant_val_loss": 3.2389,
+ "best_epoch": 1,
+ "best_val_loss": 1.5657,
+ "val_r2": 0.5166,
+ "auc": 0.9073,
+ "brier": null,
+ "export_check": 1.3098273177192254e-07,
+ "calibration": [
+  {
+   "rounds": "1-4",
+   "rows": 8629,
+   "predicted": -0.0838,
+   "observed": -0.0081
+  },
+  {
+   "rounds": "5-8",
+   "rows": 8496,
+   "predicted": -0.0659,
+   "observed": 0.0023
+  },
+  {
+   "rounds": "9-12",
+   "rows": 8498,
+   "predicted": -0.0535,
+   "observed": -0.0203
+  },
+  {
+   "rounds": "13-16",
+   "rows": 8574,
+   "predicted": -0.0577,
+   "observed": -0.0282
+  },
+  {
+   "rounds": "17-99",
+   "rows": 13755,
+   "predicted": -0.0264,
+   "observed": -0.0086
+  },
+  {
+   "context": 0,
+   "rows": 47952,
+   "predicted": -0.0541,
+   "observed": -0.0121
+  }
+ ],
+ "rows_per_game_cap": 0,
+ "batch_probe": [],
+ "data": "C:/ares/pack/replay7_parent_selfplay_18k_l1447,C:/ares/pack/replay5_parent_selfplay_18k_l1386,C:/ares/pack/local_replay6_purepolicy_4k_l1438,C:/ares/pack/local_replay6_phase_4k_l1438,C:/ares/pack/local_replay6_hybridpolicy_4k_l1438,C:/ares/pack/replay8_purepolicy_4k_l1474,C:/ares/pack/replay8_phase_4k_l1474,C:/ares/pack/replay8_hybridpolicy_4k_l1474",
+ "observation_hash": "bb5a02d3f816b7bb",
+ "dropped_columns": 268,
+ "masked_gain": 0.0,
+ "token_twins": 0,
+ "drop_hand_identity": false,
+ "drop_hand_all": false,
+ "weight_by": "off",
+ "weight_stats": null,
+ "device": "cpu",
+ "seconds": 14.8,
+ "weightsSha256": "cf6e075efb3b2bb3391ad8a7510e164f6962fc5d5a6c1817f7b358a41fb5469c",
+ "cue_twins": {
+  "enabled": false,
+  "mode": "clip_aware_paired_score_vp_consistency",
+  "target_policy": "per_row_clipped_target_derivative",
+  "own_column": 727,
+  "op_column": 728,
+  "delta_obs": 1.0,
+  "margin_scale": 20.0,
+  "target_clip": 3.0,
+  "clip_bounds_margin": 60.0,
+  "delta_formula": "own=(clip(m+1,-60,60)-clip(m,-60,60))/20; op=(clip(m-1,-60,60)-clip(m,-60,60))/20",
+  "delta_scaled_linear_own": 0.05,
+  "delta_scaled_linear_op": -0.05,
+  "weight": 0.0,
+  "train_rows": 432048,
+  "val_rows": 47952,
+  "saturated_abs_margin_ge": 60.0,
+  "saturated_train_rows": 0,
+  "saturated_train_fraction": 0.0,
+  "nonlinear_target_train_rows": 0,
+  "nonlinear_target_train_fraction": 0.0
+ },
+ "init_from": {
+  "path": "C:/ares/bundles/fresh_local_replay6_anchored_values_replay5_bricks_hybrid/models/phase",
+  "weights_sha256": "b6664d1d9d878ffc167cc38b649f1263fea444d10b37be9aa6de7dbdb8b083ea"
+ }
+}

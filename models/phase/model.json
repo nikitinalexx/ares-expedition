@@ -9,5 +9,6 @@
  ],
  "clip": 40.0,
  "weightsCount": 791045,
- "weightsSha256": "ba3799d1ba0b26015fc0544934f42c00bced62b2df9aa65722a1ada892b28be4"
+ "weightsSha256": "cf6e075efb3b2bb3391ad8a7510e164f6962fc5d5a6c1817f7b358a41fb5469c",
+ "target": "margin"
 }

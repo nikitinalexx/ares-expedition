@@ -1,0 +1,406 @@
+{
+ "data": "C:/ares/pack/gen1_selfplay_18k_l1130",
+ "prev": "C:/ares/bundles/zero_cycle1/models/policy",
+ "types": [
+  "BLUE_INPUT",
+  "BUILD_CARD",
+  "BUILD_INPUT",
+  "BUILD_PAYMENT",
+  "COLLECT_INCOME",
+  "DISCARD_CARDS",
+  "DRAFT_CARDS",
+  "MULLIGAN",
+  "PERFORM_BLUE_ACTION",
+  "PICK_CORPORATION",
+  "PICK_PHASE",
+  "SELL_CARDS_LAST_ROUND",
+  "STANDARD_ACTION",
+  "UNMI_RT"
+ ],
+ "epochs": 3,
+ "rows_per_game": 8,
+ "max_chunks_per_type": 10,
+ "outcome_weight": 0.0,
+ "history": [
+  {
+   "epoch": 1,
+   "type": "BLUE_INPUT",
+   "train_loss": 1.4323039348918873,
+   "val_loss": 1.255388355703832,
+   "top1": 0.579615140621696,
+   "top3": 0.8345316134489321,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "BUILD_CARD",
+   "train_loss": 0.8839886720282579,
+   "val_loss": 0.8303377589382075,
+   "top1": 0.6459420977693403,
+   "top3": 0.9423350735643095,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "BUILD_INPUT",
+   "train_loss": 1.1343559177739482,
+   "val_loss": 0.858767380730081,
+   "top1": 0.6893542757417103,
+   "top3": 0.912739965095986,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "BUILD_PAYMENT",
+   "train_loss": 0.7437951934138565,
+   "val_loss": 0.6122414241253312,
+   "top1": 0.8410815939278937,
+   "top3": 0.9952561669829222,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "COLLECT_INCOME",
+   "train_loss": 2.3243818283081055,
+   "val_loss": 2.3763346672058105,
+   "top1": 0.20588235294117646,
+   "top3": 0.5,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "DISCARD_CARDS",
+   "train_loss": 2.030263077526121,
+   "val_loss": 1.7043340414205916,
+   "top1": 0.40899830220713074,
+   "top3": 0.7288624787775891,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "DRAFT_CARDS",
+   "train_loss": 0.99177507288662,
+   "val_loss": 0.8563543359438578,
+   "top1": 0.6197916666666666,
+   "top3": 0.950625,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "MULLIGAN",
+   "train_loss": 1.1674879568597192,
+   "val_loss": 0.26855692245121904,
+   "top1": 0.9975062344139651,
+   "top3": 0.9980604045441951,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "PERFORM_BLUE_ACTION",
+   "train_loss": 0.6195846472352226,
+   "val_loss": 0.5541180072654605,
+   "top1": 0.7465095986038395,
+   "top3": 0.9793848167539267,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "PICK_CORPORATION",
+   "train_loss": 1.0285359061500172,
+   "val_loss": 0.6854643355475531,
+   "top1": 0.7769444444444444,
+   "top3": 0.9691666666666666,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "PICK_PHASE",
+   "train_loss": 1.297490505406886,
+   "val_loss": 1.2472136931949191,
+   "top1": 0.4353472222222222,
+   "top3": 0.8861805555555555,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "SELL_CARDS_LAST_ROUND",
+   "train_loss": 1.7973209078652685,
+   "val_loss": 1.604653839762112,
+   "top1": 0.46792688859545484,
+   "top3": 0.71346167211064,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "STANDARD_ACTION",
+   "train_loss": 0.44384174532014237,
+   "val_loss": 0.39936027324682344,
+   "top1": 0.8494079449961803,
+   "top3": 0.9894003055767762,
+   "pulse": null
+  },
+  {
+   "epoch": 1,
+   "type": "UNMI_RT",
+   "train_loss": 0.6485332866872882,
+   "val_loss": 0.6366567611694336,
+   "top1": 0.5983263598326359,
+   "top3": 1.0,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "BLUE_INPUT",
+   "train_loss": 1.1439875710047394,
+   "val_loss": 1.0711019157884387,
+   "top1": 0.6229646859801227,
+   "top3": 0.8764009304292663,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "BUILD_CARD",
+   "train_loss": 0.7981994274741686,
+   "val_loss": 0.7896031120441662,
+   "top1": 0.669672520170859,
+   "top3": 0.9485049833887044,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "BUILD_INPUT",
+   "train_loss": 0.8173305030389588,
+   "val_loss": 0.7804537669869006,
+   "top1": 0.719125346473668,
+   "top3": 0.9172569551380761,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "BUILD_PAYMENT",
+   "train_loss": 0.5157927214128655,
+   "val_loss": 0.45014849412599595,
+   "top1": 0.8553130929791272,
+   "top3": 0.9971537001897534,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "COLLECT_INCOME",
+   "train_loss": 2.319258689880371,
+   "val_loss": 2.3723506927490234,
+   "top1": 0.29411764705882354,
+   "top3": 0.5882352941176471,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "DISCARD_CARDS",
+   "train_loss": 1.6211529891178522,
+   "val_loss": 1.5255212956252042,
+   "top1": 0.4582342954159593,
+   "top3": 0.7806451612903226,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "DRAFT_CARDS",
+   "train_loss": 0.8008772314036334,
+   "val_loss": 0.7698636388778687,
+   "top1": 0.6620138888888889,
+   "top3": 0.965625,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "MULLIGAN",
+   "train_loss": 0.09004771744221915,
+   "val_loss": 0.03570329076792435,
+   "top1": 0.9975062344139651,
+   "top3": 0.998614574674425,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "PERFORM_BLUE_ACTION",
+   "train_loss": 0.551867422319054,
+   "val_loss": 0.5408452648350913,
+   "top1": 0.7505453752181501,
+   "top3": 0.9808027923211169,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "PICK_CORPORATION",
+   "train_loss": 0.5283534799387426,
+   "val_loss": 0.46490362644195554,
+   "top1": 0.8177777777777778,
+   "top3": 0.98,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "PICK_PHASE",
+   "train_loss": 1.2186775490089699,
+   "val_loss": 1.233583952585856,
+   "top1": 0.44458333333333333,
+   "top3": 0.8904861111111111,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "SELL_CARDS_LAST_ROUND",
+   "train_loss": 1.5523153131315548,
+   "val_loss": 1.5064748306073592,
+   "top1": 0.4957259017304886,
+   "top3": 0.7523107929668497,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "STANDARD_ACTION",
+   "train_loss": 0.36062162761436795,
+   "val_loss": 0.36366244453888436,
+   "top1": 0.862681436210848,
+   "top3": 0.9913101604278075,
+   "pulse": null
+  },
+  {
+   "epoch": 2,
+   "type": "UNMI_RT",
+   "train_loss": 0.6074316440923407,
+   "val_loss": 0.6008368730545044,
+   "top1": 0.7573221757322176,
+   "top3": 1.0,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "BLUE_INPUT",
+   "train_loss": 0.9361180135108,
+   "val_loss": 0.9388018070605321,
+   "top1": 0.6614506238105308,
+   "top3": 0.899978853880313,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "BUILD_CARD",
+   "train_loss": 0.7540869005016628,
+   "val_loss": 0.7658380602492767,
+   "top1": 0.6778199651953805,
+   "top3": 0.9525391551969625,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "BUILD_INPUT",
+   "train_loss": 0.7257703077666293,
+   "val_loss": 0.7078005070681934,
+   "top1": 0.7431475207884201,
+   "top3": 0.9333743968791706,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "BUILD_PAYMENT",
+   "train_loss": 0.37624939736128593,
+   "val_loss": 0.34472833384372703,
+   "top1": 0.9136622390891841,
+   "top3": 0.9976280834914611,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "COLLECT_INCOME",
+   "train_loss": 2.3150625228881836,
+   "val_loss": 2.368297815322876,
+   "top1": 0.35294117647058826,
+   "top3": 0.7058823529411765,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "DISCARD_CARDS",
+   "train_loss": 1.4485399818242044,
+   "val_loss": 1.4112932642368388,
+   "top1": 0.4926994906621392,
+   "top3": 0.8146010186757215,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "DRAFT_CARDS",
+   "train_loss": 0.7397908852424151,
+   "val_loss": 0.7266606142785814,
+   "top1": 0.6815972222222222,
+   "top3": 0.9713194444444444,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "MULLIGAN",
+   "train_loss": 0.02787408080619149,
+   "val_loss": 0.024345460354282637,
+   "top1": 0.9975062344139651,
+   "top3": 0.9988916597395401,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "PERFORM_BLUE_ACTION",
+   "train_loss": 0.5358530543717591,
+   "val_loss": 0.5257874260710172,
+   "top1": 0.7580715532286213,
+   "top3": 0.981457242582897,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "PICK_CORPORATION",
+   "train_loss": 0.43053633491198223,
+   "val_loss": 0.4209048076470693,
+   "top1": 0.8258333333333333,
+   "top3": 0.9863888888888889,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "PICK_PHASE",
+   "train_loss": 1.192616339966103,
+   "val_loss": 1.2280197694566515,
+   "top1": 0.4509722222222222,
+   "top3": 0.8914583333333334,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "SELL_CARDS_LAST_ROUND",
+   "train_loss": 1.4259207791435362,
+   "val_loss": 1.3868366158093908,
+   "top1": 0.532768086732921,
+   "top3": 0.7933143373410244,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "STANDARD_ACTION",
+   "train_loss": 0.31925610006175303,
+   "val_loss": 0.3474240840346509,
+   "top1": 0.8686974789915967,
+   "top3": 0.9930290297937356,
+   "pulse": null
+  },
+  {
+   "epoch": 3,
+   "type": "UNMI_RT",
+   "train_loss": 0.5601605721615625,
+   "val_loss": 0.5619415044784546,
+   "top1": 0.7615062761506276,
+   "top3": 1.0,
+   "pulse": null
+  }
+ ],
+ "adv_value_model": "",
+ "seconds": 72.0
+}

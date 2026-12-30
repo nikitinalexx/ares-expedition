@@ -1,0 +1,16 @@
+{
+ "kind": "phase_mlp",
+ "version": 1,
+ "decisionType": "COLLECT_INCOME",
+ "schemaHash": "10907f24f91cdc35",
+ "obsSize": 1282,
+ "candFeatures": 269,
+ "hidden": [
+  256,
+  128
+ ],
+ "clip": 5.0,
+ "weightsCount": 432901,
+ "weightsSha256": "d455391edd241d833874a0904b698a21a3a77eea6e5478e6adbd7cf64a835e7e",
+ "modelHash": "95634a0e5fe69b86"
+}
