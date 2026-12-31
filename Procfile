@@ -6,8 +6,8 @@
 # (it carries -Xms256m -Xmx256m -XX:MaxMetaspaceSize=96m; this file deliberately keeps it OUT, so switching the search on
 # does not silently change the heap - wire it in here only after checking the dyno size).
 #
-# The flags below are CHAMPION_B local_phase_anchored_l1527_hybrid RUN.json (L1527), with model paths repointed inside the slug.
-# `models/` in the slug (40 MB, committed) instead of the local bundle.
+# The flags below are CHAMPION_C l1527_full_rung_l2070 RUN.json (L2070; L2083 +2.763 pts vs L1527), with model paths repointed inside the slug.
+# `models/` in the slug (56 MB, committed) instead of the local bundle.
 #
 # Check after a deploy, and read it as a pass/fail:
 #   heroku logs -n 300 -a expedition-ares | grep -E "SEARCH|POLICY"

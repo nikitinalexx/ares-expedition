@@ -4,6 +4,6 @@
  "outcome_weight": 0.0,
  "epochs": 3,
  "rows_per_game": 8,
- "data": "C:/ares/pack/gen1_selfplay_18k_l1130",
- "prev": "C:/ares/bundles/zero_cycle1/models/policy"
+ "data": "C:/ares/pack/l1527_full_ownplay_10k_l2066",
+ "prev": "C:/ares/bundles/local_phase_anchored_l1527_hybrid/models/policy"
 }
